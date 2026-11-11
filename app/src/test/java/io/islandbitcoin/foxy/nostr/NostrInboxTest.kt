@@ -250,12 +250,14 @@ class NostrInboxTest {
     // MARK: the inbox's sockets
 
     @Test
-    fun openAsksFourRelaysEachOnACircuitOfItsOwnAndIsOpenOnceOneListens() {
+    fun openAsksThreeRelaysEachOnACircuitOfItsOwnAndIsOpenOnceOneListens() {
         val i = inbox()
         var opened: Boolean? = null
         i.open { opened = it }
-        assertEquals(NostrDelivery.FALLBACK_RELAYS.take(4), relays.sockets.map { it.url })
-        assertEquals(4, relays.sockets.map { it.circuit }.toSet().size)
+        // at most four (NostrInbox.swift:46), of the three relays Build 26 has (nos.lol gone): all three
+        assertEquals(3, NostrInbox.RELAYS.size)
+        assertEquals(NostrDelivery.FALLBACK_RELAYS.take(NostrInbox.MOST_RELAYS), relays.sockets.map { it.url })
+        assertEquals(3, relays.sockets.map { it.circuit }.toSet().size)
         assertTrue(relays.sockets.all { it.sent == listOf(i.ask()) })
         assertNull("not until a relay is up", opened)
         assertTrue("waiting on its relays still counts as open, as iOS's !sockets.isEmpty", i.isOpen)

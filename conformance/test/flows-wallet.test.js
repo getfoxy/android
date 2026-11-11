@@ -123,7 +123,7 @@ async function scanned(s, text) {
   s.logic().acceptTarget(got);
 }
 
-test('the send confirmation after a return: an invoice scanned while Tor reconnects reads CHECKING… and asks nothing, then SEND once _privacy says up', async () => {
+test('the send confirmation after a return: an invoice scanned while Tor reconnects reads CHECKING… and asks nothing, then PAY once _privacy says up', async () => {
   const invoice = fakeInvoice(8);
   await flow({ seed: true, tor: 'up', answers: { scan: (m, host) => [host.state.scanAnswer || 'cashuBconformance', null] } }, async (s) => {
     const W = s.W, app = s.logic();
@@ -147,12 +147,13 @@ test('the send confirmation after a return: an invoice scanned while Tor reconne
       await wait(50);
     }
     assert.equal(s.host.mint.requests.filter((r) => r === 'POST /v1/melt/quote/bolt11').length, meltsBefore, 'no melt quote left');
-    // Tor up, pushed as native pushes it: the fee is asked by itself, and the button becomes SEND
+    // Tor up, pushed as native pushes it: the fee is asked by itself, and the button becomes PAY with the total
+    // (an invoice names what it asks, so the button has said PAY and the total since Build 26; SEND is a token's)
     s.torUp();
-    await s.until(() => /^SEND /.test(sendCta(s)), 20000, 'SEND once the route is up and the fee quoted');
+    await s.until(() => /^PAY /.test(sendCta(s)), 20000, 'PAY once the route is up and the fee quoted');
     assert.ok(s.host.mint.requests.filter((r) => r === 'POST /v1/melt/quote/bolt11').length > meltsBefore, 'the fee was quoted over mintRequest once the route opened');
     assert.match(String(feeRow(s)), /^UP TO /, 'the FEE row reads the quote');
-    assert.ok(!s.host.mint.requests.includes('POST /v1/melt/bolt11'), 'and nothing was paid: SEND was not pressed');
+    assert.ok(!s.host.mint.requests.includes('POST /v1/melt/bolt11'), 'and nothing was paid: PAY was not pressed');
   });
 });
 

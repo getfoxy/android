@@ -38,6 +38,8 @@ const DOMAINS = [
   ['nostr', 'Nostr'],
   ['bluetooth', 'Bluetooth tap to pay'],
   ['card', 'NFC card'],
+  ['cashuid', 'Cashu ID'],
+  ['till', 'The till (point of sale)'],
 ];
 
 const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');

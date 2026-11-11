@@ -31,9 +31,13 @@ class HostApprovals(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     companion object {
-        /** The mints the app offers by default (build/app DEFAULT_MINTS). */
+        /**
+         * The mints the app offers by default (build/app DEFAULT_MINTS), the default mint a fresh
+         * install connects to first among them (forge.flashapp.me since Build 26, the wallet's
+         * `defaultMint`), and the mints that were on that list once (Route.swift `builtIn`).
+         */
         val BUILT_IN: Set<String> = setOf(
-            "mint.minibits.cash", "mint.westernbtc.com",
+            "forge.flashapp.me", "mint.minibits.cash", "mint.westernbtc.com",
             "mint.macadamia.cash", "nofee.testnut.cashu.space", "testnut.cashu.space",
         )
 

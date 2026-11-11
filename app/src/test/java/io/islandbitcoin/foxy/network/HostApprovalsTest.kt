@@ -38,7 +38,7 @@ class HostApprovalsTest {
 
     @Test
     fun theDefaultMintsAreApproved() {
-        assertEquals(setOf("mint.minibits.cash", "mint.westernbtc.com", "mint.macadamia.cash", "nofee.testnut.cashu.space", "testnut.cashu.space"), HostApprovals.BUILT_IN)
+        assertEquals(setOf("forge.flashapp.me", "mint.minibits.cash", "mint.westernbtc.com", "mint.macadamia.cash", "nofee.testnut.cashu.space", "testnut.cashu.space"), HostApprovals.BUILT_IN)
         for (h in HostApprovals.BUILT_IN) assertTrue(h, approvals.isApproved(h))
         assertFalse(approvals.isApproved("cashu.space"))
     }

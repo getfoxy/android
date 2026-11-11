@@ -7,7 +7,8 @@
  * time; the page's line cut to one printable line of 120; every command read
  * by the gate before it is carried (an applet chosen by its whole name first,
  * 2.0's CASHUCARD or, until the v0.1.3 re-pin, Foxy 1.x's FOXYCARD; then only
- * the 32 instructions under class B0, SET_TAG not among them); the
+ * the 32 instructions under class B0, SET_TAG not among them: CardGate.swift's
+ * 32 at Build 26, 53 among them, which 2.0 also sends); the
  * applet chosen again after a card comes back; progress pushed only from the
  * session in hand, before the reply it goes with; and the link's words for
  * each way a session ends.
@@ -25,7 +26,9 @@ const FOXY_APPLET = 'f0464f58594341524401';
 const APPLETS = [CASHU_APPLET, FOXY_APPLET];
 const APPLET_CLASS = 0xb0;
 const INSTRUCTIONS = new Set([0x01, 0x10, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26,
-  0x30, 0x31, 0x32, 0x34, 0x35, 0x36, 0x37, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x51, 0x53]);
+  0x30, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x51, 0x53]);
+/* cardSendMany (Build 26, CardGate.batch): at most this many, every one a LOAD (30) */
+const BATCH_MOST = 16;
 const LONGEST = 4 + 1 + 255 + 1;
 const SCANNING = 'Reading the card';
 const STAGES = new Set(['connected', 'say', 'end', 'lost']);
@@ -121,6 +124,41 @@ function cardAnswers(host) {
     });
   };
 
+  /* Several LOADs back to back (Build 26, FoxyBridge+Flashcard.swift `handleCardSendMany`), as iOS answers them: refused
+   * with nothing sent unless every one is a string, 1 to 16 of them, each LOAD (30) to the chosen applet; the answers
+   * as hex joined by commas, stopping after the first that is not 9000, and `lost` last where the card left after
+   * the first. Android stubs it (LATER), and the page sends them one at a time. */
+  const cardSendMany = (m) => {
+    const raw = Array.isArray(m.apdus) ? m.apdus : [];
+    const s = session;
+    if (!s || !s.card || s.gone) return [null, WORDS.lost];
+    const list = raw.filter((x) => typeof x === 'string').map(bytes);
+    if (!s.selected || !raw.length || raw.length > BATCH_MOST || list.length !== raw.length
+      || !list.every((b) => b && read(b) === 0x30 && allows(b, s.selected))) return [null, NOT_FOXYS];
+    const answers = [];
+    const next = (i) => {
+      if (i >= list.length) return Promise.resolve([answers.join(','), null]);
+      if (typeof state.cardPull === 'number' && state.cardPull <= 0) {
+        state.cardPull = null;
+        s.gone = true;
+        progress(s, 'lost', WORDS.lost);
+        return Promise.resolve(answers.length ? [answers.concat('lost').join(','), null] : [null, WORDS.lost]);
+      }
+      if (typeof state.cardPull === 'number') state.cardPull -= 1;
+      host.cardCarried.push(list[i].toString('hex'));
+      return Promise.resolve(s.card.send(list[i].toString('hex'))).then((answer) => {
+        const a = String(answer).toLowerCase();
+        answers.push(a);
+        return succeeded(a) ? next(i + 1) : [answers.join(','), null];
+      }, () => {
+        s.gone = true;
+        progress(s, 'lost', WORDS.lost);
+        return answers.length ? [answers.concat('lost').join(','), null] : [null, WORDS.lost];
+      });
+    };
+    return next(0);
+  };
+
   const cardSay = (m) => {
     const text = line(m.text);
     if (session && text) { host.cardSheet.push('say: ' + text); progress(session, 'say', text); }
@@ -152,7 +190,7 @@ function cardAnswers(host) {
     return ['ok', null];
   };
 
-  return { cardBegin, cardSend, cardSay, cardAgain, cardEnd };
+  return { cardBegin, cardSend, cardSendMany, cardSay, cardAgain, cardEnd };
 }
 
-module.exports = { cardAnswers, read, allows, line, bytes, INSTRUCTIONS, APPLETS, CASHU_APPLET, FOXY_APPLET, WORDS, NOT_A_COMMAND, NOT_FOXYS, SCANNING };
+module.exports = { cardAnswers, read, allows, line, bytes, INSTRUCTIONS, BATCH_MOST, APPLETS, CASHU_APPLET, FOXY_APPLET, WORDS, NOT_A_COMMAND, NOT_FOXYS, SCANNING };

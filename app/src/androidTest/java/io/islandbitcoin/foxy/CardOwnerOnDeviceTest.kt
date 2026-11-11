@@ -1,7 +1,6 @@
 package io.islandbitcoin.foxy
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import io.islandbitcoin.foxy.flashcard.InterimCardTime
 import io.islandbitcoin.foxy.keychain.Bytes
 import io.islandbitcoin.foxy.keychain.CardOwner
 import io.islandbitcoin.foxy.keychain.NUT13
@@ -13,7 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A card's owner key and the interim time key on the phone, through the phone's own
+ * A card's owner key on the phone, through the phone's own
  * JCA providers (Conscrypt), not the desk JVM's (ENG-666): the first two cases of
  * iOS's tests/fixtures/card-owner-vectors.json, which the JVM's CardOwnerTest checks
  * in full. An Android phone restored from an iPhone's words must make the same key.
@@ -41,12 +40,5 @@ class CardOwnerOnDeviceTest {
         val message = CardOwner.message(request.label, request.nonce, request.value)
         assertTrue(P256.verify(pub, message, sig))
         assertFalse(P256.verify(pub, message + byteArrayOf(0), sig))
-    }
-
-    @Test
-    fun theTimeKeyIsIOSsOnThePhone() {
-        assertEquals(InterimCardTime.PUBLIC_KEY_HEX, Bytes.hex(P256.publicKey(Bytes.fromHex(InterimCardTime.PRIVATE_KEY_HEX)!!)))
-        val sig = Bytes.fromHex(InterimCardTime.signature(1_800_000_000)!!)!!
-        assertTrue(P256.verify(Bytes.fromHex(InterimCardTime.PUBLIC_KEY_HEX)!!, InterimCardTime.message(1_800_000_000), sig))
     }
 }

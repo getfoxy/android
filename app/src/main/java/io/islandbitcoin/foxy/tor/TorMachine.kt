@@ -32,6 +32,12 @@ interface TorControl {
 
     /** `DEL_ONION <id>`, answered by nobody (TorService.swift `removeOnion`). */
     fun delOnion(serviceId: String) {}
+
+    /**
+     * `SIGNAL <name>`: whether Tor answered 250 (TorService.swift `rebuild`, SIGNAL
+     * NEWNYM, 4 s). A control link that cannot send one answers false.
+     */
+    fun signal(name: String, timeoutMs: Long = 4_000, done: (Boolean) -> Unit) = done(false)
 }
 
 /** Tor itself: tor-android's TorService in this process, bound, never in the foreground. */
@@ -174,6 +180,10 @@ class TorMachine(
     private var offForBlackout = false
     private var networkBackAt = Long.MIN_VALUE / 2
     private var nudgedEventAt: Long? = null
+    /** When Tor's network was last switched off and on by [nudge], for any reason (TorService.swift `nudgedAt`). */
+    private var nudgedAt: Long? = null
+    /** When a return last brought a parked Tor back on the network (TorService.swift `broughtBackAt`). */
+    private var broughtBackAt: Long? = null
     private var stallWatching = false
     private var stallAsking = false
     private var stallOn = false
@@ -762,21 +772,123 @@ class TorMachine(
         }
     }
 
-    /** The app came forward after `awayS` seconds: a fresh set-up, unless the circuit never went down. */
+    /**
+     * The app came forward after `awayS` seconds (TorService.swift:524-583): a
+     * fresh set-up, unless the route is up and was on the network moments ago
+     * ([TorReturn.returnFindsRouteUp]) or a set-up is running that a return
+     * should leave to finish ([TorReturn.returnLeavesSetUpAlone]). A return
+     * from parked is also where the page's unanswered askings count from
+     * ([silentAskings]).
+     */
     fun resumed(awayS: Long) {
         if (!launched) return
         val wasParked = parked
+        val now = sched.now()
+        val sinceBroughtBack = broughtBackAt?.let { now - it }
         parked = false
+        if (wasParked) {
+            broughtBackAt = now
+            rebuild.returned()
+            restartRule.returned()
+        }
         if (stopped) return relaunch("back after ${awayS}s; Tor had stopped")
-        if (ready && !wasParked && awayS < 30) {
+        val awayMs = awayS * 1_000
+        if (TorReturn.returnFindsRouteUp(ready, wasParked, awayMs, sinceBroughtBack)) {
             Log.line("[foxy] tor: back after ${awayS}s and the circuit is up; nothing to set up")
             return
         }
-        if (!wasParked && awayS < 1 && !failed && (deadline != null || setUpPending)) {
-            Log.line("[foxy] tor: back after ${awayS}s with a set-up already running; left alone")
+        val age = if (setUpAt > Long.MIN_VALUE / 2) now - setUpAt else null
+        if (TorReturn.returnLeavesSetUpAlone(
+                wasParked = wasParked, awayMs = awayMs, failed = failed, stuck = stuck,
+                setUpRunning = deadline != null || setUpPending, setUpAgeMs = age, quietMs = now - lifeAt,
+            )
+        ) {
+            Log.line("[foxy] tor: back after ${awayS}s with a set-up already running" + (if (awayS < 1) "" else ", begun ${(age ?: 0) / 1000}s ago and still moving") + "; left alone")
             return
         }
         setUp("back after ${awayS}s")
+    }
+
+    // MARK: New circuits, when the ones Tor has carry nothing
+
+    /**
+     * [TorReturn.Rebuild] on the control link: `SIGNAL NEWNYM`, only while Tor
+     * is up and Foxy is in front (TorService.swift:1958-1972). Nothing else is
+     * touched: no restart, Tor's network stays on, its SOCKS listener open.
+     */
+    private val rebuild = TorReturn.Rebuild { done ->
+        val ctrl = control
+        if (!ready || parked || ctrl == null) return@Rebuild false
+        ctrl.signal("NEWNYM", 4_000) { took -> done(took) }
+        true
+    }.also { r ->
+        r.told = { took ->
+            Log.line(if (took) "[foxy] tor: Tor took the request for new circuits; the next requests go on new ones" else "[foxy] tor: Tor did not take the request for new circuits")
+        }
+    }
+
+    /**
+     * [TorReturn.Restart] on the switch Tor's own stalls already use, the
+     * network off and on ([nudge]), only while Tor is up and Foxy is in front
+     * (TorService.swift:1977-1982).
+     */
+    private val restartRule = TorReturn.Restart {
+        if (!ready || parked || control == null) return@Restart false
+        Log.line(
+            "[foxy] tor: ${TorReturn.RESTART_AFTER_SILENT} more askings unanswered within ${TorReturn.RESTART_WITHIN_MS / 1000}s after the new circuits, " +
+                "and no host has answered since the return; starting Tor's connections again (network off and on)",
+        )
+        nudge()
+        true
+    }
+
+    /** A host answered a request through the route, whatever it said: Tor carries, and the second stage is off for this return. */
+    fun hostAnswered() {
+        restartRule.answered()
+    }
+
+    /**
+     * The page has asked `count` times in a row on another circuit, each left
+     * unanswered, since Foxy came back (`torRebuild`; TorService.swift:1997-2020).
+     * "rebuilding" when Tor was asked for new circuits; once it has been on this
+     * return, the second stage's words, "restarting" when Tor's network was
+     * switched off and on; otherwise why not. `moneyOut`: a swap or a restore is
+     * out, and is not cut.
+     */
+    fun silentAskings(count: Int, moneyOut: Boolean): String {
+        val now = sched.now()
+        val answer = rebuild.silent(count, now)
+        when (answer) {
+            TorReturn.Rebuild.Answer.SENT -> {
+                restartRule.rebuilt(now)
+                Log.line("[foxy] tor: $count askings in a row on fresh circuits went unanswered since the return; asking Tor for new circuits (NEWNYM)")
+            }
+            TorReturn.Rebuild.Answer.TOO_FEW -> {}
+            TorReturn.Rebuild.Answer.DONE_THIS_RETURN -> {
+                val second = restartRule.silent(now, nudgedAt, moneyOut)
+                when (second) {
+                    TorReturn.Restart.Answer.SENT, TorReturn.Restart.Answer.TOO_FEW,
+                    TorReturn.Restart.Answer.DONE_THIS_RETURN, TorReturn.Restart.Answer.NOT_AFTER_REBUILD -> {}
+                    else -> Log.line("[foxy] tor: $count askings in a row unanswered since the return; Tor's connections not started again (${second.words})")
+                }
+                return second.words
+            }
+            else -> Log.line("[foxy] tor: $count askings in a row unanswered since the return; no new circuits asked for (${answer.words})")
+        }
+        return answer.words
+    }
+
+    /** Tor is on its way up: launched, not ready, stopped, failed or parked (TorService.swift:2024-2026). */
+    val onItsWay: Boolean get() = launched && !ready && !stopped && !failed && !parked
+
+    /** `then` once Tor is up, or after `withinMs`, or as soon as it is no longer on its way (TorService.swift:2029-2037). */
+    fun whenUp(withinMs: Long, then: () -> Unit) {
+        val until = sched.now() + withinMs
+        fun look() {
+            if (ready || sched.now() >= until || !onItsWay) return then()
+            sched.after(250) { look() }
+        }
+        look()
     }
 
     // MARK: Onion services, for payment requests delivered over Tor
@@ -983,6 +1095,7 @@ class TorMachine(
         val ctrl = control ?: return
         if (parked) return
         val gen = setUpGen
+        nudgedAt = sched.now()
         Log.line("[foxy] tor: retrying")
         forgetSocksPort()
         stallReset()

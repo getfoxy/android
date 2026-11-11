@@ -36,6 +36,15 @@ class RouteRequest(
      * [timeoutMs] again (ENG-655). Unbounded unless given.
      */
     val endsBy: Long = Long.MAX_VALUE,
+    /**
+     * False for a request that must never be sent on, even to the same host
+     * (Route.swift:118-124, `redirects`): a payment posted to a website, where a
+     * 301, 302 or 303 turns the POST into a GET with no body. The redirect
+     * itself is then the answer.
+     */
+    val followRedirects: Boolean = true,
+    /** Tor or nowhere: never the open connection, whatever the person chose (`httpsPost`). */
+    val torOnly: Boolean = false,
 ) {
     init {
         require(method == "GET" || method == "POST") { "GET or POST only" }
@@ -112,7 +121,7 @@ class RouteCall internal constructor(private val client: OkHttpClient, private v
             override fun onResponse(call: Call, response: Response) {
                 response.use { r ->
                     val location = r.header("Location")
-                    if (r.code in REDIRECTS && location != null && hops < MOST_REDIRECTS) {
+                    if (request.followRedirects && r.code in REDIRECTS && location != null && hops < MOST_REDIRECTS) {
                         val target = url.resolve(location)
                         val problem = if (target == null) Route.NOT_A_MINT else Route.redirectProblem(request.url, target)
                         if (problem == null && target != null) {

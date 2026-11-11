@@ -30,7 +30,7 @@ class CardGateTest {
 
     /** The 31 of CardGate.swift:35-53 at 8df0bb1, as written there, and REFRESH (53) of card protocol 2.0. */
     private val carried = listOf("01", "10", "11", "13", "14", "15", "16", "17", "18", "19", "1a", "20", "22", "23", "24", "25", "26",
-        "30", "31", "32", "34", "35", "36", "37", "40", "41", "42", "43", "44", "45", "51", "53")
+        "30", "31", "32", "33", "34", "36", "37", "40", "41", "42", "43", "44", "45", "51", "53")
 
     @Test
     fun hexIsWholeBytesAndNothingElse() {
@@ -147,13 +147,13 @@ class CardGateTest {
         assertEquals("the owner's SET_LIMIT with its rollover budget, 13 bytes of value", CardGate.Command.Applet(0x34), CardGate.read(setLimit))
         assertTrue(CardGate.allows(setLimit, selected = true))
         assertEquals("and the twelve-byte form, as before", CardGate.Command.Applet(0x34), CardGate.read(bytes("b0340000" + hex2(1 + 72 + 12) + "48" + proof + limit.dropLast(2))))
-        // what 2.0 has and the page does not send stays out: the PIN's limit, locking, SET_TAG, the count of pieces
-        for (ins in listOf("33", "50", "52", "12")) assertFalse(ins, CardGate.allows(bytes("b0" + ins + "0000"), selected = true))
+        // what 2.0 has and the page does not send stays out: locking, SET_TAG, the count of pieces; and SET_TIME, gone with Build 26
+        for (ins in listOf("50", "52", "12", "35")) assertFalse(ins, CardGate.allows(bytes("b0" + ins + "0000"), selected = true))
     }
 
     @Test
     fun onlyTheInstructionsThePageUsesAreCarried() {
-        // every command build/wallet/08a-flashcard.js builds: class B0, and one of these thirty-two (the page's 31, and 2.0's 53)
+        // every command build/wallet/08a-flashcard.js builds: class B0, and one of these thirty-two (the page's 32 at Build 26, 53 also 2.0's REFRESH)
         assertEquals(32, carried.size)
         assertEquals("exactly these, and the table says so", carried.map { it.toInt(16) }.toSet(), CardGate.INSTRUCTIONS)
         for (ins in carried) {
@@ -180,7 +180,7 @@ class CardGateTest {
             CardGate.Command.Applet(0x30), CardGate.read(bytes("b0300100" + "b1" + "ab".repeat(177) + "02")),
         )
         assertNull("a length that says 177 and carries 176", CardGate.read(bytes("b0300100" + "b1" + "ab".repeat(176))))
-        assertEquals("the time, signed (a card of 1.14 and before)", CardGate.Command.Applet(0x35), CardGate.read(bytes("b035000006" + "01020304" + "00" + "00")))
+        assertNull("the time, signed (a card of 1.14 and before): SET_TIME left the page with Build 26", CardGate.read(bytes("b035000006" + "01020304" + "00" + "00")))
         // a card of software 1.15 and on: a block header (80 bytes, and the clock expected back), and the phone's own time as a note (4 bytes, nothing back)
         assertEquals("a block header", CardGate.Command.Applet(0x36), CardGate.read(bytes("b0360000" + "50" + "ab".repeat(80) + "04")))
         assertEquals("the phone's own time, as a note", CardGate.Command.Applet(0x37), CardGate.read(bytes("b0370000" + "04" + "6ac9dc75")))
@@ -192,12 +192,13 @@ class CardGateTest {
         assertEquals("the next page of them", CardGate.Command.Applet(0x17), CardGate.read(bytes("b017400000")))
         assertTrue(CardGate.allows(bytes("b017000000"), selected = true))
         assertFalse("not before the applet is chosen", CardGate.allows(bytes("b017000000"), selected = false))
-        // 33 (the limit with the PIN, for a card with no owner) and 50 (lock the card for good) are not sent by the page, so
-        // they are refused; and the others are ones the page never asks for, the signing upstream had, and nothing at all
-        for (ins in listOf("33", "50", "12", "21", "27", "00", "ff", "a4")) {
+        // 50 (lock the card for good) and 35 (SET_TIME, gone with Build 26) are not sent by the page, so they are refused;
+        // and the others are ones the page never asks for, the signing upstream had, and nothing at all
+        for (ins in listOf("35", "50", "12", "21", "27", "00", "ff", "a4")) {
             assertNull("instruction $ins is not one the page sends", CardGate.read(bytes("b0" + ins + "0000")))
         }
-        assertNull("the PIN form of the limit, with its data", CardGate.read(bytes("b033000004" + "00000000")))
+        // 33, the holder's limits under the PIN on a card with no owner (software 1.21), is the page's since Build 26
+        assertEquals("the PIN form of the limit, with its data", CardGate.Command.Applet(0x33), CardGate.read(bytes("b033000004" + "00000000")))
         assertNull("locking a card for good", CardGate.read(bytes("b050" + "00de" + "00")))
         // another class with one of our instructions
         for (cla in listOf("00", "80", "84", "b1")) {
@@ -274,15 +275,16 @@ class CardGateTest {
     fun nothingIsSaidToACardBeforeTheAppletAnswers() {
         val verify = bytes("b04000000431323334")
         assertFalse("a PIN is not sent to a card that has not been chosen", CardGate.allows(verify, selected = false))
-        // the time and the owner's grant are the applet's too: carried only once it has answered that it was chosen
+        // the clock, the holder's limits and the owner's grant are the applet's too: carried only once it has answered that it was chosen
         for (command in listOf(
-            bytes("b035000006" + "01020304" + "0000"), bytes("b0360000" + "50" + "ab".repeat(80) + "04"),
+            bytes("b033000004" + "00000000"), bytes("b0360000" + "50" + "ab".repeat(80) + "04"),
             bytes("b0370000" + "04" + "6ac9dc75"), bytes("b0450000" + "03" + "300100"), bytes("b044000010"), bytes("b0420000" + "02" + "0102"),
         )) {
             assertFalse("${CardGate.hex(command)} before the applet is chosen", CardGate.allows(command, selected = false))
             assertTrue("${CardGate.hex(command)} after", CardGate.allows(command, selected = true))
         }
         assertFalse("locking is refused even then", CardGate.allows(bytes("b0500000de"), selected = true))
+        assertFalse("and the signed time, gone with Build 26", CardGate.allows(bytes("b035000006" + "01020304" + "0000"), selected = true))
         assertTrue(CardGate.allows(bytes(select), selected = false))
         assertTrue(CardGate.allows(verify, selected = true))
         assertTrue("choosing again is how a session starts over", CardGate.allows(bytes(select), selected = true))
@@ -376,11 +378,11 @@ class CardGateTest {
 
     /**
      * The page this app ships chooses one of the gate's applets and sends only the
-     * gate's instructions (`CARD_AID`, `CARD_INS`). The page at the pin is 1.x's:
-     * it chooses FOXYCARD and sends every instruction the gate carries but 2.0's
-     * REFRESH (53). The v0.1.3 re-pin to the 2.0 page changes this test with it:
-     * CARD_AID becomes CASHUCARD's, FOXYCARD leaves the gate, and the page's list
-     * and the gate's are one again.
+     * gate's instructions (`CARD_AID`, `CARD_INS`). The page at the pin (Build 26)
+     * is still 1.x's: it chooses FOXYCARD and sends every instruction the gate
+     * carries, 53 among them (1.x's change load; 2.0's REFRESH is the same byte).
+     * The move to the 2.0 page changes this test with it: CARD_AID becomes
+     * CASHUCARD's and FOXYCARD leaves the gate.
      */
     @Test
     fun theAppletAndTheInstructionsAreThePagesOwn() {
@@ -389,8 +391,8 @@ class CardGateTest {
         assertEquals("f0464f58594341524401", CardGate.hex(CardGate.FOXY_APPLET))
         val table = Regex("""var CARD_INS = \{(.*?)\};""", RegexOption.DOT_MATCHES_ALL).find(page)!!.groupValues[1]
         val pageIns = Regex("""\b[a-zA-Z]+: '([0-9a-f]{2})'""").findAll(table).map { it.groupValues[1].toInt(16) }.toSet()
-        assertEquals("CARD_INS and the gate: the page's every one, and 53 besides", pageIns + 0x53, CardGate.INSTRUCTIONS)
-        assertFalse("the page at the pin does not send REFRESH yet", 0x53 in pageIns)
+        assertEquals("CARD_INS and the gate: one list", pageIns, CardGate.INSTRUCTIONS)
+        assertTrue("the page sends 53 since Build 26 (its change load)", 0x53 in pageIns)
         // the page builds every command under the applet's class
         assertTrue(page.contains("return 'b0' + ins + cardByte(p1 || 0)"))
     }

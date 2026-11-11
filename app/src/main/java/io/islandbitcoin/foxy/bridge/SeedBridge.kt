@@ -64,8 +64,8 @@ class SeedBridge(
         /**
          * A card's owner key (ENG-666): its public half, and signatures for a fixed list
          * of labels ([CardOwner]). Seed actions, on the seed executor, as iOS has them
-         * in `nativeSeedActions`; served from P3 on. The card's time needs no seed and
-         * is FoxyBridge's (`cardTime`).
+         * in `nativeSeedActions`; served from P3 on. (The card's signed time,
+         * `cardTime`, went with Build 26.)
          */
         val CARD_ACTIONS = setOf("cardOwnerKey", "cardOwnerSign")
 

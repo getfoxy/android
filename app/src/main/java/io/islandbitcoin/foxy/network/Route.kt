@@ -97,6 +97,13 @@ object Route {
     @Volatile var tor: TorRoute = NoTor
 
     /**
+     * Told when a host answered a request, whatever it said (Route.swift:171-179,
+     * `counted`): Tor carries, so a silence after a return is that host's, not
+     * Tor's (`torRebuild`'s second stage). Set by tor/Tor.kt; any thread.
+     */
+    @Volatile var onHostAnswered: () -> Unit = {}
+
+    /**
      * Session only: set by CONTINUE WITHOUT TOR after a native dialog's yes,
      * cleared when Tor connects or the page turns it off. In memory, never
      * written anywhere (Route.swift:42-46, S11). Clearing it drops the open
@@ -133,7 +140,8 @@ object Route {
      * sent, when there is none (the door is shut, or neither Tor nor the
      * person's yes). Tor's client is made for the request's circuit label with
      * Tor's SOCKS port as it is when the socket connects; the open connection's
-     * only while [unprotected] is set.
+     * only while [unprotected] is set, and never for a request that is
+     * [RouteRequest.torOnly] (`httpsPost`).
      */
     fun start(request: RouteRequest, circuit: String, done: (RouteAnswer) -> Unit): RouteCall? {
         if (shut()) {
@@ -142,7 +150,7 @@ object Route {
         }
         val call = when {
             tor.isRunning -> RouteHttp.torCall(request, circuit)
-            unprotected -> RouteHttp.clearCall(request)
+            unprotected && !request.torOnly -> RouteHttp.clearCall(request)
             else -> return null
         }
         traffic.incrementAndGet()
@@ -150,6 +158,7 @@ object Route {
         call.start { answer ->
             if (once.compareAndSet(false, true)) {
                 traffic.updateAndGet { maxOf(0, it - 1) }
+                if (answer is RouteAnswer.Done || answer is RouteAnswer.TooLarge) onHostAnswered()
                 done(answer)
             }
         }

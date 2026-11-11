@@ -96,6 +96,16 @@ class FakeControl(private val sched: FakeScheduler) : TorControl {
         onionsDeleted.add(serviceId)
     }
 
+    /** Every SIGNAL sent, and whether Tor takes it (250). */
+    val signals = mutableListOf<String>()
+    var signalTaken = true
+
+    override fun signal(name: String, timeoutMs: Long, done: (Boolean) -> Unit) {
+        signals.add(name)
+        val took = signalTaken
+        sched.post { done(took) }
+    }
+
     fun last(key: String): String? = setConfs.lastOrNull { s -> s.any { it.first == key } }?.first { it.first == key }?.second
 }
 

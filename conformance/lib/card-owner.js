@@ -1,10 +1,12 @@
 'use strict';
-/* card-owner.js — a card's owner key and its signed time, as Android answers them
- * (app/src/main/java/io/islandbitcoin/foxy/keychain/CardOwner.kt and
- * flashcard/CardTime.kt, ports of iOS's CardOwner in Foxy/Keychain/NUT13.swift and
- * Foxy/Flashcard/CardTime.swift at the pin), in Node's own crypto, so the fake
- * host answers cardOwnerKey, cardOwnerSign and cardTime with real keys and
- * signatures and refuses what the phone refuses, with the same words.
+/* card-owner.js — a card's owner key, as Android answers it
+ * (app/src/main/java/io/islandbitcoin/foxy/keychain/CardOwner.kt, a port of
+ * iOS's CardOwner in Foxy/Keychain/NUT13.swift at the pin), in Node's own crypto,
+ * so the fake host answers cardOwnerKey and cardOwnerSign with real keys and
+ * signatures and refuses what the phone refuses, with the same words. The signed
+ * time (cardTime) is gone at Build 26: a card's clock is the block headers it is
+ * shown. And the shapes of the keeper's yes (cardOwnerApprove, Build 26:
+ * CardOwner.approval), which Android does not ask yet.
  *
  * The owner key: d = HMAC-SHA256(key = the 64-byte BIP-39 seed,
  * "FoxyCard/owner" || 0x00 || the card's compressed key [|| counter]) mod n, P-256.
@@ -18,9 +20,6 @@ const NONCE_LENGTH = 16;
 const MOST_VALUE_BYTES = 180;
 const LABELS = ['change-pin', 'set-limit', 'set-owner', 'set-card', 'load', 'reset'];
 
-const TIME_PRIVATE = '5d3aa8864437b69bc699905ded587014b3d1f7e0de402684e5eec162d540b2ca';
-const TIME_PUBLIC = '04403d6dc56a7e17ce887410e510f6214ff8699d5e09bf43dbbbb4159a9856cd0fe0737a186bbc8cbdaa924c49c3e5bc390968348d30c1c5406ba530a040fb17f8';
-const UNTELLABLE = 'The clock on this phone is not a time a card can be told.';
 
 /* Hex of either case, every character a hex digit, an even count; else null. */
 function hexBytes(text) {
@@ -41,15 +40,22 @@ function cardKey(text) {
 function accepts(label, v) {
   switch (label) {
     case 'change-pin': return v.length >= 4 && v.length <= 8 && [...v].every((b) => b >= 0x30 && b <= 0x39);
-    case 'set-limit': return v.length === 4 || v.length === 8 || v.length === 12;
+    // 16: and the rate, sats per dollar, for a card of software 1.23 (Build 26)
+    case 'set-limit': return v.length === 4 || v.length === 8 || v.length === 12 || v.length === 16;
     case 'set-owner': return v.length === 65 && v[0] === 4;
     case 'set-card': {
       if (v.length < 100) return false;
       if (v[34] !== 4 && [...v.subarray(34, 99)].some((b) => b !== 0)) return false;
       const mint = v[99];
-      return mint >= 1 && mint <= 80 && v.length === 100 + mint;
+      if (mint >= 1 && mint <= 80 && v.length === 100 + mint) return true;
+      // or the card's design after the mint (Build 26): three capital letters or digits, or three zeros, after a mint of 77 at most
+      if (!(mint >= 1 && mint <= 77 && v.length === 103 + mint)) return false;
+      const design = [...v.subarray(100 + mint)];
+      return design.every((b) => b === 0) || design.every((b) => (b >= 0x41 && b <= 0x5a) || (b >= 0x30 && b <= 0x39));
     }
-    case 'load': case 'reset': return v.length === 0;
+    case 'load': return v.length === 0;
+    // or the let-go of one opening of change, its number 0 to 7 (card software 1.22, Build 26)
+    case 'reset': return v.length === 0 || (v.length === 1 && v[0] <= 7);
     default: return false;
   }
 }
@@ -123,20 +129,42 @@ function ownerSign(m, seed) {
   return [JSON.stringify({ sig: sign(scalar(seed, r.key), message(r.label, r.nonce, r.value)).toString('hex') }), null];
 }
 
-function timeMessage(time) {
-  const four = Buffer.alloc(4);
-  four.writeUInt32BE(time);
-  return Buffer.concat([Buffer.from('FoxyCard/time'), four]);
+/* cardOwnerApprove's body, as CardOwner.approval reads it (NUT13.swift, Build 26), or null: a label but load; `card`
+ * a card key where given; `lift` true only, and only with reset, set-card or set-limit; change-pin, reset and set-owner
+ * a `value` of that label's shape (set-owner a point on P-256); set-card a `mint` of 1 to 80 printable ASCII, `units`
+ * one or two of "sat" and "usd", and `keep` only with a `card`; set-limit one to three of "day", "tap" and "noPin", each
+ * once, or none with `lift`. Only the shape: the yes itself is the keeper's. */
+function approval(m) {
+  const label = m && m.label;
+  if (typeof label !== 'string' || !LABELS.includes(label) || label === 'load') return null;
+  if (m.card !== undefined && !cardKey(m.card)) return null;
+  if (m.lift !== undefined && !(m.lift === true && ['reset', 'set-card', 'set-limit'].includes(label))) return null;
+  if (label === 'change-pin' || label === 'reset' || label === 'set-owner') {
+    if (typeof m.value !== 'string' || utf8(m.value) > 2 * MOST_VALUE_BYTES) return null;
+    const v = hexBytes(m.value);
+    if (!v || !accepts(label, v)) return null;
+    if (label === 'set-owner' && !isP256(v)) return null;
+    return { label, value: v };
+  }
+  if (label === 'set-card') {
+    if (typeof m.mint !== 'string' || m.mint.length < 1 || utf8(m.mint) > 80 || !/^[!-~]+$/.test(m.mint)) return null;
+    if (m.units !== undefined && !(Array.isArray(m.units) && m.units.length >= 1 && m.units.length <= 2 && m.units.every((u) => u === 'sat' || u === 'usd'))) return null;
+    if (m.keep === true && m.card === undefined) return null;
+    return { label, mint: m.mint };
+  }
+  // set-limit
+  if (m.lift === true && m.figures === undefined) return { label, lift: true };
+  const f = m.figures;
+  if (!Array.isArray(f) || !f.length || f.length > 3 || new Set(f).size !== f.length || !f.every((x) => ['day', 'tap', 'noPin'].includes(x))) return null;
+  return { label, figures: f };
 }
-/* cardTime for a clock in ms since 1970: {"sig","time"}, or the refusal. */
-function cardTime(nowMs) {
-  const time = Math.floor(nowMs / 1000);
-  if (!Number.isFinite(time) || time < 0 || time > 0xffffffff) return [null, UNTELLABLE];
-  const sig = sign(Buffer.from(TIME_PRIVATE, 'hex'), timeMessage(time)).toString('hex');
-  return ['{"sig":"' + sig + '","time":' + time + '}', null];
+
+/* A P-256 public key, uncompressed (CardOwner.isOwnerKey). */
+function isP256(v) {
+  try { crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: v.subarray(1, 33).toString('base64url'), y: v.subarray(33, 65).toString('base64url') }, format: 'jwk' }); return true; } catch (e) { return false; }
 }
 
 module.exports = {
-  N, LABELS, TIME_PUBLIC, UNTELLABLE, cardKey, signRequest, seedOf, scalar, publicKey, sign, verify, message,
-  ownerKey, ownerSign, timeMessage, cardTime,
+  N, LABELS, cardKey, signRequest, seedOf, scalar, publicKey, sign, verify, message,
+  ownerKey, ownerSign, approval, accepts, isP256,
 };

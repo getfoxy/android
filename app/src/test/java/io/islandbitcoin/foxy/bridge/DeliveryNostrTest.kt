@@ -238,7 +238,7 @@ class DeliveryNostrTest {
         val payment = """{"id":"8c0e1f22","mint":"https://mint.test","unit":"sat","proofs":[]}"""
         val line = "[\"EVENT\",\"${inbox!!.subscription}\"," + NostrEvent.json(NostrEvent.giftWrapped(payment, pubkey)) + "]"
         relays.sockets[0].listener.text(line)
-        relays.sockets[3].listener.text(line)
+        relays.sockets[2].listener.text(line)
         assertEquals("once, though two relays sent it", listOf(listOf(payment, "")), paid())
         // the request ends: the key and every socket with it
         b.onMessage("""{"action":"inboxClose","id":"r2","hold":0}""", true, FoxyBridge.ORIGIN)
@@ -249,7 +249,7 @@ class DeliveryNostrTest {
     /**
      * A slow link, through the real inbox: the page asks again (and again)
      * before any relay is up. Every ask is answered, all with the one key, and
-     * only the first key's four sockets are ever opened.
+     * only the first key's three sockets (one per relay) are ever opened.
      */
     @Test
     fun retriesBeforeAnyRelayListensAreAllAnsweredWithTheOneRealKey() {
@@ -268,14 +268,14 @@ class DeliveryNostrTest {
         b.onMessage("""{"action":"inboxOpen","id":"r2"}""", true, FoxyBridge.ORIGIN)
         b.onMessage("""{"action":"inboxOpen","id":"r3"}""", true, FoxyBridge.ORIGIN)
         assertEquals("one key", 1, made.size)
-        assertEquals("four sockets, never torn down and remade", 4, relays.sockets.size)
+        assertEquals("three sockets, one per relay, never torn down and remade", 3, relays.sockets.size)
         assertTrue(relays.sockets.none { it.closed })
         val nprofile = made[0].nprofile!!
         assertEquals(nprofile, opened("r2")["nostr"])
         assertEquals(nprofile, opened("r3")["nostr"])
         relays.sockets[1].listener.opened()
         assertEquals("the first ask answered too, with the same key", nprofile, opened("r1")["nostr"])
-        assertEquals(4, relays.sockets.size)
+        assertEquals(3, relays.sockets.size)
     }
 
     // MARK: the key's end

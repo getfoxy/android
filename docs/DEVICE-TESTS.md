@@ -259,8 +259,8 @@ wallet. (This replaces ENG-661's advice to use testnut.cashu.space.)
     `cardOwnerKey` with the key of a card the iPhone set up, as the page's
     `cardOwnerPub` does (WebView debugging and `tools/cdp-eval.js` on the
     Pixel, Safari's Web Inspector on the iPhone): the two `pub` answers are the
-    same 130 characters. `cardTime` answers the phone's clock and a signature.
-    No card is needed and nothing moves; the card itself is A5 (the NFC link).
+    same 130 characters. `cardTime` is gone since the Build 26 catch-up: it
+    answers "Unknown action: cardTime". No card is needed and nothing moves; the card itself is A5 (the NFC link).
 
 ## Tap to pay: the Pixel receives (ENG-670)
 
@@ -890,8 +890,9 @@ that transport), re-encode it and show it as a QR.
    ecash request. Its log says `nostr inbox open, a key made for this request
    only` (after the onion's line). Decode the QR (on the iPhone, or with
    cashu-ts): two transports, `nostr` first with the tag `["n","17"]` and an
-   `nprofile1…` target naming four relays (`wss://relay.damus.io`,
-   `wss://nos.lol`, `wss://relay.primal.net`, `wss://relay.minibits.cash`),
+   `nprofile1…` target naming three relays (`wss://relay.damus.io`,
+   `wss://relay.primal.net`, `wss://relay.minibits.cash`; nos.lol left with
+   the Build 26 re-pin),
    then `post` with the onion. Back out and RECEIVE again: the nprofile is a
    different one (a key per request).
 2. **iPhone pays a Pixel request over Nostr.** Pixel: RECEIVE, 21 sats, the
@@ -934,6 +935,64 @@ that transport), re-encode it and show it as a QR.
    CONTINUE WITHOUT TOR on and Tor off, a Nostr payment from the Pixel fails
    with "No relay took the payment: Foxy is not connected to Tor." and
    nothing is sent.
+
+## Build 26: the return and a website's payment
+
+Not run: no Android phone was at hand when these were built (the Build 26
+catch-up's network stage). The JVM tests (`TorReturnTest`, `TorMachineTest`,
+`TorRebuildTest`, `HttpsPostTest`, `RouteTest`, `RouteClientTest`) and the
+conformance flows `P3 (Android)` in `flows-build26.test.js` hold the rules;
+these steps check them against tor-android and a real network. A debug build,
+WebView debugging (`tools/cdp-eval.js`), `adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy)` beside it. An
+action is posted as the page posts it, with its reply read from the page's own
+table:
+
+```sh
+node tools/cdp-eval.js 9333 'return await new Promise(function (ok, no) { var id = "s" + Date.now();
+  FoxyWallet._scans[id] = { ok: ok, no: function (e) { no(String(e && e.message || e)); } };
+  webkit.messageHandlers.foxy.postMessage({ action: "torRebuild", id: id, silent: 3 }); })'
+```
+
+1. **New circuits once, nothing else.** Tor up. Before any return,
+   `torRebuild {silent: 3}` answers `not after a return`. Put Foxy away for
+   more than 30 s (the log says Tor is off the network), come back, wait for
+   up. `silent: 2` answers `counted`; `silent: 3` answers `rebuilding`, and the
+   log says `asking Tor for new circuits (NEWNYM)` and then `Tor took the
+   request for new circuits`. Nothing else in the log: no `retrying`, no
+   `setting up a private connection`, the SOCKS port line unchanged, and a
+   mint request straight after it answers. `silent: 3` again answers
+   `counted after new circuits` (the second stage counting).
+2. **A minute apart.** Put away and back again within the minute: `silent: 3`
+   answers `asked a moment ago`. A minute after the first: `rebuilding`.
+3. **The second stage.** After a `rebuilding`, three more asks within 20 s
+   with no mint answering in between (the phone on a network that drops Tor's traffic after it connects,
+   or a mint that does not answer): the third answers `restarting`, the log
+   says `starting Tor's connections again (network off and on)`, and Tor
+   comes back up by itself. A fourth answers `already restarted on this
+   return`. On another return, with any mint answering first (the balance
+   refreshed), the third answers `a host answered since the return`. With a
+   swap out (a payment being made), `money in flight`.
+4. **The return left alone.** Put away and come back within a few seconds
+   while Tor is still connecting after launch: the log says `with a set-up
+   already running, begun Ns ago and still moving; left alone` and the launch
+   does not start over.
+5. **An onion while Tor comes back.** Put away for a minute, come back and at
+   once ask a block header from the explorer's onion (open a card's screen,
+   or post `mintRequest` to `http://explorerzydxu5ecjrkwceayqybizmpjjznk5izmitf2modhcusuqlid.onion/api/blocks/tip/hash`):
+   the log says `waits for Tor, on its way back, before it is asked`, and the
+   answer comes once Tor is up, within 10 s, instead of `An .onion address
+   needs Tor`.
+6. **A website's payment, over Tor only.** A payment request whose `post`
+   target is an https address the person controls (a test endpoint that
+   prints what it gets and answers 200): pay it from the Pixel. The endpoint
+   sees one POST of `application/json` from a Tor exit (not the phone's
+   address, checked against the endpoint's log and the leak test's capture),
+   with Tor Browser's User-Agent and no cookie. Make it answer 302 to another
+   path: the Pixel says the payment was not taken and nothing asks the other
+   path. Make it hang past the page's time: the Pixel says the payment may
+   have reached them and the token's claim watch settles it. Then RESTART
+   TOR, turn on CONTINUE WITHOUT TOR while Tor is off, and pay again: it fails
+   with "Foxy is not connected to Tor." and the endpoint sees nothing.
 
 ## The P2 device exit (ENG-648)
 

@@ -51,21 +51,30 @@ object CardOwner {
         SET_CARD("set-card"),
         LOAD("load"),
 
-        /** RESET, card software 1.17: the owner's proof is over the label and the nonce, and no value, as for load. */
+        /**
+         * RESET, card software 1.17: the owner's proof is over the label and the nonce, and no value, as for load.
+         * And its let-go, card software 1.22 (RESET_CARD with P1 = 1): one opening of the card's own change given
+         * up, the proof over the label, the nonce and that opening's number, one byte from 0 to 7.
+         */
         RESET("reset");
 
         /**
          * Whether `value` has the shape this label's command takes:
          *  - change-pin: the new PIN, 4 to 8 bytes, each an ASCII digit;
-         *  - set-limit: 4 bytes (the day's), 8 (and the one tap's) or 12 (and the no-PIN allowance);
+         *  - set-limit: 4 bytes (the day's), 8 (and the one tap's), 12 (and the no-PIN allowance)
+         *    or 16 (and the rate, sats per dollar, for a card of software 1.23, whose figures are cents);
          *  - set-owner: the new owner key, 65 bytes, the first of them 04;
          *  - set-card: unit (1), refund key (33), time key (65, the first 04, or all zeros),
-         *    mint length L (1, from 1 to 80) and the mint (L bytes);
-         *  - load, reset: nothing.
+         *    mint length L (1, from 1 to 80) and the mint (L bytes); and after the mint nothing,
+         *    or the card's design (3, each a capital letter or a digit, or all three zero), after
+         *    a mint of 77 bytes at the most;
+         *  - load: nothing;
+         *  - reset: nothing, or one byte, the number of an opening of change, 0 to 7.
+         * (NUT13.swift `CardOwner.Label.accepts` at Build 26.)
          */
         fun accepts(value: ByteArray): Boolean = when (this) {
             CHANGE_PIN -> value.size in 4..8 && value.all { it in 0x30..0x39 }
-            SET_LIMIT -> value.size == 4 || value.size == 8 || value.size == 12
+            SET_LIMIT -> value.size == 4 || value.size == 8 || value.size == 12 || value.size == 16
             SET_OWNER -> value.size == 65 && value[0] == 0x04.toByte()
             SET_CARD -> {
                 if (value.size < 100) {
@@ -74,10 +83,19 @@ object CardOwner {
                     false
                 } else {
                     val mint = value[99].toInt() and 0xff
-                    mint in 1..80 && value.size == 100 + mint
+                    if (mint in 1..80 && value.size == 100 + mint) {
+                        true
+                    } else if (mint !in 1..77 || value.size != 103 + mint) {
+                        // or with the design after the mint: three bytes more, and a mint no longer than a card that keeps a design takes
+                        false
+                    } else {
+                        val design = (100 + mint until value.size).map { value[it].toInt() and 0xff }
+                        design.all { it == 0 } || design.all { it in 0x41..0x5A || it in 0x30..0x39 }
+                    }
                 }
             }
-            LOAD, RESET -> value.isEmpty()
+            LOAD -> value.isEmpty()
+            RESET -> value.isEmpty() || (value.size == 1 && (value[0].toInt() and 0xff) <= 7)
         }
 
         companion object {

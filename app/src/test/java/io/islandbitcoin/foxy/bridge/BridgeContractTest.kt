@@ -15,15 +15,18 @@ import java.util.concurrent.Executor
 
 /**
  * S15: the bridge serves exactly the P3 contract. Every name in the table is in
- * conformance/contract.json; the 18 P1 actions, the 7 P2 actions, the 47 P3
+ * conformance/contract.json; the 18 P1 actions, the 7 P2 actions, the 48 P3
  * actions (`bluetoothAsk`, `tapReceiveStart` and `tapReceiveStop` P3 since
- * ENG-656; `cardOwnerKey`, `cardOwnerSign` and `cardTime` since ENG-666; the card
+ * ENG-656; `cardOwnerKey` and `cardOwnerSign` since ENG-666, with `cardTime` until
+ * Build 26 took it out of the page and of iOS; the card
  * session's `cardBegin`, `cardSend`, `cardSay`, `cardAgain` and `cardEnd` since
  * ENG-667; tap to pay's receiving side, `tapChange`, `tapAsking`, `tapChangeDue`,
  * `tapTerms`, `shakeStart`, `shakeStop` and `inboxAnswer`, since ENG-670; the
  * payer's `tapPayStart`, `tapPayStop`, `tapSend`, `tapChangeKept` and `tapQuote`
  * since ENG-671; `inboxOpen`, `inboxClose` and `onionPost` since ENG-672; `nostrSend` since ENG-677) and the `p1` stubs of the LATER
- * actions are all there, and no P3 action is answered by its stub (four have
+ * actions are all there (Build 26's `torRebuild` and `httpsPost` P3 since the
+ * catch-up's network stage; its other new doors each answered by its stub until
+ * it is built), and no P3 action is answered by its stub (four have
  * one: the real handler wins); each LATER stub answers the contract's text or
  * error byte for byte; every P3 answer is one the contract lists; with no Tor,
  * each P2 action answers as its stub said P1 would; a LATER action with no stub
@@ -31,6 +34,20 @@ import java.util.concurrent.Executor
  * get no reply.
  */
 class BridgeContractTest {
+    companion object {
+        /**
+         * Build 26's doors Android has not built: each answered by the stub the contract
+         * gives it (CATCHUP stage 1), named one by one so a door that is built, or one
+         * added without a stub, has to be taken off or put here by hand.
+         */
+        val BUILD_26_LATER = setOf(
+            "exportText", "reminder", "cardSendMany", "cardOwnerApprove",
+            "cashuIdPublic", "cashuIdSign", "cashuIdSignUnblinded", "cashuIdTag", "cashuIdEphemeral", "cashuIdShop",
+            "cashuIdInboxOpen", "cashuIdCopiesOpen", "cashuIdInboxClose",
+            "tillKeyMake", "tillKeyDrop", "tillInboxOpen", "tillInboxClose",
+        )
+    }
+
     private val host = FakeHost()
     private val dir = TestSupport.tempDir("contract")
     private val env = SeedEnvironment(
@@ -79,7 +96,9 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        assertEquals(47, p3.size)
+        assertEquals(48, p3.size)
+        assertEquals("Build 26's network doors are P3, served by the net bridge", NetBridge.P3_ACTIONS, p3.intersect(setOf("torRebuild", "httpsPost")))
+        assertFalse("cardTime went with Build 26, as on iOS", "cardTime" in p3 || "cardTime" in bridge.handlers.keys)
         assertTrue("bluetoothAsk is P3 (ENG-656)", "bluetoothAsk" in p3)
         assertTrue(
             "tap to pay's receiving side is P3 (ENG-670)",
@@ -90,15 +109,21 @@ class BridgeContractTest {
             p3.containsAll(setOf("tapPayStart", "tapPayStop", "tapSend", "tapChangeKept", "tapQuote")),
         )
         assertEquals("exactly those are the tap bridge's", TapBridge.ACTIONS, p3.intersect(TapBridge.ACTIONS))
-        assertTrue("a card's owner key and its signed time are P3 (ENG-666)", p3.containsAll(setOf("cardOwnerKey", "cardOwnerSign", "cardTime")))
+        assertTrue("a card's owner key is P3 (ENG-666)", p3.containsAll(setOf("cardOwnerKey", "cardOwnerSign")))
         assertTrue("the receive screen's TAP is P3 (ENG-656)", p3.containsAll(setOf("tapReceiveStart", "tapReceiveStop")))
         assertTrue("the card session is P3 (ENG-667)", p3.containsAll(setOf("cardBegin", "cardSend", "cardSay", "cardAgain", "cardEnd")))
         assertTrue("the onion inbox and post are P3 (ENG-672)", p3.containsAll(setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost")))
         assertTrue("nostrSend is P3 (ENG-677)", "nostrSend" in p3)
         assertEquals("the delivery bridge's are exactly the onion's and Nostr's", DeliveryBridge.ACTIONS, setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "nostrSend"))
-        assertEquals(setOf("captured", "orbotRefresh", "orbotAccess", "seedProtection", "tapPayStart", "pasteStart", "pasteStop"), stubs)
+        assertEquals(
+            setOf("captured", "seedProtection", "tapPayStart", "pasteStart", "pasteStop", "torRebuild", "httpsPost") + BUILD_26_LATER + "orbotRefresh" + "orbotAccess",
+            stubs,
+        )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)
-        assertEquals(setOf("orbotRefresh", "orbotAccess"), laterStubs)
+        assertEquals(setOf("orbotRefresh", "orbotAccess") + BUILD_26_LATER, laterStubs)
+        // the keeper's yes for a card is not built: its stub declines, so no card flow that asks one goes on unasked
+        assertEquals("Nothing was changed on the card.", ContractStubs.p1.getValue("cardOwnerApprove").error)
+        assertEquals(null, ContractStubs.p1.getValue("cardOwnerApprove").text)
         assertEquals(p1, FoxyBridge.P1_ACTIONS)
         assertEquals(p2, FoxyBridge.P2_ACTIONS)
         assertEquals(p3, FoxyBridge.P3_ACTIONS)
@@ -147,7 +172,6 @@ class BridgeContractTest {
             "bluetoothAsk" to "", "tapReceiveStart" to ""","payload":"","early":true""", "tapReceiveStop" to "",
             "cardOwnerKey" to ""","key":"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"""",
             "cardOwnerSign" to ""","key":"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798","label":"load","nonce":"000102030405060708090a0b0c0d0e0f","value":""""",
-            "cardTime" to "",
             // the card session (ENG-667) on a host that has no card link: a phone that cannot read a card
             "cardBegin" to ""","text":"Tap behind the phone."""", "cardSend" to ""","apdu":"00a404000af0464f5859434152440100"""",
             "cardSay" to ""","text":"Keep the card there"""", "cardAgain" to ""","text":"Hold the card here again"""",
@@ -161,6 +185,9 @@ class BridgeContractTest {
             "onionPost" to ""","url":"http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd.onion/0123456789abcdef0123456789abcdef","body":"{}","timeout":30000""",
             // ENG-677, on a host with no relay to reach (nothing wired): "No relay took the payment: …"
             "nostrSend" to ""","target":"nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gpp4mhxue69uhhytnc9e3k7mgpz4mhxue69uhkg6nzv9ejuumpv34kytnrdaksjlyr9p","body":"{}"""",
+            // Build 26's network doors on a host with no Tor: no control link to ask on, and the route's refusal
+            "torRebuild" to ""","silent":3""",
+            "httpsPost" to ""","url":"https://shop.example.com/pay","body":"{}","timeout":30000""",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
         // and each again with what the page should not send, which must still be a listed answer
@@ -175,6 +202,7 @@ class BridgeContractTest {
             "cardOwnerKey" to ""","key":"04"""", "cardOwnerSign" to ""","key":"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798","label":"lock","nonce":"000102030405060708090a0b0c0d0e0f","value":""""",
             "inboxClose" to ""","hold":"forever"""", "onionPost" to ""","url":"https://mint.example.com/v1/swap","body":""""",
             "nostrSend" to ""","target":5,"body":""""",
+            "torRebuild" to ""","silent":"many"""", "httpsPost" to ""","url":"http://shop.example.com/pay","body":"{}"""",
         )
         for (round in listOf(bodies, wrong)) {
             for ((name, extra) in round) {
@@ -232,7 +260,7 @@ class BridgeContractTest {
     @Test
     fun eachLaterStubAnswersTheContractsTextOrErrorExactly() {
         val stubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }
-        assertEquals(2, stubs.size)
+        assertEquals(2 + BUILD_26_LATER.size, stubs.size)
         for ((n, e) in stubs.withIndex()) {
             val name = e["name"] as String
             @Suppress("UNCHECKED_CAST")
@@ -248,7 +276,7 @@ class BridgeContractTest {
         // narrowed in P3: the later actions are now the LATER phase's only (seedShow, which this asked before, is served);
         // narrowed again in ENG-656: bluetoothAsk is P3, answered "unsupported" with its push (BluetoothAskTest),
         // and tapReceiveStart and tapReceiveStop are P3, answered as an iPhone without Bluetooth answers (TapReceiveTest);
-        // and in ENG-666: cardOwnerKey, cardOwnerSign and cardTime are P3, answered as iOS answers them (CardBridgeTest);
+        // and in ENG-666: cardOwnerKey, cardOwnerSign and cardTime are P3, answered as iOS answers them (CardBridgeTest; cardTime gone with Build 26);
         // and in ENG-667: the card session (cardBegin, cardSend, cardSay, cardAgain, cardEnd) is P3 (CardSessionTest);
         // and in ENG-670: tap to pay's receiving side is P3 (TapBridgeTest);
         // and in ENG-671: the payer's side is P3 too (TapPayBridgeTest);
@@ -263,7 +291,7 @@ class BridgeContractTest {
         assertFalse("bluetoothAsk is no longer unknown", later.contains("bluetoothAsk"))
         assertFalse("tapReceiveStart is no longer unknown", later.contains("tapReceiveStart"))
         assertFalse("tapReceiveStop is no longer unknown", later.contains("tapReceiveStop"))
-        for (name in listOf("cardOwnerKey", "cardOwnerSign", "cardTime")) assertFalse("$name is no longer unknown", later.contains(name))
+        for (name in listOf("cardOwnerKey", "cardOwnerSign")) assertFalse("$name is no longer unknown", later.contains(name))
         for (name in CardBridge.ACTIONS) assertFalse("$name is no longer unknown (ENG-667)", later.contains(name))
         for (name in TapBridge.ACTIONS) assertFalse("$name is no longer unknown", later.contains(name))
         for (name in listOf("tapPayStart", "tapPayStop", "tapSend", "tapChangeKept", "tapQuote")) {

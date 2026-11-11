@@ -3,7 +3,6 @@ package io.islandbitcoin.foxy.bridge
 import io.islandbitcoin.foxy.debug.FieldLog
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.flashcard.CardLink
-import io.islandbitcoin.foxy.flashcard.InterimCardTime
 
 /**
  * What the bridge needs from the WebView's side: everything here runs on the
@@ -144,8 +143,6 @@ class FoxyBridge(
     netEnvironment: NetEnvironment = NetEnvironment.noRoute(),
     /** A monotonic clock in ms: the notification throttle's and the words screen's pause. */
     clock: () -> Long = { System.nanoTime() / 1_000_000 },
-    /** The phone's own clock, ms since 1970: the time `cardTime` signs. */
-    private val wallClock: () -> Long = { System.currentTimeMillis() },
     /** The onion inbox and post (ENG-672): Tor's onion services, the inboxes, the post. */
     deliveryEnvironment: DeliveryEnvironment = DeliveryEnvironment.none(),
 ) {
@@ -166,14 +163,15 @@ class FoxyBridge(
 
         /**
          * The P3 actions: docs/BRIDGE.md, phase P3, kind action. ENG-666 adds the
-         * card's owner key ([SeedBridge.CARD_ACTIONS]) and the card's signed time
-         * (`cardTime`), which need no NFC; ENG-667 the card session ([CardBridge.ACTIONS]:
+         * card's owner key ([SeedBridge.CARD_ACTIONS]), which needs no NFC (the card's
+         * signed time, `cardTime`, went with Build 26, as on iOS); ENG-667 the card session ([CardBridge.ACTIONS]:
          * `cardBegin`, `cardSend`, `cardSay`, `cardAgain`, `cardEnd`) over the NFC link; ENG-670 tap to pay's receiving side and
-         * ENG-671 its paying side ([TapBridge.ACTIONS]); ENG-672 the onion inbox and post, and ENG-677 `nostrSend` ([DeliveryBridge.ACTIONS]).
+         * ENG-671 its paying side ([TapBridge.ACTIONS]); ENG-672 the onion inbox and post, and ENG-677 `nostrSend` ([DeliveryBridge.ACTIONS]); Build 26's `torRebuild` and `httpsPost`
+         * ([NetBridge.P3_ACTIONS]).
          */
         val P3_ACTIONS: Set<String> =
-            SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + "cardTime" + CardBridge.ACTIONS + TapBridge.ACTIONS +
-                DeliveryBridge.ACTIONS
+            SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + CardBridge.ACTIONS + TapBridge.ACTIONS +
+                DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS
 
         /** Main frame, asset origin, nothing else (FoxyBridge.swift `answers`). */
         fun answers(isMainFrame: Boolean, origin: String?): Boolean = isMainFrame && origin == ORIGIN
@@ -306,6 +304,10 @@ class FoxyBridge(
         for (action in NetBridge.ACTIONS) {
             put(action) { id, body -> net.handle(action, id, body) }
         }
+        // Build 26's network doors, served from P3: torRebuild and httpsPost (FoxyBridge.swift:438, :460)
+        for (action in NetBridge.P3_ACTIONS) {
+            put(action) { id, body -> net.handle(action, id, body) }
+        }
         // P3, before the stubs: a stub never takes the place of a real handler
         for (action in SeedBridge.P3_ACTIONS) {
             put(action) { id, body -> seeds.handle(action, id, body) }
@@ -325,19 +327,10 @@ class FoxyBridge(
         for (action in CardBridge.ACTIONS) {
             put(action) { id, body -> cards.handle(action, id, body) }
         }
-        /*
-         * {} → {"sig", "time"}: the phone's clock in whole seconds since 1970, signed by
-         * the INTERIM time key (FoxyBridge+Flashcard.swift `handleCardTime`). Arguments are
-         * ignored. It needs no card in hand and no seed, and says nothing secret.
-         */
         // the onion inbox and post (ENG-672): FoxyBridge+Delivery.swift's onion half
         // (`inboxAnswer` is in both sets; either way it lands in the one registry, InboxAnswers)
         for (action in DeliveryBridge.ACTIONS) {
             put(action) { id, body -> delivery.handle(action, id, body) }
-        }
-        put("cardTime") { id, _ ->
-            val text = InterimCardTime.reply(InterimCardTime.seconds(wallClock()))
-            if (text == null) resolve(id, null, InterimCardTime.UNTELLABLE) else resolve(id, text, null)
         }
         // the later phase's actions the page asks first, answered as the contract's p1 stubs say
         for ((action, stub) in ContractStubs.p1) {

@@ -236,13 +236,14 @@ class CardOwnerTest {
             byteArrayOf(0x31, 0x32, 0x33, 0x20), byteArrayOf(0x31, 0x32, 0x33, 0x00), byteArrayOf(0x61, 0x62, 0x63, 0x64),
             byteArrayOf(0x31, 0x32, 0x33, 0xB1.toByte()))
         for (bad in badPins) assertFalse(Bytes.hex(bad), pin.accepts(bad))
-        // set-limit: exactly 4, 8 or 12 bytes
+        // set-limit: exactly 4, 8, 12 or 16 bytes (16: the rate as well, card software 1.23; Build 26)
         val limit = CardOwner.Label.SET_LIMIT
         assertTrue(limit.accepts(ByteArray(4)))
         assertTrue(limit.accepts(ByteArray(4) { -1 }))
         assertTrue(limit.accepts(byteArrayOf(0, 0, 0, 0, 0, 0, 0x13, 0x88.toByte())))
         assertTrue(limit.accepts(byteArrayOf(0, 0, 0, 0, 0, 0, 0x13, 0x88.toByte(), 0, 0, 0x27, 0x10)))
-        for (n in listOf(0, 1, 3, 5, 6, 7, 9, 10, 11, 13, 16)) assertFalse("$n bytes", limit.accepts(ByteArray(n) { 1 }))
+        assertTrue(limit.accepts(ByteArray(16) { 1 }))
+        for (n in listOf(0, 1, 3, 5, 6, 7, 9, 10, 11, 13, 15, 17, 20)) assertFalse("$n bytes", limit.accepts(ByteArray(n) { 1 }))
         // set-owner: 65 bytes, 04 first
         val owner = CardOwner.Label.SET_OWNER
         val key = byteArrayOf(0x04) + ByteArray(64) { 0x55 }
@@ -272,11 +273,26 @@ class CardOwnerTest {
         assertFalse("shorter than the fixed part", card.accepts(record(length = 5).copyOf(99)))
         assertFalse("the fixed part and a length with no mint", card.accepts(record(length = 5).copyOf(100)))
         assertFalse(card.accepts(ByteArray(0)))
-        // load and reset: nothing at all
-        for (label in listOf(CardOwner.Label.LOAD, CardOwner.Label.RESET)) {
-            assertTrue(label.accepts(ByteArray(0)))
-            for (n in 1..3) assertFalse("${label.raw}: $n bytes", label.accepts(ByteArray(n)))
+        // set-card with the card's design after the mint (Build 26): three capital letters or digits, or three zeros, after a mint of 77 at most
+        val design = { length: Int, d: ByteArray -> record(length = length) + d }
+        for (d in listOf(byteArrayOf(0x46, 0x58, 0x31), byteArrayOf(0x30, 0x30, 0x31), ByteArray(3))) {
+            for (length in listOf(1, 24, 77)) assertTrue("mint of $length with design ${Bytes.hex(d)}", card.accepts(design(length, d)))
         }
+        assertEquals(CardOwner.MOST_VALUE_BYTES, design(77, ByteArray(3)).size)
+        assertFalse("a design after a mint of 78", card.accepts(design(78, byteArrayOf(0x46, 0x58, 0x31))))
+        for (d in listOf(byteArrayOf(0x66, 0x78, 0x31), byteArrayOf(0x46, 0x58, 0x00), byteArrayOf(0x46, 0x2D, 0x31))) {
+            assertFalse("design ${Bytes.hex(d)}", card.accepts(design(24, d)))
+        }
+        assertFalse("two bytes after the mint", card.accepts(record(length = 24) + byteArrayOf(0x46, 0x58)))
+        // load: nothing at all
+        assertTrue(CardOwner.Label.LOAD.accepts(ByteArray(0)))
+        for (n in 1..3) assertFalse("load: $n bytes", CardOwner.Label.LOAD.accepts(ByteArray(n)))
+        // reset: nothing, or the let-go of one opening of change, its number 0 to 7 (card software 1.22; Build 26)
+        val reset = CardOwner.Label.RESET
+        assertTrue(reset.accepts(ByteArray(0)))
+        for (n in 0..7) assertTrue("reset: opening $n", reset.accepts(byteArrayOf(n.toByte())))
+        for (n in listOf(8, 0x7F, 0x80, 0xFF)) assertFalse("reset: opening $n", reset.accepts(byteArrayOf(n.toByte())))
+        for (n in 2..3) assertFalse("reset: $n bytes", reset.accepts(ByteArray(n)))
     }
 
     /** A body as the bridge hands it over: what was asked, and the action and id besides; a null leaves the field out. */
@@ -318,7 +334,9 @@ class CardOwnerTest {
         assertNull("no label", CardOwner.signRequest(sign(null, "")))
         // a value that is not that label's, or not hex at all
         assertNull("load takes nothing", CardOwner.signRequest(sign("load", "00")))
-        assertNull("reset takes nothing", CardOwner.signRequest(sign("reset", "00")))
+        assertNull("reset takes nothing or one opening 0 to 7: not 8", CardOwner.signRequest(sign("reset", "08")))
+        assertNull("nor two bytes", CardOwner.signRequest(sign("reset", "0000")))
+        assertNotNull("but the let-go of opening 0 (NUT13.swift:435)", CardOwner.signRequest(sign("reset", "00")))
         assertNull("three digits", CardOwner.signRequest(sign("change-pin", "313233")))
         assertNull(CardOwner.signRequest(sign("change-pin", "3132333g")))
         assertNull("odd", CardOwner.signRequest(sign("change-pin", "313233343")))

@@ -34,7 +34,7 @@ test('P3: inboxOpen names a Nostr key made for the request beside the onion, and
     assert.equal(got.nostr, s.host.state.nostr.nprofile);
     const profile = readNprofile(got.nostr);
     assert.equal(profile.pubkey, s.host.state.nostr.key, 'the nprofile names the key the phone listens with');
-    assert.deepEqual(profile.relays, INBOX_RELAYS, 'and the four relays it listens on');
+    assert.deepEqual(profile.relays, INBOX_RELAYS, 'and the relays it listens on (three since Build 26)');
     // asked again while it listens: the same key
     assert.equal(plain(await s.W.openInbox()).nostr, got.nostr);
     const req = s.W.decodeRequest(s.W.paymentRequest(21, { deliverTo: got, lock: false }));

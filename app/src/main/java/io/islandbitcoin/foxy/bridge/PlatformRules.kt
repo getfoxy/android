@@ -107,9 +107,10 @@ object PlatformRules {
     }
 
     /**
-     * The GET DOLLARS screen's four web addresses, and no others: the page says
-     * which by name, so nothing it holds can become a URL Foxy opens
-     * (FoxyBridge.swift:1042-1047). Opened in the phone's browser, outside Foxy
+     * Five web addresses and no others: the GET DOLLARS screen's four, and
+     * `foxycard`, Foxy's own page that the card's learn-more screen opens. The
+     * page says which by name, so nothing it holds can become a URL Foxy opens
+     * (FoxyBridge.swift:1154-1160). Opened in the phone's browser, outside Foxy
      * and outside Tor.
      */
     val COMPANY_SITES = mapOf(
@@ -117,6 +118,7 @@ object PlatformRules {
         "strike" to "https://strike.me",
         "river" to "https://river.com",
         "flash" to "https://getflash.io",
+        "foxycard" to "https://getfoxy.io/cashucard",
     )
 
     const val NOT_A_COMPANY = "Not one of the listed sites."

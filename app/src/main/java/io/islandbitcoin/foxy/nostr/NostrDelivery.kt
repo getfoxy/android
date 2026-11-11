@@ -37,9 +37,11 @@ class NostrDelivery(
         /**
          * Relays Foxy falls back to when a request names none: the ones cashu.me
          * and Minibits publish to and listen on by default, so a payment still
-         * reaches them.
+         * reaches them. Not nos.lol, though cashu.me names it: through Tor its host
+         * could not be reached at all, so an inbox listening there heard nothing
+         * (NostrDelivery.swift `fallbackRelays` at Build 26).
          */
-        val FALLBACK_RELAYS = listOf("wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net", "wss://relay.minibits.cash")
+        val FALLBACK_RELAYS = listOf("wss://relay.damus.io", "wss://relay.primal.net", "wss://relay.minibits.cash")
 
         /** At most this many relays for one payment, and this long on each. */
         const val MOST_RELAYS = 5

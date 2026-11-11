@@ -83,7 +83,8 @@ function pageActions() {
   const add = (name, where) => { if (!found.has(name)) found.set(name, where); };
   for (const f of ['foxy-wallet.js', 'foxy-tor-gate.js', 'foxy-send-progress.js', 'foxy-receive-progress.js', 'foxy-move-progress.js', 'index.html']) {
     const src = fs.readFileSync(path.join(WEB, f), 'utf8');
-    for (const m of src.matchAll(/(?:bridgeAsk|nativeJson|bridgeSeed)\(\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
+    // tillAsk posts {action, id: the cashier code's id} (08d-till.js), the code's id standing for the request's
+    for (const m of src.matchAll(/(?:bridgeAsk|nativeJson|bridgeSeed|tillAsk)\(\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
     for (const m of src.matchAll(/(?:bridgeAsk|nativeJson)\(\s*[A-Za-z_]+\s*\?\s*'([A-Za-z][A-Za-z0-9]*)'\s*:\s*'([A-Za-z][A-Za-z0-9]*)'/g)) { add(m[1], f); add(m[2], f); }
     for (const m of src.matchAll(/action:\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
   }
@@ -122,7 +123,10 @@ test('every push the contract names is defined by the shipped page', () => {
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
   // Pushes the app puts on the wallet at boot rather than the wallet declaring them
   // (build/app/06-wallet-boot-and-restore.js), each with the assignment index.html ships.
-  const SET_BY_APP = { _cardTapped: /W\._cardTapped = \(\) => this\.cardTapped\(\);/ };
+  const SET_BY_APP = {
+    _cardTapped: /W\._cardTapped = \(\) => this\.cardTapped\(\);/,
+    _arrived: /W\._arrived = \(kind, code\) => this\.arrived\(kind, code\);/,
+  };
   for (const e of CONTRACT.filter((x) => x.kind === 'push' || x.kind === 'read')) {
     if (e.name in SET_BY_APP) {
       assert.match(html, SET_BY_APP[e.name], e.name + ' is put on FoxyWallet by the app in index.html');
@@ -136,6 +140,10 @@ test('every push the contract names is defined by the shipped page', () => {
   }
   assert.match(gate, /window\.__foxyBluetoothAnswer = function/);
   assert.match(wallet, /window\.__foxyUptime/);
+  // the globals the page defines or reads that Build 26 added: the keyboard's (the app's, while it watches), and two a debug build sets
+  assert.match(html, /window\.__foxyKeyboard = \(h\) =>/);
+  assert.match(wallet, /window\.__foxyRequestIdHosts/);
+  assert.match(wallet, /win\.__foxyFirstDepth/);
 });
 
 test('against the iOS source: the contract lists exactly the actions FoxyBridge.handlers serves', { skip: !IOS && 'FOXY_IOS_REF not set' }, () => {

@@ -80,6 +80,8 @@ object Tor : TorRoute, OnionServices {
         m.onChange = { onChange?.invoke() }
         machine = m
         Route.tor = this
+        // any host answering through the route: Tor carries, so the second stage of torRebuild is off for this return
+        Route.onHostAnswered = { main.post { machine?.hostAnswered() } }
         NetworkKind.onChange = { kind ->
             main.post {
                 machine?.networkWent(kind != "none")
@@ -101,6 +103,23 @@ object Tor : TorRoute, OnionServices {
     /** Foxy is back after `awayS` seconds. Main thread. */
     fun resumed(awayS: Long) {
         machine?.resumed(awayS)
+    }
+
+    /**
+     * `torRebuild` (FoxyBridge.swift `handleTorRebuild`): [TorMachine.silentAskings]
+     * on the main looper, `done` there with its words; "no control link" with no Tor.
+     */
+    fun silentAskings(count: Int, moneyOut: Boolean, done: (String) -> Unit) {
+        main.post { done(machine?.silentAskings(count, moneyOut) ?: TorReturn.Rebuild.Answer.NO_LINK.words) }
+    }
+
+    /** Tor is on its way up ([TorMachine.onItsWay]). Main thread. */
+    val onItsWay: Boolean get() = machine?.onItsWay == true
+
+    /** `then` on the main looper once Tor is up, or after `withinMs` ([TorMachine.whenUp]). Main thread. */
+    fun whenUp(withinMs: Long, then: () -> Unit) {
+        val m = machine ?: return then()
+        m.whenUp(withinMs, then)
     }
 
     /** An onion address for the inbox ([TorMachine.addOnion]); `done` on the main looper. Any thread. */
@@ -349,5 +368,13 @@ internal class JtorctlControl(
 
     override fun delOnion(serviceId: String) {
         call(10_000, Unit, {}) { link.delOnion(serviceId) }
+    }
+
+    /* jtorctl writes `SIGNAL <name>` and throws on anything but 250, which answers false. */
+    override fun signal(name: String, timeoutMs: Long, done: (Boolean) -> Unit) {
+        call(timeoutMs, false, done) {
+            link.signal(name)
+            true
+        }
     }
 }

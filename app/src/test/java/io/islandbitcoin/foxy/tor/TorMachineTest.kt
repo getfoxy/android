@@ -774,4 +774,185 @@ class TorMachineTest {
         assertEquals(listOf("DiscardPK", "Detach"), TorOnion.FLAGS)
         assertEquals("127.0.0.1:40123", TorOnion.target(40123))
     }
+
+    // MARK: Build 26's return: torRebuild, the young set-up, the onion that waits
+
+    /** Up, put away, back: the return that arms the page's count (TorService.swift:531). */
+    private fun upAgainAfterAReturn(m: TorMachine = connected()): TorMachine {
+        circuit(m)
+        m.backgrounded { }
+        sched.drain()
+        m.resumed(40)
+        sched.drain()
+        circuit(m)
+        assertTrue(m.isRunning)
+        return m
+    }
+
+    @Test
+    fun threeUnansweredAfterAReturnAskTorForNewCircuitsOnceAndTouchNothingElse() {
+        val m = connected()
+        circuit(m)
+        assertEquals("never before a return", "not after a return", m.silentAskings(5, moneyOut = false))
+        upAgainAfterAReturn(m)
+        val confs = control.setConfs.size
+        val port = m.socksPort
+        assertEquals("counted", m.silentAskings(2, moneyOut = false))
+        assertTrue(control.signals.isEmpty())
+        assertEquals("rebuilding", m.silentAskings(3, moneyOut = false))
+        sched.drain()
+        assertEquals("SIGNAL NEWNYM, once", listOf("NEWNYM"), control.signals)
+        assertEquals("no restart: the network was not switched, no setting changed", confs, control.setConfs.size)
+        assertTrue("still up, on the same listener", m.isRunning)
+        assertEquals(port, m.socksPort)
+        // once asked on this return, the second stage answers: one more counted, not yet three
+        assertEquals("counted after new circuits", m.silentAskings(1, moneyOut = false))
+        assertEquals("NEWNYM once per return", 1, control.signals.size)
+    }
+
+    @Test
+    fun aSecondReturnWithinAMinuteIsNotAskedAgainAndAfterAMinuteIs() {
+        val m = upAgainAfterAReturn()
+        assertEquals("rebuilding", m.silentAskings(3, moneyOut = false))
+        sched.advance(10_000)
+        upAgainAfterAReturn(m)
+        assertEquals("asked a moment ago", m.silentAskings(3, moneyOut = false))
+        sched.advance(TorReturn.REBUILD_COOL_DOWN_MS)
+        assertEquals("rebuilding", m.silentAskings(3, moneyOut = false))
+        sched.drain()
+        assertEquals(listOf("NEWNYM", "NEWNYM"), control.signals)
+    }
+
+    @Test
+    fun notUpOrParkedThereIsNoLinkToAskOnAndNothingIsUsedUp() {
+        val m = upAgainAfterAReturn()
+        m.statusEvent("NOTICE CIRCUIT_NOT_ESTABLISHED REASON=CLOCK_JUMPED")
+        assertFalse(m.isRunning)
+        assertEquals("no control link", m.silentAskings(3, moneyOut = false))
+        assertTrue(control.signals.isEmpty())
+        circuit(m)
+        assertEquals("the asking was not used up", "rebuilding", m.silentAskings(3, moneyOut = false))
+    }
+
+    @Test
+    fun afterNewCircuitsThreeMoreWithinTwentySecondsSwitchTheNetworkOffAndOnOnce() {
+        val m = upAgainAfterAReturn()
+        sched.advance(TorReturn.RESTART_COOL_DOWN_MS)
+        assertEquals("rebuilding", m.silentAskings(3, moneyOut = false))
+        sched.drain()
+        val offs = networkOffs()
+        assertEquals("counted after new circuits", m.silentAskings(4, moneyOut = false))
+        assertEquals("counted after new circuits", m.silentAskings(5, moneyOut = false))
+        assertEquals("a swap is out: not cut", "money in flight", m.silentAskings(6, moneyOut = true))
+        assertEquals(offs, networkOffs())
+        assertEquals("restarting", m.silentAskings(7, moneyOut = false))
+        sched.drain()
+        assertEquals("the network off and on, once", offs + 1, networkOffs())
+        assertEquals("0", control.last("DisableNetwork"))
+        assertEquals("already restarted on this return", m.silentAskings(8, moneyOut = false))
+        sched.drain()
+        assertEquals(offs + 1, networkOffs())
+    }
+
+    @Test
+    fun aHostAnsweringSinceTheReturnKeepsTheNetworkOn() {
+        val m = upAgainAfterAReturn()
+        sched.advance(TorReturn.RESTART_COOL_DOWN_MS)
+        assertEquals("rebuilding", m.silentAskings(3, moneyOut = false))
+        m.hostAnswered()
+        val offs = networkOffs()
+        repeat(4) { assertEquals("a host answered since the return", m.silentAskings(4 + it, moneyOut = false)) }
+        sched.drain()
+        assertEquals(offs, networkOffs())
+    }
+
+    @Test
+    fun aRecentNetworkOffAndOnOfAnyCauseHoldsTheSecondStageBack() {
+        val m = upAgainAfterAReturn()
+        sched.advance(TorReturn.RESTART_COOL_DOWN_MS)
+        assertEquals("rebuilding", m.silentAskings(3, moneyOut = false))
+        m.silentAskings(4, false)
+        m.silentAskings(5, false)
+        assertEquals("restarting", m.silentAskings(6, false))
+        sched.drain()
+        // the next return, a minute on: new circuits again, but the network was switched a moment ago
+        sched.advance(TorReturn.REBUILD_COOL_DOWN_MS)
+        upAgainAfterAReturn(m)
+        assertEquals("rebuilding", m.silentAskings(3, false))
+        m.silentAskings(4, false)
+        m.silentAskings(5, false)
+        assertEquals("Tor's connections started again a moment ago", m.silentAskings(6, false))
+    }
+
+    @Test
+    fun aReturnLeavesASetUpBegunMomentsAgoThatIsStillMovingAlone() {
+        val m = connected()
+        m.start() // a set-up, not ready, not parked
+        sched.drain()
+        val offs = networkOffs()
+        // away five seconds, Tor reporting steps all the while: left to finish
+        sched.advance(2_000)
+        m.statusEvent("NOTICE BOOTSTRAP PROGRESS=40 TAG=loading_descriptors SUMMARY=\"Loading\"")
+        m.resumed(5)
+        sched.drain()
+        assertEquals("not started over", offs, networkOffs())
+        // quiet for three seconds: set up again
+        sched.advance(TorReturn.MOVING_WITHIN_MS)
+        m.resumed(5)
+        sched.drain()
+        assertEquals(offs + 1, networkOffs())
+    }
+
+    @Test
+    fun anUpRouteBroughtBackMomentsAgoIsLeftAloneHoweverLongTheTimeAway() {
+        val m = upAgainAfterAReturn()
+        val n = control.setConfs.size
+        // not parked this time (Foxy came back while it waited for money), away 45 s, brought back 10 s ago
+        sched.advance(10_000)
+        m.resumed(45)
+        sched.drain()
+        assertEquals(n, control.setConfs.size)
+        assertTrue(m.isRunning)
+        // brought back long ago: set up again
+        sched.advance(TorReturn.UP_LEFT_ALONE_MS)
+        m.resumed(45)
+        sched.drain()
+        assertTrue(control.setConfs.size > n)
+    }
+
+    @Test
+    fun torOnItsWayIsWaitedForAndOneThatIsNotIsNot() {
+        val m = machine()
+        m.start()
+        assertTrue("launched, not up: on its way", m.onItsWay)
+        var then = 0
+        m.whenUp(TorReturn.ONION_WAITS_FOR_TOR_MS) { then++ }
+        assertEquals(0, then)
+        m.controlReady(control)
+        sched.drain()
+        circuit(m)
+        sched.advance(250)
+        assertEquals("called once Tor is up", 1, then)
+        assertFalse(m.onItsWay)
+        // parked: not on its way, so at once
+        m.backgrounded { }
+        sched.drain()
+        assertFalse(m.onItsWay)
+        m.whenUp(TorReturn.ONION_WAITS_FOR_TOR_MS) { then++ }
+        assertEquals(2, then)
+    }
+
+    @Test
+    fun torThatNeverComesUpIsWaitedForTenSecondsAndNoLonger() {
+        val m = machine()
+        m.start()
+        var then = 0
+        m.whenUp(TorReturn.ONION_WAITS_FOR_TOR_MS) { then++ }
+        sched.advance(TorReturn.ONION_WAITS_FOR_TOR_MS - 250)
+        assertEquals(0, then)
+        sched.advance(250)
+        assertEquals(1, then)
+        sched.advance(5_000)
+        assertEquals("once", 1, then)
+    }
 }

@@ -227,8 +227,8 @@ class CardSessionTest {
             val id = ask("cardSend", if (bad == null) emptyMap() else mapOf("apdu" to bad))
             assertEquals("$bad", null to CardBridge.NOT_A_COMMAND, reply(id))
         }
-        // locking, SET_TAG, the PIN's limit, another class, a payment card's record, another applet
-        for (refused in listOf("b0500000de", "b05200000100", "b033000004000000ff", "8011000004", "00b2010c00", "00a4040007a0000000041010")) {
+        // locking, SET_TAG, the signed time (gone with Build 26), another class, a payment card's record, another applet
+        for (refused in listOf("b0500000de", "b05200000100", "b03500000601020304000000", "8011000004", "00b2010c00", "00a4040007a0000000041010")) {
             assertEquals(refused, null to CardBridge.NOT_FOXYS, reply(ask("cardSend", mapOf("apdu" to refused))))
         }
         assertEquals("nothing refused was carried", carriedBefore, link.carried.size)

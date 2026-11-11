@@ -23,8 +23,9 @@ import java.text.BreakIterator
  * only: the page moves to 2.0 in getfoxy/iOS, and the v0.1.3 re-pin to it takes
  * [FOXY_APPLET] out. The gate does not tell the two apart after the choosing:
  * both are this app's applets, the instructions are one list, and an applet
- * answers 6D00 to one it does not have (REFRESH, 53, on a 1.x card; 20 and 35
- * on a 2.0 card), as the card's own runtime does for any other.
+ * answers 6D00 to one it does not have (20 on a 2.0 card; 53 on a 1.x card of
+ * software before 1.21), as the card's own runtime does for any other. getfoxy/iOS
+ * at Build 26 still chooses only [FOXY_APPLET]: it has not moved to 2.0.
  *
  * Nothing here touches NFC, so the JVM tests hold it to its rules (CardGateTest).
  */
@@ -54,42 +55,45 @@ object CardGate {
 
     /**
      * The instructions the page uses, and no others the applet has: thirty-two,
-     * CardGate.swift's thirty-one at 8df0bb1 and REFRESH (53) of protocol 2.0
-     * (cashu-javacard DECISIONS.md D20: the owner's proof over a block header,
-     * which renews the daily window's rollover budget). The page at the pin does
-     * not send 53 yet; the 2.0 page will, and the gate carries it now so that
-     * the re-pin moves the page alone.
+     * CardGate.swift's thirty-two at 34b338a (Build 26) byte for byte. 53 is one
+     * of them twice over: under Foxy's own applet the card's own change loaded
+     * (card software 1.21, and under another key with the PIN, 1.22), and under
+     * protocol 2.0's REFRESH (cashu-javacard DECISIONS.md D20: the owner's proof
+     * over a block header, which renews the daily window's rollover budget). The
+     * gate passes the byte either way; the applet chosen says what it means.
      *
-     * Protocol 2.0 adds no other instruction. It drops two the pinned page still
-     * sends to old cards, 20 and 35, which a 2.0 card answers 6D00; they stay
-     * until a page that does not send them is pinned. Two take longer data in
+     * Protocol 2.0 adds no other instruction. It drops one the pinned page still
+     * sends to old cards, 20, which a 2.0 card answers 6D00; it stays until a
+     * page that does not send it is pinned. 35 (SET_TIME, cards of software 1.14
+     * and before) left with Build 26: the page sends it no more. Two take longer data in
      * 2.0, both still short commands within [LONGEST], so nothing here reads
      * their lengths: SET_OWNER (43) may carry an 80-byte block header after the
      * 65-byte key, and the owner's SET_LIMIT (34) a thirteenth byte, the
      * rollover budget.
      *
-     * Three the applet has stay out, because the page does not send them, so the
+     * Two the applet has stay out, because the page does not send them, so the
      * phone will not carry them for a page that had been got at: the count of
-     * proofs (12); the limit set with the PIN (33), the form for a card that has
-     * no owner, where the page sends the owner's form (34); and locking a card
-     * for good (50).
+     * proofs (12), and locking a card for good (50). The limit set with the PIN
+     * (33), the form for a card that has no owner, came in with Build 26: the
+     * page sends it for the holder's two numbers at a card's set-up (1.21).
      *
      * The card's spec does not agree with this list, and not in one place only.
      * FOXY-CARD-SPEC.md section 7 (getfoxy/card docs/FOXY-CARD-SPEC.md:1070-1072)
      * gives the phone's gate as 01 10 11 13 14 15 16 20 30 31 32 34 36 37 40 41
      * 42 43 44 45, and 52 and 1A besides. Against that list this one, which is
-     * CardGate.swift's byte for byte, differs in eleven:
-     * - ten carried here that section 7 does not name: 17, 18, 19, 22, 23, 24,
-     *   25, 26, 35, and 51 (RESET_CARD, which the spec's section 5.6a describes
-     *   but section 7 leaves out). The page sends every one of them, so a gate
+     * CardGate.swift's byte for byte, differs in twelve (counted at Build 26):
+     * - eleven carried here that section 7 does not name: 17, 18, 19, 22, 23, 24,
+     *   25, 26, 33, 51 (RESET_CARD, which the spec's section 5.6a describes but
+     *   section 7 leaves out) and 53. The page sends every one of them, so a gate
      *   without one would break that flow;
      * - one section 7 names that is not carried here: SET_TAG (52, card
      *   software 1.19). The page at the pinned commit does not send it, and
      *   CardGate.swift does not carry it.
      * Section 7 is stale against iOS, and getfoxy/iOS and getfoxy/card are to
      * settle the whole set, not SET_TAG alone. Until they do, Android follows
-     * iOS and adds or drops nothing on its own (CardGateTest pins the 31, and
-     * 52 out), but for 53, which is 2.0's and which iOS's 2.0 page sends.
+     * iOS and adds or drops nothing on its own (CardGateTest pins the set, and
+     * 52 out). Since Build 26 the set is iOS's exactly; only the applet 2.0
+     * chooses (CASHUCARD) is Android's own.
      */
     val INSTRUCTIONS: Set<Int> = setOf(
         0x01, 0x10, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, // what it is, its key, what it holds, proof it is the card, its record, which pieces it holds
@@ -100,16 +104,16 @@ object CardGate {
         0x22, 0x23, 0x24, 0x25, // one signature for a payment: its pieces, its outputs, the signature, and the last one again
         0x26, // one output of a payment's change, which the card makes for itself (software 1.12)
         0x30, 0x31, 0x32, // write a piece, free used places, its record
-        0x34, // set the card's daily limit (the owner's proof, no PIN)
-        0x35, // tell a card of software 1.14 and before the time, signed (CardTime.kt)
+        0x33, // the holder's limits under the PIN, on a card with no owner (software 1.21): its set-up's two numbers
+        0x34, // set the card's limits (the owner's proof, no PIN)
         0x36, // show a card of software 1.15 and on a Bitcoin block header: its clock is the time in the newest it has taken
         0x37, // tell a card of 1.15 and on this phone's own time, a note it keeps for the tap and trusts for nothing
         0x40, 0x41, 0x42, // its PIN: check, set, change
         0x43, // give it its owner key, or change it
         0x44, // a nonce to answer with the owner's proof
         0x45, // the owner's grant to load, in this tap, with no PIN
-        0x51, // reset the card to what it was in its packet (software 1.17), under the owner's proof
-        0x53, // REFRESH (2.0): the owner's proof over a block header; the daily window may roll again (D20)
+        0x51, // reset the card to what it was in its packet (software 1.17), under the owner's proof; or (P1 = 1, 1.22) give up one opening of its change
+        0x53, // the card's own change loaded (1.21; under another key with the PIN, 1.22); and under 2.0's applet REFRESH, the owner's proof over a block header (D20)
     )
 
     /** A short command at its longest: four of header, a length, 255 of data and the length expected back. */

@@ -1,7 +1,7 @@
 'use strict';
-/* flows-card.test.js — the Flashcard: owner key, signed time, session, and tap.
+/* flows-card.test.js — the Flashcard: owner key, session, and tap.
  *
- * A card's owner key, proofs and signed time (ENG-666); the card session through
+ * A card's owner key and proofs (ENG-666; the signed time left with Build 26); the card session through
  * the gate (ENG-667); the tap and card doors with no radio; and a card held to the
  * phone, `_cardTapped` (ENG-668). A P2 host may serve none of it.
  *
@@ -16,13 +16,13 @@ const { record, seen, flow, askAsPage, fundedWallet } = require('../lib/flows');
 
 record(__filename);
 
-test('P3 (ENG-666): a card\'s owner key, its proofs and the signed time are answered as the page\'s card code takes them', async () => {
+test('P3 (ENG-666): a card\'s owner key and its proofs are answered as the page\'s card code takes them', async () => {
   // The fake phone holds abandon … about, the first case of the iOS vectors; its card key is secp256k1's G.
   const V = require('../../app/src/test/resources/fixtures/card-owner-vectors.json');
   const CardOwner = require('../lib/card-owner');
   const c = V.cases[0];
   const nonce = '000102030405060708090a0b0c0d0e0f';
-  const s = await boot({ seed: true, tor: 'up', phase: 'P3', nowMs: () => 1800000000250 });
+  const s = await boot({ seed: true, tor: 'up', phase: 'P3' });
   try {
     await s.until(() => s.W.connected === true, 30000, 'the page to connect to its default mint');
     // cardOwnerPub: { key } → { pub }, which the page takes only as 04 and 128 hex
@@ -30,18 +30,16 @@ test('P3 (ENG-666): a card\'s owner key, its proofs and the signed time are answ
     assert.match(pub, /^04[0-9a-f]{128}$/);
     assert.equal(pub, c.pub, 'the iPhone\'s owner key for the same words and card');
     // cardProof: { key, label, nonce, value } → { sig }, which the page takes as 8 to 72 bytes of hex
-    for (const [label, value] of [['change-pin', '31323334'], ['set-limit', '000186a0'], ['set-owner', '04' + 'ab'.repeat(64)], ['load', ''], ['reset', '']]) {
+    // a new owner key that is a point on P-256 (iOS refuses any other since Build 26), and the let-go of an opening of change (1.22)
+    for (const [label, value] of [['change-pin', '31323334'], ['set-limit', '000186a0'], ['set-owner', c.pub], ['load', ''], ['reset', ''], ['reset', '05']]) {
       const sig = JSON.parse(await askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label, nonce, value: String(value || '') })).sig;
       assert.match(sig, /^(?:[0-9a-f]{2}){8,72}$/);
       assert.ok(CardOwner.verify(pub, CardOwner.message(label, Buffer.from(nonce, 'hex'), Buffer.from(value, 'hex')), sig), label + ' verifies against the owner key');
     }
     await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'lock', nonce, value: '' }), /^Error: bad request$/, 'LOCK_CARD is never signed');
-    // cardTold: {} → { time, sig }, a whole number of seconds the card checks against the page's own time key
-    const told = JSON.parse(await askAsPage(s, 'cardTime', {}));
-    assert.equal(told.time, 1800000000);
-    assert.match(told.sig, /^(?:[0-9a-f]{2}){8,72}$/);
-    assert.ok(CardOwner.verify(s.W.cardTimeKey, CardOwner.timeMessage(told.time), told.sig), 'the page\'s CARD_TIME_KEY takes it');
-    for (const a of ['cardOwnerKey', 'cardOwnerSign', 'cardTime']) assert.ok(s.host.asked.get(a) > 0, a + ' asked of the P3 host');
+    // the keeper's yes (cardOwnerApprove, Build 26) is LATER on Android: its stub declines, before any card is held up
+    await assert.rejects(askAsPage(s, 'cardOwnerApprove', { label: 'change-pin', value: '31323334' }), /^Error: Nothing was changed on the card\.$/);
+    for (const a of ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove']) assert.ok(s.host.asked.get(a) > 0, a + ' asked of the P3 host');
     await s.settle(300);
   } finally {
     const violations = s.violations();
@@ -54,8 +52,8 @@ test('P3 (ENG-666): a card\'s owner key, its proofs and the signed time are answ
 test('the card actions on a P2 host are a violation: Android serves them from P3 (ENG-666)', async () => {
   const s = await boot({ seed: true, tor: 'up', phase: 'P2' });
   try {
-    await assert.rejects(askAsPage(s, 'cardTime', {}), /Unknown action: cardTime/);
-    assert.ok(s.host.violations.some((v) => v.kind === 'unserved' && v.detail.includes('cardTime')));
+    await assert.rejects(askAsPage(s, 'cardOwnerKey', { key: '02' + '11'.repeat(32) }), /Unknown action: cardOwnerKey/);
+    assert.ok(s.host.violations.some((v) => v.kind === 'unserved' && v.detail.includes('cardOwnerKey')));
   } finally {
     s.close();
   }
@@ -95,7 +93,7 @@ test('P3 (ENG-667): a card is set up, loaded, read and paid from through the car
     const paid = await tap((link) => W.cardPay(link, { sats: 300, pin: '1234', hold: true }));
     assert.equal(paid.sats, 300);
     assert.equal(card.balance(), 700, 'what left the card is what was paid');
-    // what native saw: every command carried was the applet's choosing or one of its 31, after the choosing
+    // what native saw: every command carried was the applet's choosing or one of its 32, after the choosing
     const carried = s.host.cardCarried;
     assert.ok(carried.length > 20, carried.length + ' commands carried');
     let chosen = false;
@@ -104,7 +102,7 @@ test('P3 (ENG-667): a card is set up, loaded, read and paid from through the car
       assert.ok(c === 'select' || (chosen && CardHost.INSTRUCTIONS.has(c)), hex.slice(0, 12) + ' went through the gate');
       if (c === 'select') chosen = true;
     }
-    assert.ok(!carried.some((h) => /^b052/.test(h) || /^b050/.test(h) || /^b033/.test(h)), 'no SET_TAG, lock or PIN-form limit reached the card');
+    assert.ok(!carried.some((h) => /^b052/.test(h) || /^b050/.test(h) || /^b035/.test(h)), 'no SET_TAG, lock or SET_TIME reached the card');
     const sheet = s.host.cardSheet;
     assert.equal(sheet.filter((l) => l.startsWith('begin: ')).length, 4, 'four sheets: ' + sheet.join(' | '));
     assert.equal(sheet.filter((l) => l.startsWith('connected: Reading the card')).length, 4, 'each told connected');

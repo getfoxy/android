@@ -123,6 +123,9 @@ class FoxyServices(context: Context) {
         prompts = prompts,
         send = { request, circuit, done -> Route.start(request, circuit, done)?.let { call -> { call.cancel() } } },
         after = after,
+        silentAskings = { count, moneyOut, done -> Tor.silentAskings(count, moneyOut, done) },
+        torComing = { Tor.onItsWay },
+        whenTorUp = { ms, then -> Tor.whenUp(ms, then) },
     )
 
     /**

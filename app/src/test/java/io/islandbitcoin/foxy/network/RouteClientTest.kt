@@ -165,6 +165,20 @@ class RouteClientTest {
         assertEquals("/v1/keysets", second.path)
     }
 
+    /** `httpsPost` (Route.swift:118-124): a request that is never sent on gets the redirect itself, even on its own host, and the POST is sent once. */
+    @Test
+    fun aRequestThatIsNeverSentOnGetsTheRedirectEvenOnItsOwnHost() {
+        for (code in listOf(301, 302, 303, 307, 308)) {
+            mint.enqueue(MockResponse().setResponseCode(code).setHeader("Location", "/thanks").setBody("moved"))
+            val a = send(RouteRequest(url("/pay"), "POST", mapOf("Content-Type" to "application/json"), "{}".toByteArray(), followRedirects = false))
+            assertEquals("$code is the answer", code, (a as RouteAnswer.Done).status)
+            assertEquals("moved", a.text)
+            assertEquals("the address asked, not the one it pointed to", "/pay", a.url.encodedPath)
+        }
+        assertEquals("one POST each, and no GET after any of them", 5, mint.requestCount)
+        repeat(5) { assertEquals("POST", mint.takeRequest().method) }
+    }
+
     @Test
     fun aMethodOtherThanGetOrPostCannotBeMade() {
         for (m in listOf("PUT", "DELETE", "PATCH", "get", "")) {
@@ -278,5 +292,36 @@ class RouteClientTest {
         assertFalse("a later hop's failure is never 'before the request'", (a as RouteAnswer.Failed).beforeRequest)
         assertEquals("the swap reached the mint once", 1, mint.requestCount)
         assertEquals("and the second hop was refused by Tor", 2, socks.handshakes.size)
+    }
+
+    /**
+     * A host that answered, whatever it said, is told on (Route.swift:171-179): Tor
+     * carries, so torRebuild's second stage is off for this return. A request Tor
+     * never carried tells nothing.
+     */
+    @Test
+    fun aHostThatAnsweredIsToldOnAndAFailureIsNot() {
+        val heard = java.util.concurrent.atomic.AtomicInteger(0)
+        val was = Route.onHostAnswered
+        Route.onHostAnswered = { heard.incrementAndGet() }
+        Route.openDoor()
+        try {
+            // each on a label of its own, so the second dials Tor again rather than ride the first one's connection
+            fun start(label: String): RouteAnswer {
+                val got = AtomicReference<RouteAnswer>()
+                val done = CountDownLatch(1)
+                assertTrue(Route.start(RouteRequest(url("/v1/keys")), label) { got.set(it); done.countDown() } != null)
+                assertTrue(done.await(20, TimeUnit.SECONDS))
+                return got.get()
+            }
+            mint.enqueue(MockResponse().setResponseCode(503).setBody("busy"))
+            assertEquals(503, (start("0123456789abcdef") as RouteAnswer.Done).status)
+            assertEquals("a 503 is a host answering", 1, heard.get())
+            socks.refuseNext = 1
+            assertTrue(start("fedcba9876543210") is RouteAnswer.Failed)
+            assertEquals("a stream Tor refused is no host answering", 1, heard.get())
+        } finally {
+            Route.onHostAnswered = was
+        }
     }
 }
