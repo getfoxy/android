@@ -6,6 +6,7 @@ import io.islandbitcoin.foxy.bridge.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -414,17 +415,30 @@ class SeedActionsTest {
 
     private fun bytes(hex: String): ByteArray = Bytes.fromHex(hex) ?: ByteArray(0)
 
-    /** A request of each label with a value of the shape it takes. */
+    /** The lock-key index a sample record's refund key is taken at. */
+    private val refundIndex = 3L
+
+    /**
+     * The refund key a record must carry since Build 26: this phone's own lock key at [refundIndex]
+     * for the seed the vault holds now (any 33 bytes when it holds none).
+     */
+    private fun refundKey(): String = vault.words?.let { Bytes.hex(P2PK.publicKeys(NUT13.seed(it), refundIndex, 1).single()) } ?: ("02" + "22".repeat(32))
+
+    /**
+     * A request of each label with a value of the shape it takes. Since Build 26 a new owner key is a point on
+     * P-256 (P-256's generator here; it was 04 and 64 bytes of ab, no point), and a record's refund key is this
+     * phone's lock key at [refundIndex], which the request names.
+     */
     private fun sampleValue(label: CardOwner.Label): String = when (label) {
         CardOwner.Label.CHANGE_PIN -> "31323334"
         CardOwner.Label.SET_LIMIT -> "000186a0"
-        CardOwner.Label.SET_OWNER -> "04" + "ab".repeat(64)
-        CardOwner.Label.SET_CARD -> "01" + "02" + "22".repeat(32) + "04" + "33".repeat(64) + "03" + "6d6d6d"
+        CardOwner.Label.SET_OWNER -> "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"
+        CardOwner.Label.SET_CARD -> "01" + refundKey() + "04" + "33".repeat(64) + "03" + "6d6d6d"
         CardOwner.Label.LOAD, CardOwner.Label.RESET -> ""
     }
 
     private fun sampleRequest(label: CardOwner.Label, key: String? = null) =
-        CardOwner.SignRequest(bytes(key ?: cardKey), label, nonceBytes, bytes(sampleValue(label)))
+        CardOwner.SignRequest(bytes(key ?: cardKey), label, nonceBytes, bytes(sampleValue(label)), if (label == CardOwner.Label.SET_CARD) refundIndex else null)
 
     @Suppress("UNCHECKED_CAST")
     private fun fixtureCases(): List<Map<String, Any?>> = (TestSupport.fixture("card-owner-vectors.json") as Map<String, Any?>)["cases"] as List<Map<String, Any?>>
@@ -531,11 +545,47 @@ class SeedActionsTest {
                 val n = s.getValue("nonce")
                 val request = CardOwner.signRequest(mapOf("key" to card, "label" to label, "nonce" to n, "value" to value))
                 assertTrue("case $index $label", request != null)
-                assertTrue("case $index $label", verifies(ownerSig(request!!), c["pub"] as String, label, n, value))
+                if (label == "set-card") {
+                    // Build 26: the fixture's record sends its money back to the card's own key, not this phone's lock key, so the
+                    // phone declines it (SeedActions.swift `cardOwnerSign`); the signature itself is still Node's, made here directly
+                    assertEquals("case $index: a record whose refund key is not this phone's", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(request!!, env)).error)
+                    val sig = Bytes.hex(CardOwner.signature(request, NUT13.seed(words)))
+                    assertTrue("case $index $label", verifies(sig, c["pub"] as String, label, n, value))
+                } else {
+                    assertTrue("case $index $label", verifies(ownerSig(request!!), c["pub"] as String, label, n, value))
+                }
                 checked++
             }
         }
         assertEquals(12, checked)
+    }
+
+    /**
+     * Build 26 (SeedActions.swift `cardOwnerSign`): a record is signed only when the key its money goes back to is this
+     * phone's lock key at the index the request names; any other key, or no index, is declined, and a new owner key
+     * that is no point on P-256 is a bad request before the seed is read.
+     */
+    @Test
+    fun aRecordIsSignedOnlyWithThisPhonesRefundKeyAndANewOwnerIsAPoint() {
+        vault.words = TestSupport.ABANDON_ABOUT
+        val good = sampleRequest(CardOwner.Label.SET_CARD)
+        assertNotNull("this phone's lock key at the index named", ownerSig(good))
+        fun record(index: Long?, refund: String) = CardOwner.SignRequest(cardKeyBytes, CardOwner.Label.SET_CARD, nonceBytes,
+            bytes("01" + refund + "04" + "33".repeat(64) + "03" + "6d6d6d"), index)
+        val before = vault.reads
+        assertEquals("no index", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(null, refundKey()), env)).error)
+        assertEquals("declined before the seed is read", before, vault.reads)
+        assertEquals("another index", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(refundIndex + 1, refundKey()), env)).error)
+        assertEquals("another key", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(refundIndex, "02" + "22".repeat(32)), env)).error)
+        assertEquals("the card's own key", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(refundIndex, cardKey), env)).error)
+        // another seed's lock key at that index is not this phone's
+        val theirs = Bytes.hex(P2PK.publicKeys(NUT13.seed(TestSupport.SAVED), refundIndex, 1).single())
+        assertEquals(CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(refundIndex, theirs), env)).error)
+        val reads = vault.reads
+        val notAPoint = CardOwner.SignRequest(cardKeyBytes, CardOwner.Label.SET_OWNER, nonceBytes, bytes("04" + "ab".repeat(64)))
+        assertTrue("the shape alone passes", notAPoint.isWellFormed)
+        assertEquals("bad request", run(SeedActions.cardOwnerSign(notAPoint, env)).error)
+        assertEquals("refused before the seed is read", reads, vault.reads)
     }
 
     @Test

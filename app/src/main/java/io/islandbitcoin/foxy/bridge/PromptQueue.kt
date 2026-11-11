@@ -16,14 +16,27 @@ data class Prompt(
     val yes: String,
     /** The yes is the dangerous choice (iOS `.destructive`). */
     val destructive: Boolean,
-)
+    /**
+     * The yes button takes no tap for this long after the dialog is up (0: at once), so
+     * a tap the page timed to land where the dialog appears cannot land on the yes.
+     */
+    val armAfterMs: Long = 0,
+) {
+    companion object {
+        /** How long a card question's yes waits before it takes a tap. */
+        const val ARM_AFTER_MS = 600L
+    }
+}
 
 /**
  * Every yes-or-no Foxy asks in a native dialog, one at a time
  * (Foxy/Bridge/NativePrompts.swift, audit I3): allowing a new host, continuing
  * without Tor, and (P3) replacing or deleting the seed. Each waits its turn; a
  * dialog gone without an answer (Back, a tap outside, the activity going) is a
- * no; with nothing to show it on, the answer is no. Main thread only.
+ * no; with nothing to show it on, the answer is no. A touch that comes through
+ * another window over the dialog is dropped (`filterTouchesWhenObscured`), and a
+ * prompt with [Prompt.armAfterMs] takes no yes until it has been up that long.
+ * Main thread only.
  *
  * How a prompt is shown is passed in, so the JVM tests run the queue with no
  * Android drawing anything.
@@ -120,6 +133,8 @@ class PromptQueue(private val show: Show) {
             dialog.setCanceledOnTouchOutside(true)
             // a dialog is a window of its own: as secure as the activity's (S19)
             dialog.window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+            // a touch that came through another app's window over the dialog is dropped, not taken as an answer
+            dialog.window?.decorView?.filterTouchesWhenObscured = true
             dialog.setOnDismissListener {
                 if (showing === dialog) showing = null
                 if (!said) {
@@ -130,7 +145,15 @@ class PromptQueue(private val show: Show) {
             try {
                 dialog.show()
                 // the buttons exist once it is shown; no on the left, yes on the right, as iOS's Cancel and its yes
-                dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.setTextColor(a.getColor(yesColour(prompt)))
+                val yes = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+                yes?.setTextColor(a.getColor(yesColour(prompt)))
+                yes?.filterTouchesWhenObscured = true
+                dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.filterTouchesWhenObscured = true
+                if (yes != null && prompt.armAfterMs > 0) {
+                    // a tap already on its way when the dialog appears lands on nothing
+                    yes.isEnabled = false
+                    yes.postDelayed({ yes.isEnabled = true }, prompt.armAfterMs)
+                }
                 showing = dialog
             } catch (e: RuntimeException) {
                 // the window it was to sit on is gone

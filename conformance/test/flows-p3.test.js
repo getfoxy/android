@@ -66,11 +66,11 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
     await s.settle(800);
   });
   const p3 = CONTRACT.filter((e) => e.kind === 'action' && e.phase === 'P3').map((e) => e.name);
-  assert.equal(p3.length, 48);
+  assert.equal(p3.length, 51);
   // The page asks a card's owner key only inside a card session, which
   // opens with cardBegin: they are asked of a P3 host, as the page's card code asks them, by
   // the ENG-666 flows, and the session itself by the ENG-667 flows (both flows-card.test.js).
-  const inACardSession = ['cardOwnerKey', 'cardOwnerSign', 'cardBegin', 'cardSend', 'cardSay', 'cardAgain', 'cardEnd'];
+  const inACardSession = ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove', 'cardBegin', 'cardSend', 'cardSendMany', 'cardSay', 'cardAgain', 'cardEnd'];
   // And tap to pay's receiving side only over a link a payer has made, on a phone with
   // Bluetooth: asked of a P3 host by the ENG-670 flows (IN_A_TAP_LINK, flows-tap-ble.test.js).
   // And tap to pay's paying side only from a listen on a funded wallet, and over the link it makes:
@@ -81,6 +81,9 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
   // And Build 26's network doors only after a return whose askings went unanswered, and when a request names a website:
   // asked of a P3 host by the flows 'P3 (Android)' in flows-build26.test.js.
   const afterAReturnOrForAWebsite = ['torRebuild', 'httpsPost'];
+  // And a text saved outside Foxy only from the full store's list of unclaimed tokens (stage 3): asked of a P3 host by
+  // the flow 'P3 (Android, stage 3): a text saved outside Foxy' in flows-build26.test.js.
+  afterAReturnOrForAWebsite.push('exportText');
   assert.deepEqual(p3.filter((a) => !inACardSession.includes(a) && !IN_A_TAP_LINK.includes(a) && !IN_A_PAY_LINK.includes(a) && !betweenTwoPhones.includes(a)
     && !afterAReturnOrForAWebsite.includes(a) && !(s.host.asked.get(a) > 0)), [],
     'every other P3 action was asked of the P3 host');

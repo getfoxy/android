@@ -12,8 +12,10 @@
  * (`_shaken`), what opened Foxy on a first run (`_arrived`), and the two globals
  * a debug build sets. Then the same doors on a P3 host, as Android answers them
  * today: `torRebuild` and `httpsPost` served (P3 since the catch-up's network
- * stage, Android's httpsPost Tor only), every other one LATER, answered by its
- * contract stub, and the screens that ask them still standing.
+ * stage, Android's httpsPost Tor only); `cardOwnerApprove`, `cardSendMany` and
+ * `exportText` served (P3 since stage 3: the keeper's yes held to by every owner's
+ * signature, the batch, a file the person saves); every other one LATER, answered
+ * by its contract stub, and the screens that ask them still standing.
  *
  * The checks after every flow (no violation, nothing on the network, every
  * answer in the contract), and the record of what the flows posted for the
@@ -29,8 +31,8 @@ const { makeCard } = require('../lib/flashcard-card');
 record(__filename);
 
 const by = (n) => CONTRACT.find((e) => e.name === n);
-const BUILD_26_P3 = ['torRebuild', 'httpsPost'];
-const BUILD_26 = ['reminder', 'exportText', 'cardSendMany', 'cardOwnerApprove',
+const BUILD_26_P3 = ['torRebuild', 'httpsPost', 'cardOwnerApprove', 'cardSendMany', 'exportText'];
+const BUILD_26 = ['reminder',
   'cashuIdPublic', 'cashuIdSign', 'cashuIdSignUnblinded', 'cashuIdTag', 'cashuIdEphemeral', 'cashuIdShop',
   'cashuIdInboxOpen', 'cashuIdCopiesOpen', 'cashuIdInboxClose', 'tillKeyMake', 'tillKeyDrop', 'tillInboxOpen', 'tillInboxClose'];
 const STORAGE = { 'foxy.intro.seen': '2026-10-12', 'foxy.custody.told': JSON.stringify({ Minibits: true, Forge: true }) };
@@ -278,8 +280,8 @@ test('the iOS table (Build 26): a shake off the receive screen, what opened Foxy
   });
 });
 
-/* Android today: every Build 26 door but the network's two is LATER, answered by its contract stub (the Kotlin
- * bridge's generated ContractStubs), and the screens that ask them stand. */
+/* Android today: every Build 26 door but the network's two and stage 3's three is LATER, answered by its contract stub
+ * (the Kotlin bridge's generated ContractStubs), and the screens that ask them stand. */
 test('P3 (Android today): every LATER Build 26 action is answered by its stub, and the screens that ask them stand', async () => {
   const s = await flow({ seed: true, tor: 'up', phase: 'P3', storage: STORAGE }, async (s) => {
     const W = s.W;
@@ -287,15 +289,12 @@ test('P3 (Android today): every LATER Build 26 action is answered by its stub, a
     // the screens' own calls, answered by stubs: nothing breaks, nothing changes
     await assert.rejects(W.cashuIdMine(), /Unknown action: cashuIdPublic/);
     assert.equal(await W.remindStatus(), 'none');
-    await assert.rejects(W.exportText('cashuBx', 'x'), /Nothing to show the sheet on\./);
-    const no = await W.cardApprove({ label: 'change-pin', pin: '1234' }).then(() => null, (e) => e);
-    assert.equal(no && no.card, 'declined', 'no owner\'s command but a load from an Android phone yet');
     assert.equal(await W.tillListen(), 0);
     // and every other one, as the page would ask it
     const E = point('E');
     const ask = {
       reminder: { days: 15, ask: false },
-      cardSendMany: { apdus: ['b030000004'] }, cashuIdSign: { pieces: [{ secret: lockSecret(point('a')), e: E }] },
+      cashuIdSign: { pieces: [{ secret: lockSecret(point('a')), e: E }] },
       cashuIdSignUnblinded: { secrets: [lockSecret(point('a'))] }, cashuIdTag: { peer: E, e: E }, cashuIdEphemeral: { to: E, index: 1, locktime: 1 },
       cashuIdShop: { kind: 'collect', nonce: '22'.repeat(32), host: 'shop.example.com' }, cashuIdInboxOpen: { days: [], any: [] },
       cashuIdCopiesOpen: { since: 0 }, cashuIdInboxClose: {}, tillInboxOpen: { ids: [], since: 0 }, tillInboxClose: {},
@@ -314,6 +313,10 @@ test('P3 (Android today): every LATER Build 26 action is answered by its stub, a
     assert.ok(by(name).p1, name + ' has a stub');
     assert.ok(s.host.asked.get(name) > 0, name + ' asked of the P3 host');
   }
+  // stage 3's doors keep their stubs for a P1 or P2 host: the keeper's yes declines, the batch is unknown, no sheet
+  assert.deepEqual([by('cardOwnerApprove').p1.text, by('cardOwnerApprove').p1.error], [null, 'Nothing was changed on the card.']);
+  assert.deepEqual([by('cardSendMany').p1.text, by('cardSendMany').p1.error], [null, 'Unknown action: cardSendMany']);
+  assert.deepEqual([by('exportText').p1.text, by('exportText').p1.error], [null, 'Nothing to show the sheet on.']);
   // and the pushes: a P3 host may not send them yet
   const h = makeHost({ phase: 'P3' });
   for (const name of ['_shaken', '_arrived', '_tillArrived', '_cashuIdArrived', '_cashuIdCopy', '_cashuIdAnyHeard']) h.pushAs(name, '');
@@ -382,4 +385,78 @@ test('the iOS table: the open connection the person chose is honoured for an htt
     s.host.state.tor = 'up';
   });
   assert.equal(s.host.posts.length, 1);
+});
+
+/* Android since stage 3 of the catch-up: the keeper's yes (SeedBridge.cardOwnerApprove), the owner key's rule on every
+ * signature but a load (CardOwnerGate.kt, lib/card-gate.js here), and the batch (CardBridge.sendMany). The page's own
+ * card screens' calls, against iOS's model of a card: with no yes the owner's commands stop with nothing changed on the
+ * card; with the yes asked first they go through, once. */
+test('P3 (Android, stage 3): the keeper\'s yes before the tap, and every owner\'s signature held to it; a card\'s load as batches', async () => {
+  await flow({ seed: true, tor: 'up', phase: 'P3', storage: STORAGE, p2pk: true }, async (s) => {
+    const W = s.W;
+    await fundedWallet(s, 3000);
+    const card = makeCard({ window: s.window, format: 4 });
+    s.host.state.card = card;
+    const tap = (fn) => W.cardSession('Tap behind the phone.', fn);
+    await tap((link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
+    const added = await tap((link) => W.cardAdd(link, { sats: 1000, pin: '1234' }));
+    assert.equal(added.sats, 1000);
+    assert.equal(card.balance(), 1000);
+    assert.ok(s.host.asked.get('cardSendMany') > 0, 'the load went as batches, on Android too');
+    // a batch of anything but LOADs is refused, with nothing sent
+    const refused = [];
+    await tap(async () => {
+      for (const apdus of [['b011000004'], [], Array(17).fill('b030000004')]) {
+        refused.push(await askAsPage(s, 'cardSendMany', { apdus }).then(() => 'sent', (e) => e.message));
+      }
+    });
+    assert.deepEqual(refused, Array(3).fill('That is not a command Foxy sends to a card.'));
+    const gate = s.host.cardGate;
+    const declinedBefore = gate.declined.length;
+    // CHANGE PIN with no yes asked first: the owner key does not sign, and the card keeps its PIN
+    const unasked = await tap((link) => W.cardChangePin(link, { newPin: '5678', pin: '1234' })).then(() => null, (e) => e);
+    assert.ok(unasked, 'a PIN change nobody said yes to does not go through');
+    assert.ok(gate.declined.slice(declinedBefore).some((d) => d.startsWith('change-pin ')), 'declined by the rule, not by the card');
+    // the yes, at the screen where it begins, then the tap
+    assert.equal(await W.cardApprove({ label: 'change-pin', pin: '5678' }), true);
+    assert.equal(await tap((link) => W.cardChangePin(link, { newPin: '5678', pin: '1234' })), true);
+    // used up: the same change again is not signed
+    const again = await tap((link) => W.cardChangePin(link, { newPin: '5678', pin: '5678' })).then(() => null, (e) => e);
+    assert.ok(again, 'a yes signs its command once');
+    // a no in the dialog is the page's `declined`
+    s.host.state.cardYes = false;
+    const no = await W.cardApprove({ label: 'reset' }).then(() => null, (e) => e);
+    assert.equal(no && no.card, 'declined');
+    s.host.state.cardYes = true;
+    // a daily limit: not without the keeper's yes for that figure, and then once
+    const limitless = await tap((link) => W.cardSetLimit(link, { sats: 500, rateOk: true })).then(() => null, (e) => e);
+    assert.ok(limitless, 'a limit nobody said yes to is not set');
+    assert.equal(await W.cardApprove({ label: 'set-limit', figures: ['day'] }), true);
+    await tap((link) => W.cardSetLimit(link, { sats: 500, rateOk: true }));
+    // WITHDRAW from the keeper's own card, which now has a limit to lift: with no yes, nothing comes off it
+    const before = card.balance();
+    const noLift = await tap((link) => W.cardWithdraw(link, { pin: '5678' })).then(() => null, (e) => e);
+    assert.ok(noLift, 'a withdrawal whose lift nobody said yes to does not go through');
+    assert.ok(gate.declined.some((d) => /^set-limit 00000000/.test(d)), 'the lift was asked, and declined by the rule');
+    assert.equal(card.balance(), before, 'and nothing came off the card');
+    // with the one lift question asked first, it comes off
+    assert.equal(await W.cardApprove({ label: 'set-limit', lift: true }), true);
+    await tap((link) => W.cardWithdraw(link, { pin: '5678' }));
+    assert.equal(card.balance(), 0, 'all of it off the card');
+    assert.ok(s.host.asked.get('cardOwnerApprove') >= 3);
+  });
+});
+
+test('P3 (Android, stage 3): a text saved outside Foxy, where the person chooses', async () => {
+  await flow({ seed: true, tor: 'up', phase: 'P3', storage: STORAGE }, async (s) => {
+    const W = s.W;
+    await s.until(() => W.connected === true, 30000, 'connected');
+    assert.equal(by('exportText').phase, 'P3');
+    assert.equal(await W.exportText('cashuBconformance-unclaimed', 'unclaimed tokens'), 'saved');
+    assert.deepEqual(s.host.exported, [['unclaimed tokens', 'cashuBconformance-unclaimed'.length]]);
+    s.host.state.exportAnswer = 'cancelled';
+    assert.equal(await W.exportText('cashuBconformance-unclaimed', ''), 'cancelled');
+    await assert.rejects(W.exportText('   ', 'x'), /Nothing to save\./);
+    assert.ok(s.host.asked.get('exportText') >= 3);
+  });
 });

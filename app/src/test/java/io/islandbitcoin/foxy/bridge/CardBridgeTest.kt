@@ -92,15 +92,23 @@ class CardBridgeTest {
     fun aSignatureVerifiesAgainstThatKeyAndAnythingElseIsABadRequestBeforeTheSeedIsRead() {
         val case = vectors[0]
         val pub = Bytes.fromHex(case["pub"] as String)!!
-        for ((label, value) in listOf("change-pin" to "31323334", "set-limit" to "000186a0", "load" to "", "reset" to "")) {
+        // a top-up signs unasked, as it always has
+        host.evaluated.clear()
+        send("""{"action":"cardOwnerSign","id":"s","key":"$cardKey","label":"load","nonce":"$nonce","value":""}""")
+        drain()
+        val r = replies().single()
+        assertNull(r.third)
+        val sig = parsed(r.second)["sig"] as String
+        assertTrue(P256.verify(pub, "FoxyCard/load".toByteArray(Charsets.UTF_8) + Bytes.fromHex(nonce)!!, Bytes.fromHex(sig)!!))
+        // Build 26: every other label signs only against the keeper's yes, in a session, for the card that gave its key in it
+        // (this test pinned ENG-666's rule, which signed them all unasked; CardOwnerApproveTest signs them with the yes)
+        for ((label, value) in listOf("change-pin" to "31323334", "set-limit" to "000186a0", "reset" to "")) {
             host.evaluated.clear()
+            val readsBefore = reads
             send("""{"action":"cardOwnerSign","id":"s","key":"$cardKey","label":"$label","nonce":"$nonce","value":"$value"}""")
             drain()
-            val r = replies().single()
-            assertNull(r.third)
-            val sig = parsed(r.second)["sig"] as String
-            val message = "FoxyCard/$label".toByteArray(Charsets.UTF_8) + Bytes.fromHex(nonce)!! + Bytes.fromHex(value)!!
-            assertTrue(label, P256.verify(pub, message, Bytes.fromHex(sig)!!))
+            assertEquals(label, listOf(Triple("s", null, "Nothing was changed on the card.")), replies())
+            assertEquals("$label: the seed was not read", readsBefore, reads)
         }
         val before = reads
         val refused = listOf(

@@ -71,6 +71,8 @@ function line(text) {
 
 function cardAnswers(host) {
   const state = host.state;
+  /* the owner key's rule (lib/card-gate.js), told of every session and of every answer from the session in hand */
+  const gate = () => host.cardGate || { begin() {}, again() {}, end() {}, saw() {} };
   let session = null;      // { card, selected, open }
   const progress = (s, stage, text) => {
     if (session !== s || !STAGES.has(stage)) return;
@@ -84,12 +86,13 @@ function cardAnswers(host) {
 
   const cardBegin = (m) => {
     const text = line(m.text);
-    if (session) { const old = session; session = null; old.open = false; }
+    if (session) { const old = session; session = null; old.open = false; gate().end(); }
     const card = state.card;
     if (!card) return [null, WORDS.unavailable];
     if (card === 'away') return [null, WORDS.timedOut];
     const s = { card, selected: false, open: true };
     session = s;
+    gate().begin();
     host.cardSheet.push('begin: ' + (text || BEGIN_LINE));
     card.tap();
     progress(s, 'connected', SCANNING);
@@ -116,6 +119,7 @@ function cardAnswers(host) {
     return Promise.resolve(s.card.send(b.toString('hex'))).then((answer) => {
       const a = String(answer).toLowerCase();
       if (choosing && session === s) s.selected = succeeded(a);
+      if (session === s) gate().saw(b.toString('hex'), a);
       return [a, null];
     }, () => {
       s.gone = true;
@@ -127,7 +131,7 @@ function cardAnswers(host) {
   /* Several LOADs back to back (Build 26, FoxyBridge+Flashcard.swift `handleCardSendMany`), as iOS answers them: refused
    * with nothing sent unless every one is a string, 1 to 16 of them, each LOAD (30) to the chosen applet; the answers
    * as hex joined by commas, stopping after the first that is not 9000, and `lost` last where the card left after
-   * the first. Android stubs it (LATER), and the page sends them one at a time. */
+   * the first. Android serves it the same since stage 3 of the Build 26 catch-up (CardBridge.sendMany). */
   const cardSendMany = (m) => {
     const raw = Array.isArray(m.apdus) ? m.apdus : [];
     const s = session;
@@ -148,6 +152,7 @@ function cardAnswers(host) {
       host.cardCarried.push(list[i].toString('hex'));
       return Promise.resolve(s.card.send(list[i].toString('hex'))).then((answer) => {
         const a = String(answer).toLowerCase();
+        if (session === s) gate().saw(list[i].toString('hex'), a);
         answers.push(a);
         return succeeded(a) ? next(i + 1) : [answers.join(','), null];
       }, () => {
@@ -169,8 +174,9 @@ function cardAnswers(host) {
     const s = session;
     if (!s) return [null, WORDS.cancelled];
     s.selected = false;
+    gate().again();
     host.cardSheet.push('again: ' + (line(m.text) || AGAIN_LINE));
-    if (!state.card || state.card === 'away') { session = null; return [null, WORDS.timedOut]; }
+    if (!state.card || state.card === 'away') { session = null; gate().end(); return [null, WORDS.timedOut]; }
     s.card = state.card;
     s.gone = false;
     host.cardAgainAt.push(host.cardCarried.length);
@@ -187,6 +193,7 @@ function cardAnswers(host) {
       host.cardSheet.push(error ? 'error: ' + error : 'done: ' + line(m.text));
     }
     session = null;
+    gate().end();
     return ['ok', null];
   };
 

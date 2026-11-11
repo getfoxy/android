@@ -30,10 +30,10 @@ biometrics, native seed screens, since ENG-666 and ENG-667 the NFC card's
 owner key and session, since ENG-668 a card held to the phone
 opening Foxy, since ENG-670 and ENG-671 Bluetooth tap to pay, both sides,
 since ENG-672 the onion inbox and post, since ENG-677 Nostr, and since the
-Build 26 catch-up's network stage `torRebuild` and `httpsPost`), **LATER**
+Build 26 catch-up's network stage `torRebuild` and `httpsPost`, and since its
+stage 3 `cardOwnerApprove`, `cardSendMany` and `exportText`), **LATER**
 (Orbot's two actions, and everything else Build 26 added that the Kotlin app
-does not do yet: `reminder`, `exportText`, `cardSendMany`, `cardOwnerApprove`,
-the Cashu ID's nine actions, the till's four, and their pushes and globals;
+does not do yet: `reminder`, the Cashu ID's nine actions, the till's four, and their pushes and globals;
 each action answered by its stub).
 
 ## 1. How a message travels
@@ -269,13 +269,51 @@ allowlisted, plus the WebRTC removal in every frame.
   over Tor itself (`mintRequest`) and sends through the card session, so
   nothing of a card's clock is native's. Build 26 also holds every label but
   load to the keeper's yes, asked before the tap (`cardOwnerApprove`), and a
-  record's refund key to this phone's own (`refundIndex`): LATER on Android,
-  whose `cardOwnerApprove` stub declines, so every flow that asks a yes first
-  (CHANGE PIN, the limits, RESET, WITHDRAW, the SWAP, RENEW, TRANSFER) stops
-  before the tap on an Android phone until it is built; set-up, loads, reads
-  and payments ask none. The JVM tests hold
+  record's refund key to this phone's own (`refundIndex`); Android does the same
+  since stage 3 of the catch-up (below, "The keeper's yes on a card"). The JVM tests hold
   Kotlin to iOS's `tests/fixtures/card-owner-vectors.json` and to the card's
   own `spec/vectors/owner.json`.
+- **The keeper's yes on a card (Build 26, Android since stage 3).**
+  `cardOwnerApprove` asks the person in a native dialog, at the screen where an
+  owner's command begins and before any card is held up, in iOS's words
+  (`CardOwner.question`); for set-owner, set-card, change-pin and reset the
+  screen lock follows, asked fresh by a prompt of its own; set-limit asks the
+  dialog alone. One question at a time; 50 s with no answer is a no; the
+  dialog's yes takes no tap for its first 600 ms, and neither button takes a
+  touch that came through another window over it. A yes is kept for the next
+  card session or 90 s, counted on `SystemClock.elapsedRealtime()`, which keeps
+  counting while the phone sleeps (four at the most; a lift's lasts its
+  session); the page starting to load again, a reload included, drops every
+  yes it was given. A move with `keep` and a lift's figures are kept in two
+  files in `noBackupFilesDir` until the card is seen to take them; a move that
+  cannot be written there is no yes (the page is told no), and a lift whose
+  figures cannot be written there is not signed. `cardOwnerSign` then
+  signs every label but load only by `bridge/CardOwnerGate.kt` `allows`, iOS's
+  `cardOwnerAllows` rule for rule: only for the card that gave its key in this
+  session, and only a lift against a lift's yes, what changes nothing the keeper
+  chose (a rate with the card's own figures, a card's first limits, a record at
+  its own mint and unit), a lift put back as the card said it, the keeper's yes
+  for exactly that command (used up), or a move kept for that card. The card's
+  answers reach the rule from the session in hand only (`CardBridge` hands every
+  9000 answer to `CardOwnerGate.saw` before the page hears it), and only while
+  the applet that answered the SELECT is Foxy's 1.x one: protocol 2.0's
+  (CASHUCARD) answers are never read by the rule, and while it is the applet
+  chosen the rule signs nothing (a load still signs). A `cardSendMany` batch
+  sends nothing more once the card is looked for again or the session ends. A set-owner that is
+  no point on P-256 is a bad request; a record whose refund key is not this seed's
+  lock key at `refundIndex` is declined. JVM tests replay iOS's
+  `tests/fixtures/card-gate-flows.json` through the Kotlin; the fake host's model
+  (`conformance/lib/card-gate.js`) is held to the same file.
+- **A card's load in batches (`cardSendMany`, Build 26, Android since stage 3).**
+  `CardBridge.sendMany`: one to 16 LOADs to the chosen applet, each also through
+  `CardGate.allows`, the whole batch refused with nothing sent otherwise; answers
+  joined by commas, stopping after the first that is not 9000, `lost` last where
+  the card left part way.
+- **A text saved outside Foxy (`exportText`, Build 26, Android since stage 3).**
+  The system's own save screen (`ACTION_CREATE_DOCUMENT`, text/plain, the name
+  "Foxy <label> <yyyy-mm-dd>.txt"); the text is written into the one document the
+  person made and nowhere else, with no permission and no temporary file;
+  "saved" or "cancelled". Never the clipboard.
 - **A card session (ENG-667).** `cardBegin`, `cardSend`, `cardSay`,
   `cardAgain`, `cardEnd` and the `_card` push are P3, ported from
   `Foxy/Bridge/FoxyBridge+Flashcard.swift` and `Foxy/Flashcard/CardGate.swift`,
@@ -404,7 +442,7 @@ allowlisted, plus the WebRTC removal in every frame.
   `nostrSend`, the receiver redeeming `_requestPaid(body, "")`; and a key
   closed with its request hearing nothing after.
   Left LATER: Orbot's two actions (`orbotRefresh`, `orbotAccess`) and Build
-  26's seventeen not built yet, each answered by its `p1` stub. `tapPayStart` keeps its
+  26's fourteen not built yet, each answered by its `p1` stub. `tapPayStart` keeps its
   `p1` stub (`Stopped.`) for P1 and P2 hosts only.
 - **Build 26's doors, against iOS's table.** `conformance/test/flows-build26.test.js`
   runs each new action and push on a host with no phase (iOS's table: the
@@ -412,7 +450,9 @@ allowlisted, plus the WebRTC removal in every frame.
   the keeper's yes, a card's batch, the Cashu ID's keys and inbox, the till's
   keys and inbox, `_shaken`, `_arrived`), and on a P3 host checks that each
   LATER one is answered by its stub and the screens that ask them stand, and
-  runs `torRebuild` and `httpsPost` as Android serves them (below).
+  runs `torRebuild` and `httpsPost` as Android serves them (below), and stage
+  3's three: a card set up and loaded in batches, CHANGE PIN, a daily limit and
+  WITHDRAW each refused with no yes and done once with it, and a text saved.
 - **Build 26's network doors (P3).** `torRebuild`: `NetBridge` hands the
   page's count (a whole number, clamped to 0..1000, as iOS's `as? Int`) and
   whether a swap or restore is out (`moneyInFlight`) to `Tor.silentAskings`,
@@ -1100,17 +1140,17 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Errors:** "Nothing to share."; "Something else is already open."
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:450`, `Foxy/Bridge/FoxyBridge.swift:1125-1127`, `Foxy/Bridge/FoxyBridge.swift:1468-1496`
 
-#### `exportText` — LATER
+#### `exportText` — P3
 
 - **Shape:** page → native, action: `{ action: "exportText", id, text, label }`
 - **Payload:** `text`: string, `label`: string
 - **Called from:** `Web/foxy-wallet.js:45418`
-- **Native:** A text kept outside Foxy as a file the person puts where they choose: the unclaimed tokens a full store lists before anything is cleared, which can be the only copy of money. Never the pasteboard (it reaches the person's other devices and never expires). iOS writes it to a file of its own in a folder of its own under the app's temporary folder ("Foxy <label> <yyyy-mm-dd>.txt", the label cut to letters, digits and spaces), protected while the phone is locked, offers it in the share sheet with Copy, Assign to Contact, Print, Add to Reading List and Save to Photos left out, and deletes it when the sheet closes, whatever was chosen; a file left by a sheet that never closed is removed at the next export. Empty or whitespace text is "Nothing to save."; at most 16 Mi characters. "saved" or "cancelled" as the sheet closes. Logged by its length alone.
+- **Native:** A text kept outside Foxy as a file the person puts where they choose: the unclaimed tokens a full store lists before anything is cleared, which can be the only copy of money. Never the pasteboard (it reaches the person's other devices and never expires). iOS writes it to a file of its own in a folder of its own under the app's temporary folder ("Foxy <label> <yyyy-mm-dd>.txt", the label cut to letters, digits and spaces), protected while the phone is locked, offers it in the share sheet with Copy, Assign to Contact, Print, Add to Reading List and Save to Photos left out, and deletes it when the sheet closes, whatever was chosen; a file left by a sheet that never closed is removed at the next export. Empty or whitespace text is "Nothing to save."; at most 16 Mi characters. "saved" or "cancelled" as the sheet closes. Logged by its length alone. Android (P3): PlatformBridge exportText with bridge/TextExport.kt (the same checks: blank is "Nothing to save.", at most 16 Mi characters counted in code points, which is never fewer than iOS's count; the same file name, "Foxy <label> <yyyy-mm-dd>.txt", UTC, the label cut to letters, marks, numbers and spaces, "export" when none is left), in iOS's order of refusals (nothing to show it on, nothing to save, something else open). Instead of a share sheet Android shows the system's own save screen (the storage access framework, ACTION_CREATE_DOCUMENT, text/plain): the person picks the folder and the name, and only then is the text written, UTF-8, into that one document, off the main thread; no temporary file, no permission, never the clipboard. "saved" once it is written, "cancelled" when no document was made, "The file could not be written." when the write fails (the half document deleted where the provider allows). Logged by its length alone.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "saved" / "cancelled"
 - **Errors:** "Nothing to show the sheet on."; "Nothing to save."; "Something else is already open."; "The file could not be written."
-- **In P1:** the error "Nothing to show the sheet on.". No file export on Android yet: the answer iOS gives with nothing to show the sheet on, so the page keeps the tokens on screen.
+- **In P1:** the error "Nothing to show the sheet on.". What a host without file export answers (P1/P2, or a phone without the door): the answer iOS gives with nothing to show the sheet on, so the page keeps the tokens on screen.
 - **Timing:** The page waits ten minutes for the person to choose.
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:452`, `Foxy/Bridge/FoxyBridge.swift:1129-1131`, `Foxy/Bridge/FoxyBridge.swift:1503-1536`, `Foxy/Bridge/TextExport.swift:20-43`
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift:452`, `Foxy/Bridge/FoxyBridge.swift:1129-1131`, `Foxy/Bridge/FoxyBridge.swift:1503-1536`, `Foxy/Bridge/TextExport.swift:20-43`, `Foxy/Bridge/TextExport.swift:39-43`, `Foxy/Bridge/TextExport.swift:47-55`
 
 #### `_pasted` — P3
 
@@ -1486,7 +1526,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cardBegin", id, text }`
 - **Payload:** `text`: string
 - **Called from:** `Web/foxy-wallet.js:44733`
-- **Native:** Open the NFC session with one printable line (<=120 chars) of the page's text; answers when a card is there. One session at a time. Android (ENG-667): bridge/CardBridge.kt over a flashcard/CardLink: on a phone with NFC, reader mode (NfcAdapter.enableReaderMode, NFC-A/B, the NDEF check skipped) with Foxy's own card sheet over the page (Android has no system one: "Ready to Scan", the line, Cancel), on the resumed activity only; in a debug build with no NFC (the emulator), or started with the FoxyCardSim extra, the getfoxy/card simulator over loopback (SimCardLink, ports 47431-47434). The sheet waits 60 s for a card ("the session timed out"); Cancel or Back is "the session was cancelled"; no NFC adapter, or NFC switched off, is "NFC is not available on this phone". With no line from the page the sheet says "Hold the card to the back of the phone" (iOS: the top). Foxy put away while the sheet waits ends it "Foxy was put away" (the begin answered "the session was cancelled"); with a card in hand the card is lost. iOS since Build 26: each session counts as one for the keeper's yeses (cardOwnerApprove): yeses given since the last session are bound to this one, and what the last card said is forgotten. A sheet ended by iOS for a reason that is not the person's own (Foxy put away while it waits, a system interruption) answers "the session was interrupted" (CardLinkError.interrupted) where it used to answer "the session was cancelled"; Android still answers "the session was cancelled" there (LATER: the fifth word in CardLink.kt).
+- **Native:** Open the NFC session with one printable line (<=120 chars) of the page's text; answers when a card is there. One session at a time. Android (ENG-667): bridge/CardBridge.kt over a flashcard/CardLink: on a phone with NFC, reader mode (NfcAdapter.enableReaderMode, NFC-A/B, the NDEF check skipped) with Foxy's own card sheet over the page (Android has no system one: "Ready to Scan", the line, Cancel), on the resumed activity only; in a debug build with no NFC (the emulator), or started with the FoxyCardSim extra, the getfoxy/card simulator over loopback (SimCardLink, ports 47431-47434). The sheet waits 60 s for a card ("the session timed out"); Cancel or Back is "the session was cancelled"; no NFC adapter, or NFC switched off, is "NFC is not available on this phone". With no line from the page the sheet says "Hold the card to the back of the phone" (iOS: the top). Foxy put away while the sheet waits ends it "Foxy was put away" (the begin answered "the session was cancelled"); with a card in hand the card is lost. iOS since Build 26: each session counts as one for the keeper's yeses (cardOwnerApprove): yeses given since the last session are bound to this one, and what the last card said is forgotten; Android the same since stage 3 (CardOwnerGate.sessionBegan, and sessionEnded when the session ends for any reason, the page's own cardEnd, the sheet gone, Foxy put away, the page gone, or a new session over an old one). A sheet ended by iOS for a reason that is not the person's own (Foxy put away while it waits, a system interruption) answers "the session was interrupted" (CardLinkError.interrupted) where it used to answer "the session was cancelled"; Android still answers "the session was cancelled" there (LATER: the fifth word in CardLink.kt).
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
 - **Errors:** "<CardLinkError words>"
 - **Timing:** Page waits 63 s.
@@ -1497,11 +1537,11 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cardSend", id, apdu }`
 - **Payload:** `apdu`: string
 - **Called from:** `Web/foxy-wallet.js:44628`
-- **Native:** One APDU (hex) and its answer. Only SELECT of a card applet by its whole AID, then only the applet's instructions (CLA B0). iOS at Build 26: Foxy's own applet (F0 46 4F 58 59 43 41 52 44 01) and its 32 instructions (CardGate.instructions): 01, 10, 11, 13-1A, 20, 22-26, 30-34, 36, 37, 40-45, 51, 53. Since Build 15: 35 (SET_TIME, cards of 1.14 and before) is gone; 33 (the holder's limits under the PIN, on a card with no owner, card software 1.21) and 53 (the card's own change loaded, 1.21, and under another key with the PIN, 1.22) came in. iOS also keeps what the card itself said in this tap (its key, its limits, its record: cardSaw), which is what the owner key will sign unasked (cardOwnerSign). Android (ENG-682) also carries card protocol 2.0, the one Flash and Foxy share (lnflash/cashu-javacard DECISIONS.md D19, D25): the SELECT of F0 43 41 53 48 55 43 41 52 44 01 (CASHUCARD), never its package's name alone (which reaches the opener on a chip), and REFRESH, also 53: under CASHUCARD 53 is the owner's proof over a block header, under FOXYCARD it is the card's change loaded; the gate passes the byte either way and the applet chosen decides what it means. 1A (GET_DLEQ, card software 1.20) reads back the mint's NUT-12 proof a card keeps with an unspent piece, two places per command; 30 with P1 = 1 (LOAD_PROOF) writes a piece with its proof, 96 more bytes of data (e, s, r), still a short APDU. 12 and 50, which the applet has, stay out. Never logged: one carries the PIN. Android (ENG-667): flashcard/CardGate.kt is CardGate.swift's 32 byte for byte (since this re-pin), and the CASHUCARD applet besides (CardGateTest also holds it to the page's CARD_INS, and tries every class, instruction and P1/P2). SET_TAG (52, card software 1.19) is not carried, as CardGate.swift does not carry it, though the card's FOXY-CARD-SPEC.md section 7 says a phone's gate should. Android does not keep what the card said (no cardSaw) until cardOwnerApprove lands (LATER).
+- **Native:** One APDU (hex) and its answer. Only SELECT of a card applet by its whole AID, then only the applet's instructions (CLA B0). iOS at Build 26: Foxy's own applet (F0 46 4F 58 59 43 41 52 44 01) and its 32 instructions (CardGate.instructions): 01, 10, 11, 13-1A, 20, 22-26, 30-34, 36, 37, 40-45, 51, 53. Since Build 15: 35 (SET_TIME, cards of 1.14 and before) is gone; 33 (the holder's limits under the PIN, on a card with no owner, card software 1.21) and 53 (the card's own change loaded, 1.21, and under another key with the PIN, 1.22) came in. iOS also keeps what the card itself said in this tap (its key, its limits, its record: cardSaw), which is what the owner key will sign unasked (cardOwnerSign). Android (ENG-682) also carries card protocol 2.0, the one Flash and Foxy share (lnflash/cashu-javacard DECISIONS.md D19, D25): the SELECT of F0 43 41 53 48 55 43 41 52 44 01 (CASHUCARD), never its package's name alone (which reaches the opener on a chip), and REFRESH, also 53: under CASHUCARD 53 is the owner's proof over a block header, under FOXYCARD it is the card's change loaded; the gate passes the byte either way and the applet chosen decides what it means. 1A (GET_DLEQ, card software 1.20) reads back the mint's NUT-12 proof a card keeps with an unspent piece, two places per command; 30 with P1 = 1 (LOAD_PROOF) writes a piece with its proof, 96 more bytes of data (e, s, r), still a short APDU. 12 and 50, which the applet has, stay out. Never logged: one carries the PIN. Android (ENG-667): flashcard/CardGate.kt is CardGate.swift's 32 byte for byte (since this re-pin), and the CASHUCARD applet besides (CardGateTest also holds it to the page's CARD_INS, and tries every class, instruction and P1/P2). SET_TAG (52, card software 1.19) is not carried, as CardGate.swift does not carry it, though the card's FOXY-CARD-SPEC.md section 7 says a phone's gate should. Android keeps what the card said as iOS does since stage 3 of the Build 26 catch-up (CardOwnerGate.saw, from the session in hand only, before the page hears the answer).
 - **Reply:** FoxyWallet._scanResult(id, text, error) — text (the response APDU, hex)
   The text is the response APDU, hex.
 - **Errors:** "That is not a command for a card."; "That is not a command Foxy sends to a card."; "<CardLinkError words>"
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:487`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:70-98`, `Foxy/Flashcard/CardGate.swift:23-50`, `Foxy/Flashcard/CardGate.swift:31`
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift:487`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:70-98`, `Foxy/Flashcard/CardGate.swift:23-50`, `Foxy/Flashcard/CardGate.swift:31`, `Foxy/Bridge/NativeSeedBridge.swift:741-768`
 
 #### `cardSay` — P3
 
@@ -1546,35 +1586,35 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cardOwnerSign", id, key, label, nonce, value, refundIndex }`
 - **Payload:** `key`: string, `label`: string, `nonce`: string, `value`: string, `refundIndex`: integer?
 - **Called from:** `Web/foxy-wallet.js:14020`
-- **Native:** ECDSA P-256 DER signature over "FoxyCard/"+label, nonce, value for one of six labels (change-pin, set-limit, set-owner, set-card, load, reset), each with its value shape: change-pin 4 to 8 ASCII digits; set-limit 4, 8, 12 or 16 bytes (the 16: the rate, sats per dollar, for a card of software 1.23); set-owner 65 bytes starting 04, and since Build 26 a point on P-256; set-card the record (unit, refund key, time key or zeros, mint length and mint), and since Build 26 optionally the card's three-letter design after a mint of 77 bytes at most; load nothing; reset nothing, or one byte 0 to 7 (the let-go of one opening of change, card software 1.22). `refundIndex` (set-card only): the lock-key index this phone took the record's refund key at. iOS since Build 26: load signs as before; every other label signs only against the keeper's yes given before the tap (cardOwnerApprove), which it uses up, or by the rules that change nothing the keeper chose (a rate before a top-up with the card's own figures, a record at the card's own mint and unit; limits lifted and put back for a yes that named a lift), and only for the card that gave its key in this tap; anything else is "Nothing was changed on the card.". A set-card is signed only when its refund key is the lock key this seed derives at `refundIndex`. Android (ENG-666): SeedBridge.cardOwnerSign on the seed executor; the six labels and their value shapes are CardOwner.Label (the Build 26 shapes since this re-pin), anything else is "bad request" before the seed is read, and `refundIndex` is taken and ignored. Android does not yet hold any label to a yes, nor check a record's refund key: LATER, with cardOwnerApprove. Signatures verify against the key cardOwnerKey answers, as iOS's do.
+- **Native:** ECDSA P-256 DER signature over "FoxyCard/"+label, nonce, value for one of six labels (change-pin, set-limit, set-owner, set-card, load, reset), each with its value shape: change-pin 4 to 8 ASCII digits; set-limit 4, 8, 12 or 16 bytes (the 16: the rate, sats per dollar, for a card of software 1.23); set-owner 65 bytes starting 04, and since Build 26 a point on P-256; set-card the record (unit, refund key, time key or zeros, mint length and mint), and since Build 26 optionally the card's three-letter design after a mint of 77 bytes at most; load nothing; reset nothing, or one byte 0 to 7 (the let-go of one opening of change, card software 1.22). `refundIndex` (set-card only): the lock-key index this phone took the record's refund key at. iOS since Build 26: load signs as before; every other label signs only against the keeper's yes given before the tap (cardOwnerApprove), which it uses up, or by the rules that change nothing the keeper chose (a rate before a top-up with the card's own figures, a record at the card's own mint and unit; limits lifted and put back for a yes that named a lift), and only for the card that gave its key in this tap; anything else is "Nothing was changed on the card.". A set-card is signed only when its refund key is the lock key this seed derives at `refundIndex`. Android (ENG-666): SeedBridge.cardOwnerSign on the seed executor; the six labels and their value shapes are CardOwner.Label (the Build 26 shapes since this re-pin), anything else is "bad request" before the seed is read, and `refundIndex` is read as iOS reads it (a whole number 0 to 2^31 - 1, set-card only; anything else "bad request"). Since stage 3 of the Build 26 catch-up Android holds every label but load to iOS's rule (bridge/CardOwnerGate.kt `allows`, on the main thread after the card's answers it carried): a set-owner that is no point on P-256 is "bad request" before anything else; then a lift against a lift's yes, what signs unasked, a lift put back, the keeper's yes (used up), a move kept for the card, in iOS's order, and only for the card that gave its key in this session; anything else "Nothing was changed on the card.". SeedActions.cardOwnerSign declines a set-card with no `refundIndex` or whose refund key is not this seed's lock key there (P2PK). Signatures verify against the key cardOwnerKey answers, as iOS's do.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — json {sig: string}
 - **Errors:** "bad request"; "no seed"; "the seed could not be read"; "Nothing was changed on the card."
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:495`, `Foxy/Bridge/NativeSeedBridge.swift:595-653`, `Foxy/Keychain/SeedActions.swift:657-676`, `Foxy/Bridge/NativeSeedBridge.swift:269-272`, `Foxy/Keychain/NUT13.swift:918-935`, `Foxy/Keychain/NUT13.swift:982-991`, `Foxy/Bridge/NativeSeedBridge.swift:615-653`, `Foxy/Keychain/NUT13.swift:416-438`, `Foxy/Keychain/NUT13.swift:511`
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift:495`, `Foxy/Bridge/NativeSeedBridge.swift:595-653`, `Foxy/Keychain/SeedActions.swift:657-676`, `Foxy/Bridge/NativeSeedBridge.swift:269-272`, `Foxy/Keychain/NUT13.swift:918-935`, `Foxy/Keychain/NUT13.swift:982-991`, `Foxy/Bridge/NativeSeedBridge.swift:615-653`, `Foxy/Keychain/NUT13.swift:416-438`, `Foxy/Keychain/NUT13.swift:511`, `Foxy/Keychain/NUT13.swift:801-815`, `Foxy/Keychain/NUT13.swift:755-777`, `Foxy/Keychain/NUT13.swift:463-465`
 
-#### `cardSendMany` — LATER
+#### `cardSendMany` — P3
 
 - **Shape:** page → native, action: `{ action: "cardSendMany", id, apdus }`
 - **Payload:** `apdus`: string[]
 - **Called from:** `Web/foxy-wallet.js:44638`
-- **Native:** Several commands for the card sent back to back with no trip to the page between them: a card's load is many commands of one size. One to 16 of them (CardGate.batchMost), every one a string, every one LOAD (30) to Foxy's own applet once it has been chosen, and each one cardSend would carry (CardGate.batch, CardGate.allows); anything else is refused with nothing sent. Answers stop after the first that is not 9000; a card that leaves after the first answer ends the list with `lost`, and before it is the link's words. What the card said is kept as cardSend keeps it (cardSaw).
+- **Native:** Several commands for the card sent back to back with no trip to the page between them: a card's load is many commands of one size. One to 16 of them (CardGate.batchMost), every one a string, every one LOAD (30) to Foxy's own applet once it has been chosen, and each one cardSend would carry (CardGate.batch, CardGate.allows); anything else is refused with nothing sent. Answers stop after the first that is not 9000; a card that leaves after the first answer ends the list with `lost`, and before it is the link's words. What the card said is kept as cardSend keeps it (cardSaw). Android (P3): CardBridge.sendMany with CardGate.batch/batchAnswer (flashcard/CardGate.kt, BATCH_MOST 16): the same gate on every command (each a LOAD to the chosen applet, each one CardGate.allows), refused whole with nothing sent otherwise; sent one after another on the session's link with no trip to the page, stopping after the first answer that is not 9000; a card lost after the first answer ends the list with `lost`, before it the link's words; every answer from the session in hand handed to the owner key's rule (CardOwnerGate.saw) before the page hears it.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — text (each reply as hex, in order, joined by commas; it stops after the first reply that is not 9000, which is the last, and ends with `lost` where the card left part way)
   The text is each reply as hex, in order, joined by commas; it stops after the first reply that is not 9000, which is the last, and ends with `lost` where the card left part way.
 - **Errors:** "That is not a command Foxy sends to a card."; "<CardLinkError words>"; "Unknown action: cardSendMany"
-- **In P1:** the error "Unknown action: cardSendMany". No batch on Android yet: the page reads this answer as a phone with no such step and sends the commands one at a time (`sendMany`, `cardTalk`).
+- **In P1:** the error "Unknown action: cardSendMany". What a host without the batch answers (P1/P2, or a phone without the door): the page reads this answer as a phone with no such step and sends the commands one at a time (`sendMany`, `cardTalk`).
 - **Timing:** The page waits 15 s and 2 s more for each command.
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:488`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:105-144`, `Foxy/Flashcard/CardGate.swift:134-154`
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift:488`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:105-144`, `Foxy/Flashcard/CardGate.swift:134-154`, `Foxy/Flashcard/CardGate.swift:152-154`
 
-#### `cardOwnerApprove` — LATER
+#### `cardOwnerApprove` — P3
 
 - **Shape:** page → native, action: `{ action: "cardOwnerApprove", id, label, value, mint, units, keep, figures, lift, card }`
 - **Payload:** `label`: string, `value`: string?, `mint`: string?, `units`: string[]?, `keep`: boolean?, `figures`: string[]?, `lift`: boolean?, `card`: string?
 - **Called from:** `Web/foxy-wallet.js:14079`
-- **Native:** The keeper's yes to one owner's command, asked at the screen where it begins and before any card is held up (an alert during a tap sits under the card sheet, and Face ID there can end the session). The shape each label's approval takes, and nothing else (CardOwner.approval): change-pin, reset and set-owner the exact `value` (hex) the card will be given (set-owner a point on P-256; reset nothing or the opening's number); set-card a `mint` (1 to 80 printable ASCII) and `units` ("sat", "usd"; either where none are named) and `keep` (a move written at a later tap, kept in the Keychain for its `card` until the card takes the record; needs `card`); set-limit the `figures` the keeper set ("day", "tap", "noPin"), or with `lift` alone the lift a withdrawal needs; `lift` (reset, set-card, set-limit) covers the card's limits lifted for money coming off and put back after; `card` the card's key where the page knows it, and then no other card. load is never asked ("bad request"). The phone's own alert, its words built from the approval; then for set-owner, set-card, change-pin and reset Face ID or the passcode with a fresh context, so neither a seed already unlocked nor the seconds after an unlock stand in for the keeper; set-limit asks the alert alone. One question at a time (another is the busy words); no answer in 50 s is a no. A yes lasts for the next card session or 90 s, whichever ends first; at most four are kept. A no is "Nothing was changed on the card.".
+- **Native:** The keeper's yes to one owner's command, asked at the screen where it begins and before any card is held up (an alert during a tap sits under the card sheet, and Face ID there can end the session). The shape each label's approval takes, and nothing else (CardOwner.approval): change-pin, reset and set-owner the exact `value` (hex) the card will be given (set-owner a point on P-256; reset nothing or the opening's number); set-card a `mint` (1 to 80 printable ASCII) and `units` ("sat", "usd"; either where none are named) and `keep` (a move written at a later tap, kept in the Keychain for its `card` until the card takes the record; needs `card`); set-limit the `figures` the keeper set ("day", "tap", "noPin"), or with `lift` alone the lift a withdrawal needs; `lift` (reset, set-card, set-limit) covers the card's limits lifted for money coming off and put back after; `card` the card's key where the page knows it, and then no other card. load is never asked ("bad request"). The phone's own alert, its words built from the approval; then for set-owner, set-card, change-pin and reset Face ID or the passcode with a fresh context, so neither a seed already unlocked nor the seconds after an unlock stand in for the keeper; set-limit asks the alert alone. One question at a time (another is the busy words); no answer in 50 s is a no. A yes lasts for the next card session or 90 s, whichever ends first; at most four are kept. A no is "Nothing was changed on the card.". Android (P3): SeedBridge.cardOwnerApprove, CardOwner.approval/split/question (keychain/CardOwner.kt) and bridge/CardOwnerGate.kt, ported rule for rule: the same shapes (a key present with JSON null is refused, as iOS refuses NSNull); the question in a native dialog (PromptQueue, the yes button destructive, as iOS's), its words iOS's own; then for set-owner, set-card, change-pin and reset the screen lock asked fresh by its own prompt (DeviceAuth.ownerApproves: BiometricPrompt with the device credential, never the seed's key already opened), on a thread of its own; a phone with no screen lock asks the dialog alone, as iOS with no passcode. One question at a time; 50 s with no answer is a no and the dialog is taken down so a late tap counts for nothing. The dialog's yes takes no tap for its first 600 ms, and neither button takes a touch that came through another window (`filterTouchesWhenObscured`); Back or a tap outside is a no. A yes is kept as iOS keeps it (CardOwner.split; at most four; the next session or 90 s, a lift's for its whole session), the 90 s counted on `SystemClock.elapsedRealtime()`, which keeps counting while the phone sleeps as iOS's wall time does; a yes is for the page that asked: the page starting to load again (a reload keeps the bridge) drops every yes, and a dialog answered after it gives none. A move with `keep` is kept in a file in noBackupFilesDir (foxy.card.moves.json) until the card answers 9000 to the record it signs; a lift's figures likewise (foxy.card.lifts.json) until the card is seen holding them again. Each is written and read back before it counts: a move that cannot be kept answers "Nothing was changed on the card.", and a lift whose figures cannot be kept is not signed. The owner key never leaves native code (S31).
 - **Reply:** FoxyWallet._scanResult(id, text, error) — json {approved: boolean}
 - **Errors:** "bad request"; "Nothing was changed on the card."; "Another change to a card is still waiting for an answer. Nothing was changed."
-- **In P1:** the error "Nothing was changed on the card.". No keeper's question on Android yet: every flow that asks a yes first (CHANGE PIN, the limits, RESET, WITHDRAW, the SWAP, RENEW, TRANSFER) stops before the card is held up, so nothing on a card changes. A card's set-up, loads, reads and payments ask none and go on.
+- **In P1:** the error "Nothing was changed on the card.". What a host without the keeper's question answers (P1/P2, or a phone without the door): every flow that asks a yes first (CHANGE PIN, the limits, RESET, WITHDRAW, the SWAP, RENEW, TRANSFER) stops before the card is held up, so nothing on a card changes. A card's set-up, loads, reads and payments ask none and go on.
 - **Timing:** The page waits 60 s.
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:496`, `Foxy/Bridge/NativeSeedBridge.swift:667-711`, `Foxy/Keychain/NUT13.swift:520-582`, `Foxy/Bridge/NativeSeedBridge.swift:772-773`
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift:496`, `Foxy/Bridge/NativeSeedBridge.swift:667-711`, `Foxy/Keychain/NUT13.swift:520-582`, `Foxy/Bridge/NativeSeedBridge.swift:772-773`, `Foxy/Bridge/NativeSeedBridge.swift:716-720`, `Foxy/Bridge/NativeSeedBridge.swift:723-729`, `Foxy/Bridge/NativeSeedBridge.swift:772`, `Foxy/Bridge/NativeSeedBridge.swift:973-1006`, `Foxy/Bridge/NativeSeedBridge.swift:1009-1038`, `Foxy/Keychain/NUT13.swift:514`, `Foxy/Keychain/NUT13.swift:579-587`, `Foxy/Keychain/NUT13.swift:829-886`
 
 #### `_card` — P3
 
@@ -1852,11 +1892,11 @@ Found at the Build 26 re-pin, and not decided here:
     WebView's storage is keyed by that origin, so nothing moves with the app's
     files. Whether Android needs a store check of its own is ANDROID-MAPPING.md's
     question, "Storage".
-12. **The keeper's yes on a card.** Until `cardOwnerApprove` is built, its stub
-    declines, so a change of PIN or limit, a reset, a withdrawal, a swap, a
-    renewal or a transfer cannot be made from an Android phone; set-up, loads,
-    reads and payments go on. The other way, a
-    stub that said yes with nobody asked, would sign what iOS now refuses.
+12. **The keeper's yes on a card.** Built in stage 3 of the catch-up
+    (`cardOwnerApprove`, `CardOwnerGate`). Its `p1` stub still declines for a
+    P1 or P2 host, so no flow that asks a yes goes on unasked there. Not yet run
+    on a phone with a card: DEVICE-TESTS.md "Build 26: the keeper's yes, the
+    batch, a saved file".
 13. **`tillKeyMake` and `tillKeyDrop` use the request's own id.** The page's
     `tillAsk` posts `{action, id}` with the cashier code's id as the message id,
     and native reads the code from it; the answer comes back on that id. Two
@@ -1920,7 +1960,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `clipboard` | page → native | action | P3 | — | text (the clipboard text, "" when empty or when it is a seed phrase) | Foxy/Bridge/FoxyBridge.swift:395 |
 | `copy` | page → native | action | P3 | `text`: string, `sensitive`: boolean | "ok" | Foxy/Bridge/FoxyBridge.swift:396 |
 | `share` | page → native | action | P3 | `text`: string | "ok" | Foxy/Bridge/FoxyBridge.swift:450 |
-| `exportText` | page → native | action | LATER | `text`: string, `label`: string | "saved" / "cancelled" | Foxy/Bridge/FoxyBridge.swift:452 |
+| `exportText` | page → native | action | P3 | `text`: string, `label`: string | "saved" / "cancelled" | Foxy/Bridge/FoxyBridge.swift:452 |
 | `notify` | page → native | action | P3 | `kind`: string | "ok" / "throttled" | Foxy/Bridge/FoxyBridge.swift:447 |
 | `reminder` | page → native | action | LATER | `days`: integer?, `ask`: boolean?, `cancel`: boolean? | "ok" / "needs" / "refused" | Foxy/Bridge/FoxyBridge.swift:449 |
 | `biometric` | page → native | action | P3 | `reason`: string, `passcode`: boolean | "yes" / "no" / "unavailable" | Foxy/Bridge/FoxyBridge.swift:397 |
@@ -1954,8 +1994,8 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `cardEnd` | page → native | action | P3 | `text`: string?, `error`: string? | "ok" | Foxy/Bridge/FoxyBridge.swift:491 |
 | `cardOwnerKey` | page → native | action | P3 | `key`: string | json {pub: string} | Foxy/Bridge/FoxyBridge.swift:494 |
 | `cardOwnerSign` | page → native | action | P3 | `key`: string, `label`: string, `nonce`: string, `value`: string, `refundIndex`: integer? | json {sig: string} | Foxy/Bridge/FoxyBridge.swift:495 |
-| `cardSendMany` | page → native | action | LATER | `apdus`: string[] | text (each reply as hex, in order, joined by commas; it stops after the first reply that is not 9000, which is the last, and ends with `lost` where the card left part way) | Foxy/Bridge/FoxyBridge.swift:488 |
-| `cardOwnerApprove` | page → native | action | LATER | `label`: string, `value`: string?, `mint`: string?, `units`: string[]?, `keep`: boolean?, `figures`: string[]?, `lift`: boolean?, `card`: string? | json {approved: boolean} | Foxy/Bridge/FoxyBridge.swift:496 |
+| `cardSendMany` | page → native | action | P3 | `apdus`: string[] | text (each reply as hex, in order, joined by commas; it stops after the first reply that is not 9000, which is the last, and ends with `lost` where the card left part way) | Foxy/Bridge/FoxyBridge.swift:488 |
+| `cardOwnerApprove` | page → native | action | P3 | `label`: string, `value`: string?, `mint`: string?, `units`: string[]?, `keep`: boolean?, `figures`: string[]?, `lift`: boolean?, `card`: string? | json {approved: boolean} | Foxy/Bridge/FoxyBridge.swift:496 |
 | `cashuIdPublic` | page → native | action | LATER | — | json {id: string, nostr: string, sig: string, recovery: string} | Foxy/Bridge/FoxyBridge.swift:417 |
 | `cashuIdSign` | page → native | action | LATER | `pieces`: array | json {sigs: string[]} | Foxy/Bridge/FoxyBridge.swift:418 |
 | `cashuIdSignUnblinded` | page → native | action | LATER | `secrets`: string[] | json {sigs: string[]} | Foxy/Bridge/FoxyBridge.swift:422 |

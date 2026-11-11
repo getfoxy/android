@@ -127,6 +127,25 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         bluetoothAsked.clear()
         waiting.forEach { it(granted) }
     }
+    /** A text export's "save as" screen (exportText, Build 26): the answer goes to whoever asked, once. */
+    private var exportAnswer: ((android.net.Uri?) -> Unit)? = null
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument(io.islandbitcoin.foxy.bridge.TextExport.MIME)) { uri ->
+        val done = exportAnswer
+        exportAnswer = null
+        if (done != null) return@registerForActivityResult done(uri)
+        // no one waiting (this activity was made again while the screen was up): nothing is written, and the
+        // empty document the save screen made is removed where its provider lets it be (DEVICE-TESTS, Build 26)
+        if (uri != null) {
+            val resolver = contentResolver
+            Thread({
+                try {
+                    android.provider.DocumentsContract.deleteDocument(resolver, uri)
+                } catch (e: Exception) {
+                    io.islandbitcoin.foxy.debug.Log.line("[foxy] export: an empty file was left (${e.javaClass.simpleName})")
+                }
+            }, "foxy-export").start()
+        }
+    }
     private var confirmed: ((Boolean) -> Unit)? = null
     private val confirmLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val done = confirmed
@@ -263,6 +282,18 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (isFinishing || isDestroyed) return done(null)
         bluetoothAsked.add(done)
         if (bluetoothAsked.size == 1) bluetoothLauncher.launch(permissions.toTypedArray())
+    }
+
+    override fun createDocument(name: String, done: (android.net.Uri?) -> Unit): Boolean {
+        if (isFinishing || isDestroyed || exportAnswer != null) return false
+        exportAnswer = done
+        return try {
+            exportLauncher.launch(name)
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            exportAnswer = null
+            false
+        }
     }
 
     // MARK: Lifecycle (P3)

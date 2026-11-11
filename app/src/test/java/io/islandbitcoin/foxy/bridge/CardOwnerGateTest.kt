@@ -1,0 +1,582 @@
+package io.islandbitcoin.foxy.bridge
+
+import io.islandbitcoin.foxy.TestSupport
+import io.islandbitcoin.foxy.keychain.Bytes
+import io.islandbitcoin.foxy.keychain.CardOwner
+import io.islandbitcoin.foxy.keychain.CardOwner.Figure
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The keeper's yeses as the bridge holds them, and the owner key's rule
+ * ([CardOwnerGate]): ported case for case from FoxyTests/BridgeTests.swift's
+ * `CardApprovalTests` at the pinned iOS commit (a yes for the next session and
+ * no longer than 90 s; the card's own answers kept for the session only; a
+ * withdrawal's lift signed and put back as the card said it; a limit read before
+ * the grant; the lift's four ways round; what signs unasked uses up no yes; a lift
+ * settled only by what the card says; nothing signed without the card's key; a
+ * kept move used up when the card takes its record; a per-second limit alone; a
+ * limit the keeper chose dropping a lift from before it), and then
+ * tests/fixtures/card-gate-flows.json, the page's own taps, replayed as
+ * FoxyTests/CardGateReplayTests.swift replays them.
+ */
+class CardOwnerGateTest {
+    private var now = 1_000_000L
+    private val kept = CardKept.Memory()
+    private val gate = CardOwnerGate(kept) { now }
+    private val key = Bytes.fromHex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")!!
+
+    private fun u32(n: Long): ByteArray = byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte())
+    private fun limit(vararg figures: Long): CardOwner.SignRequest =
+        CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, figures.fold(ByteArray(0)) { acc, n -> acc + u32(n) })
+
+    private fun approval(body: Map<String, Any?>, at: Long = now): CardOwner.Approval = CardOwner.approval(body, at) ?: error("no approval: $body")
+
+    /** As iOS's tests put a yes straight in: split, each for the next session. */
+    private fun given(body: Map<String, Any?>) {
+        for (one in CardOwner.split(approval(body))) gate.approvals.add(one to null)
+    }
+
+    private val ok = byteArrayOf(0x90.toByte(), 0x00)
+
+    /** A card of 1.23's GET_INFO answer with these limits; `quick`, one that says its limit on one payment only after the grant. */
+    private fun sawInfo(day: Long, tap: Long, noPin: Long, quick: Boolean = false, length: Int = 51) {
+        val info = ByteArray(length)
+        info[0] = 1
+        info[1] = 23
+        info[6] = if (quick) 31 else 15
+        info[16] = 1
+        u32(day).copyInto(info, 12)
+        if (length >= 42) {
+            u32(tap).copyInto(info, 30)
+            u32(noPin).copyInto(info, 34)
+        }
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x01, if (length == 30) 0x00 else 0x03, 0x00, 0x00), info + ok)
+    }
+
+    private fun sawKey(k: ByteArray = key) = gate.saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), k + ok)
+    private fun sawGrant() = gate.saw(byteArrayOf(0xB0.toByte(), 0x45, 0x00, 0x00, 0x03, 0x30, 0x01, 0x00), ok)
+    private fun lifts() = gate.keptLifts()
+
+    @Test
+    fun aYesIsForTheNextSessionAndEndsWithIt() {
+        gate.approvals.add(approval(mapOf("label" to "reset", "value" to "")) to null)
+        gate.sessionBegan()
+        assertEquals("bound to the session that began after it", gate.session, gate.approvals.first().second)
+        gate.sessionEnded()
+        assertTrue("a session that ended takes its yes with it", gate.approvals.isEmpty())
+        // one given while a session is open is for the next one, not that one
+        gate.sessionBegan()
+        gate.approvals.add(approval(mapOf("label" to "reset", "value" to "")) to null)
+        gate.sessionBegan()
+        assertEquals(1, gate.approvals.size)
+        assertEquals(gate.session, gate.approvals.first().second)
+        // and none lasts past ninety seconds
+        gate.approvals.clear()
+        gate.approvals.add(approval(mapOf("label" to "reset", "value" to ""), at = now - 91_000) to null)
+        gate.sessionBegan()
+        assertTrue(gate.approvals.isEmpty())
+        // at ninety it still stands, and at ninety and a bit it does not, inside a session too
+        gate.approved(approval(mapOf("label" to "reset", "value" to "")))
+        gate.sessionBegan()
+        now += 90_000
+        gate.dropSpent()
+        assertEquals(1, gate.approvals.size)
+        now += 1
+        gate.dropSpent()
+        assertTrue(gate.approvals.isEmpty())
+    }
+
+    @Test
+    fun atMostFourYesesAreKeptTheOldestGoingFirst() {
+        for (pin in listOf("1111", "2222", "3333", "4444", "5555")) {
+            gate.approved(approval(mapOf("label" to "change-pin", "value" to Bytes.hex(pin.toByteArray()))))
+        }
+        assertEquals(CardOwnerGate.MOST_APPROVALS, gate.approvals.size)
+        assertArrayEquals("2222".toByteArray(), gate.approvals.first().first.value)
+        // a yes that names a lift is kept as two
+        gate.approvals.clear()
+        gate.approved(approval(mapOf("label" to "reset", "value" to "", "lift" to true)))
+        assertEquals(listOf("reset", "set-limit"), gate.approvals.map { it.first.label })
+        // a kept move goes to the phone's list, not the session's
+        gate.approved(approval(mapOf("label" to "set-card", "mint" to "https://m.example", "keep" to true, "card" to Bytes.hex(key))))
+        assertEquals(2, gate.approvals.size)
+        assertEquals(1, gate.keptMoves().size)
+        assertTrue("on the phone, in its own file", kept.files.containsKey(CardKept.MOVES))
+    }
+
+    @Test
+    fun theCardsOwnAnswersAreKeptForTheSessionOnly() {
+        gate.sessionBegan()
+        val info = ByteArray(51)
+        info[16] = 1
+        u32(1000).copyInto(info, 12)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x01, 0x03, 0x00, 0x00), info + ok)
+        assertEquals(1000L, gate.seen.limits?.get(Figure.DAY))
+        assertFalse(gate.seen.unowned)
+        // a refusal says nothing of the card
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x01, 0x03, 0x00, 0x00), ByteArray(51) + byteArrayOf(0x69, 0x85.toByte()))
+        assertEquals(1000L, gate.seen.limits?.get(Figure.DAY))
+        val mint = "https://mint.example.com".toByteArray()
+        val record = ByteArray(106).also {
+            it[2] = 0x01
+            it[105] = mint.size.toByte()
+        } + mint
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x16, 0x00, 0x00, 0x00), record + ok)
+        assertArrayEquals(mint, gate.seen.mint)
+        assertEquals(0x01, gate.seen.unit)
+        gate.sessionEnded()
+        assertTrue("forgotten when the session ends", gate.seen.isEmpty)
+        // and when the sheet looks for a card again
+        gate.sessionBegan()
+        sawKey()
+        gate.again()
+        assertTrue(gate.seen.isEmpty)
+    }
+
+    /** A withdrawal's lift is signed and put back as the card said it (BridgeTests testAWithdrawalsLiftIsSignedAndPutBackAsTheCardSaidIt). */
+    @Test
+    fun aWithdrawalsLiftIsSignedAndPutBackAsTheCardSaidIt() {
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 200, 50)
+        assertFalse("a lift nobody said yes to", gate.allows(limit(0, 0, 50, 97_000)))
+        gate.sessionEnded()
+        given(mapOf("label" to "set-limit", "lift" to true))
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 200, 50)
+        assertFalse("a limit raised is no lift", gate.allows(limit(5000, 200, 50, 97_000)))
+        assertFalse("nor one with another allowance", gate.allows(limit(0, 0, 999, 97_000)))
+        assertTrue("the lift", gate.allows(limit(0, 0, 50, 97_000)))
+        assertFalse("a second lift before the first is put back", gate.allows(limit(0, 0)))
+        assertFalse("nor one that takes the allowance with it", gate.allows(limit(0, 0, 0, 97_000)))
+        assertFalse("limits put back that are not the card's", gate.allows(limit(2000, 200, 50, 97_000)))
+        assertTrue("the card's own put back", gate.allows(limit(1000, 200, 50, 97_000)))
+        assertFalse("and nothing after that", gate.allows(limit(9000, 200, 50, 97_000)))
+        // a card of two currencies: lifted for the second, and put back again, in the same tap
+        assertTrue(gate.allows(limit(0, 0, 50, 97_000)))
+        assertTrue(gate.allows(limit(1000, 200, 50, 97_000)))
+        // the yes lasts the session it was for, past its ninety seconds
+        now += 120_000
+        assertTrue("lifted again, the card having come back to the sheet", gate.allows(limit(0, 0, 50, 97_000)))
+        // the card leaves lifted; the next tap finds it so and puts it back, with no yes
+        gate.sessionEnded()
+        assertTrue("the lift's yes went with its session", gate.approvals.isEmpty())
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(0, 0, 50)
+        assertFalse("not to other figures", gate.allows(limit(3000, 200, 50, 97_000)))
+        assertFalse("nor with the limit on one payment left lifted", gate.allows(limit(1000, 0, 50, 97_000)))
+        assertTrue("put back as it was before it was lifted", gate.allows(limit(1000, 200, 50, 97_000)))
+        gate.sessionEnded()
+        // that put-back never reached the card: the next tap that finds it lifted is let put it back again
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(0, 0, 50)
+        assertTrue("a put-back that did not land is asked again", gate.allows(limit(1000, 200, 50, 97_000)))
+        sawKey()
+        sawInfo(1000, 200, 50)
+        assertTrue("seen put back", lifts().isEmpty())
+        assertFalse("its file gone with it", kept.files.containsKey(CardKept.LIFTS))
+        gate.sessionEnded()
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(0, 0, 50)
+        assertFalse("after that, nothing", gate.allows(limit(1000, 200, 50, 97_000)))
+        gate.sessionEnded()
+    }
+
+    /** BridgeTests testALimitReadBeforeTheGrantIsNotTheCards. */
+    @Test
+    fun aLimitReadBeforeTheGrantIsNotTheCards() {
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 0, 50, quick = true, length = 55)
+        assertFalse("the limit on one payment written to 0 with nobody asked", gate.allows(limit(1000, 0, 50, 97_000)))
+        gate.sessionEnded()
+        given(mapOf("label" to "set-limit", "lift" to true))
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 0, 50, quick = true, length = 55)
+        assertFalse("a lift from a figure the card has not said", gate.allows(limit(0, 0, 50, 97_000)))
+        assertTrue(lifts().isEmpty())
+        sawGrant()
+        sawInfo(1000, 200, 50, quick = true, length = 55)
+        assertTrue(gate.allows(limit(0, 0, 50, 97_000)))
+        assertFalse("put back without the limit on one payment", gate.allows(limit(1000, 0, 50, 97_000)))
+        assertTrue(gate.allows(limit(1000, 200, 50, 97_000)))
+        // the grant is the tap's: the sheet that looks for the card again starts without it
+        gate.again()
+        sawInfo(1000, 0, 50, quick = true, length = 55)
+        assertNull(gate.seen.limits?.get(Figure.TAP))
+        gate.sessionEnded()
+    }
+
+    /** BridgeTests testALiftKeptIsNotWrittenOverOrPutBackShort. */
+    @Test
+    fun aLiftKeptIsNotWrittenOverOrPutBackShort() {
+        given(mapOf("label" to "set-limit", "lift" to true))
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 200, 50)
+        assertFalse("A: a part lift", gate.allows(limit(0)))
+        assertTrue(gate.allows(limit(0, 0)))
+        assertFalse("A: a second lift, which would keep 0 as the card's", gate.allows(limit(0, 0)))
+        assertEquals(mapOf(Figure.DAY to 1000L, Figure.TAP to 200L, Figure.NO_PIN to 50L), lifts().first().figures)
+        assertFalse("B: the day alone", gate.allows(limit(1000)))
+        assertFalse("nor the limit on one payment alone", gate.allows(limit(0, 200)))
+        assertTrue(gate.allows(limit(1000, 200)))
+        gate.sessionEnded()
+        given(mapOf("label" to "set-limit", "lift" to true))
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 0, 0, length = 30)
+        assertNull(gate.seen.limits)
+        assertFalse("C: no lift from them", gate.allows(limit(0, 0)))
+        sawKey(byteArrayOf(0x03) + ByteArray(32) { 0x22 })
+        sawInfo(1000, 200, 50)
+        assertFalse("a request for another card than the one held", gate.allows(limit(1000, 200, 50, 97_000)))
+        gate.sessionEnded()
+    }
+
+    /** BridgeTests testWhatSignsUnaskedUsesUpNoYes. */
+    @Test
+    fun whatSignsUnaskedUsesUpNoYes() {
+        given(mapOf("label" to "set-limit", "figures" to listOf("noPin")))
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 200, 50)
+        assertTrue("the rate, unasked", gate.allows(limit(1000, 200, 50, 98_000)))
+        assertEquals("and the keeper's yes is still there", 1, gate.approvals.size)
+        assertTrue("for the allowance the keeper set", gate.allows(limit(1000, 200, 800, 98_000)))
+        assertTrue(gate.approvals.isEmpty())
+        assertFalse("once", gate.allows(limit(1000, 200, 900, 98_000)))
+        gate.sessionEnded()
+    }
+
+    /** BridgeTests testALiftIsSettledOnlyByWhatTheCardSays. */
+    @Test
+    fun aLiftIsSettledOnlyByWhatTheCardSays() {
+        for (answer in listOf("key", "thirty")) {
+            val g = CardOwnerGate(CardKept.Memory()) { now }
+            for (one in CardOwner.split(approval(mapOf("label" to "set-limit", "lift" to true)))) g.approvals.add(one to null)
+            fun info(day: Long, tap: Long, noPin: Long, length: Int = 51) {
+                val b = ByteArray(length)
+                b[0] = 1
+                b[1] = 23
+                b[6] = 15
+                b[16] = 1
+                u32(day).copyInto(b, 12)
+                if (length >= 42) {
+                    u32(tap).copyInto(b, 30)
+                    u32(noPin).copyInto(b, 34)
+                }
+                g.saw(byteArrayOf(0xB0.toByte(), 0x01, if (length == 30) 0x00 else 0x03, 0x00, 0x00), b + ok)
+            }
+            fun k() = g.saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), key + ok)
+            g.sessionBegan()
+            k()
+            info(1000, 200, 50)
+            assertTrue(g.allows(limit(0, 0, 50, 97_000)))
+            assertTrue("the put-back, signed and never sent", g.allows(limit(1000, 200, 50, 97_000)))
+            if (answer == "key") k() else info(1000, 200, 50, length = 30)
+            assertEquals("F/G ($answer): the lift is still kept", 1, g.keptLifts().size)
+            g.sessionEnded()
+            g.sessionBegan()
+            k()
+            info(0, 0, 50)
+            assertTrue("F/G ($answer): the next tap that finds it lifted puts it back", g.allows(limit(1000, 200, 50, 97_000)))
+            g.sessionEnded()
+        }
+    }
+
+    /** BridgeTests testNothingIsSignedWithoutTheCardsKey. */
+    @Test
+    fun nothingIsSignedWithoutTheCardsKey() {
+        given(mapOf("label" to "set-limit", "lift" to true))
+        gate.sessionBegan()
+        sawInfo(1000, 200, 50)
+        assertFalse("no key said in this tap", gate.allows(limit(0, 0, 50, 97_000)))
+        assertFalse("not even a rate", gate.allows(limit(1000, 200, 50, 98_000)))
+        sawKey()
+        assertTrue(gate.allows(limit(0, 0, 50, 97_000)))
+        gate.sessionEnded()
+        // and with no session open at all, nothing: a yes is for a session, the card's answers too
+        given(mapOf("label" to "set-limit", "figures" to listOf("day")))
+        assertFalse(gate.allows(limit(5000)))
+        // a load is never this rule's to sign
+        assertFalse(gate.allows(CardOwner.SignRequest(key, CardOwner.Label.LOAD, ByteArray(16), ByteArray(0))))
+    }
+
+    /** BridgeTests testAKeptMoveIsUsedUpWhenTheCardTakesItsRecord. */
+    @Test
+    fun aKeptMoveIsUsedUpWhenTheCardTakesItsRecord() {
+        val mint = "https://mint.example.com".toByteArray()
+        gate.approved(approval(mapOf("label" to "set-card", "mint" to "https://mint.example.com", "keep" to true, "card" to Bytes.hex(key))))
+        val record = byteArrayOf(0x00, 0x02) + ByteArray(32) { 0x44 } + ByteArray(65) + byteArrayOf(mint.size.toByte()) + mint
+        val write = CardOwner.SignRequest(key, CardOwner.Label.SET_CARD, ByteArray(16) { 7 }, record)
+        gate.sessionBegan()
+        sawKey()
+        assertTrue("the record, against the move kept for this card", gate.allows(write))
+        gate.sessionEnded()
+        assertEquals("the move is still kept", 1, gate.keptMoves().size)
+        gate.sessionBegan()
+        sawKey()
+        assertTrue("TAP CARD: the record signed again", gate.allows(write))
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x32, 0x00, 0x00, 0x01, 0x00), byteArrayOf(0x6A, 0x80.toByte()))
+        assertEquals("a refusal is not the card taking it", 1, gate.keptMoves().size)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x32, 0x00, 0x00, 0x01, 0x00), ok)
+        assertTrue("the card took it: done with", gate.keptMoves().isEmpty())
+        assertFalse("and nothing after that", gate.allows(write))
+        gate.sessionEnded()
+        // a move kept on the phone is read back by a bridge made later (Foxy started again)
+        gate.approved(approval(mapOf("label" to "set-card", "mint" to "https://mint.example.com", "keep" to true, "card" to Bytes.hex(key))))
+        val later = CardOwnerGate(kept) { now }
+        later.sessionBegan()
+        later.saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), key + ok)
+        assertTrue(later.allows(write))
+    }
+
+    /** BridgeTests testAWithdrawalFromACardWithAPerSecondLimitAlone. */
+    @Test
+    fun aWithdrawalFromACardWithAPerSecondLimitAlone() {
+        fun read(tap: Long, noPin: Long) {
+            sawKey()
+            sawInfo(0, 0, noPin, quick = true, length = 55)
+            sawGrant()
+            sawInfo(0, tap, noPin, quick = true, length = 55)
+        }
+        gate.sessionBegan()
+        read(3000, 0)
+        assertFalse("a lift nobody said yes to", gate.allows(limit(0, 0, 0, 1000)))
+        gate.sessionEnded()
+        given(mapOf("label" to "set-limit", "lift" to true))
+        gate.sessionBegan()
+        read(3000, 0)
+        assertTrue("the per-second limit lifted under the yes", gate.allows(limit(0, 0, 0, 1000)))
+        assertTrue("and put back", gate.allows(limit(0, 3000, 0, 1000)))
+        gate.sessionEnded()
+        for ((name, noPin) in listOf("the no-PIN allowance alone" to 500L, "no limit at all" to 0L)) {
+            given(mapOf("label" to "set-limit", "lift" to true))
+            gate.sessionBegan()
+            read(0, noPin)
+            assertFalse("$name: no lift, even with a yes", gate.allows(limit(0, 0)))
+            gate.sessionEnded()
+        }
+    }
+
+    /** BridgeTests testALimitTheKeeperChoseDropsALiftFromBeforeIt. */
+    @Test
+    fun aLimitTheKeeperChoseDropsALiftFromBeforeIt() {
+        given(mapOf("label" to "set-limit", "lift" to true))
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 200, 0)
+        assertTrue(gate.allows(limit(0, 0)))
+        gate.sessionEnded()
+        given(mapOf("label" to "set-limit", "figures" to listOf("tap")))
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(0, 0, 0)
+        assertTrue("NO LIMIT for the day, and 500 on one payment, as the keeper set", gate.allows(limit(0, 500)))
+        assertFalse("and the old limits are not put back over it", gate.allows(limit(1000, 200)))
+        gate.sessionEnded()
+    }
+
+    /** A kept list that is not one (a file cut short, or edited) is read as none, never as a yes. */
+    @Test
+    fun aKeptListThatCannotBeReadIsNone() {
+        kept.write(CardKept.MOVES, "[{\"label\":\"set-card\"")
+        kept.write(CardKept.LIFTS, "{\"card\":5}")
+        assertTrue(gate.keptMoves().isEmpty())
+        assertTrue(gate.keptLifts().isEmpty())
+        kept.write(CardKept.MOVES, "[{\"label\":\"reset\",\"card\":\"${Bytes.hex(key)}\",\"keep\":true}]")
+        assertTrue("only a record's move is kept", gate.keptMoves().isEmpty())
+        kept.write(CardKept.LIFTS, "[{\"card\":\"${Bytes.hex(key)}\",\"day\":-1}]")
+        assertTrue(gate.keptLifts().isEmpty())
+    }
+
+    /**
+     * The page's own taps (tests/fixtures/card-gate-flows.json, written by iOS's node suites with the rule's model,
+     * every step of every flow that takes money off the keeper's own card, and the attacks), replayed through this
+     * rule: every signature must be allowed or refused as on iOS (FoxyTests/CardGateReplayTests.swift).
+     */
+    @Test
+    fun thePagesOwnTapsPassTheRuleAsOnIOS() {
+        @Suppress("UNCHECKED_CAST")
+        val flows = TestSupport.fixture("card-gate-flows.json") as List<Map<String, Any?>>
+        assertTrue("a flow for each that takes money off the keeper's own card", flows.size >= 7)
+        var signed = 0
+        var refused = 0
+        for (flow in flows) {
+            val name = flow["flow"] as? String ?: "?"
+            @Suppress("UNCHECKED_CAST")
+            val steps = flow["steps"] as List<Map<String, Any?>>
+            val g = CardOwnerGate(CardKept.Memory()) { now }
+            var lifted = false
+            for ((n, step) in steps.withIndex()) {
+                @Suppress("UNCHECKED_CAST")
+                val body = step["body"] as? Map<String, Any?>
+                when (step["step"]) {
+                    "approve" -> {
+                        val a = CardOwner.approval(body!!, now)
+                        assertTrue("$name #$n: a yes the phone would refuse to ask", a != null && CardOwner.question(a) != null)
+                        g.approved(a!!)
+                    }
+                    "begin" -> g.sessionBegan()
+                    "again" -> g.again()
+                    "end" -> g.sessionEnded()
+                    "saw" -> g.saw(Bytes.fromHex(step["apdu"] as String)!!, Bytes.fromHex(step["answer"] as String)!!)
+                    "sign" -> {
+                        val request = CardOwner.signRequest(body!!)
+                        assertTrue("$name #$n", request != null)
+                        val want = step["allowed"] as? Boolean ?: false
+                        assertEquals("$name #$n: ${request!!.label.raw} ${Bytes.hex(request.value)}", want, g.allows(request))
+                        if (want) signed++ else refused++
+                        if (want && request.label == CardOwner.Label.SET_LIMIT && Bytes.hex(request.value.copyOf(4)) == "00000000") lifted = true
+                    }
+                    else -> throw AssertionError("$name #$n: no such step")
+                }
+            }
+            if (flow["lifts"] == true) assertTrue("$name: the flow lifted the card's limit under the keeper's yes", lifted)
+            g.sessionEnded()
+        }
+        assertTrue(signed > 0)
+        assertTrue("the attacks are refused", refused > 0)
+    }
+
+    /** A kept list that is never kept: writes report failure and nothing reads back. */
+    private class Broken : CardKept {
+        override fun read(name: String): String? = null
+        override fun write(name: String, text: String?): Boolean = false
+    }
+
+    private fun CardOwnerGate.tap(day: Long, tap: Long, noPin: Long) {
+        sessionBegan()
+        saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), key + ok)
+        val info = ByteArray(51)
+        info[0] = 1
+        info[1] = 23
+        info[6] = 15
+        info[16] = 1
+        u32(day).copyInto(info, 12)
+        u32(tap).copyInto(info, 30)
+        u32(noPin).copyInto(info, 34)
+        saw(byteArrayOf(0xB0.toByte(), 0x01, 0x03, 0x00, 0x00), info + ok)
+    }
+
+    /** A lift whose put-back the phone could not keep is not signed: the card would be left with no limit and nothing to put it back from. */
+    @Test
+    fun aLiftThatCannotBeKeptIsNotSigned() {
+        val lift = mapOf("label" to "set-limit", "lift" to true, "card" to Bytes.hex(key))
+        // the same lift with a list that keeps is signed: the refusal below is the kept list's alone
+        val working = CardOwnerGate(CardKept.Memory()) { now }
+        assertTrue(working.approved(approval(lift)))
+        working.tap(1000, 200, 50)
+        assertTrue(working.allows(limit(0, 0, 50, 97_000)))
+
+        val gate = CardOwnerGate(Broken()) { now }
+        assertTrue("a lift's yes keeps nothing on the phone until it is used", gate.approved(approval(lift)))
+        gate.tap(1000, 200, 50)
+        assertFalse("nothing kept to put it back from: not lifted", gate.allows(limit(0, 0, 50, 97_000)))
+        assertFalse("nor on a second try in the same session", gate.allows(limit(0, 0, 50, 97_000)))
+    }
+
+    /** The file the lifts and moves are kept in says when it could not be written, and a failed write is no list kept. */
+    @Test
+    fun aKeptFileThatCannotBeWrittenSaysSo() {
+        val dir = TestSupport.tempDir("card-kept")
+        val files = CardKept.Files(dir)
+        assertTrue(files.write(CardKept.LIFTS, "[]"))
+        assertEquals("[]", files.read(CardKept.LIFTS))
+        assertTrue(files.write(CardKept.LIFTS, null))
+        assertNull(files.read(CardKept.LIFTS))
+        // a folder that cannot be made (a file is in its way): written, it says no
+        val inTheWay = java.io.File(dir, "in-the-way").also { it.writeText("x") }
+        val gone = CardKept.Files(java.io.File(inTheWay, "kept"))
+        assertFalse(gone.write(CardKept.LIFTS, "[]"))
+        val gate = CardOwnerGate(gone) { now }
+        gate.approved(approval(mapOf("label" to "set-limit", "lift" to true, "card" to Bytes.hex(key))))
+        gate.tap(1000, 200, 50)
+        assertFalse(gate.allows(limit(0, 0, 50, 97_000)))
+    }
+
+    /** A move the phone could not keep is no yes: nothing of it is kept, and the page is told no. */
+    @Test
+    fun aMoveThatCannotBeKeptKeepsNothingOfItsYes() {
+        val gate = CardOwnerGate(Broken()) { now }
+        assertFalse(gate.approved(approval(mapOf("label" to "set-card", "mint" to "https://m.example", "keep" to true, "card" to Bytes.hex(key), "lift" to true))))
+        assertTrue("not its lift either", gate.approvals.isEmpty())
+        assertTrue(gate.keptMoves().isEmpty())
+    }
+
+    /** A limit the keeper chose is not signed while a lift from before it cannot be dropped from the phone; the yes stays for a retry. */
+    @Test
+    fun aLimitIsNotSignedOverALiftThatCannotBeDropped() {
+        val lifted = """[{"card":"${Bytes.hex(key)}","day":1000,"tap":200,"noPin":50}]"""
+        val stuck = object : CardKept {
+            override fun read(name: String): String? = if (name == CardKept.LIFTS) lifted else null
+            override fun write(name: String, text: String?): Boolean = false
+        }
+        val gate = CardOwnerGate(stuck) { now }
+        gate.approved(approval(mapOf("label" to "set-limit", "figures" to listOf("day"))))
+        gate.tap(0, 0, 50)
+        assertFalse(gate.allows(limit(5000, 0, 50, 97_000)))
+        assertEquals("the yes is not used up", 1, gate.approvals.size)
+    }
+
+    /** A yes's ninety seconds are the gate's clock's: a phone asleep for an hour (a clock that counts sleep) finds it gone. */
+    @Test
+    fun aYesGivenBeforeASleepIsGoneAfterIt() {
+        var clock = 1_000L
+        val gate = CardOwnerGate(CardKept.Memory()) { clock }
+        gate.approved(CardOwner.approval(mapOf("label" to "reset", "value" to ""), gate.now())!!)
+        assertEquals("given at the gate's own time", 1_000L, gate.approvals.single().first.at)
+        clock += 3_600_000
+        gate.tap(1000, 200, 50)
+        assertTrue(gate.approvals.isEmpty())
+        assertFalse(gate.allows(CardOwner.SignRequest(key, CardOwner.Label.RESET, ByteArray(16), ByteArray(0))))
+        // on a phone the clock is one that counts sleep (System.nanoTime does not): WebHost hands the bridge elapsedRealtime
+        val webHost = java.io.File(System.getProperty("foxy.mainSrc")!!, "io/islandbitcoin/foxy/web/WebHost.kt").readText()
+        assertTrue(webHost.contains("cardClock = { SystemClock.elapsedRealtime() }"))
+    }
+
+    /** The page started loading again: the yeses given to it before go, bound or not; the kept moves stay. */
+    @Test
+    fun aPageThatStartsAgainHasNoYes() {
+        gate.approved(approval(mapOf("label" to "reset", "value" to "")))
+        gate.approved(approval(mapOf("label" to "set-card", "mint" to "https://m.example", "keep" to true, "card" to Bytes.hex(key))))
+        gate.sessionBegan()
+        gate.approved(approval(mapOf("label" to "change-pin", "value" to "31323334")))
+        val before = gate.page
+        gate.pageStarted()
+        assertEquals(before + 1, gate.page)
+        assertTrue(gate.approvals.isEmpty())
+        assertEquals("a move is the card's, not the page's", 1, gate.keptMoves().size)
+        sawKey()
+        assertFalse(gate.allows(CardOwner.SignRequest(key, CardOwner.Label.RESET, ByteArray(16), ByteArray(0))))
+    }
+
+    /** While protocol 2.0's applet is the one chosen, nothing but a load is signed by this rule, not even what signs unasked. */
+    @Test
+    fun nothingIsSignedWhileAnotherAppletIsChosen() {
+        gate.approved(approval(mapOf("label" to "reset", "value" to "")))
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 200, 50)
+        gate.chose(foxys = false)
+        assertFalse("unasked", gate.allows(limit(1000, 200, 50, 97_000)))
+        assertFalse("against a yes", gate.allows(CardOwner.SignRequest(key, CardOwner.Label.RESET, ByteArray(16), ByteArray(0))))
+        gate.chose(foxys = true)
+        assertTrue(gate.allows(limit(1000, 200, 50, 97_000)))
+        // a card looked for again chooses afresh
+        gate.chose(foxys = false)
+        gate.again()
+        assertFalse(gate.otherApplet)
+    }
+}

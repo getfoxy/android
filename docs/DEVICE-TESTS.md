@@ -994,6 +994,98 @@ node tools/cdp-eval.js 9333 'return await new Promise(function (ok, no) { var id
    TOR, turn on CONTINUE WITHOUT TOR while Tor is off, and pay again: it fails
    with "Foxy is not connected to Tor." and the endpoint sees nothing.
 
+## Build 26: the keeper's yes, the batch, a saved file
+
+Not run: no Android phone or card was at hand when these were built (stage 3
+of the Build 26 catch-up). The JVM tests (`CardOwnerApprovalTest`,
+`CardOwnerGateTest` with iOS's `card-gate-flows.json`, `CardOwnerApproveTest`,
+`CardSendManyTest`, `TextExportTest`, `SeedActionsTest`) and the conformance
+flows `P3 (Android, stage 3)` in `flows-build26.test.js` hold the rules; these
+steps check them on a phone, with a card of this wallet's, a debug build and
+`adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy)` beside it. A
+phone with a screen lock set.
+
+1. **CHANGE PIN.** Open the card's CHANGE PIN and type a new PIN. Before any
+   card is asked for, Foxy's own dialog asks "Change this card's PIN?" with
+   "Change PIN" in red and Cancel; the PIN is nowhere in it. Cancel: the page
+   says nothing was changed, and no card sheet comes up. Again, "Change PIN":
+   the screen lock is asked (its own prompt, even if the phone was just
+   unlocked or the seed just opened). Wrong or cancelled: nothing changed, no
+   sheet. Right: the card sheet comes up, hold the card: the new PIN works and
+   the old one does not. The log says `card: change-pin signed against the
+   keeper's yes before the tap`.
+2. **Fifty seconds.** Start CHANGE PIN and leave the dialog up: after 50 s it
+   goes by itself and the page says nothing was changed. A tap on it as it
+   goes counts for nothing.
+3. **A limit.** Set a daily limit: the dialog "Change this card's limits?"
+   names "its daily limit", asks no screen lock, and the card takes it.
+4. **WITHDRAW from a card with a limit.** One dialog, "Lift this card's
+   limit?"; then one tap: everything comes off, and the card shows its limit as
+   it was. Take the card away halfway through a two-currency withdrawal: the
+   next tap of the card puts its limit back with no question (log: `its limit
+   put back as it was before it was lifted`).
+5. **RESET, SWAP, RENEW, TRANSFER.** Each asks its one dialog (and the screen
+   lock where the dialog said so) before the sheet, then completes in its tap.
+   A TRANSFER whose card leaves before its new mint is written: the next tap
+   writes it with no question (log: `a move the keeper said yes to earlier is
+   written now`), and once the card takes it, a third tap asks again.
+6. **Nothing unasked.** With `tools/cdp-eval.js` on a debug build (as above),
+   post `cardOwnerSign` for `change-pin` while a card is held and no yes was
+   given: "Nothing was changed on the card.", and the log says `not signed:
+   the keeper said yes to nothing like it`.
+7. **Kept across a restart.** Give a TRANSFER's yes, take the card away
+   before the move is written, force-stop Foxy, open it again and tap the
+   card: the move is written (it was kept in `noBackupFilesDir`).
+8. **A card's first load in batches.** Set up a new card and load it: the
+   load takes no more than five seconds in contact, and logcat shows the
+   LOADs going in batches (`cardSendMany`), not one round trip each.
+9. **A text saved as a file.** Fill the store (a debug build's store-full
+   test) so the page lists the unclaimed tokens and offers to save them: the
+   system's save screen opens with "Foxy unclaimed tokens <date>.txt". Pick a
+   folder: the page says saved, and the file there holds the tokens. Back out
+   of the save screen instead: the page says cancelled, and no file is left.
+   Save to a cloud folder with the network off: either saved later by the
+   provider or "The file could not be written.", never a half file left
+   where the provider can delete it. Nothing in logcat but the length.
+10. **A yes across a sleep.** Start RESET, say yes (and the screen lock), and
+    when the card sheet comes up cancel it before holding the card. Lock the
+    phone and leave it 5 minutes. Unlock, open the card's screen and hold the
+    card up for anything but a reset: then post `cardOwnerSign` for `reset`
+    with `tools/cdp-eval.js`. "Nothing was changed on the card." (the yes's
+    90 s were counted while the phone slept).
+11. **The yes takes no tap at once.** Start CHANGE PIN and tap where "Change
+    PIN" will appear, fast, as the dialog comes up: the tap does nothing; a
+    tap after about half a second works. With an app that draws over other
+    apps (any screen-filter app, its overlay on) covering the dialog, neither
+    button answers a tap; turn the overlay off and they do. Back, and a tap
+    outside the dialog, each answer Cancel.
+12. **A reload drops the yeses.** Give a CHANGE PIN yes, cancel the card
+    sheet, run `location.reload()` with `tools/cdp-eval.js`, then post the
+    change-pin `cardOwnerSign` with a card held: "Nothing was changed on the
+    card." Also ask a question, reload while the dialog is up, then say yes:
+    no yes is kept.
+13. **A lift with a full disk.** Fill the phone's storage to the last few
+    kilobytes (`adb shell dd if=/dev/zero of=/sdcard/fill bs=1m` until it
+    fails), then WITHDRAW from a card with a limit: the lift is refused
+    (`its limit not lifted: what it was could not be kept on the phone`),
+    and the card keeps its limit. A TRANSFER's yes answers "Nothing was
+    changed on the card." Free the space (`adb shell rm /sdcard/fill`) and
+    both work.
+14. **A protocol 2.0 card.** Hold a CASHUCARD card (cashu-javacard) up where
+    the page sends SELECT CASHUCARD with `tools/cdp-eval.js`: every
+    `cardOwnerSign` but load answers "Nothing was changed on the card."
+    (`the applet chosen is not Foxy's 1.x one`); a load signs.
+15. **A batch stopped part way.** During a card's first load, take the card
+    away and hold it up again at once: logcat shows no LOAD sent after the
+    `cardAgain` from the batch that was running.
+16. **The save screen across a recreation.** Turn on Developer options >
+    "Don't keep activities", start a text save (item 9), and save from the
+    save screen: Foxy's activity was destroyed under it and is made again. No
+    file is left where the provider deletes (the phone's own storage); on a
+    provider that does not delete, an empty file is left and logcat says
+    `export: an empty file was left`. A save with a label of hundreds of
+    characters is named with the first 64 the name keeps.
+
 ## The P2 device exit (ENG-648)
 
 On the phone, debug build, unlocked, online, with the person's go for the run

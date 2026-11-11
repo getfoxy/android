@@ -140,12 +140,13 @@ class CardSessionTest {
     }
 
     @Test
-    fun theFiveAreServedInP3() {
+    fun theSixAreServedInP3() {
         for (action in CardBridge.ACTIONS) {
             assertTrue("$action is in the table", action in bridge.handlers)
             assertTrue("$action is P3", action in FoxyBridge.P3_ACTIONS)
         }
-        assertEquals(setOf("cardBegin", "cardSend", "cardSay", "cardAgain", "cardEnd"), CardBridge.ACTIONS)
+        // Build 26 adds the batch, cardSendMany (CardSendManyTest); this pinned ENG-667's five
+        assertEquals(setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd"), CardBridge.ACTIONS)
     }
 
     @Test

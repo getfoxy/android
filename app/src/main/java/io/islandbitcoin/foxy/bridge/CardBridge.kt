@@ -8,8 +8,9 @@ import io.islandbitcoin.foxy.flashcard.CardLinkError
  * A card that holds ecash, held to the phone: the session actions of
  * Foxy/Bridge/FoxyBridge+Flashcard.swift (getfoxy/iOS 8df0bb1), ported.
  *
- * Five actions for the session, and one session at a time. The page opens a
- * session (`cardBegin`), talks to the card through it (`cardSend`), may change
+ * Six actions for the session, and one session at a time. The page opens a
+ * session (`cardBegin`), talks to the card through it (`cardSend`, and a
+ * card's many LOADs at once with `cardSendMany`), may change
  * the line of text on the phone's sheet (`cardSay`), looks for a card that left
  * part way (`cardAgain`), and closes it (`cardEnd`). What it may say to the
  * card is [CardGate]'s to decide, command by command: this app's applet,
@@ -28,9 +29,16 @@ import io.islandbitcoin.foxy.flashcard.CardLinkError
 class CardBridge(
     private val host: PageHost,
     private val resolve: (id: String, text: String?, error: String?) -> Unit,
+    /**
+     * The owner key's rule (Build 26): each session begun and ended is told it, and
+     * every answer the card gives in the session in hand is handed to it
+     * ([CardOwnerGate.saw]) before the page hears it, so what the owner key signs
+     * unasked is held to what the card itself said.
+     */
+    private val gate: CardOwnerGate = CardOwnerGate(CardKept.Memory()) { System.nanoTime() / 1_000_000 },
 ) {
     companion object {
-        val ACTIONS = setOf("cardBegin", "cardSend", "cardSay", "cardAgain", "cardEnd")
+        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd")
 
         const val NOT_A_COMMAND = "That is not a command for a card."
         const val NOT_FOXYS = "That is not a command Foxy sends to a card."
@@ -43,6 +51,24 @@ class CardBridge(
     /** The session in hand, and whether its applet has answered that it was chosen. */
     private var link: CardLink? = null
     private var selected = false
+
+    /**
+     * Whether the applet that answered the last SELECT, in this tap, is Foxy's own 1.x
+     * applet (CardGate.FOXY_APPLET). Only then are the card's answers handed to the
+     * owner key's rule ([CardOwnerGate.saw]): it reads 1.x answers, and 2.0's
+     * (CardGate.CASHU_APPLET) are laid out otherwise. While 2.0's is chosen the rule
+     * signs nothing ([CardOwnerGate.chose]).
+     */
+    private var foxys = false
+
+    /** Nothing chosen: a new session, a card looked for again, a session ended. */
+    private fun unchoose() {
+        selected = false
+        foxys = false
+    }
+
+    /** Whether an answer to `current` in tap `mine` is one the owner key's rule may read. */
+    private fun readable(current: CardLink, mine: Int) = link === current && tap == mine && foxys
 
     /**
      * Which card the session is talking to: one more each time a card is
@@ -59,6 +85,7 @@ class CardBridge(
         when (action) {
             "cardBegin" -> begin(id, body)
             "cardSend" -> send(id, body)
+            "cardSendMany" -> sendMany(id, body)
             "cardSay" -> say(id, body)
             "cardAgain" -> again(id, body)
             "cardEnd" -> end(id, body)
@@ -77,7 +104,8 @@ class CardBridge(
             // one at a time: a session the page left open is closed before the next opens
             link?.let { old ->
                 link = null
-                selected = false
+                unchoose()
+                gate.sessionEnded()
                 old.end(null, null)
             }
             val made = host.cardLink()
@@ -86,12 +114,15 @@ class CardBridge(
                 return@post
             }
             link = made
-            selected = false
+            unchoose()
             tap++
+            // the keeper's yeses given since the last session are for this one (cardOwnerApprove)
+            gate.sessionBegan()
             made.onGone = {
                 if (link === made) {
                     link = null
-                    selected = false
+                    unchoose()
+                    gate.sessionEnded()
                 }
             }
             // what the sheet shows, shown on the page too: only while this is the session in hand
@@ -100,7 +131,11 @@ class CardBridge(
             }
             made.begin(text.ifEmpty { BEGIN_LINE }) { why ->
                 if (why != null) {
-                    if (link === made) link = null
+                    if (link === made) {
+                        link = null
+                        // no card: the session's yeses go with it
+                        gate.sessionEnded()
+                    }
                     resolve(id, null, why.words)
                 } else {
                     resolve(id, "ok", null)
@@ -135,10 +170,66 @@ class CardBridge(
                 } else {
                     // chosen, or chosen again and refused: either way it is what the card last said,
                     // so long as it is still the card in hand (no cardAgain since it was asked)
-                    if (choosing && link === current && tap == mine) selected = CardGate.succeeded(answer)
+                    if (choosing && link === current && tap == mine) {
+                        selected = CardGate.succeeded(answer)
+                        // which applet answered: the owner key's rule reads Foxy's 1.x applet's answers and no other's
+                        foxys = selected && CardGate.applet(apdu)?.contentEquals(CardGate.FOXY_APPLET) == true
+                        gate.chose(foxys)
+                    }
+                    // what the card said of its key, its limits and its record, for what the owner key signs unasked
+                    if (readable(current, mine)) gate.saw(apdu, answer)
                     resolve(id, CardGate.hex(answer), null)
                 }
             }
+        }
+    }
+
+    /**
+     * {apdus}: several commands for the card, sent back to back with no trip to the page
+     * between them, as hex (FoxyBridge+Flashcard.swift `handleCardSendMany`). Answers each
+     * reply as hex, in order, joined by commas; it stops after the first reply that is not
+     * 9000 (that reply is the last), and ends with `lost` where the card left part way.
+     * Refused, with nothing sent, where any one is not a command this app sends to its own
+     * applet once chosen ([CardGate.batch], [CardGate.allows]): a card's load is many LOADs
+     * of one size, and nothing else goes in a batch.
+     */
+    private fun sendMany(id: String, body: Map<String, Any?>) {
+        val raw = body["apdus"] as? List<*> ?: emptyList<Any?>()
+        // every entry a string, or none is sent: a list with something else in it is not counted short and sent in part
+        val hexes = raw.filterIsInstance<String>()
+        host.post {
+            val current = link
+            if (current == null) {
+                resolve(id, null, CardLinkError.LOST.words)
+                return@post
+            }
+            val apdus = if (hexes.size == raw.size) CardGate.batch(hexes, selected) else null
+            if (apdus == null || apdus.size != raw.size || !apdus.all { CardGate.allows(it, selected) }) {
+                resolve(id, null, NOT_FOXYS)
+                return@post
+            }
+            val mine = tap
+            val answers = ArrayList<ByteArray>()
+            fun next(i: Int) {
+                if (i >= apdus.size) return resolve(id, CardGate.batchAnswer(answers, lost = false), null)
+                // the card looked for again, the session ended or the applet not chosen any more: nothing more is sent
+                if (link !== current || tap != mine || !selected) {
+                    return if (answers.isEmpty()) resolve(id, null, CardLinkError.LOST.words)
+                    else resolve(id, CardGate.batchAnswer(answers, lost = true), null)
+                }
+                current.send(apdus[i]) { answer, why ->
+                    if (answer == null) {
+                        if (answers.isEmpty()) resolve(id, null, (why ?: CardLinkError.LOST).words)
+                        else resolve(id, CardGate.batchAnswer(answers, lost = true), null)
+                        return@send
+                    }
+                    if (readable(current, mine)) gate.saw(apdus[i], answer)
+                    answers.add(answer)
+                    if (!CardGate.succeeded(answer)) return@send resolve(id, CardGate.batchAnswer(answers, lost = false), null)
+                    next(i + 1)
+                }
+            }
+            next(0)
         }
     }
 
@@ -156,11 +247,16 @@ class CardBridge(
                 resolve(id, null, CardLinkError.CANCELLED.words)
                 return@post
             }
-            selected = false
+            unchoose()
             tap++
+            // perhaps another card: what the last one said is not this one's
+            gate.again()
             current.again(text.ifEmpty { AGAIN_LINE }) { why ->
                 if (why != null) {
-                    if (link === current) link = null
+                    if (link === current) {
+                        link = null
+                        gate.sessionEnded()
+                    }
                     resolve(id, null, why.words)
                 } else {
                     resolve(id, "ok", null)
@@ -191,7 +287,8 @@ class CardBridge(
             // the link tells the page it has ended while it is still the session in hand
             current?.end(error, text)
             link = null
-            selected = false
+            unchoose()
+            gate.sessionEnded()
             resolve(id, "ok", null)
         }
     }
@@ -205,7 +302,8 @@ class CardBridge(
     fun pageGone() {
         val current = link ?: return
         link = null
-        selected = false
+        unchoose()
+        gate.sessionEnded()
         current.onProgress = null
         current.end(null, null)
     }

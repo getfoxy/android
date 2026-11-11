@@ -29,16 +29,22 @@ test('P3 (ENG-666): a card\'s owner key and its proofs are answered as the page\
     const pub = JSON.parse(await askAsPage(s, 'cardOwnerKey', { key: c.cardKey })).pub;
     assert.match(pub, /^04[0-9a-f]{128}$/);
     assert.equal(pub, c.pub, 'the iPhone\'s owner key for the same words and card');
-    // cardProof: { key, label, nonce, value } → { sig }, which the page takes as 8 to 72 bytes of hex
-    // a new owner key that is a point on P-256 (iOS refuses any other since Build 26), and the let-go of an opening of change (1.22)
-    for (const [label, value] of [['change-pin', '31323334'], ['set-limit', '000186a0'], ['set-owner', c.pub], ['load', ''], ['reset', ''], ['reset', '05']]) {
-      const sig = JSON.parse(await askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label, nonce, value: String(value || '') })).sig;
-      assert.match(sig, /^(?:[0-9a-f]{2}){8,72}$/);
-      assert.ok(CardOwner.verify(pub, CardOwner.message(label, Buffer.from(nonce, 'hex'), Buffer.from(value, 'hex')), sig), label + ' verifies against the owner key');
+    // cardProof: { key, label, nonce, value } → { sig }, which the page takes as 8 to 72 bytes of hex; a top-up signs unasked
+    const sig = JSON.parse(await askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'load', nonce, value: '' })).sig;
+    assert.match(sig, /^(?:[0-9a-f]{2}){8,72}$/);
+    assert.ok(CardOwner.verify(pub, CardOwner.message('load', Buffer.from(nonce, 'hex'), Buffer.alloc(0)), sig), 'load verifies against the owner key');
+    // Build 26 (and Android since stage 3 of the catch-up): every other label signs only against the keeper's yes, in a card
+    // session, for the card that gave its key in it (this pinned ENG-666's rule, which signed them all unasked; the flows
+    // 'P3 (Android, stage 3)' below sign them through a session with the yes)
+    for (const [label, value] of [['change-pin', '31323334'], ['set-limit', '000186a0'], ['set-owner', c.pub], ['reset', ''], ['reset', '05']]) {
+      await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label, nonce, value }), /^Error: Nothing was changed on the card\.$/, label + ' asked with no yes');
     }
     await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'lock', nonce, value: '' }), /^Error: bad request$/, 'LOCK_CARD is never signed');
-    // the keeper's yes (cardOwnerApprove, Build 26) is LATER on Android: its stub declines, before any card is held up
-    await assert.rejects(askAsPage(s, 'cardOwnerApprove', { label: 'change-pin', value: '31323334' }), /^Error: Nothing was changed on the card\.$/);
+    await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'set-owner', nonce, value: '04' + 'ab'.repeat(64) }), /^Error: bad request$/, 'a new owner that is no point');
+    // the keeper's yes (cardOwnerApprove, Build 26), built on Android in stage 3: asked, and kept for the next card session
+    assert.equal(await askAsPage(s, 'cardOwnerApprove', { label: 'change-pin', value: '31323334' }), '{"approved":true}');
+    // a yes given with no session opened since signs nothing on its own
+    await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'change-pin', nonce, value: '31323334' }), /^Error: Nothing was changed on the card\.$/);
     for (const a of ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove']) assert.ok(s.host.asked.get(a) > 0, a + ' asked of the P3 host');
     await s.settle(300);
   } finally {

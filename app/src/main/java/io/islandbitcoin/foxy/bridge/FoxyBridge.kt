@@ -56,6 +56,16 @@ interface PageHost {
     /** The share sheet with `text` as plain text: null when it went up, else why not. */
     fun share(text: String): String? = PlatformRules.ALREADY_OPEN
 
+    /**
+     * The system's "save as" screen for a text file named `name` (exportText, Build 26):
+     * the person chooses where it goes, and only then is `text` written there.
+     * `done(answer, null)` with "saved" or "cancelled", or `done(null, why)`; once.
+     */
+    fun exportText(name: String, text: String, done: (text: String?, error: String?) -> Unit) = done(null, TextExport.NO_SHEET)
+
+    /** Whether there is a screen to show the "save as" screen from (iOS: a presenter). */
+    fun exportReady(): Boolean = false
+
     /** A local notification with native's words. */
     fun notify(title: String, text: String) {}
 
@@ -145,6 +155,16 @@ class FoxyBridge(
     clock: () -> Long = { System.nanoTime() / 1_000_000 },
     /** The onion inbox and post (ENG-672): Tor's onion services, the inboxes, the post. */
     deliveryEnvironment: DeliveryEnvironment = DeliveryEnvironment.none(),
+    /** Where a card's kept moves and lifts live between taps (CardOwnerGate): files in noBackupFilesDir on a phone. */
+    cardKept: CardKept = CardKept.Memory(),
+    /** Where the screen lock is asked after a card question's yes; a thread of its own unless a test gives one. */
+    cardOwnerExecutor: java.util.concurrent.Executor? = null,
+    /**
+     * The clock a card yes's 90 seconds are counted on (CardOwnerGate), in ms: one that
+     * keeps counting while the phone sleeps, `SystemClock.elapsedRealtime()` on a phone
+     * (WebHost). The JVM tests drive it.
+     */
+    cardClock: () -> Long = clock,
 ) {
     companion object {
         /** The asset loader's origin, the only one the bridge answers. */
@@ -191,13 +211,19 @@ class FoxyBridge(
         data class Run(val action: String, val id: String, val body: Map<String, Any?>) : Dispatch()
     }
 
-    private val seeds = SeedBridge(seedEnvironment, seedExecutor, ::resolve, host, clock)
+    /** The keeper's yeses and the card's own answers, shared by the owner key's actions and the card session (Build 26). */
+    private val cardGate = CardOwnerGate(cardKept, cardClock)
+    private val seeds = if (cardOwnerExecutor == null) {
+        SeedBridge(seedEnvironment, seedExecutor, ::resolve, host, clock, cardGate)
+    } else {
+        SeedBridge(seedEnvironment, seedExecutor, ::resolve, host, clock, cardGate, cardOwnerExecutor)
+    }
     private val net = NetBridge(netEnvironment, host, ::resolve)
     private val platform = PlatformBridge(host, ::resolve, seedEnvironment, seedExecutor, clock)
     /** The answers the page owes for payments it was handed, the onion's and the tap's (FoxyBridge.swift `inboxAnswers`). */
     private val inboxAnswers = InboxAnswers(host, ::resolve)
     private val tap = TapBridge(host, ::resolve, inboxAnswers)
-    private val cards = CardBridge(host, ::resolve)
+    private val cards = CardBridge(host, ::resolve, cardGate)
     private val delivery = DeliveryBridge(deliveryEnvironment, host, ::resolve, inboxAnswers)
 
     /** Whether a card session is open (the tests). */
@@ -261,6 +287,13 @@ class FoxyBridge(
         // and no answer is owed to a page that is gone, the tap's included
         inboxAnswers.clear()
     }
+
+    /**
+     * The page has started loading in the main frame (the first load, or a reload,
+     * which keeps this bridge): the card yeses given to the page before go
+     * (CardOwnerGate.pageStarted). Main thread.
+     */
+    fun pageStarted() = cardGate.pageStarted()
 
     /** Foxy's page left the screen (the activity stopped): nothing is advertised while it is away (ENG-670). Main thread. */
     fun tapAway() = tap.away()

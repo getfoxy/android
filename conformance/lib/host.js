@@ -27,6 +27,7 @@ const { check } = require('./schema');
 const TapRules = require('./tap-rules');
 const CardOwner = require('./card-owner');
 const CardHost = require('./card-host');
+const { makeGate } = require('./card-gate');
 const { nprofile, readNprofile } = require('./nprofile');
 const CONTRACT = require('../contract.json');
 
@@ -244,6 +245,9 @@ function makeHost(o) {
     exported: [],        // [label, characters] of every text handed to exportText
     approvals: [],       // every cardOwnerApprove body the keeper said yes to
     posts: [],           // [url, body] of every httpsPost that reached a website
+    /* the keeper's yeses and the card's own answers, as the phone holds them (lib/card-gate.js: CardOwnerGate.kt,
+     * NativeSeedBridge.swift `cardOwnerAllows`): fed by cardOwnerApprove and the card session, asked by cardOwnerSign */
+    cardGate: makeGate(),
   };
   const violate = (kind, detail) => host.violations.push({ kind, detail: String(detail).slice(0, 400) });
   for (const name of (opts.unknown || [])) {
@@ -525,14 +529,32 @@ function makeHost(o) {
      * the owner key and signatures from the seed's words, "bad request" for anything but
      * the six labels and their shapes, and the clock signed by the interim time key. */
     cardOwnerKey: (m) => CardOwner.ownerKey(m, state.seed ? OWNER_SEED : null),
-    cardOwnerSign: (m) => CardOwner.ownerSign(m, state.seed ? OWNER_SEED : null),
-    /* The keeper's yes before the tap (Build 26, NativeSeedBridge.swift `handleCardOwnerApprove`): the shapes
-     * CardOwner.approval takes (lib/card-owner.js `approval`), and the keeper's answer, state.cardYes. The fake
-     * owner key still signs as Android's does, unasked: the yes is recorded, not enforced. */
+    /* Build 26 (NativeSeedBridge.swift `handleCardOwnerSign`, SeedActions.swift `cardOwnerSign`; Android since stage 3:
+     * SeedBridge.cardOwnerSign, CardOwnerGate.kt): a load signs as it always has; a new owner that is no point on P-256
+     * is a bad request; every other label signs only by the owner key's rule (lib/card-gate.js), and a record only
+     * with this phone's lock key at `refundIndex` as its refund key. */
+    cardOwnerSign: (m) => {
+      const r = CardOwner.signRequest(m);
+      if (!r) return NO('bad request');
+      if (r.label === 'load') return CardOwner.ownerSign(m, state.seed ? OWNER_SEED : null);
+      if (r.label === 'set-owner' && !CardOwner.isP256(r.value)) return NO('bad request');
+      if (!host.cardGate.allows(m)) return NO('Nothing was changed on the card.');
+      if (r.label === 'set-card') {
+        if (r.refundIndex === undefined) return NO('Nothing was changed on the card.');
+        if (!state.seed) return NO('no seed');
+        if (r.value.subarray(1, 34).toString('hex') !== pubOf(r.refundIndex)) return NO('Nothing was changed on the card.');
+      }
+      return CardOwner.ownerSign(m, state.seed ? OWNER_SEED : null);
+    },
+    /* The keeper's yes before the tap (Build 26, NativeSeedBridge.swift `handleCardOwnerApprove`; Android since stage 3:
+     * SeedBridge.cardOwnerApprove): the shapes CardOwner.approval takes (lib/card-owner.js `approval`), the keeper's
+     * answer in the phone's own dialog (state.cardYes), and the yes kept for the next card session (lib/card-gate.js),
+     * where the owner key's rule holds every signature to it. */
     cardOwnerApprove: (m) => {
       if (!CardOwner.approval(m)) return NO('bad request');
       if (!state.cardYes) return NO('Nothing was changed on the card.');
       host.approvals.push(m);
+      host.cardGate.approve(m);
       return J({ approved: true });
     },
     /* The Cashu ID (Build 26, NativeSeedBridge.swift and CashuID.swift): the ID key, the delivery and recovery keys and

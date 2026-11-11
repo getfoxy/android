@@ -42,6 +42,9 @@ class FoxyServices(context: Context) {
     val directory = app.noBackupFilesDir
     val flags = Flags(directory)
 
+    /** A card's moves and lifts the keeper said yes to, kept between taps (the bridge's CardOwnerGate). */
+    val cardKept = io.islandbitcoin.foxy.bridge.CardKept.Files(directory)
+
     private val keyguard = app.getSystemService(KeyguardManager::class.java)
 
     /** The activity in front, which native dialogs are shown on; none, and every question is a no. */

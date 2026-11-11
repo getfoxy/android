@@ -191,6 +191,46 @@ object CardGate {
         null -> false
     }
 
+    /**
+     * The applet a SELECT names, or null when it is not a SELECT this gate carries.
+     * The session keeps which one answered (CardBridge): the owner key's rule reads
+     * the answers of [FOXY_APPLET] only.
+     */
+    fun applet(apdu: ByteArray): ByteArray? {
+        if (read(apdu) != Command.Select) return null
+        val lc = apdu[4].toInt() and 0xFF
+        val data = apdu.copyOfRange(5, 5 + lc)
+        return APPLETS.firstOrNull { data.contentEquals(it) }
+    }
+
+    /**
+     * The most commands one batch carries (`cardSendMany`): a few seconds of a card's
+     * work at the most, so the sheet's line is told how far it has got between batches
+     * (CardGate.swift `batchMost`).
+     */
+    const val BATCH_MOST: Int = 16
+
+    /**
+     * A batch from the page, as commands: one to [BATCH_MOST] of them, each a load
+     * (LOAD, 0x30) to this app's own applet once it has been chosen; never the choosing
+     * itself, never any other command. Null, with nothing to be sent, where any one is
+     * not (CardGate.swift `batch`).
+     */
+    fun batch(hexes: List<String>, selected: Boolean): List<ByteArray>? {
+        if (!selected || hexes.isEmpty() || hexes.size > BATCH_MOST) return null
+        val out = ArrayList<ByteArray>()
+        for (h in hexes) {
+            val apdu = bytes(h) ?: return null
+            if (read(apdu) != Command.Applet(0x30)) return null
+            out.add(apdu)
+        }
+        return out
+    }
+
+    /** A batch's answers for the page: each as hex, in order, joined by commas, with `lost` last where the card left before the next was answered. */
+    fun batchAnswer(answers: List<ByteArray>, lost: Boolean): String =
+        (answers.map { hex(it) } + if (lost) listOf("lost") else emptyList()).joinToString(",")
+
     /** Whether an answer says the command was carried out (9000). */
     fun succeeded(answer: ByteArray): Boolean =
         answer.size >= 2 && answer[answer.size - 2] == 0x90.toByte() && answer[answer.size - 1] == 0x00.toByte()

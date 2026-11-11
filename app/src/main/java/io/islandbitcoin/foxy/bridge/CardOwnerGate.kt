@@ -1,0 +1,411 @@
+package io.islandbitcoin.foxy.bridge
+
+import io.islandbitcoin.foxy.debug.Log
+import io.islandbitcoin.foxy.keychain.AtomicWrite
+import io.islandbitcoin.foxy.keychain.Bytes
+import io.islandbitcoin.foxy.keychain.CardOwner
+import java.io.File
+import java.io.IOException
+
+/**
+ * Where the moves and lifts the keeper said yes to are kept between taps (iOS
+ * keeps them in the Keychain, this device only: `CardMoves`, `CardLifts` in
+ * NativeSeedBridge.swift). On a phone, two small files in `noBackupFilesDir`,
+ * written whole or not at all, gone with the app; the page cannot reach them.
+ */
+interface CardKept {
+    fun read(name: String): String?
+
+    /**
+     * null deletes. Whether it was done: the text is there to be read back (or the
+     * list is gone). A list the phone could not keep is never taken as kept.
+     */
+    fun write(name: String, text: String?): Boolean
+
+    class Files(private val dir: File) : CardKept {
+        private fun file(name: String): File {
+            require(name == MOVES || name == LIFTS) { "not a card file" }
+            return File(dir, "$name.json")
+        }
+
+        override fun read(name: String): String? = try {
+            val f = file(name)
+            if (f.isFile) f.readText(Charsets.UTF_8) else null
+        } catch (e: IOException) {
+            null
+        }
+
+        override fun write(name: String, text: String?): Boolean {
+            val f = file(name)
+            return try {
+                if (text == null) {
+                    if (f.exists() && !f.delete()) {
+                        Log.line("[foxy] card: a kept list could not be removed")
+                        false
+                    } else {
+                        true
+                    }
+                } else {
+                    AtomicWrite.write(f, text.toByteArray(Charsets.UTF_8))
+                    // read back: a full disk or a file system that lies is not a list kept
+                    val back = read(name) == text
+                    if (!back) Log.line("[foxy] card: a kept list did not read back as written")
+                    back
+                }
+            } catch (e: IOException) {
+                Log.line("[foxy] card: a kept list could not be written (${e.javaClass.simpleName})")
+                false
+            } catch (e: SecurityException) {
+                Log.line("[foxy] card: a kept list could not be written (${e.javaClass.simpleName})")
+                false
+            }
+        }
+    }
+
+    /** For the JVM tests, and a bridge made with nothing else. */
+    class Memory : CardKept {
+        val files = HashMap<String, String>()
+        override fun read(name: String): String? = files[name]
+        override fun write(name: String, text: String?): Boolean {
+            if (text == null) files.remove(name) else files[name] = text
+            return true
+        }
+    }
+
+    companion object {
+        const val MOVES = "foxy.card.moves"
+        const val LIFTS = "foxy.card.lifts"
+    }
+}
+
+/**
+ * The keeper's yes as the phone holds it, and the owner key's rule for every
+ * label but load: the port of NativeSeedBridge.swift's `cardOwnerAllows`,
+ * `dropSpentCardApprovals`, `cardSessionBegan`/`Ended`, `cardSaw`, and the two
+ * kept lists `CardMoves` and `CardLifts` (iOS Build 26).
+ *
+ * The yeses ([approvals]) are given before a card session (`cardOwnerApprove`)
+ * and are for the next one to begin; each ends with that session, or after 90 s
+ * (a lift's, once its session has begun, lasts the session); four at the most.
+ * What the card said in the session ([seen]) is only what the phone carried
+ * from the card itself ([saw]): the page cannot write it. Every method is
+ * synchronized: the bridge calls it from the main thread, the tests from theirs.
+ */
+class CardOwnerGate(
+    private val kept: CardKept,
+    /**
+     * The clock a yes's 90 seconds are counted on, in ms: on a phone
+     * `SystemClock.elapsedRealtime()` (WebHost), which keeps counting while the phone
+     * sleeps, as iOS's wall time does, and which a change of the phone's time does not
+     * move. A clock that stopped in sleep would let a yes given before an hour asleep
+     * bind to the first session after it.
+     */
+    private val clock: () -> Long,
+) {
+    /** The yeses, each with the session it is for (null: the next to begin). */
+    val approvals = ArrayList<Pair<CardOwner.Approval, Int?>>()
+    var session = 0
+        private set
+    var sessionOpen = false
+        private set
+    var seen = CardOwner.Seen()
+
+    /** A question about a card is up: another is refused. */
+    var asking = false
+
+    /**
+     * Which page the yeses are for: one more each time the page starts loading
+     * ([pageStarted]). A question asked by the page before is no yes for the page after.
+     */
+    var page = 0
+        private set
+
+    /**
+     * The applet the card session chose is protocol 2.0's (CardGate.CASHU_APPLET):
+     * its answers are not read here ([saw] is never handed them, CardBridge), and the
+     * owner key signs nothing by this rule while it is the one chosen. The rule reads
+     * the answers of Foxy's own 1.x applet and no other.
+     */
+    var otherApplet = false
+        private set
+
+    @Synchronized
+    fun now(): Long = clock()
+
+    /**
+     * A yes given: the command's own and its lift's (CardOwner.split); a move kept on the
+     * phone, the rest for the next session. False, with nothing kept, where a move could
+     * not be kept on the phone: the keeper is told nothing was changed.
+     */
+    @Synchronized
+    fun approved(approval: CardOwner.Approval): Boolean {
+        val parts = CardOwner.split(approval)
+        // the moves first: one that cannot be kept keeps nothing of this yes
+        for (one in parts) if (one.keep && !keepMove(one)) {
+            Log.line("[foxy] card: a move could not be kept on the phone; the yes is not kept")
+            return false
+        }
+        for (one in parts) if (!one.keep) {
+            // for the next card session: one already open is not it
+            approvals.add(one to null)
+            while (approvals.size > MOST_APPROVALS) approvals.removeAt(0)
+        }
+        return true
+    }
+
+    /**
+     * The page has started loading (a reload included, which keeps this bridge): the
+     * yeses given to the page before are dropped, bound or not. Moves and lifts kept on
+     * the phone stay: they are for a card, not a page.
+     */
+    @Synchronized
+    fun pageStarted() {
+        page += 1
+        approvals.clear()
+    }
+
+    /** The card session chose an applet: [otherApplet] is whether it was not Foxy's 1.x one. */
+    @Synchronized
+    fun chose(foxys: Boolean) {
+        otherApplet = !foxys
+    }
+
+    /** Yeses past their 90 seconds, or bound to a session that has ended. */
+    @Synchronized
+    fun dropSpent(now: Long = clock()) {
+        approvals.removeAll { (a, s) ->
+            (now - a.at > CardOwner.APPROVAL_LIFE_MS && !(a.lift && s != null)) || (s != null && (s != session || !sessionOpen))
+        }
+    }
+
+    /** A card session begins: yeses given since the last one are for it, and what the last card said is forgotten. */
+    @Synchronized
+    fun sessionBegan() {
+        session += 1
+        sessionOpen = true
+        seen = CardOwner.Seen()
+        otherApplet = false
+        dropSpent()
+        for (i in approvals.indices) if (approvals[i].second == null) approvals[i] = approvals[i].first to session
+    }
+
+    /** The session has ended, for any reason: its yeses go with it. */
+    @Synchronized
+    fun sessionEnded() {
+        sessionOpen = false
+        seen = CardOwner.Seen()
+        otherApplet = false
+        dropSpent()
+    }
+
+    /** The sheet looks for a card again: perhaps another card, so what the last one said is not this one's. */
+    @Synchronized
+    fun again() {
+        seen = CardOwner.Seen()
+        otherApplet = false
+    }
+
+    /**
+     * An answer the card gave in this session, kept where it says the card's limits,
+     * its key or its record (CardOwner.Seen). Only answers that end 9000.
+     */
+    @Synchronized
+    fun saw(command: ByteArray, answer: ByteArray) {
+        if (command.size < 4 || answer.size < 2) return
+        if (answer[answer.size - 2] != 0x90.toByte() || answer[answer.size - 1] != 0x00.toByte()) return
+        val body = answer.copyOfRange(0, answer.size - 2)
+        when (command[1].toInt() and 0xff) {
+            0x01 -> {
+                CardOwner.limitsSeen(body, seen.granted)?.let { limits ->
+                    seen.limits = limits
+                    // a lift kept for this card that this answer shows it holding again is done with: from this answer's own figures alone
+                    seen.key?.let { settleLift(it, limits) }
+                }
+                if (CardOwner.unownedSeen(body)) seen.unowned = true
+            }
+            0x10 -> if (body.size == 33) seen.key = body
+            0x16 -> CardOwner.recordSeen(body)?.let { (unit, mint) ->
+                seen.unit = unit
+                seen.mint = mint
+            }
+            // the owner's grant: from here the card says its limit on one payment
+            0x45 -> seen.granted = true
+            // a record the card took: a move kept for it is done with
+            0x32 -> seen.moveSigned?.let {
+                doneMove(it)
+                seen.moveSigned = null
+            }
+        }
+    }
+
+    /**
+     * Whether the owner key signs `request` (any label but load), by iOS's rules, in
+     * iOS's order: a lift against a lift's yes; what signs unasked; a put-back of a kept
+     * lift; the keeper's yes for this command (used up); a move kept for this card. A yes
+     * it uses is used up, a lift it signs is kept, and what the card will hold after it
+     * is what the tap's next request is held to.
+     */
+    @Synchronized
+    fun allows(request: CardOwner.SignRequest): Boolean {
+        if (request.label == CardOwner.Label.LOAD) return false
+        dropSpent()
+        if (otherApplet) {
+            Log.line("[foxy] card: ${request.label.raw} not signed: the applet chosen is not Foxy's 1.x one")
+            return false
+        }
+        // the card held gave its key in this tap (GET_KEY), and what is signed is for it
+        val key = seen.key
+        if (key == null || !key.contentEquals(request.key)) {
+            Log.line("[foxy] card: ${request.label.raw} not signed: it is not for the card held, as it gave its key in this tap")
+            return false
+        }
+        val inSession: (Pair<CardOwner.Approval, Int?>) -> Boolean = { it.second == session && sessionOpen }
+        val lifts = if (request.label == CardOwner.Label.SET_LIMIT) keptLifts() else emptyList()
+        val limits = seen.limits
+        if (approvals.any { inSession(it) && it.first.lift && CardOwner.matches(request, it.first, seen) } &&
+            CardOwner.mayLift(request.key, seen, lifts) && limits != null
+        ) {
+            // kept for its session: a card of two currencies is lifted once for each, and put back between;
+            // a lift whose put-back the phone could not keep is not signed (it would leave the card with no limit)
+            if (!keepLift(CardOwner.Lift(request.key, limits))) {
+                Log.line("[foxy] card: its limit not lifted: what it was could not be kept on the phone to put back")
+                return false
+            }
+            Log.line("[foxy] card: its limit lifted against the keeper's yes before the tap; what it was is kept until it is put back")
+        } else if (CardOwner.signsUnasked(request, seen)) {
+            Log.line("[foxy] card: ${request.label.raw} signed unasked: it changes nothing the keeper chose")
+        } else if (CardOwner.putsBack(request, lifts, seen) != null) {
+            // kept until the card is seen holding it (saw): one that never reached the card is asked again
+            Log.line("[foxy] card: its limit put back as it was before it was lifted")
+        } else {
+            val i = approvals.indexOfFirst { inSession(it) && !it.first.lift && CardOwner.matches(request, it.first, seen) }
+            if (i >= 0) {
+                // limits the keeper has just chosen: a lift from before them is not put back over them,
+                // so one that cannot be dropped from the phone signs nothing (the yes is kept for a retry)
+                if (request.label == CardOwner.Label.SET_LIMIT && !dropLift(request.key)) {
+                    Log.line("[foxy] card: set-limit not signed: a lift kept for the card could not be dropped")
+                    return false
+                }
+                approvals.removeAt(i)
+                Log.line("[foxy] card: ${request.label.raw} signed against the keeper's yes before the tap")
+            } else if (request.label == CardOwner.Label.SET_CARD && CardOwner.useMove(keptMoves(), request, seen) != null) {
+                // kept until the card takes it (SET_CARD answered 9000, saw): a record that never reached the card is signed again
+                seen.moveSigned = request.key
+                Log.line("[foxy] card: a move the keeper said yes to earlier is written now")
+            } else {
+                Log.line("[foxy] card: ${request.label.raw} not signed: the keeper said yes to nothing like it")
+                return false
+            }
+        }
+        // what the card holds once it takes this, for what is asked after it in the tap
+        seen = CardOwner.seenAfter(request, seen)
+        return true
+    }
+
+    // MARK: The kept lists (CardMoves, CardLifts)
+
+    @Synchronized
+    fun keptMoves(): List<CardOwner.Approval> = readList(CardKept.MOVES, ::moveOf)
+
+    @Synchronized
+    fun keptLifts(): List<CardOwner.Lift> = readList(CardKept.LIFTS, ::liftOf)
+
+    /** Whether the move is kept: written, and read back. */
+    private fun keepMove(move: CardOwner.Approval): Boolean {
+        if (!writeMoves(CardOwner.keepMove(keptMoves(), move))) return false
+        return keptMoves().any { it.card?.contentEquals(move.card) == true }
+    }
+
+    private fun doneMove(card: ByteArray) {
+        val list = keptMoves()
+        if (list.none { it.card?.contentEquals(card) == true }) return
+        writeMoves(list.filter { it.card?.contentEquals(card) != true })
+        Log.line("[foxy] card: the move kept for it is written")
+    }
+
+    /** Whether the lift's put-back is kept: written, and read back. */
+    private fun keepLift(lift: CardOwner.Lift): Boolean {
+        if (!writeLifts(CardOwner.keepLift(keptLifts(), lift))) return false
+        return keptLifts().any { it.card.contentEquals(lift.card) }
+    }
+
+    /** Whether no lift is kept for the card any more. */
+    private fun dropLift(card: ByteArray): Boolean {
+        val list = keptLifts()
+        if (list.none { it.card.contentEquals(card) }) return true
+        return writeLifts(list.filter { !it.card.contentEquals(card) }) && keptLifts().none { it.card.contentEquals(card) }
+    }
+
+    /** The card is seen holding these limits: a lift kept for it whose figures they are is done with. */
+    private fun settleLift(card: ByteArray, limits: Map<CardOwner.Figure, Long>) {
+        val list = keptLifts()
+        val done: (CardOwner.Lift) -> Boolean = { it.card.contentEquals(card) && CardOwner.holds(it, limits) }
+        if (list.none(done)) return
+        writeLifts(list.filterNot(done))
+        Log.line("[foxy] card: its limit is seen put back")
+    }
+
+    private fun <T> readList(name: String, of: (Map<*, *>) -> T?): List<T> {
+        val text = kept.read(name) ?: return emptyList()
+        val list = try {
+            Json.parse(text) as? List<*>
+        } catch (e: Json.Malformed) {
+            null
+        } ?: return emptyList()
+        return list.mapNotNull { (it as? Map<*, *>)?.let(of) }
+    }
+
+    private fun writeMoves(list: List<CardOwner.Approval>) =
+        kept.write(CardKept.MOVES, if (list.isEmpty()) null else Json.write(list.map(::moveMap)))
+
+    private fun writeLifts(list: List<CardOwner.Lift>) =
+        kept.write(CardKept.LIFTS, if (list.isEmpty()) null else Json.write(list.map(::liftMap)))
+
+    companion object {
+        /** At most this many yeses are kept, the oldest going first. */
+        const val MOST_APPROVALS = 4
+
+        private fun hexOrNull(b: ByteArray?) = b?.let { Bytes.hex(it) }
+        private fun bytesOf(v: Any?) = (v as? String)?.let { Bytes.fromHex(it) }
+        private fun whole(v: Any?): Long? = (v as? Double)?.takeIf { it.isFinite() && it >= 0 && it == Math.floor(it) && it < 4_294_967_296.0 }?.toLong()
+
+        fun moveMap(a: CardOwner.Approval): Map<String, Any?> = buildMap {
+            put("label", a.label)
+            hexOrNull(a.value)?.let { put("value", it) }
+            hexOrNull(a.mint)?.let { put("mint", it) }
+            hexOrNull(a.units)?.let { put("units", it) }
+            a.figures?.let { f -> put("figures", f.map { it.raw }) }
+            hexOrNull(a.card)?.let { put("card", it) }
+            put("keep", a.keep)
+            put("at", a.at)
+            if (a.lift) put("lift", true)
+        }
+
+        fun moveOf(m: Map<*, *>): CardOwner.Approval? {
+            val label = m["label"] as? String ?: return null
+            if (label != CardOwner.Label.SET_CARD.raw) return null
+            val card = bytesOf(m["card"]) ?: return null
+            val mint = bytesOf(m["mint"]) ?: return null
+            return CardOwner.Approval(
+                label, bytesOf(m["value"]), mint, bytesOf(m["units"]),
+                (m["figures"] as? List<*>)?.mapNotNull { (it as? String)?.let { f -> CardOwner.Figure.of(f) } },
+                card, m["keep"] == true, (m["at"] as? Double)?.toLong() ?: 0L, m["lift"] == true,
+            )
+        }
+
+        fun liftMap(l: CardOwner.Lift): Map<String, Any?> = buildMap {
+            put("card", Bytes.hex(l.card))
+            put("day", l.day)
+            l.tap?.let { put("tap", it) }
+            l.noPin?.let { put("noPin", it) }
+        }
+
+        fun liftOf(m: Map<*, *>): CardOwner.Lift? {
+            val card = bytesOf(m["card"])?.takeIf { CardOwner.isCardKey(it) } ?: return null
+            val day = whole(m["day"]) ?: return null
+            val tap = if (m.containsKey("tap")) whole(m["tap"]) ?: return null else null
+            val noPin = if (m.containsKey("noPin")) whole(m["noPin"]) ?: return null else null
+            return CardOwner.Lift(card, day, tap, noPin)
+        }
+    }
+}

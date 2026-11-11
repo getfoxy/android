@@ -224,6 +224,18 @@ class FakeHost : PageHost {
         copies.add(text to sensitive)
     }
 
+    /** exportText (Build 26): whether there is a screen to show the save screen from, and what the person does there. */
+    var exportShows = false
+    var exportAnswer: Pair<String?, String?> = "saved" to null
+    val exports = CopyOnWriteArrayList<Pair<String, String>>()
+
+    override fun exportReady() = exportShows
+
+    override fun exportText(name: String, text: String, done: (String?, String?) -> Unit) {
+        exports.add(name to text)
+        done(exportAnswer.first, exportAnswer.second)
+    }
+
     override fun share(text: String): String? {
         if (shareRefusal == null) shares.add(text)
         return shareRefusal
@@ -250,8 +262,15 @@ class FakeHost : PageHost {
 
     override fun captured() = isCaptured
 
+    /** Each prompt's answer, as the dialog would give it: a test may answer one late. */
+    val promptDone = CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+    /** The screen lock throws when asked (a prompt that could not be put up). */
+    var ownerThrows = false
+
     override fun ask(prompt: Prompt, done: (Boolean) -> Unit): () -> Unit {
         prompts.add(prompt)
+        promptDone.add(done)
         val answer = promptAnswer
         if (answer != null) done(answer)
         return { if (answer == null) done(false) }
@@ -270,6 +289,7 @@ class FakeHost : PageHost {
 
     override fun deviceOwnerApproves(reason: String): Boolean {
         ownerReasons.add(reason)
+        if (ownerThrows) throw IllegalStateException("no prompt")
         return ownerApproves
     }
 

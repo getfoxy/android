@@ -70,7 +70,14 @@ function signRequest(m) {
   if (typeof m.value !== 'string' || utf8(m.value) > 2 * MOST_VALUE_BYTES) return null;
   const value = hexBytes(m.value);
   if (!value || !accepts(m.label, value)) return null;
-  return { key, label: m.label, nonce, value };
+  // set-card's refund index, where given (Build 26): a whole number 0 to 2^31 - 1, a lock key's index
+  let refundIndex;
+  if (m.refundIndex !== undefined) {
+    const n = m.refundIndex;
+    if (m.label !== 'set-card' || typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n >= 2 ** 31) return null;
+    refundIndex = n;
+  }
+  return { key, label: m.label, nonce, value, refundIndex };
 }
 
 /* The BIP-39 seed of a phrase (no passphrase). */

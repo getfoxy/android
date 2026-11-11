@@ -99,6 +99,13 @@ class WebHost(
          */
         fun bluetooth(permissions: List<String>, done: (Boolean?) -> Unit)
 
+        /**
+         * The system's "save as" screen (ACTION_CREATE_DOCUMENT, text/plain) offering `name`:
+         * `done(uri)` with the document the person made, or `done(null)` when they made none.
+         * False, with `done` never called, when there is nothing to show it from.
+         */
+        fun createDocument(name: String, done: (Uri?) -> Unit): Boolean = false
+
         companion object {
             val NONE = object : Permissions {
                 override fun camera(done: (Boolean) -> Unit) = done(false)
@@ -172,6 +179,9 @@ class WebHost(
 
     /** The share sheet is up: a second share is refused until Foxy is in front again. */
     private var sharing = false
+
+    /** A text export's "save as" screen is up (exportText): one at a time. */
+    private var exporting = false
 
     /**
      * ENG-668: the page finished loading, its process ended, and reader mode went off
@@ -333,6 +343,67 @@ class WebHost(
         } catch (e: RuntimeException) {
             sharing = false
             PlatformRules.ALREADY_OPEN
+        }
+    }
+
+    override fun exportReady(): Boolean = usable()
+
+    /**
+     * A text kept outside Foxy (TextExport, iOS `presentTextExport`): the system's
+     * "save as" screen, where the person picks the folder and may rename the file;
+     * the text is written, UTF-8, into the one document they made and nowhere else,
+     * off the main thread. No temporary file and no permission: Foxy can write
+     * only that document. A write that fails leaves no half file where it can be
+     * removed; one that runs out of memory is a failed write, not a crash. No second
+     * save screen opens until the write has ended. Logged by its length alone.
+     */
+    override fun exportText(name: String, text: String, done: (text: String?, error: String?) -> Unit) {
+        if (!usable()) return done(null, io.islandbitcoin.foxy.bridge.TextExport.NO_SHEET)
+        // as iOS refuses with anything presented: a native question up counts too
+        if (exporting || sharing || SeedScreenHost.shown != null || ScannerActivity.waiting || services.prompts.isShowing) {
+            return done(null, io.islandbitcoin.foxy.bridge.TextExport.BUSY)
+        }
+        exporting = true
+        val shown = permissions.createDocument(name) { uri ->
+            if (uri == null) {
+                exporting = false
+                return@createDocument done(io.islandbitcoin.foxy.bridge.TextExport.CANCELLED, null)
+            }
+            val resolver = activity.contentResolver
+            Thread({
+                val written = try {
+                    // encoded as it is written, so no second copy of the whole text is made in memory
+                    resolver.openOutputStream(uri, "wt")?.use { out ->
+                        java.io.OutputStreamWriter(out, Charsets.UTF_8).let { w ->
+                            w.write(text)
+                            w.flush()
+                        }
+                    } != null
+                } catch (e: Exception) {
+                    Log.line("[foxy] export: the file could not be written (${e.javaClass.simpleName})")
+                    false
+                } catch (e: OutOfMemoryError) {
+                    Log.line("[foxy] export: the file could not be written (out of memory)")
+                    false
+                }
+                if (!written) {
+                    try {
+                        android.provider.DocumentsContract.deleteDocument(resolver, uri)
+                    } catch (e: Exception) {
+                        // not every provider deletes; the person's file app shows an empty file then
+                    }
+                }
+                main.post {
+                    // the write has ended: another save screen may open now
+                    exporting = false
+                    if (written) done(io.islandbitcoin.foxy.bridge.TextExport.SAVED, null)
+                    else done(null, io.islandbitcoin.foxy.bridge.TextExport.NOT_WRITTEN)
+                }
+            }, "foxy-export").start()
+        }
+        if (!shown) {
+            exporting = false
+            done(null, io.islandbitcoin.foxy.bridge.TextExport.NO_SHEET)
         }
     }
 
@@ -556,7 +627,10 @@ class WebHost(
 
         val b = FoxyBridge(this, services::environment, services.seedExecutor, BuildConfig.DEBUG,
             services.net { ms, r -> main.postDelayed(r, ms) },
-            deliveryEnvironment = services.delivery({ r -> main.post(r) }) { ms, r -> main.postDelayed(r, ms) })
+            deliveryEnvironment = services.delivery({ r -> main.post(r) }) { ms, r -> main.postDelayed(r, ms) },
+            cardKept = services.cardKept,
+            // a card yes's 90 seconds count on while the phone sleeps (CardOwnerGate)
+            cardClock = { SystemClock.elapsedRealtime() })
         bridge = b
         // the receive screen turns itself round for a payer across the table (`_turned`); the activity stays portrait
         turning = object : OrientationEventListener(activity) {
@@ -694,6 +768,11 @@ class WebHost(
         }
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+
+        // called for the main frame only: a reload keeps the bridge, and drops the card yeses given before it
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            bridge?.pageStarted()
+        }
 
         override fun onPageFinished(view: WebView, url: String) {
             pushUptime()

@@ -41,6 +41,10 @@ class SeedBridge(
     private val resolve: (id: String, text: String?, error: String?) -> Unit,
     private val host: PageHost? = null,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** The keeper's yeses and the card's own answers in a session (cardOwnerApprove, cardOwnerSign), shared with the card session. */
+    private val cardGate: CardOwnerGate = CardOwnerGate(CardKept.Memory(), clock),
+    /** Where the screen lock is asked after a card question's yes: its own thread, so it holds up no counter the seed executor is reserving. */
+    private val cardOwnerExecutor: Executor = Executor { r -> Thread(r, "foxy-card-owner").start() },
 ) {
     sealed class Check<out T> {
         data class Ok<T>(val value: T) : Check<T>()
@@ -67,7 +71,13 @@ class SeedBridge(
          * in `nativeSeedActions`; served from P3 on. (The card's signed time,
          * `cardTime`, went with Build 26.)
          */
-        val CARD_ACTIONS = setOf("cardOwnerKey", "cardOwnerSign")
+        val CARD_ACTIONS = setOf("cardOwnerKey", "cardOwnerSign", "cardOwnerApprove")
+
+        /** A card question with no answer by then is a no (NativeSeedBridge.swift `cardOwnerAnswerWait`). */
+        const val CARD_OWNER_ANSWER_WAIT_MS = 50_000L
+
+        /** Another card question is still up (NativeSeedBridge.swift `cardOwnerBusy`). */
+        const val CARD_OWNER_BUSY = "Another change to a card is still waiting for an answer. Nothing was changed."
 
         const val BUSY_SCREEN = "a seed screen is already open"
         const val PAUSED = "try again in a moment"
@@ -328,7 +338,8 @@ class SeedBridge(
             "seedProtection" -> onSeedQueue(id) { SeedActions.protection(it) }
             "seedProtect" -> run(id, protectCheck(body)) { mode, env -> SeedActions.setProtection(env, mode) }
             "cardOwnerKey" -> run(id, cardOwnerKeyCheck(body)) { key, env -> SeedActions.cardOwnerKey(key, env) }
-            "cardOwnerSign" -> run(id, cardOwnerSignCheck(body)) { request, env -> SeedActions.cardOwnerSign(request, env) }
+            "cardOwnerSign" -> cardOwnerSign(id, body)
+            "cardOwnerApprove" -> cardOwnerApprove(id, body)
             else -> resolve(id, null, "Unknown action: $action")
         }
     }
@@ -369,6 +380,106 @@ class SeedBridge(
     private fun endSeedChange(id: String, reply: SeedReply) {
         seedChanging.set(false)
         resolve(id, reply.text, reply.error)
+    }
+
+    // MARK: A card's owner commands (Build 26: NativeSeedBridge.swift `handleCardOwnerSign`, `handleCardOwnerApprove`)
+
+    /**
+     * {key, label, nonce, value, refundIndex?} → {"sig"}. Load, which is every top-up,
+     * signs as it always has. Every other label signs only by [CardOwnerGate.allows]:
+     * against the keeper's yes given before the card was held up ([cardOwnerApprove]),
+     * which it uses up, or by the rules that need none (a rate with the card's own
+     * figures, a card's first limits, a record at the card's own mint and unit, a
+     * lift's put-back). A new owner key that is no key is refused before anything else;
+     * a record's refund key is checked to be this phone's (SeedActions.cardOwnerSign).
+     * Nothing is asked during the tap. Anything else is [CardOwner.DECLINED].
+     */
+    private fun cardOwnerSign(id: String, body: Map<String, Any?>) {
+        val request = when (val c = cardOwnerSignCheck(body)) {
+            is Check.Refuse -> return resolve(id, null, c.why)
+            is Check.Ok -> c.value
+        }
+        if (request.label == CardOwner.Label.LOAD) return onSeedQueue(id) { SeedActions.cardOwnerSign(request, it) }
+        // a new owner key that is no key is refused before anything else
+        if (request.label == CardOwner.Label.SET_OWNER && !CardOwner.isOwnerKey(request.value)) return resolve(id, null, "bad request")
+        val decide = Runnable {
+            if (!cardGate.allows(request)) {
+                resolve(id, null, CardOwner.DECLINED)
+            } else {
+                onSeedQueue(id) { SeedActions.cardOwnerSign(request, it) }
+            }
+        }
+        // on the main thread, where the card's answers are carried (CardBridge), so the rule reads them in order
+        val h = host
+        if (h == null) decide.run() else h.post(decide)
+    }
+
+    /**
+     * {label, …} → {"approved": true}, or [CardOwner.DECLINED]: the keeper's yes to one
+     * owner's command, asked at the screen where it begins and before the card session
+     * (CardOwner.approval for what each label names). The phone's own dialog, its words
+     * built from what the approval holds (CardOwner.question); then, for set-owner,
+     * set-card, change-pin and reset, the screen lock asked fresh (a prompt of its own,
+     * never the seed's key already opened); set-limit asks the dialog alone. One question
+     * at a time, and no answer in 50 seconds is a no. A yes lasts for the next card session
+     * or 90 seconds, whichever ends first; a move (`keep`) is kept on the phone for its
+     * card until the card takes the record it signs.
+     */
+    private fun cardOwnerApprove(id: String, body: Map<String, Any?>) {
+        val approval = CardOwner.approval(body, cardGate.now())
+        val question = approval?.let { CardOwner.question(it) }
+        if (approval == null || question == null) return resolve(id, null, "bad request")
+        // nothing to ask on is no yes
+        val h = host ?: return resolve(id, null, CardOwner.DECLINED)
+        h.post {
+            if (cardGate.asking) {
+                Log.line("[foxy] card: a question refused; another is still waiting for an answer")
+                return@post resolve(id, null, CARD_OWNER_BUSY)
+            }
+            cardGate.asking = true
+            // a yes is for the page that asked: one that has started loading again since is given none
+            val page = cardGate.page
+            val answered = AtomicBoolean(false)
+            val finish: (Boolean) -> Unit = { yes ->
+                h.post {
+                    cardGate.asking = false
+                    // the command's own yes, and its lift's where it named one (CardOwner.split); a move the
+                    // phone could not keep is no yes, so the page is never told approved for a yes not held
+                    if (yes && cardGate.page == page && cardGate.approved(approval)) {
+                        resolve(id, SeedActions.json(mapOf("approved" to true)), null)
+                    } else {
+                        resolve(id, null, CardOwner.DECLINED)
+                    }
+                }
+            }
+            // its yes takes no tap until the dialog has been up a moment (Prompt.armAfterMs)
+            val prompt = Prompt(question.title, question.message, "Cancel", question.yes, destructive = true, armAfterMs = Prompt.ARM_AFTER_MS)
+            val cancel = h.ask(prompt) { yes ->
+                // a late tap after the 50 seconds counts for nothing
+                if (!answered.compareAndSet(false, true)) return@ask
+                Log.line("[foxy] card: \"${question.title}\" answered ${if (yes) question.yes else "Cancel"}")
+                when {
+                    !yes -> finish(false)
+                    !question.askOwner -> finish(true)
+                    // the screen lock, now, asked fresh: not the seed's key already opened, nor an unlock still warm
+                    else -> cardOwnerExecutor.execute {
+                        val owner = try {
+                            h.deviceOwnerApproves(question.reason)
+                        } catch (e: Throwable) {
+                            Log.line("[foxy] card: the screen lock could not be asked (${e.javaClass.simpleName})")
+                            false
+                        }
+                        finish(owner)
+                    }
+                }
+            }
+            h.later(CARD_OWNER_ANSWER_WAIT_MS) {
+                if (!answered.compareAndSet(false, true)) return@later
+                Log.line("[foxy] card: no answer in ${CARD_OWNER_ANSWER_WAIT_MS / 1000}s, taken as no")
+                cancel()
+                finish(false)
+            }
+        }
     }
 
     // MARK: The seed's own screens (P3)

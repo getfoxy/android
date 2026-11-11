@@ -637,6 +637,46 @@ test('card-owner.js: the owner key and its signatures are the iOS vectors, the l
   assert.ok(!CONTRACT.some((e) => e.name === 'cardTime'), 'nor in the contract');
 });
 
+/* Build 26 (stage 3): the fake host's owner key rule (lib/card-gate.js) is held to the page's own taps as iOS recorded
+ * them (app/src/test/resources/fixtures/card-gate-flows.json, copied from getfoxy/iOS tests/fixtures), as CardOwnerGateTest
+ * holds the Kotlin and CardGateReplayTests the Swift: every signature allowed or refused as on iOS. And the Kotlin is the
+ * one the fake host models, by its source: the same order of the rule's five ways to sign. */
+test('the owner key\'s rule: the page\'s own taps replayed through the fake host\'s model sign exactly what iOS signs', () => {
+  const { makeGate } = require('../lib/card-gate');
+  const CardOwner = require('../lib/card-owner');
+  const flows = require('../../app/src/test/resources/fixtures/card-gate-flows.json');
+  assert.ok(flows.length >= 7);
+  let signed = 0, refused = 0;
+  for (const flow of flows) {
+    const g = makeGate(() => 1000);
+    let lifted = false;
+    flow.steps.forEach((step, n) => {
+      const where = flow.flow + ' #' + n;
+      if (step.step === 'approve') { assert.ok(CardOwner.approval(step.body), where + ': a yes the phone would ask'); g.approve(step.body); }
+      else if (step.step === 'begin') g.begin();
+      else if (step.step === 'again') g.again();
+      else if (step.step === 'end') g.end();
+      else if (step.step === 'saw') g.saw(step.apdu, step.answer);
+      else if (step.step === 'sign') {
+        assert.ok(CardOwner.signRequest(step.body), where);
+        assert.equal(g.allows(step.body), step.allowed === true, where + ': ' + step.body.label + ' ' + step.body.value);
+        if (step.allowed) { signed++; if (step.body.label === 'set-limit' && /^00000000/.test(step.body.value)) lifted = true; } else refused++;
+      } else assert.fail(where + ': no such step');
+    });
+    if (flow.lifts) assert.ok(lifted, flow.flow + ' lifted under the keeper\'s yes');
+  }
+  assert.ok(signed > 0 && refused > 0);
+  // outside a session nothing signs (iOS's own model signs there, for its suites; the phone does not)
+  const g = makeGate(() => 1000);
+  g.approve({ label: 'set-limit', figures: ['day'] });
+  assert.equal(g.allows({ key: '02' + '11'.repeat(32), label: 'set-limit', nonce: '00'.repeat(16), value: '000001f4' }), false);
+  const kt = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy', 'bridge', 'CardOwnerGate.kt'), 'utf8');
+  const order = ['it.first.lift && CardOwner.matches', 'CardOwner.signsUnasked(request, seen)', 'CardOwner.putsBack(request, lifts, seen)',
+    '!it.first.lift && CardOwner.matches', 'CardOwner.useMove(keptMoves(), request, seen)'].map((t) => kt.indexOf(t));
+  assert.ok(order.every((i) => i > 0), 'each of the five in CardOwnerGate.kt');
+  assert.deepEqual(order.slice().sort((x, y) => x - y), order, 'in iOS\'s order');
+});
+
 /* ENG-667: the fake host's card session is Android's. A fake gate that let more through
  * than CardGate.kt, or less, or said other words, would make the card flows a test of
  * something else, so lib/card-host.js is held here to the Kotlin source (CardGate.kt's

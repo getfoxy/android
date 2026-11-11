@@ -27,6 +27,8 @@ class PlatformBridge(
         val ACTIONS = setOf(
             "captured", "scan", "previewStart", "previewStop", "pasteStart", "pasteStop",
             "clipboard", "copy", "share", "notify", "biometric", "openSettings", "openCompany",
+            // Build 26: a text kept outside Foxy as a file the person puts where they choose (TextExport)
+            "exportText",
         )
 
         /**
@@ -108,6 +110,7 @@ class PlatformBridge(
                     if (refused == null) resolve(id, "ok", null) else resolve(id, null, refused)
                 }
             }
+            "exportText" -> exportText(id, body["text"] as? String ?: "", body["label"] as? String ?: "")
             "notify" -> notify(id, body["kind"])
             "biometric" -> biometric(id, PlatformRules.biometricReason(body["reason"]), body["passcode"] as? Boolean ?: false)
             "openSettings" -> host.post {
@@ -157,6 +160,25 @@ class PlatformBridge(
         }
         val shown = host.pasteShow(rect) { text -> evaluate(push("_pasted", ClipboardFilter.forPage(text, wordlist()))) }
         if (shown) resolve(id, "ok", null) else resolve(id, null, PlatformRules.NO_PASTE_VIEW)
+    }
+
+    /**
+     * A text the page hands over, as a file in the system's "save as" screen
+     * (FoxyBridge.swift `presentTextExport`, TextExport.swift): the unclaimed tokens a
+     * full store lists, which can be the only copy of money. Never the clipboard.
+     * "Nothing to save." for an empty or boundless text, before anything is shown;
+     * "saved" once the text is in the document the person chose, "cancelled" when they
+     * chose none. Logged by its length alone.
+     */
+    private fun exportText(id: String, text: String, label: String) {
+        host.post {
+            // iOS's order: nothing to show it on, then nothing to save, then something else open (the host's)
+            if (!host.exportReady()) return@post resolve(id, null, TextExport.NO_SHEET)
+            if (TextExport.check(text) != null) return@post resolve(id, null, TextExport.NOTHING)
+            val name = TextExport.fileName(label, java.util.Date())
+            Log.line("[foxy] offering a text file to save, ${text.length} characters")
+            host.exportText(name, text) { answer, error -> resolve(id, answer, error) }
+        }
     }
 
     /** A kind native knows, native's words, at most one every 3 s (FoxyBridge.swift `notify`). */

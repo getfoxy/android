@@ -15,7 +15,7 @@ import java.util.concurrent.Executor
 
 /**
  * S15: the bridge serves exactly the P3 contract. Every name in the table is in
- * conformance/contract.json; the 18 P1 actions, the 7 P2 actions, the 48 P3
+ * conformance/contract.json; the 18 P1 actions, the 7 P2 actions, the 51 P3
  * actions (`bluetoothAsk`, `tapReceiveStart` and `tapReceiveStop` P3 since
  * ENG-656; `cardOwnerKey` and `cardOwnerSign` since ENG-666, with `cardTime` until
  * Build 26 took it out of the page and of iOS; the card
@@ -35,13 +35,16 @@ import java.util.concurrent.Executor
  */
 class BridgeContractTest {
     companion object {
+        /** Build 26's doors built in stage 3 of the catch-up: P3, each keeping its `p1` stub for a P1 or P2 host. */
+        val BUILD_26_BUILT_STAGE_3 = setOf("cardOwnerApprove", "cardSendMany", "exportText")
+
         /**
          * Build 26's doors Android has not built: each answered by the stub the contract
          * gives it (CATCHUP stage 1), named one by one so a door that is built, or one
          * added without a stub, has to be taken off or put here by hand.
          */
         val BUILD_26_LATER = setOf(
-            "exportText", "reminder", "cardSendMany", "cardOwnerApprove",
+            "reminder",
             "cashuIdPublic", "cashuIdSign", "cashuIdSignUnblinded", "cashuIdTag", "cashuIdEphemeral", "cashuIdShop",
             "cashuIdInboxOpen", "cashuIdCopiesOpen", "cashuIdInboxClose",
             "tillKeyMake", "tillKeyDrop", "tillInboxOpen", "tillInboxClose",
@@ -96,7 +99,11 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        assertEquals(48, p3.size)
+        assertEquals(51, p3.size)
+        assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
+        assertTrue("the keeper's yes is a seed bridge action", "cardOwnerApprove" in SeedBridge.CARD_ACTIONS)
+        assertTrue("the batch is the card session's", "cardSendMany" in CardBridge.ACTIONS)
+        assertTrue("the file export is the platform's", "exportText" in PlatformBridge.ACTIONS)
         assertEquals("Build 26's network doors are P3, served by the net bridge", NetBridge.P3_ACTIONS, p3.intersect(setOf("torRebuild", "httpsPost")))
         assertFalse("cardTime went with Build 26, as on iOS", "cardTime" in p3 || "cardTime" in bridge.handlers.keys)
         assertTrue("bluetoothAsk is P3 (ENG-656)", "bluetoothAsk" in p3)
@@ -116,12 +123,13 @@ class BridgeContractTest {
         assertTrue("nostrSend is P3 (ENG-677)", "nostrSend" in p3)
         assertEquals("the delivery bridge's are exactly the onion's and Nostr's", DeliveryBridge.ACTIONS, setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "nostrSend"))
         assertEquals(
-            setOf("captured", "seedProtection", "tapPayStart", "pasteStart", "pasteStop", "torRebuild", "httpsPost") + BUILD_26_LATER + "orbotRefresh" + "orbotAccess",
+            setOf("captured", "seedProtection", "tapPayStart", "pasteStart", "pasteStop", "torRebuild", "httpsPost") + BUILD_26_BUILT_STAGE_3 +
+                BUILD_26_LATER + "orbotRefresh" + "orbotAccess",
             stubs,
         )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)
         assertEquals(setOf("orbotRefresh", "orbotAccess") + BUILD_26_LATER, laterStubs)
-        // the keeper's yes for a card is not built: its stub declines, so no card flow that asks one goes on unasked
+        // the keeper's yes is built (stage 3); its stub, for a P1 or P2 host only, still declines, so no card flow that asks one goes on unasked there
         assertEquals("Nothing was changed on the card.", ContractStubs.p1.getValue("cardOwnerApprove").error)
         assertEquals(null, ContractStubs.p1.getValue("cardOwnerApprove").text)
         assertEquals(p1, FoxyBridge.P1_ACTIONS)
@@ -176,6 +184,10 @@ class BridgeContractTest {
             "cardBegin" to ""","text":"Tap behind the phone."""", "cardSend" to ""","apdu":"00a404000af0464f5859434152440100"""",
             "cardSay" to ""","text":"Keep the card there"""", "cardAgain" to ""","text":"Hold the card here again"""",
             "cardEnd" to ""","text":"Done."""",
+            // stage 3: the batch with no session; the keeper's yes to a limit (the dialog alone, answered yes); a file with nothing to show the screen on
+            "cardSendMany" to ""","apdus":["b030000000"]""",
+            "cardOwnerApprove" to ""","label":"set-limit","figures":["day"]""",
+            "exportText" to ""","text":"cashuBx","label":"tokens"""",
             "tapChange" to ""","body":"cashuBx"""", "tapAsking" to "", "tapChangeDue" to "", "tapTerms" to ""","body":"{}"""",
             "shakeStart" to "", "shakeStop" to "", "inboxAnswer" to ""","answer":"00112233445566778899aabbccddeeff","status":200,"text":""""",
             // the payer's (ENG-671): a listen is answered only by an offer, so TAP TO PAY, which is answered at once
@@ -203,6 +215,7 @@ class BridgeContractTest {
             "inboxClose" to ""","hold":"forever"""", "onionPost" to ""","url":"https://mint.example.com/v1/swap","body":""""",
             "nostrSend" to ""","target":5,"body":""""",
             "torRebuild" to ""","silent":"many"""", "httpsPost" to ""","url":"http://shop.example.com/pay","body":"{}"""",
+            "cardSendMany" to ""","apdus":"b030000000"""", "cardOwnerApprove" to ""","label":"load"""", "exportText" to ""","text":"   """",
         )
         for (round in listOf(bodies, wrong)) {
             for ((name, extra) in round) {

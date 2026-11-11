@@ -353,12 +353,29 @@ object SeedActions {
      * and the value. The label is one of six and the value has the shape that
      * label takes; anything else is refused before the seed is read, so the page
      * cannot have the key sign LOCK_CARD, a time, or anything else it invents.
+     *
+     * Which requests need the keeper's yes first is the bridge's (CardOwnerGate).
+     * A new owner key must be a point on P-256. A record (set-card) is signed only
+     * when the key its money goes back to is this phone's own: the lock key this
+     * seed derives at the index the request names (P2PK). Any other key, none, or
+     * no index is [CardOwner.DECLINED] (SeedActions.swift `cardOwnerSign`, Build 26).
      */
     fun cardOwnerSign(request: CardOwner.SignRequest, env: SeedEnvironment): SeedReply {
         // the bridge checks every shape first; here too, so a request built another way reads no seed
         if (!request.isWellFormed) return SeedReply.refuse("bad request")
+        if (request.label == CardOwner.Label.SET_OWNER && !CardOwner.isOwnerKey(request.value)) return SeedReply.refuse("bad request")
+        // a record is signed only when the key its money goes back to is this phone's own (SeedActions.swift `cardOwnerSign`)
+        if (request.label == CardOwner.Label.SET_CARD && request.refundIndex == null) return SeedReply.refuse(CardOwner.DECLINED)
         return try {
             val seed = readSavedSeed(env)
+            val index = request.refundIndex
+            if (request.label == CardOwner.Label.SET_CARD && index != null) {
+                val mine = P2PK.publicKeys(seed, index, 1).firstOrNull()
+                if (mine == null || !request.value.copyOfRange(1, 34).contentEquals(mine)) {
+                    Log.line("[foxy] card: a record whose refund key is not this phone's was not signed")
+                    return SeedReply.refuse(CardOwner.DECLINED)
+                }
+            }
             val sig = CardOwner.signature(request, seed)
             SeedReply.answer(json(mapOf("sig" to Bytes.hex(sig))))
         } catch (e: Exception) {

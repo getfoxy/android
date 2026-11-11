@@ -110,12 +110,14 @@ object CardOwner {
         val label: Label,
         val nonce: ByteArray,
         val value: ByteArray,
+        /** For set-card: the lock-key index this phone derived the record's refund key at, so the key can be checked to be this phone's own (P2PK). */
+        val refundIndex: Long? = null,
     ) {
         /** The shape checks again, on a request built some other way than by [signRequest]. */
         val isWellFormed: Boolean get() = isCardKey(key) && nonce.size == NONCE_LENGTH && label.accepts(value)
 
         override fun equals(other: Any?): Boolean = other is SignRequest && key.contentEquals(other.key) &&
-            label == other.label && nonce.contentEquals(other.nonce) && value.contentEquals(other.value)
+            label == other.label && nonce.contentEquals(other.nonce) && value.contentEquals(other.value) && refundIndex == other.refundIndex
 
         override fun hashCode(): Int = ((key.contentHashCode() * 31 + label.hashCode()) * 31 + nonce.contentHashCode()) * 31 + value.contentHashCode()
 
@@ -154,8 +156,480 @@ object CardOwner {
         if (utf8Length(valueText) > 2 * MOST_VALUE_BYTES) return null
         val value = Bytes.fromHex(valueText) ?: return null
         if (!label.accepts(value)) return null
-        return SignRequest(key, label, nonce, value)
+        // set-card's refund index, where given: a whole number a lock key can be derived at (NUT13.swift `signRequest`)
+        var refundIndex: Long? = null
+        if (body.containsKey("refundIndex")) {
+            val n = body["refundIndex"] as? Double ?: return null
+            if (label != Label.SET_CARD || !n.isFinite() || n < 0 || n >= (1L shl 31).toDouble() || n != Math.floor(n)) return null
+            refundIndex = n.toLong()
+        }
+        return SignRequest(key, label, nonce, value, refundIndex)
     }
+
+    // MARK: What the phone asks before the card is held to it (NUT13.swift `CardOwner`, Build 26)
+
+    /**
+     * A new owner key for SET_OWNER is a point on P-256, the curve the card checks
+     * the owner's proofs on, and not only 65 bytes that begin 04. A card given 65
+     * bytes that are no key could never be given an order again, by anyone;
+     * checked before the seed is read or anybody is asked.
+     */
+    fun isOwnerKey(value: ByteArray): Boolean = value.size == 65 && value[0] == 0x04.toByte() && P256.decode(value) != null
+
+    /*
+     * The keeper's yes, given before the card session.
+     *
+     * The page drives the card and reads its nonces, so a script in it could have
+     * the owner key sign a reset, a new owner, a new mint or a new PIN in any tap.
+     * The keeper is asked instead, in the phone's own dialog, at the screen where
+     * the change begins and before any card is held up. A yes is kept as an
+     * approval, and the owner key signs only a request that matches one.
+     */
+
+    /** The figures a limit carries: the day's, the one payment's, the no-PIN allowance. */
+    enum class Figure(val raw: String) {
+        DAY("day"), TAP("tap"), NO_PIN("noPin");
+
+        companion object {
+            fun of(name: String): Figure? = entries.firstOrNull { it.raw == name }
+        }
+    }
+
+    /**
+     * A yes to one command, before the tap.
+     *  - change-pin, reset and set-owner: the exact bytes the card will be given.
+     *  - set-card: the mint, and the units it may hold there (0 bitcoin, 1 dollars;
+     *    none named is either). The key its money goes back to is checked against
+     *    this phone's seed when it is signed (SeedActions.cardOwnerSign).
+     *  - set-limit: which figures the keeper set; every other figure in the value
+     *    must be what the card itself said in this tap ([Seen]).
+     *  - [card]: the card it is for, where the page knows it; then no other.
+     *  - [keep]: a move to another mint whose record is written at a later tap:
+     *    kept on the phone until the card takes that record.
+     *  - [lift]: the command's tap also takes money off the card, and its limits are
+     *    lifted for that and put back after; kept apart from the command's own
+     *    ([split]), as a set-limit whose only match is a lift ([isLift]).
+     * [at] is the bridge's clock in ms when the yes was given.
+     */
+    class Approval(
+        val label: String,
+        val value: ByteArray?,
+        val mint: ByteArray?,
+        val units: ByteArray?,
+        val figures: List<Figure>?,
+        val card: ByteArray?,
+        val keep: Boolean,
+        val at: Long,
+        val lift: Boolean = false,
+    ) {
+        fun copy(lift: Boolean = this.lift, at: Long = this.at): Approval = Approval(label, value, mint, units, figures, card, keep, at, lift)
+
+        override fun equals(other: Any?): Boolean = other is Approval && label == other.label && same(value, other.value) &&
+            same(mint, other.mint) && same(units, other.units) && figures == other.figures && same(card, other.card) &&
+            keep == other.keep && at == other.at && lift == other.lift
+
+        override fun hashCode(): Int = listOf(label, value?.contentHashCode(), mint?.contentHashCode(), card?.contentHashCode(), keep, at, lift).hashCode()
+
+        override fun toString(): String = "Approval($label${if (lift) ", lift" else ""}${if (keep) ", kept" else ""})"
+
+        private fun same(a: ByteArray?, b: ByteArray?) = if (a == null || b == null) a == b else a.contentEquals(b)
+    }
+
+    /** What the page is told when the owner key will not sign: no yes for it, or a record whose money would go back to a key that is not this phone's. */
+    const val DECLINED = "Nothing was changed on the card."
+
+    /** How long a yes given before the tap lasts, unless its card session ends first. */
+    const val APPROVAL_LIFE_MS = 90_000L
+
+    /** Whether the bridge carries `value` as JSON true (a Boolean, never a number). */
+    private fun isTrue(value: Any?) = value == true
+
+    /**
+     * cardOwnerApprove {label, value | mint, units, card?, keep? | figures, lift?}: the shape
+     * each label's approval takes, and nothing else (NUT13.swift `approval`). Load is asked
+     * nothing. `lift` (true, or absent) is taken with reset, set-card and set-limit, which with
+     * it alone and no figures is the yes to a withdrawal's lift and no more. A key present
+     * with JSON null is refused, as iOS refuses NSNull there.
+     */
+    fun approval(body: Map<String, Any?>, at: Long): Approval? {
+        val name = body["label"] as? String ?: return null
+        val label = Label.of(name) ?: return null
+        if (label == Label.LOAD) return null
+        var card: ByteArray? = null
+        if (body.containsKey("card")) card = key(body["card"]) ?: return null
+        var lift = false
+        if (body.containsKey("lift")) {
+            if (!isTrue(body["lift"]) || label !in setOf(Label.RESET, Label.SET_CARD, Label.SET_LIMIT)) return null
+            lift = true
+        }
+        return when (label) {
+            Label.CHANGE_PIN, Label.RESET, Label.SET_OWNER -> {
+                val text = body["value"] as? String ?: return null
+                if (utf8Length(text) > 2 * MOST_VALUE_BYTES) return null
+                val value = Bytes.fromHex(text) ?: return null
+                if (!label.accepts(value)) return null
+                if (label == Label.SET_OWNER && !isOwnerKey(value)) return null
+                Approval(name, value, null, null, null, card, false, at, lift)
+            }
+            Label.SET_CARD -> {
+                val text = body["mint"] as? String ?: return null
+                val mint = text.toByteArray(Charsets.UTF_8)
+                if (mint.size !in 1..80 || !mint.all { (it.toInt() and 0xff) in 0x21..0x7E }) return null
+                var units: ByteArray? = null
+                if (body.containsKey("units")) {
+                    val list = body["units"] as? List<*> ?: return null
+                    if (list.isEmpty() || list.size > 2) return null
+                    units = ByteArray(list.size) { i ->
+                        when (list[i]) {
+                            "sat" -> 0x00
+                            "usd" -> 0x01
+                            else -> return null
+                        }
+                    }
+                }
+                // iOS reads `keep` as `as? Bool ?? false`: anything but true is no kept move
+                val keep = isTrue(body["keep"])
+                // a move kept for a later tap is for one card, named
+                if (keep && card == null) return null
+                Approval(name, null, mint, units, null, card, keep, at, lift)
+            }
+            Label.SET_LIMIT -> {
+                // the lift alone: no figure the keeper sets
+                if (lift && !body.containsKey("figures")) return Approval(name, null, null, null, null, card, false, at, true)
+                val list = body["figures"] as? List<*> ?: return null
+                if (list.isEmpty() || list.size > 3) return null
+                val figures = ArrayList<Figure>()
+                for (f in list) {
+                    val figure = (f as? String)?.let { Figure.of(it) } ?: return null
+                    if (figure in figures) return null
+                    figures.add(figure)
+                }
+                Approval(name, null, null, null, figures, card, false, at, lift)
+            }
+            Label.LOAD -> null
+        }
+    }
+
+    /**
+     * What a yes is kept as: the command's own approval with no lift in it, and,
+     * where it named one, a set-limit approval that matches a lift and nothing
+     * else ([isLift]), for the same card. A yes to the lift alone is that one.
+     */
+    fun split(approval: Approval): List<Approval> {
+        if (!approval.lift) return listOf(approval)
+        val lift = Approval(Label.SET_LIMIT.raw, null, null, null, null, approval.card, false, approval.at, true)
+        if (approval.label == Label.SET_LIMIT.raw && approval.figures == null) return listOf(lift)
+        return listOf(approval.copy(lift = false), lift)
+    }
+
+    /** What the card itself said in this tap, as the phone carried its answers: its limits (GET_INFO) and its record's unit and mint. */
+    class Seen(
+        var limits: Map<Figure, Long>? = null,
+        var unit: Int? = null,
+        var mint: ByteArray? = null,
+        /** The card said it had no owner in this tap: this tap is its set-up. */
+        var unowned: Boolean = false,
+        /** The owner's grant (ALLOW_LOAD) was answered 9000 in this tap: a quick card says its limit on one payment only after it. */
+        var granted: Boolean = false,
+        /** The card's key, as it gave it in this tap (GET_KEY): what is signed is for this card and no other. */
+        var key: ByteArray? = null,
+        /** A record signed in this tap against a move kept for this card: the move is done with when the card answers 9000 to it. */
+        var moveSigned: ByteArray? = null,
+    ) {
+        fun copy(): Seen = Seen(limits, unit, mint, unowned, granted, key, moveSigned)
+
+        val isEmpty: Boolean get() = limits == null && unit == null && mint == null && !unowned && !granted && key == null && moveSigned == null
+    }
+
+    private fun u32(bytes: ByteArray, i: Int): Long =
+        ((bytes[i].toLong() and 0xff) shl 24) or ((bytes[i + 1].toLong() and 0xff) shl 16) or
+            ((bytes[i + 2].toLong() and 0xff) shl 8) or (bytes[i + 3].toLong() and 0xff)
+
+    /** Whether a GET_INFO answer (29, 30, 42, 51 or 55 bytes) says the card has no owner: byte 16. */
+    fun unownedSeen(answer: ByteArray): Boolean = answer.size in setOf(29, 30, 42, 51, 55) && answer[16] == 0.toByte()
+
+    /**
+     * A card's limits from its GET_INFO answer of 42 bytes (P1 = 1), 51 (P1 = 3) or 55
+     * (P1 = 4), the status bytes off: the day's at 12, the one payment's at 30 and the
+     * no-PIN allowance at 34. A quick card (byte 6, bit 16) says its limit on one
+     * payment only after its owner's grant in this tap ([granted]); read before it, that
+     * figure is left out. From 29 or 30 bytes, the day's alone, and only from a card
+     * before 1.3. Null for any other answer.
+     */
+    fun limitsSeen(answer: ByteArray, granted: Boolean): Map<Figure, Long>? = when (answer.size) {
+        29, 30 -> {
+            val major = answer[0].toInt() and 0xff
+            val minor = answer[1].toInt() and 0xff
+            if (major == 0 || (major == 1 && minor < 3)) mapOf(Figure.DAY to u32(answer, 12)) else null
+        }
+        42, 51, 55 -> {
+            val out = linkedMapOf(Figure.DAY to u32(answer, 12), Figure.NO_PIN to u32(answer, 34))
+            if (granted || (answer[6].toInt() and 16) == 0) out[Figure.TAP] = u32(answer, 30)
+            out
+        }
+        else -> null
+    }
+
+    /** The figures in a limit's value, by its length: 4 bytes the day's, 8 and the one payment's, 12 and the no-PIN allowance (16: and the rate, the phone's price). */
+    fun figures(value: ByteArray): Map<Figure, Long> {
+        val out = LinkedHashMap<Figure, Long>()
+        if (value.size >= 4) out[Figure.DAY] = u32(value, 0)
+        if (value.size >= 8) out[Figure.TAP] = u32(value, 4)
+        if (value.size >= 12) out[Figure.NO_PIN] = u32(value, 8)
+        return out
+    }
+
+    /** The card as it will be once it takes a limit just signed: its figures in the value, every other as it said it. */
+    fun seenAfter(request: SignRequest, seen: Seen): Seen {
+        val limits = seen.limits
+        if (request.label != Label.SET_LIMIT || limits == null) return seen
+        val out = seen.copy()
+        out.limits = limits + figures(request.value)
+        return out
+    }
+
+    /**
+     * A lift: the day's figure 0, and the one payment's 0 wherever the card said one; the
+     * no-PIN allowance (where the value carries it) as the card said it; no figure the
+     * card did not say; and a card that said in this tap that it has a limit to lift.
+     */
+    fun isLift(request: SignRequest, seen: Seen): Boolean {
+        val limits = seen.limits ?: return false
+        if (request.label != Label.SET_LIMIT) return false
+        if (!((limits[Figure.DAY] ?: 0) > 0 || (limits[Figure.TAP] ?: 0) > 0)) return false
+        val asked = figures(request.value)
+        if (!asked.keys.all { limits[it] != null } || asked[Figure.DAY] != 0L) return false
+        if (limits[Figure.TAP] != null && asked[Figure.TAP] != 0L) return false
+        val noPin = asked[Figure.NO_PIN]
+        if (noPin != null && noPin != limits[Figure.NO_PIN]) return false
+        return true
+    }
+
+    /** A card's limits as they were before a lift, kept on the phone until they are put back. */
+    class Lift(val card: ByteArray, val day: Long, val tap: Long?, val noPin: Long?) {
+        constructor(card: ByteArray, from: Map<Figure, Long>) : this(card, from[Figure.DAY] ?: 0, from[Figure.TAP], from[Figure.NO_PIN])
+
+        val figures: Map<Figure, Long>
+            get() = buildMap {
+                put(Figure.DAY, day)
+                tap?.let { put(Figure.TAP, it) }
+                noPin?.let { put(Figure.NO_PIN, it) }
+            }
+
+        override fun equals(other: Any?): Boolean = other is Lift && card.contentEquals(other.card) && day == other.day && tap == other.tap && noPin == other.noPin
+        override fun hashCode(): Int = listOf(card.contentHashCode(), day, tap, noPin).hashCode()
+        override fun toString(): String = "Lift($figures)"
+    }
+
+    /** Whether this card may be lifted now: no lift is kept for it, or the card is seen holding that lift's figures again. */
+    fun mayLift(card: ByteArray, seen: Seen, kept: List<Lift>): Boolean {
+        val lift = kept.firstOrNull { it.card.contentEquals(card) } ?: return true
+        val limits = seen.limits ?: return false
+        return lift.figures.all { (f, n) -> limits[f] == n }
+    }
+
+    /** Whether the card is seen holding a kept lift's figures, so that it is done with. */
+    fun holds(lift: Lift, limits: Map<Figure, Long>): Boolean = lift.figures.all { (f, n) -> limits[f] == n }
+
+    /**
+     * Which kept lift `request` puts back, if any: a set-limit for that card that carries
+     * the day's figure, and the one payment's where the lift has one, each the card's
+     * before it was lifted, and no other figure but those; to a card seen lifted. Not used
+     * up by being signed: the lift is done with when the card is seen holding its figures.
+     */
+    fun putsBack(request: SignRequest, kept: List<Lift>, seen: Seen): Int? {
+        val limits = seen.limits
+        if (request.label != Label.SET_LIMIT || limits == null) return null
+        val asked = figures(request.value)
+        val i = kept.indexOfFirst { lift ->
+            lift.card.contentEquals(request.key) &&
+                asked[Figure.DAY] == lift.day && (lift.tap == null || asked[Figure.TAP] == lift.tap) &&
+                asked.all { (f, n) -> lift.figures[f] == n } &&
+                limits[Figure.DAY] == 0L && (lift.tap == null || limits[Figure.TAP] == 0L)
+        }
+        return if (i >= 0) i else null
+    }
+
+    /** The lifts kept, with this card's replaced by `lift`, sixteen at the most. */
+    fun keepLift(kept: List<Lift>, lift: Lift): List<Lift> = (kept.filter { !it.card.contentEquals(lift.card) } + lift).takeLast(16)
+
+    /** A card's unit and mint from its record answer (the status bytes off): the unit at 2, the mint's length at 105 and the mint after it. */
+    fun recordSeen(answer: ByteArray): Pair<Int, ByteArray>? {
+        if (answer.size < 107) return null
+        val length = answer[105].toInt() and 0xff
+        if (length !in 1..80 || !(answer.size == 106 + length || answer.size == 109 + length)) return null
+        return (answer[2].toInt() and 0xff) to answer.copyOfRange(106, 106 + length)
+    }
+
+    /** The mint a record names, and its unit. */
+    fun recordMint(value: ByteArray): Pair<Int, ByteArray>? {
+        if (value.size <= 100) return null
+        val length = value[99].toInt() and 0xff
+        if (value.size < 100 + length) return null
+        return (value[0].toInt() and 0xff) to value.copyOfRange(100, 100 + length)
+    }
+
+    /** Whether `request` is what `approval` said yes to. */
+    fun matches(request: SignRequest, approval: Approval, seen: Seen): Boolean {
+        if (approval.label != request.label.raw) return false
+        val card = approval.card
+        if (card != null && !card.contentEquals(request.key)) return false
+        return when (request.label) {
+            Label.CHANGE_PIN, Label.RESET, Label.SET_OWNER -> approval.value?.contentEquals(request.value) == true
+            Label.SET_CARD -> {
+                val record = recordMint(request.value) ?: return false
+                val mint = approval.mint ?: return false
+                if (!record.second.contentEquals(mint)) return false
+                approval.units?.any { (it.toInt() and 0xff) == record.first } ?: true
+            }
+            Label.SET_LIMIT -> {
+                // a yes to a lift is matched by a lift, and by nothing else
+                if (approval.lift) return isLift(request, seen)
+                val chosen = approval.figures.orEmpty().toSet()
+                figures(request.value).all { (f, n) -> f in chosen || seen.limits?.get(f) == n }
+            }
+            Label.LOAD -> false
+        }
+    }
+
+    /** The moves kept for a later tap, with the one `request` writes taken out: a yes kept for this card, to this mint and unit. Null when none matches. */
+    fun useMove(kept: List<Approval>, request: SignRequest, seen: Seen): List<Approval>? {
+        if (request.label != Label.SET_CARD) return null
+        val i = kept.indexOfFirst { it.keep && it.card?.contentEquals(request.key) == true && matches(request, it, seen) }
+        if (i < 0) return null
+        return kept.filterIndexed { j, _ -> j != i }
+    }
+
+    /** The moves kept, a newer one for a card replacing the one before it, sixteen at the most. */
+    fun keepMove(kept: List<Approval>, move: Approval): List<Approval> =
+        (kept.filter { !sameCard(it.card, move.card) } + move).takeLast(16)
+
+    private fun sameCard(a: ByteArray?, b: ByteArray?) = if (a == null || b == null) a == b else a.contentEquals(b)
+
+    /**
+     * What signs with nobody asked, because it changes nothing the keeper chose:
+     *  - a limit of card software 1.23 whose day's, one payment's and no-PIN figures are
+     *    the card's own, said in this tap (the rate written before a top-up);
+     *  - a limit written in the tap that sets a card up, the card having said in it that it had no owner;
+     *  - a record at the card's own mint and unit, said in this tap: only its refund key
+     *    changes, and that is checked to be this phone's (SeedActions.cardOwnerSign).
+     */
+    fun signsUnasked(request: SignRequest, seen: Seen): Boolean = when (request.label) {
+        Label.SET_LIMIT -> {
+            val limits = seen.limits
+            when {
+                seen.unowned -> true
+                request.value.size != 16 || limits == null -> false
+                else -> figures(request.value).all { (f, n) -> limits[f] == n }
+            }
+        }
+        Label.SET_CARD -> {
+            val record = recordMint(request.value)
+            val unit = seen.unit
+            val mint = seen.mint
+            record != null && unit != null && mint != null && record.first == unit && record.second.contentEquals(mint)
+        }
+        else -> false
+    }
+
+    /** What the phone asks in its own dialog, outside the page, before a yes is kept. Every word is here; what is named is read from the approval. */
+    data class Question(
+        val title: String,
+        val message: String,
+        val yes: String,
+        /** The screen lock after the yes, asked fresh: never the seed already opened, nor the moments after an unlock. */
+        val askOwner: Boolean,
+        /** What Android shows when it asks. */
+        val reason: String,
+    )
+
+    /** What a yes that names a lift adds to its question. */
+    const val LIFT_WORDS = "Its limit is lifted for the money that comes off it, then put back as it was."
+
+    fun question(approval: Approval): Question? {
+        val asked = ownQuestion(approval) ?: return null
+        if (!approval.lift) return asked
+        // the lift, said in the same dialog: what it is for, and that it is put back
+        return asked.copy(message = asked.message + " " + LIFT_WORDS)
+    }
+
+    private fun ownQuestion(approval: Approval): Question? {
+        val label = Label.of(approval.label) ?: return null
+        val card = approval.card?.let { "The card whose key begins ${shortHex(it.copyOfRange(1, it.size), 8)}." } ?: "The next card held to this phone."
+        return when (label) {
+            Label.LOAD -> null
+            Label.SET_LIMIT -> if (approval.lift && approval.figures == null) {
+                Question(
+                    "Lift this card's limit?",
+                    "$card Its limit is lifted for this withdrawal, so that it signs for the whole amount, then put back as it was.",
+                    "Lift", false, "",
+                )
+            } else {
+                val names = mapOf(Figure.DAY to "its daily limit", Figure.TAP to "its limit on one payment", Figure.NO_PIN to "its allowance without a PIN")
+                val chosen = approval.figures.orEmpty().mapNotNull { names[it] }
+                val named = list(chosen)
+                val sentence = named.take(1).uppercase() + named.drop(1)
+                Question(
+                    "Change this card's limits?",
+                    "$card $sentence change${if (chosen.size == 1) "s" else ""} to what was just set. The card pays that much without this phone.",
+                    "Change", false, "",
+                )
+            }
+            Label.CHANGE_PIN -> Question(
+                "Change this card's PIN?",
+                "$card Its PIN becomes the one just typed, and the old one stops working.",
+                "Change PIN", true, "Change a card's PIN",
+            )
+            Label.SET_OWNER -> {
+                val value = approval.value ?: ByteArray(0)
+                Question(
+                    "Give this card to another wallet?",
+                    "$card From then on it takes orders only from the wallet whose key begins " +
+                        "${shortHex(if (value.isEmpty()) value else value.copyOfRange(1, value.size), 8)}, and no longer from this phone.",
+                    "Give It Away", true, "Give a card to another wallet",
+                )
+            }
+            Label.SET_CARD -> {
+                val mint = approval.mint?.let { m -> if (m.all { it >= 0 }) String(m, Charsets.US_ASCII) else null } ?: "a mint this phone cannot read"
+                val units = approval.units
+                val holds = when {
+                    units != null && units.contentEquals(byteArrayOf(0x00)) -> "bitcoin"
+                    units != null && units.contentEquals(byteArrayOf(0x01)) -> "dollars"
+                    else -> "the currency it holds"
+                }
+                Question(
+                    "Move this card to another mint?",
+                    "$card It will hold $holds at $mint, and money it cannot spend goes back to this phone's own key.",
+                    "Move", true, "Move a card to another mint",
+                )
+            }
+            Label.RESET -> {
+                val opening = approval.value?.firstOrNull()
+                if (opening == null) {
+                    Question(
+                        "Reset this card?",
+                        "$card It goes back to how it came, with a new key, and this phone no longer owns it.",
+                        "Reset", true, "Reset a card",
+                    )
+                } else {
+                    Question(
+                        "Give up this card's change?",
+                        "$card The change it is owed under opening ${opening.toInt() and 0xff} is given up for good.",
+                        "Give Up", true, "Give up a card's change",
+                    )
+                }
+            }
+        }
+    }
+
+    /** "a", "a and b", "a, b and c". */
+    private fun list(items: List<String>): String {
+        if (items.size <= 1) return items.firstOrNull() ?: "its limits"
+        return items.dropLast(1).joinToString(", ") + " and " + items.last()
+    }
+
+    /** The first `count` hex characters of `bytes`, lowercase. */
+    private fun shortHex(bytes: ByteArray, count: Int): String = Bytes.hex(bytes).take(count)
 
     // MARK: The key
 
