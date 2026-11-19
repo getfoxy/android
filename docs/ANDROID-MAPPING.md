@@ -174,6 +174,14 @@ reports it (`onStorageFull`) and offers the unclaimed tokens through
 `exportText`, built in stage 3 of the catch-up: the person saves them as a file
 where they choose (the system's save screen).
 
+The native store (iOS `Foxy/WebStore/NativeStore.swift`, `StoreStages.swift`,
+`StoreLaunch.swift`) is built in `webstore/` and not yet wired: the file
+`<no-backup files>/FoxyStore/wallet.sqlite` on the platform's own SQLite, its
+three stages behind `StoreStages.BUILD` (1), and the launch's decisions. No
+code calls it yet, so the app behaves as before. Nothing native can read the
+WebView's localStorage, so the launch reads and writes the old store with
+iOS's own scripts, run in a page of the wallet's origin (`webstore/OldStore.kt`).
+
 ## Decisions still open for the architect
 
 1. **Per-job Tor circuits from OkHttp.** iOS passes the circuit label as the

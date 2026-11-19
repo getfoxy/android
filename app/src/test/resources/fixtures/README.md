@@ -66,3 +66,10 @@ answer each side gave (above 8 KB a frame is pinned by its length and
 SHA-256). `TapVectorsTest` replays all of it byte for byte;
 `tools/tap-vectors/generate.sh <ios-clone> --check` says whether the file is
 still what the iOS code writes.
+
+`native-store.json` (sha256 `a2c01408…a58b5b7c2`) comes from the iOS tree with
+the native store work (`tests/fixtures/native-store.json`, not yet at a commit
+`core/PIN` names), copied unchanged: the page's free actions, and every launch
+decision of the native store as what was found and the plan made of it.
+`StoreStagesTest` holds `webstore/StoreStages.kt` to every launch case, as
+`FoxyTests/StoreStagesTests.swift` does; the gate's cases wait for the gate.
