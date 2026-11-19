@@ -24,11 +24,11 @@ interface TorControl {
     fun extendCircuit(timeoutMs: Long = 5_000, done: (Boolean) -> Unit)
 
     /**
-     * `ADD_ONION NEW:ED25519-V3 Flags=DiscardPK,Detach Port=80,127.0.0.1:<localPort>`:
+     * `ADD_ONION NEW:ED25519-V3 Flags=DiscardPK,Detach Port=80,<target>` ([TorOnion.isTarget]):
      * the new service id (56 characters, no ".onion"), or null (TorService.swift
      * `addOnion`). A control link that cannot make one answers null.
      */
-    fun addOnion(localPort: Int, timeoutMs: Long = 20_000, done: (String?) -> Unit) = done(null)
+    fun addOnion(target: String, timeoutMs: Long = 20_000, done: (String?) -> Unit) = done(null)
 
     /** `DEL_ONION <id>`, answered by nobody (TorService.swift `removeOnion`). */
     fun delOnion(serviceId: String) {}
@@ -903,11 +903,11 @@ class TorMachine(
      * Detach: the address outlives the control link that made it; [removeOnion]
      * ends it. Null unless Tor is up (ready) with its control link.
      */
-    fun addOnion(localPort: Int, done: (String?) -> Unit) {
+    fun addOnion(target: String, done: (String?) -> Unit) {
         val ctrl = control
-        if (!ready || ctrl == null || localPort !in 1..65535) return done(null)
+        if (!ready || ctrl == null || !TorOnion.isTarget(target)) return done(null)
         val gen = daemonGeneration
-        ctrl.addOnion(localPort) { id ->
+        ctrl.addOnion(target) { id ->
             if (id == null) Log.line("[foxy] tor: no onion address")
             // made by a daemon that has since ended: the address went with it
             if (gen != daemonGeneration) return@addOnion done(null)

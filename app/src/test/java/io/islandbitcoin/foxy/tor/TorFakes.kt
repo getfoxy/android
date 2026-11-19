@@ -83,11 +83,14 @@ class FakeControl(private val sched: FakeScheduler) : TorControl {
 
     /** The ports ADD_ONION was asked to forward to, and what it answers (a service id, or null for an error). */
     val onionsAdded = mutableListOf<Int>()
+    /** Every target ADD_ONION was asked to forward to, as given (a port's above as its number too). */
+    val onionTargets = mutableListOf<String>()
     var onionAnswer: String? = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd"
     val onionsDeleted = mutableListOf<String>()
 
-    override fun addOnion(localPort: Int, timeoutMs: Long, done: (String?) -> Unit) {
-        onionsAdded.add(localPort)
+    override fun addOnion(target: String, timeoutMs: Long, done: (String?) -> Unit) {
+        onionTargets.add(target)
+        target.removePrefix("127.0.0.1:").toIntOrNull()?.let { onionsAdded.add(it) }
         val answer = onionAnswer
         sched.post { done(answer) }
     }

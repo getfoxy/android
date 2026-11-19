@@ -94,6 +94,8 @@ rule "Ktor" 'io\.ktor|[Kk]tor[A-Z]'
 rule "OkHttp outside network/" 'okhttp3|OkHttp' "$network" "$networkTests"
 rule "java.net.http" 'java\.net\.http'
 rule "a DNS lookup (getByName, getAllByName), anywhere" 'getByName|getAllByName'
+# a unix socket (Android's LocalSocket): the onion inbox's own, and nowhere else
+rule "a unix socket outside the onion inbox" 'android\.net\.Local|(^|[^A-Za-z])Local(Server)?Socket(Address)?\(' "$inbox" "$networkTests"
 rule "InetAddress" 'InetAddress' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$relaySocket"
 # a JavaScript `new WebSocket(` inside a test's page script is the page's attempt, not a socket of the app's;
 # Socks5SocketFactory is Foxy's own SOCKS-to-Tor factory, named (not opened) in network/
@@ -134,11 +136,22 @@ fi
 # server socket names Socks5SocketFactory.TOR_HOST as the bind address in that
 # same call (ServerSocket(0) or ServerSocket(0, 8) would listen on every
 # interface, the LAN included), and nothing in it rebinds one with .bind(.
+# Or (red team A5) on its unix socket: a LocalSocket bound to a path in the
+# file system's namespace (a file in the app's private folder, which no other
+# app can open; never the abstract namespace, which any app can reach), made a
+# LocalServerSocket from that socket's descriptor. The one LocalSocket connect
+# is to that same path, to wake its accept when it closes.
 ib="$src/$inbox"
 if [ -f "$ib" ]; then
   wild="$(grep -nE 'ServerSocket\(|\.bind\(' "$ib" \
-    | grep -vE '^[0-9]+:.*ServerSocket\([[:space:]]*[^,()]+,[[:space:]]*[^,()]+,[[:space:]]*(Socks5SocketFactory\.)?TOR_HOST[[:space:]]*\)' || true)"
-  if [ -n "$wild" ]; then report "the onion inbox listening on anything but 127.0.0.1 ($inbox)" "$wild"; fi
+    | grep -vE '^[0-9]+:.*ServerSocket\([[:space:]]*[^,()]+,[[:space:]]*[^,()]+,[[:space:]]*(Socks5SocketFactory\.)?TOR_HOST[[:space:]]*\)' \
+    | grep -vE '^[0-9]+:[[:space:]]*socket\.bind\(android\.net\.LocalSocketAddress\(path\.path, android\.net\.LocalSocketAddress\.Namespace\.FILESYSTEM\)\)$' \
+    | grep -vE '^[0-9]+:[[:space:]]*return Unix\(path, socket, android\.net\.LocalServerSocket\(socket\.fileDescriptor\)\)$' || true)"
+  if [ -n "$wild" ]; then report "the onion inbox listening on anything but 127.0.0.1 or its own unix socket ($inbox)" "$wild"; fi
+  wild="$(grep -nE 'LocalSocketAddress\(|\.connect\(|Namespace\.(ABSTRACT|RESERVED)' "$ib" \
+    | grep -vE '^[0-9]+:[[:space:]]*socket\.bind\(android\.net\.LocalSocketAddress\(path\.path, android\.net\.LocalSocketAddress\.Namespace\.FILESYSTEM\)\)$' \
+    | grep -vE '^[0-9]+:[[:space:]]*android\.net\.LocalSocket\(\)\.use \{ it\.connect\(android\.net\.LocalSocketAddress\(path\.path, android\.net\.LocalSocketAddress\.Namespace\.FILESYSTEM\)\) \}$' || true)"
+  if [ -n "$wild" ]; then report "a unix socket of the onion inbox that is not its own file ($inbox)" "$wild"; fi
 fi
 
 # the card simulator link: loopback only. Every line of it that names an address

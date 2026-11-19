@@ -140,6 +140,24 @@ expect fail "a server in a JVM test outside network/"
 plant 'test/java/io/islandbitcoin/foxy/network/X.kt' 'val a = InetAddress.getByName("example.com")'
 expect fail "a lookup in a network/ JVM test"
 
+# red team A5: the onion inbox's unix socket, a file in the file system's namespace, and nowhere else
+plant "$net/OnionInbox.kt" '                    socket.bind(android.net.LocalSocketAddress(path.path, android.net.LocalSocketAddress.Namespace.FILESYSTEM))
+                    return Unix(path, socket, android.net.LocalServerSocket(socket.fileDescriptor))
+                android.net.LocalSocket().use { it.connect(android.net.LocalSocketAddress(path.path, android.net.LocalSocketAddress.Namespace.FILESYSTEM)) }'
+expect pass "the onion inbox's own unix socket"
+plant "$net/OnionInbox.kt" '                    socket.bind(android.net.LocalSocketAddress(name, android.net.LocalSocketAddress.Namespace.ABSTRACT))'
+expect fail "an abstract-namespace socket in the onion inbox (any app reaches it)"
+plant "$net/OnionInbox.kt" 'val server = android.net.LocalServerSocket("foxy-inbox")'
+expect fail "a LocalServerSocket by name (the abstract namespace) in the onion inbox"
+plant "$net/OnionInbox.kt" 'android.net.LocalSocket().connect(android.net.LocalSocketAddress("/data/other", android.net.LocalSocketAddress.Namespace.FILESYSTEM))'
+expect fail "a unix socket dialled elsewhere from the onion inbox"
+plant 'main/java/io/islandbitcoin/foxy/tor/X.kt' 'val s = android.net.LocalSocket()'
+expect fail "a unix socket outside the onion inbox"
+plant 'main/java/io/islandbitcoin/foxy/tor/X.kt' 'import android.net.LocalServerSocket'
+expect fail "a unix socket imported outside the onion inbox"
+plant 'main/java/io/islandbitcoin/foxy/tor/X.kt' 'val s = LocalSocket(LocalSocket.SOCKET_STREAM)'
+expect fail "a unix socket made outside the onion inbox"
+
 # ENG-677: a WebSocket in network/RouteSocket.kt only (Nostr relays, over Tor)
 relay="$net/RouteSocket.kt"
 plant "$relay" 'val socket = client.newWebSocket(request, object : WebSocketListener() {'

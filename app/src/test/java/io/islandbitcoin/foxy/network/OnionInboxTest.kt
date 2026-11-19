@@ -26,13 +26,13 @@ class FakeOnionServices(var answer: String? = ID, var answers: Boolean = true) :
         const val ID = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd"
     }
 
-    val added = CopyOnWriteArrayList<Int>()
+    val added = CopyOnWriteArrayList<String>()
     val removed = CopyOnWriteArrayList<String>()
     /** The answers held back while [answers] is false, for a test to give late. */
     val pending = CopyOnWriteArrayList<(String?) -> Unit>()
 
-    override fun add(localPort: Int, done: (String?) -> Unit) {
-        added.add(localPort)
+    override fun add(target: String, done: (String?) -> Unit) {
+        added.add(target)
         if (answers) done(answer) else pending.add(done)
     }
 
@@ -67,7 +67,7 @@ class OnionInboxTest {
         answerMs: Long = OnionInbox.ANSWER_PATIENCE_MS,
         openMs: Long = OnionInbox.OPEN_PATIENCE_MS,
         onPayment: (String, InboxAnswer) -> Unit = { body, answer -> payments.add(body to answer) },
-    ) = OnionInbox("a test", services, { it.run() }, readMs, answerMs, openMs, 200, onPayment).also { inboxes.add(it) }
+    ) = OnionInbox("a test", services, { it.run() }, readMs, answerMs, openMs, 200, onPayment = onPayment).also { inboxes.add(it) }
 
     private fun open(inbox: OnionInbox): String? {
         val got = LinkedBlockingQueue<Any>()
@@ -110,7 +110,7 @@ class OnionInboxTest {
     fun anInboxListensOnLoopbackAndAsksTorForAnAddressForwardingToIt() {
         val inbox = inbox()
         val url = open(inbox)
-        assertEquals(listOf(inbox.localPort), services.added)
+        assertEquals(listOf("127.0.0.1:${inbox.localPort}"), services.added)
         assertTrue(inbox.localPort > 0)
         assertEquals("http://${FakeOnionServices.ID}.onion${inbox.path}", url)
         assertTrue(inbox.isOpen)

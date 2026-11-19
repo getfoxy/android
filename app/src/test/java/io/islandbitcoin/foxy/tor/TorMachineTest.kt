@@ -693,9 +693,11 @@ class TorMachineTest {
 
     // MARK: Onion services (ENG-672)
 
-    private fun added(m: TorMachine, port: Int): List<String?> {
+    private fun added(m: TorMachine, port: Int): List<String?> = added(m, TorOnion.target(port))
+
+    private fun added(m: TorMachine, target: String): List<String?> {
         val got = mutableListOf<String?>()
-        m.addOnion(port) { got.add(it) }
+        m.addOnion(target) { got.add(it) }
         sched.drain()
         return got
     }
@@ -721,6 +723,22 @@ class TorMachineTest {
         control.onionAnswer = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUVWD"
         assertEquals(listOf<String?>(null), added(m, 40004))
         assertEquals(listOf(40001, 40002, 40003, 40004), control.onionsAdded)
+    }
+
+    /** Red team A5: the inbox's own unix socket is a target Tor is asked for; anything Tor would read as more is not. */
+    @Test
+    fun aUnixSocketIsATargetAndNothingElseIs() {
+        val m = connected()
+        circuit(m)
+        val path = "/data/user/0/io.islandbitcoin.foxy/no_backup/inbox/0123456789abcdef.s"
+        assertEquals(listOf<String?>("abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd"), added(m, "unix:$path"))
+        assertEquals(listOf("unix:$path"), control.onionTargets)
+        for (bad in listOf("unix:relative/x.s", "unix:/a b.s", "unix:/a,b.s", "unix:/a\"b.s", "unix:/" + "x".repeat(120),
+            "10.0.0.1:80", "127.0.0.1:080", "127.0.0.1:80 Flags=x", "127.0.0.1:", "localhost:80", "")) {
+            assertEquals(bad, listOf<String?>(null), added(m, bad))
+        }
+        assertEquals("only the good one was asked for", 1, control.onionTargets.size)
+        assertEquals("ADD_ONION NEW:ED25519-V3 Flags=DiscardPK,Detach Port=80,unix:$path", TorOnion.command("unix:$path"))
     }
 
     @Test
@@ -758,7 +776,7 @@ class TorMachineTest {
         val m = connected()
         circuit(m)
         val got = mutableListOf<String?>()
-        m.addOnion(40001) { got.add(it) }
+        m.addOnion(TorOnion.target(40001)) { got.add(it) }
         // the answer is posted; the daemon ends before it is run
         daemon.ended = true
         m.daemonFinished("tor-android said STOPPING")

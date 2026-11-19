@@ -94,7 +94,7 @@ class TorOnionWireTest {
         val worker = HeldWorker()
         val control = JtorctlControl(link("250-ServiceID=$id\r\n250 OK\r\n", sent), sched, worker)
         val got = mutableListOf<String?>()
-        control.addOnion(40123, 20_000) { got.add(it) }
+        control.addOnion(TorOnion.target(40123), 20_000) { got.add(it) }
         worker.runAll()
         sched.drain()
         assertEquals(listOf<String?>(id), got)
@@ -117,7 +117,7 @@ class TorOnionWireTest {
         val worker = HeldWorker()
         val control = JtorctlControl(link(listOf("250-ServiceID=$id\r\n250 OK\r\n", "250 OK\r\n"), sent), sched, worker)
         val got = mutableListOf<String?>()
-        control.addOnion(40123, 20_000) { got.add(it) }
+        control.addOnion(TorOnion.target(40123), 20_000) { got.add(it) }
         sched.advance(20_000)
         assertEquals("the deadline answered no address", listOf<String?>(null), got)
         // Tor makes the service only now
@@ -135,7 +135,7 @@ class TorOnionWireTest {
         val worker = HeldWorker()
         val control = JtorctlControl(link("512 Bad arguments to ADD_ONION\r\n", sent), sched, worker)
         val got = mutableListOf<String?>()
-        control.addOnion(40123, 20_000) { got.add(it) }
+        control.addOnion(TorOnion.target(40123), 20_000) { got.add(it) }
         sched.advance(20_000)
         worker.runAll()
         sched.drain()

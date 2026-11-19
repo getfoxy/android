@@ -145,6 +145,19 @@ class FoxyServices(context: Context) {
     )
 
     /**
+     * Where an onion inbox listens (red team A5): a unix socket in the app's
+     * own no-backup folder, which no other app can open, then, should that
+     * fail, the loopback port. Sockets a process left behind are swept once.
+     */
+    private val inboxFolder by lazy {
+        java.io.File(app.noBackupFilesDir, "inbox").also { io.islandbitcoin.foxy.network.InboxListener.Unix.sweep(it) }
+    }
+    private val inboxListeners: List<() -> io.islandbitcoin.foxy.network.InboxListener> = listOf(
+        { io.islandbitcoin.foxy.network.InboxListener.Unix.open(inboxFolder) },
+        { io.islandbitcoin.foxy.network.InboxListener.Loopback.open() },
+    )
+
+    /**
      * What the onion inbox and post use (ENG-672): Tor's onion services, a
      * loopback listener per address, OnionPost; and Nostr's (ENG-677): a key per
      * request listening on relays, and payments wrapped and published, every
@@ -153,7 +166,7 @@ class FoxyServices(context: Context) {
     fun delivery(main: (Runnable) -> Unit, after: (Long, () -> Unit) -> Unit): DeliveryEnvironment = DeliveryEnvironment(
         torRunning = { Tor.isRunning },
         daemonGeneration = { Tor.daemonGeneration },
-        newInbox = { note, onPayment -> OnionInbox(note, Tor, main, onPayment = onPayment) },
+        newInbox = { note, onPayment -> OnionInbox(note, Tor, main, listeners = inboxListeners, onPayment = onPayment) },
         post = { url, body, circuit, timeoutMs, done -> OnionPost.send(url, body, circuit, timeoutMs, done = done) },
         after = after,
         newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main) },

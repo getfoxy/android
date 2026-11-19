@@ -68,6 +68,22 @@ object TorOnion {
 
     fun target(localPort: Int): String = "127.0.0.1:$localPort"
 
+    /**
+     * Whether `target` is one the inbox may hand Tor: a loopback port, or a
+     * unix socket's absolute path that Tor reads as one word (no space, comma,
+     * quote or backslash), short enough for sun_path.
+     */
+    fun isTarget(target: String): Boolean {
+        if (target.startsWith("unix:/")) {
+            val path = target.removePrefix("unix:")
+            return path.toByteArray().size <= 100 && path.none { it <= ' ' || it == ',' || it == '"' || it == '\\' || it.code == 127 }
+        }
+        val port = target.removePrefix("127.0.0.1:").takeIf { target.startsWith("127.0.0.1:") }?.toIntOrNull() ?: return false
+        return port in 1..65535 && target == target(port)
+    }
+
     /** The command line, as jtorctl writes it from [KEY], [FLAGS] and [target]. */
-    fun command(localPort: Int): String = "ADD_ONION $KEY Flags=${FLAGS.joinToString(",")} Port=80,${target(localPort)}"
+    fun command(localPort: Int): String = command(target(localPort))
+
+    fun command(target: String): String = "ADD_ONION $KEY Flags=${FLAGS.joinToString(",")} Port=80,$target"
 }

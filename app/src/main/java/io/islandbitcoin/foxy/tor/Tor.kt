@@ -123,10 +123,10 @@ object Tor : TorRoute, OnionServices {
     }
 
     /** An onion address for the inbox ([TorMachine.addOnion]); `done` on the main looper. Any thread. */
-    override fun add(localPort: Int, done: (String?) -> Unit) {
+    override fun add(target: String, done: (String?) -> Unit) {
         main.post {
             val m = machine ?: return@post done(null)
-            m.addOnion(localPort, done)
+            m.addOnion(target, done)
         }
     }
 
@@ -352,17 +352,17 @@ internal class JtorctlControl(
         }
     }
 
-    /* jtorctl writes `ADD_ONION NEW:ED25519-V3 Flags=DiscardPK,Detach Port=80,127.0.0.1:<port>`
+    /* jtorctl writes `ADD_ONION NEW:ED25519-V3 Flags=DiscardPK,Detach Port=80,<target>`
      * and reads ServiceID into "onionAddress"; an error reply throws, which answers null.
      * A service made after the deadline was already answered as none: it is removed at once. */
-    override fun addOnion(localPort: Int, timeoutMs: Long, done: (String?) -> Unit) {
+    override fun addOnion(target: String, timeoutMs: Long, done: (String?) -> Unit) {
         call<String?>(timeoutMs, null, done, onLate = { id ->
             if (id != null) {
                 Log.line("[foxy] tor: an onion address came after its deadline; removed")
                 delOnion(id)
             }
         }) {
-            link.addOnion(TorOnion.KEY, mapOf(80 to TorOnion.target(localPort)), TorOnion.FLAGS)["onionAddress"]
+            link.addOnion(TorOnion.KEY, mapOf(80 to target), TorOnion.FLAGS)["onionAddress"]
         }
     }
 

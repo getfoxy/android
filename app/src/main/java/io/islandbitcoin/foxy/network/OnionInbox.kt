@@ -1,9 +1,12 @@
 package io.islandbitcoin.foxy.network
 
 import io.islandbitcoin.foxy.debug.Log
+import java.io.Closeable
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.ServerSocket
-import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -20,15 +23,153 @@ typealias InboxAnswer = (status: Int, body: String) -> Unit
  */
 interface OnionServices {
     /**
-     * A new address forwarding the onion's port 80 to 127.0.0.1:`localPort`:
-     * `ADD_ONION NEW:ED25519-V3 Flags=DiscardPK,Detach Port=80,127.0.0.1:<port>`.
+     * A new address forwarding the onion's port 80 to `target`, a listener's
+     * [InboxListener.target] (`unix:<path>`, or `127.0.0.1:<port>`):
+     * `ADD_ONION NEW:ED25519-V3 Flags=DiscardPK,Detach Port=80,<target>`.
      * `done`, once, from any thread, with the 56-character service id without
      * ".onion", or null when Tor is not up or would not make one.
      */
-    fun add(localPort: Int, done: (String?) -> Unit)
+    fun add(target: String, done: (String?) -> Unit)
 
     /** `DEL_ONION`: quietly nothing when Tor is gone, which takes the address with it. */
     fun remove(serviceId: String)
+}
+
+/** One connection Tor forwarded (or anything else that reached the listener). */
+interface InboxConnection : Closeable {
+    val input: InputStream
+    val output: OutputStream
+
+    /** The write side shut: the bytes written go out, then the end. */
+    fun shutdownOutput()
+}
+
+/**
+ * Where an inbox listens: what Tor forwards the onion's port 80 to.
+ *
+ * The app's own unix socket (red team A5, 2026-11-12): a file in the app's
+ * private folder, which no other app can open, so no other app can take the
+ * inbox's four connections by connecting and saying nothing. Tor runs in this
+ * process, as this app, and reaches it. The loopback port stays as the
+ * fallback, when the socket cannot be made or Tor will not forward to it:
+ * any app on the phone can reach a loopback port.
+ */
+interface InboxListener : Closeable {
+    /** What Tor forwards to: `unix:<path>` or `127.0.0.1:<port>`. */
+    val target: String
+
+    /** The loopback port, 0 for a unix socket. */
+    val port: Int
+
+    val isClosed: Boolean
+
+    /** The next connection; an IOException once closed. */
+    fun accept(): InboxConnection
+
+    /** A loopback port (iOS's listener): 127.0.0.1 only, which keeps it off the network. */
+    class Loopback private constructor(private val server: ServerSocket) : InboxListener {
+        override val target: String get() = "127.0.0.1:${server.localPort}"
+        override val port: Int get() = server.localPort
+        override val isClosed: Boolean get() = server.isClosed
+
+        override fun accept(): InboxConnection {
+            val s = server.accept()
+            return object : InboxConnection {
+                override val input: InputStream = s.getInputStream()
+                override val output: OutputStream = s.getOutputStream()
+                override fun shutdownOutput() = s.shutdownOutput()
+                override fun close() = s.close()
+            }
+        }
+
+        override fun close() = server.close()
+
+        companion object {
+            fun open(): InboxListener = Loopback(ServerSocket(0, 8, Socks5SocketFactory.TOR_HOST))
+        }
+    }
+
+    /**
+     * A unix socket at a fresh path in `dir` (the app's private folder),
+     * Android's LocalServerSocket bound in the file system's namespace, where
+     * Tor's `Port=80,unix:<path>` reaches it (hs_parse_port_config; the target
+     * of ADD_ONION is read as HiddenServicePort's). The file is removed with
+     * the listener.
+     */
+    class Unix private constructor(private val path: File, private val socket: android.net.LocalSocket, private val server: android.net.LocalServerSocket) : InboxListener {
+        @Volatile private var closed = false
+        override val target: String get() = "unix:" + path.path
+        override val port: Int get() = 0
+        override val isClosed: Boolean get() = closed
+
+        override fun accept(): InboxConnection {
+            val s = server.accept()
+            if (closed) {
+                s.close()
+                throw IOException("closed")
+            }
+            return object : InboxConnection {
+                override val input: InputStream = s.inputStream
+                override val output: OutputStream = s.outputStream
+                override fun shutdownOutput() = s.shutdownOutput()
+                override fun close() = s.close()
+            }
+        }
+
+        override fun close() {
+            if (closed) return
+            closed = true
+            /* A LocalServerSocket made from a descriptor is not closed by its
+             * close(), and a blocked accept() is not woken by every Android's
+             * close: the socket is shut, and a connection made to it, so the
+             * accept returns and sees it closed. */
+            try {
+                android.system.Os.shutdown(socket.fileDescriptor, android.system.OsConstants.SHUT_RDWR)
+            } catch (_: Exception) {
+            }
+            try {
+                android.net.LocalSocket().use { it.connect(android.net.LocalSocketAddress(path.path, android.net.LocalSocketAddress.Namespace.FILESYSTEM)) }
+            } catch (_: IOException) {
+            }
+            try {
+                server.close()
+            } catch (_: IOException) {
+            }
+            try {
+                socket.close()
+            } catch (_: IOException) {
+            }
+            path.delete()
+        }
+
+        companion object {
+            /** sun_path holds 108 bytes, the end included. */
+            private const val LONGEST_PATH = 100
+
+            fun open(dir: File): InboxListener {
+                if (!dir.isDirectory && !dir.mkdirs()) throw IOException("no folder for the inbox")
+                val path = File(dir, MintCircuit.label(null).take(16) + ".s")
+                if (path.path.toByteArray().size > LONGEST_PATH) throw IOException("the inbox's path is too long for a unix socket")
+                // a path Tor reads as one word: no space, comma, quote or backslash in it
+                if (path.path.any { it <= ' ' || it == ',' || it == '"' || it == '\\' }) throw IOException("the inbox's path is not one word")
+                path.delete()
+                val socket = android.net.LocalSocket(android.net.LocalSocket.SOCKET_STREAM)
+                try {
+                    socket.bind(android.net.LocalSocketAddress(path.path, android.net.LocalSocketAddress.Namespace.FILESYSTEM))
+                    return Unix(path, socket, android.net.LocalServerSocket(socket.fileDescriptor))
+                } catch (e: IOException) {
+                    socket.close()
+                    path.delete()
+                    throw e
+                }
+            }
+
+            /** Sockets left by an inbox of a process that ended without closing them. */
+            fun sweep(dir: File) {
+                dir.listFiles()?.forEach { if (it.name.endsWith(".s")) it.delete() }
+            }
+        }
+    }
 }
 
 /** One address a payment request is paid to: what the bridge holds (an [OnionInbox], or a test's stand-in). */
@@ -58,11 +199,14 @@ interface Inbox {
  * takes them, the page redeems them, and the payer is answered whether that
  * worked. Nobody sits in between, and neither phone learns the other's address.
  *
- * Tor forwards the onion's port 80 to a listener on 127.0.0.1 here, the one
- * listening socket in the app (tools/check-no-network.sh). Other apps on the
- * phone can reach that port too, so the request's path carries 128 random bits
- * and anything else is answered 404 without being read. What gets through is
- * only a claim of payment: the mint decides.
+ * Tor forwards the onion's port 80 to a listener here, the one listening
+ * socket in the app (tools/check-no-network.sh): a unix socket in the app's
+ * private folder, or, when that cannot be had, a port on 127.0.0.1 (iOS's).
+ * Other apps on the phone can reach the port, so the request's path carries
+ * 128 random bits and anything else is answered 404 without being read; but on
+ * the port they can also hold all four connections by saying nothing (red
+ * team A5), which the unix socket, theirs to open, rules out. What gets
+ * through is only a claim of payment: the mint decides.
  *
  * The bounds are iOS's: four connections at a time, 8 kB of head, 256 kB of
  * body, 30 s for a payer to send its request once connected, 100 s for the page
@@ -79,6 +223,12 @@ class OnionInbox(
     private val answerPatienceMs: Long = ANSWER_PATIENCE_MS,
     private val openPatienceMs: Long = OPEN_PATIENCE_MS,
     private val lingerMs: Long = LINGER_MS,
+    /**
+     * The listeners to try, in order: the first that can be made and that Tor
+     * forwards an address to is used. The app's is a unix socket, then the
+     * loopback port; the JVM tests' the loopback port alone.
+     */
+    private val listeners: List<() -> InboxListener> = listOf({ InboxListener.Loopback.open() }),
     /** The body of a payment that reached the right path, on the main thread. Call the answer once. */
     private val onPayment: (body: String, answer: InboxAnswer) -> Unit,
 ) : Inbox {
@@ -125,8 +275,8 @@ class OnionInbox(
     private val lock = Any()
     private val closed = AtomicBoolean(false)
     @Volatile private var serviceId: String? = null
-    @Volatile private var server: ServerSocket? = null
-    private val connections: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
+    @Volatile private var server: InboxListener? = null
+    private val connections: MutableSet<InboxConnection> = ConcurrentHashMap.newKeySet()
     private val threads: ExecutorService = Executors.newCachedThreadPool { r -> Thread(r, "foxy-onion-inbox").apply { isDaemon = true } }
 
     override val url: String?
@@ -136,14 +286,14 @@ class OnionInbox(
             return "http://$id.onion$path"
         }
 
-    /** The loopback port Tor forwards to, 0 before the listener is up: a debug build's log, and the tests. */
-    val localPort: Int get() = server?.localPort ?: 0
+    /** The loopback port Tor forwards to, 0 before the listener is up or when it is a unix socket: the tests. */
+    val localPort: Int get() = server?.port ?: 0
 
     /** The listener itself, null before it is up and once closed: the tests ask it whether it is closed. */
-    internal val listener: ServerSocket? get() = server
+    internal val listener: InboxListener? get() = server
 
     override val isOpen: Boolean
-        get() = url != null && server?.let { it.isBound && !it.isClosed } == true
+        get() = url != null && server?.let { !it.isClosed } == true
 
     override fun open(done: (String?) -> Unit) {
         val reported = AtomicBoolean(false)
@@ -156,47 +306,62 @@ class OnionInbox(
                 close()
             }
         }, openPatienceMs, TimeUnit.MILLISECONDS)
-        threads.execute {
-            /* Bound to 127.0.0.1, which is what keeps it off the network: Tor
-             * forwards the onion's traffic here, and nothing outside the phone
-             * can reach it. */
-            val listener = try {
-                ServerSocket(0, 8, Socks5SocketFactory.TOR_HOST)
-            } catch (e: IOException) {
-                Log.line("[foxy] onion inbox listener would not start — $note (${e.javaClass.simpleName})")
-                report(null)
-                return@execute
+        threads.execute { listen(0, report) }
+    }
+
+    /* The listener at `index` of [listeners], and Tor's address for it; the
+     * next one when it cannot be made or Tor makes no address for it. */
+    private fun listen(index: Int, report: (String?) -> Unit) {
+        if (index >= listeners.size || closed.get()) return report(null)
+        val listener = try {
+            listeners[index]()
+        } catch (e: Exception) {
+            Log.line("[foxy] onion inbox listener ${index + 1} would not start — $note (${e.javaClass.simpleName})")
+            return listen(index + 1, report)
+        }
+        synchronized(lock) {
+            if (closed.get()) {
+                closeQuietly(listener)
+                return report(null)
             }
-            synchronized(lock) {
-                if (closed.get()) {
-                    closeQuietly(listener)
-                    report(null)
-                    return@execute
+            server = listener
+        }
+        threads.execute { acceptAll(listener) }
+        val kind = if (listener.port == 0) "a unix socket" else "a loopback port"
+        main(Runnable {
+            if (closed.get()) return@Runnable report(null)
+            services.add(listener.target) { id ->
+                val keep = synchronized(lock) {
+                    if (id == null || closed.get() || server !== listener) {
+                        false
+                    } else {
+                        serviceId = id
+                        true
+                    }
                 }
-                server = listener
-            }
-            threads.execute { acceptAll(listener) }
-            main(Runnable {
-                if (closed.get()) return@Runnable report(null)
-                services.add(listener.localPort) { id ->
-                    val keep = synchronized(lock) {
-                        if (id == null || closed.get()) {
-                            false
-                        } else {
-                            serviceId = id
+                if (!keep) {
+                    if (id != null) services.remove(id)
+                    val next = synchronized(lock) {
+                        if (server === listener && !closed.get() && index + 1 < listeners.size) {
+                            server = null
                             true
+                        } else {
+                            false
                         }
                     }
-                    if (!keep) {
-                        if (id != null) services.remove(id)
+                    if (next) {
+                        Log.line("[foxy] onion inbox: no address for $kind — $note; the next listener")
+                        closeQuietly(listener)
+                        threads.execute { listen(index + 1, report) }
+                    } else {
                         report(null)
-                        return@add
                     }
-                    Log.line("[foxy] onion inbox open — $note")
-                    report(url)
+                    return@add
                 }
-            })
-        }
+                Log.line("[foxy] onion inbox open on $kind — $note")
+                report(url)
+            }
+        })
     }
 
     override fun close() {
@@ -215,7 +380,7 @@ class OnionInbox(
 
     // MARK: One connection: a request in, one answer out
 
-    private fun acceptAll(listener: ServerSocket) {
+    private fun acceptAll(listener: InboxListener) {
         while (!closed.get()) {
             val conn = try {
                 listener.accept()
@@ -231,14 +396,14 @@ class OnionInbox(
         }
     }
 
-    private fun serve(conn: Socket) {
+    private fun serve(conn: InboxConnection) {
         val answering = AtomicBoolean(false)
         // still reading: a payer that stalls does not hold a slot
         val stall = timers.schedule({ if (!answering.get()) drop(conn) }, readPatienceMs, TimeUnit.MILLISECONDS)
         var buffer = ByteArray(16 * 1024)
         var count = 0
         try {
-            val input = conn.getInputStream()
+            val input = conn.input
             val chunk = ByteArray(65_536)
             while (true) {
                 val n = input.read(chunk)
@@ -269,7 +434,7 @@ class OnionInbox(
         }
     }
 
-    private fun handOver(conn: Socket, body: String) {
+    private fun handOver(conn: InboxConnection, body: String) {
         val answered = AtomicBoolean(false)
         val answer: InboxAnswer = { status, text ->
             if (answered.compareAndSet(false, true)) threads.execute { respond(conn, status, text) }
@@ -282,9 +447,9 @@ class OnionInbox(
 
     /* The answer, then the close: the write side shut after the bytes, and the
      * socket let go a moment later, so the payer reads all of it. */
-    private fun respond(conn: Socket, status: Int, body: String) {
+    private fun respond(conn: InboxConnection, status: Int, body: String) {
         try {
-            val out = conn.getOutputStream()
+            val out = conn.output
             out.write(response(status, body))
             out.flush()
             conn.shutdownOutput()
@@ -294,12 +459,12 @@ class OnionInbox(
         timers.schedule({ drop(conn) }, lingerMs, TimeUnit.MILLISECONDS)
     }
 
-    private fun drop(conn: Socket) {
+    private fun drop(conn: InboxConnection) {
         closeQuietly(conn)
         connections.remove(conn)
     }
 
-    private fun closeQuietly(c: java.io.Closeable) {
+    private fun closeQuietly(c: Closeable) {
         try {
             c.close()
         } catch (_: IOException) {
