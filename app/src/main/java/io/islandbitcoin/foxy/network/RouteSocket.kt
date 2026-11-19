@@ -397,7 +397,9 @@ private class CappedTlsSocket(private val tls: SSLSocket) : SSLSocket() {
         tls.sslParameters = params
     }
 
-    override fun getApplicationProtocol(): String? = tls.applicationProtocol
+    // only asked on API 29+ (OkHttp's Android 10 platform), where the platform's socket has it
+    override fun getApplicationProtocol(): String? =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) tls.applicationProtocol else null
 
     override fun addHandshakeCompletedListener(listener: HandshakeCompletedListener) = tls.addHandshakeCompletedListener(listener)
 
