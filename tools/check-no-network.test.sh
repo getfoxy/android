@@ -146,6 +146,24 @@ plant "$relay" 'val socket = client.newWebSocket(request, object : WebSocketList
 expect pass "the relay WebSocket in network/RouteSocket.kt"
 plant "$relay" 'import okhttp3.WebSocket'
 expect pass "OkHttp's WebSocket imported in network/RouteSocket.kt"
+plant "$relay" 'private class CappedTlsSocket(private val tls: SSLSocket) : SSLSocket() {'
+expect pass "a TLS socket wrapper declared in network/RouteSocket.kt"
+plant "$relay" 'private class CappedPlain(private val inner: SocketFactory) : SocketFactory() {'
+expect pass "a socket factory wrapper declared in network/RouteSocket.kt"
+plant "$relay" 'import javax.net.ssl.SSLSocketFactory'
+expect pass "a socket factory imported in network/RouteSocket.kt"
+plant "$relay" 'val s = Socket("relay.example", 443)'
+expect fail "a socket dialled in network/RouteSocket.kt"
+plant "$relay" 'val s = SSLSocketFactory.getDefault().createSocket("relay.example", 443)'
+expect fail "a TLS socket made in network/RouteSocket.kt"
+plant "$relay" 'private class Listen(private val s: ServerSocket) : ServerSocket() {'
+expect fail "a server socket in network/RouteSocket.kt"
+plant "$relay" '    override fun connect(endpoint: SocketAddress, timeout: Int) = s.connect(endpoint, timeout)'
+expect pass "the plain wrapper handing its connect on in network/RouteSocket.kt"
+plant "$relay" 'tls.connect(InetSocketAddress("relay.example", 443))'
+expect fail "a connection dialled in network/RouteSocket.kt"
+plant "$relay" 'val a = InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1))'
+expect fail "an address made in network/RouteSocket.kt"
 plant "$net/Other.kt" 'val socket = client.newWebSocket(request, listener)'
 expect fail "a WebSocket elsewhere in network/"
 plant "$net/OnionPost.kt" 'import okhttp3.WebSocketListener'

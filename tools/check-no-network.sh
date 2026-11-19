@@ -26,6 +26,10 @@
 # And, for Nostr (ENG-677): network/RouteSocket.kt, the one place a WebSocket is
 # made (OkHttp's, on the Tor client, to a relay); every other line of code that
 # names a WebSocket fails, comments and a page script's `new WebSocket(` aside.
+# RouteSocket.kt also wraps the sockets OkHttp is handed for a relay (so every
+# frame is counted before it is read, red team A2): it may name socket and
+# factory classes only to wrap them, checked below line by line: no socket is
+# made or dialled there, only classes declared over the ones OkHttp makes.
 #
 #   tools/check-no-network.sh            check app/src
 #   tools/check-no-network.sh <dir>      check another tree (the self-test uses this)
@@ -90,12 +94,12 @@ rule "Ktor" 'io\.ktor|[Kk]tor[A-Z]'
 rule "OkHttp outside network/" 'okhttp3|OkHttp' "$network" "$networkTests"
 rule "java.net.http" 'java\.net\.http'
 rule "a DNS lookup (getByName, getAllByName), anywhere" 'getByName|getAllByName'
-rule "InetAddress" 'InetAddress' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests"
+rule "InetAddress" 'InetAddress' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$relaySocket"
 # a JavaScript `new WebSocket(` inside a test's page script is the page's attempt, not a socket of the app's;
 # Socks5SocketFactory is Foxy's own SOCKS-to-Tor factory, named (not opened) in network/
-rule "sockets" '(^|[^A-Za-z])(Server|SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$inbox"
+rule "sockets" '(^|[^A-Za-z])(Server|SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$inbox" "$relaySocket"
 # the onion inbox only listens: no client socket, datagram, channel, factory or TLS listener there either
-rule "a socket other than a listener in the onion inbox" '(^|[^A-Za-z])(SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory|SSLServerSocket' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests"
+rule "a socket other than a listener in the onion inbox" '(^|[^A-Za-z])(SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory|SSLServerSocket' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$relaySocket"
 
 # a WebSocket: network/RouteSocket.kt only (OkHttp's on the Tor client), and the network/ JVM tests.
 # A comment line, and a JavaScript `new WebSocket(` inside a test's page script, are not code of the app's.
@@ -108,6 +112,23 @@ ws="$(grep -rnE --include='*.kt' --include='*.java' --include='*.kts' 'WebSocket
       if (index(path, "/" t) > 0) next
       print }' || true)"
 if [ -n "$ws" ]; then report "a WebSocket outside network/RouteSocket.kt" "$ws"; fi
+
+# the relay's socket wrappers: in RouteSocket.kt every line naming a socket or a
+# factory is an import of one, or a private class declared over one (`: Socket()`,
+# `: SSLSocket()`, `: SocketFactory()`, `: SSLSocketFactory()`); nothing there
+# names a server socket, a datagram, a channel, an address made or looked up,
+# or a bind; and the one connect is the wrapper handing OkHttp's on to the
+# circuit's own socket.
+rs="$src/$relaySocket"
+if [ -f "$rs" ]; then
+  wild="$(grep -nE '(^|[^A-Za-z])(Server|SSL)?Socket\(|DatagramSocket|SocketChannel|ServerSocket|(^|[^A-Za-z0-9])(SSL)?SocketFactory' "$rs" \
+    | grep -vE '^[0-9]+:import javax\.net\.(ssl\.SSL)?SocketFactory$' \
+    | grep -vE '^[0-9]+:private class [A-Za-z]+\(private val [a-z]+: (SSL)?Socket(Factory)?\) : (SSL)?Socket(Factory)?\(\) \{$' || true)"
+  if [ -n "$wild" ]; then report "a socket made in the relay socket's file ($relaySocket)" "$wild"; fi
+  wild="$(grep -nE 'getBy|getLoopbackAddress|getLocalHost|InetSocketAddress|\.bind\(|\.connect\(' "$rs" \
+    | grep -vE '^[0-9]+:[[:space:]]*override fun connect\(endpoint: SocketAddress(, timeout: Int)?\) = s\.connect\(endpoint(, timeout)?\)$' || true)"
+  if [ -n "$wild" ]; then report "an address or a connection in the relay socket's file ($relaySocket)" "$wild"; fi
+fi
 
 # the onion inbox's listener: 127.0.0.1 only. Every line of it that makes a
 # server socket names Socks5SocketFactory.TOR_HOST as the bind address in that
