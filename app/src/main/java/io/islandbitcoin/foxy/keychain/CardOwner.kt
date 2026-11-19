@@ -435,11 +435,21 @@ object CardOwner {
         var window: Int? = null,
         /** The card said in this tap that it has an owner (GET_INFO byte 16): a REFRESH is signed only for such a card, held. */
         var owned: Boolean = false,
+        /** The rate the card itself said in this tap (GET_INFO), never moved by what is signed after it ([rate] is). */
+        var said: Long? = null,
+        /**
+         * The rate the keeper last agreed to for the card held ([Peg.rate], filled by the gate from what the phone keeps):
+         * every limit signed that carries a rate is held within [AGREED_BAND_PERCENT] of it ([rateAgreed]). Null for none.
+         */
+        var agreed: Long? = null,
+        /** A rate was signed in this tap: what the card says after it is not taken as agreed (the keeper's 2026-11-19 rule). */
+        var rateSigned: Boolean = false,
     ) {
-        fun copy(): Seen = Seen(limits, unit, mint, unowned, granted, key, moveSigned, setUpBefore, rate, budget, window, owned)
+        fun copy(): Seen = Seen(limits, unit, mint, unowned, granted, key, moveSigned, setUpBefore, rate, budget, window, owned, said, agreed, rateSigned)
 
         val isEmpty: Boolean get() = limits == null && unit == null && mint == null && !unowned && !granted && key == null &&
-            moveSigned == null && !setUpBefore && rate == null && budget == null && window == null && !owned
+            moveSigned == null && !setUpBefore && rate == null && budget == null && window == null && !owned && said == null &&
+            agreed == null && !rateSigned
     }
 
     private fun u32(bytes: ByteArray, i: Int): Long =
@@ -532,8 +542,11 @@ object CardOwner {
     fun seenAfter(request: SignRequest, seen: Seen): Seen {
         if (request.label != Label.SET_LIMIT) return seen
         val out = seen.copy()
-        // the rate it takes, which what is asked after it in the tap is held near
-        rateOf(request.value)?.let { out.rate = it }
+        // the rate it takes, which what is asked after it in the tap is held near; never taken as agreed
+        rateOf(request.value)?.let {
+            out.rate = it
+            out.rateSigned = true
+        }
         val limits = seen.limits ?: return out
         out.limits = limits + figures(request.value)
         return out
@@ -548,7 +561,7 @@ object CardOwner {
         val limits = seen.limits ?: return false
         if (request.label != Label.SET_LIMIT) return false
         if (!((limits[Figure.DAY] ?: 0) > 0 || (limits[Figure.TAP] ?: 0) > 0)) return false
-        if (!rateKept(request, seen) || !settingsKept(request, seen)) return false
+        if (!rateKept(request, seen) || !rateAgreed(request, seen) || !settingsKept(request, seen)) return false
         val asked = figures(request.value)
         if (!asked.keys.all { limits[it] != null } || asked[Figure.DAY] != 0L) return false
         if (limits[Figure.TAP] != null && asked[Figure.TAP] != 0L) return false
@@ -592,7 +605,7 @@ object CardOwner {
     fun putsBack(request: SignRequest, kept: List<Lift>, seen: Seen): Int? {
         val limits = seen.limits
         if (request.label != Label.SET_LIMIT || limits == null) return null
-        if (!rateKept(request, seen) || !settingsKept(request, seen)) return null
+        if (!rateKept(request, seen) || !rateAgreed(request, seen) || !settingsKept(request, seen)) return null
         val asked = figures(request.value)
         val i = kept.indexOfFirst { lift ->
             lift.card.contentEquals(request.key) &&
@@ -651,9 +664,10 @@ object CardOwner {
             Label.SET_LIMIT -> {
                 // a yes to a lift is matched by a lift, and by nothing else
                 if (approval.lift) return isLift(request, seen)
-                // the rate the keeper was shown, or one near the card's own as it said it in this tap
+                // the rate the keeper was shown, or one near the card's own as it said it in this tap and within 10% of the
+                // rate the keeper last agreed to (a yes to limits that names no rate moves the rate no further than that)
                 val carried = rateOf(request.value)
-                if (carried != null && carried != approval.rate && !rateKept(request, seen)) return false
+                if (carried != null && carried != approval.rate && (!rateKept(request, seen) || !rateAgreed(request, seen))) return false
                 // the rate alone: that rate, every figure the card's own
                 if (approval.figures == null) {
                     val rate = approval.rate ?: return false
@@ -730,17 +744,28 @@ object CardOwner {
         override fun toString(): String = "Peg($figures${rate?.let { ", rate $it" } ?: ""})"
     }
 
+    /** The keeper's 2026-11-19 rule: a rate signed without the keeper's yes to it stays within this many percent of the rate agreed. */
+    const val AGREED_BAND_PERCENT = 10L
+
+    /** Whether `rate` is within [AGREED_BAND_PERCENT] of `agreed` (both ways, inclusive). No agreed rate (0) holds none. */
+    fun rateWithinAgreed(rate: Long, agreed: Long): Boolean =
+        agreed > 0 && rate * 100 >= agreed * (100 - AGREED_BAND_PERCENT) && rate * 100 <= agreed * (100 + AGREED_BAND_PERCENT)
+
     /**
-     * Whether a limit's rate is one the keeper agreed to for this card holds it near: none carried, the card's own as it
-     * said it in this tap (which moves nothing), none agreed and kept for the card (or 0), or one within half and twice
-     * of the agreed rate ([Peg.rate], [rateNear]). iOS d7a00a41 `CardOwner.rateAgreed`.
+     * Whether a limit's rate is one the keeper agreed to for this card holds: none carried, or one within
+     * [AGREED_BAND_PERCENT] of the rate the keeper last agreed to ([Peg.rate]: the one written at its set-up, one a yes
+     * named, or the one the card said at the first owner's read that found none kept, before anything was signed in that
+     * tap). The keeper's rule of 2026-11-19, "10% everywhere": it holds what signs unasked, a lift, a put-back and a yes
+     * to limits that names no rate; beyond it the keeper's yes, which names the new rate, is needed. A rate signed in this
+     * tap never counts as agreed, so the band cannot be walked in a tap or across taps. With no rate agreed, only a card
+     * that said it has none may write none. `pegs` (the phone's kept list) where the caller has it, else [Seen.agreed].
+     * iOS d7a00a41 held half to twice of the agreed rate, and only for what signs unasked (the red team's iOS F1).
      */
-    fun rateAgreed(request: SignRequest, seen: Seen, pegs: List<Peg>): Boolean {
+    fun rateAgreed(request: SignRequest, seen: Seen, pegs: List<Peg> = emptyList()): Boolean {
         val rate = rateOf(request.value) ?: return true
-        if (seen.rate == rate) return true
-        val agreed = pegs.firstOrNull { it.card.contentEquals(request.key) }?.rate
-        if (agreed == null || agreed <= 0) return true
-        return rateNear(rate, agreed)
+        val agreed = pegs.firstOrNull { it.card.contentEquals(request.key) }?.rate?.takeIf { it > 0 } ?: seen.agreed?.takeIf { it > 0 }
+            ?: return rate == 0L && seen.said == 0L
+        return rateWithinAgreed(rate, agreed)
     }
 
     /** The most cards a peg is kept for ([keepPeg]). */

@@ -472,7 +472,9 @@ class CardOwnerGateTest {
                     "sign" -> {
                         val request = CardOwner.signRequest(body!!)
                         assertTrue("$name #$n", request != null)
-                        val want = step["allowed"] as? Boolean ?: false
+                        val recorded = step["allowed"] as? Boolean ?: false
+                        // where the keeper's 10% rule (2026-11-19) refuses what iOS d7a00a41 recorded as signed
+                        val want = if ((name to n) in TEN_PERCENT_REFUSES) false else recorded
                         assertEquals("$name #$n: ${request!!.label.raw} ${Bytes.hex(request.value)}", want, g.allows(request))
                         if (want) signed++ else refused++
                         if (want && request.label == CardOwner.Label.SET_LIMIT && Bytes.hex(request.value.copyOf(4)) == "00000000") lifted = true
@@ -486,6 +488,17 @@ class CardOwnerGateTest {
         assertTrue(signed > 0)
         assertTrue("the attacks are refused", refused > 0)
     }
+
+    /**
+     * The steps of iOS d7a00a41's recorded flows that the keeper's "10% everywhere" rule (2026-11-19) refuses: ATTACKS #183
+     * and #185 write 194,000 sats a dollar unasked to a card agreed at 97,000 (twice: iOS d7a00a41's band let it through);
+     * #193 writes 0, the card's own as it said it, to that card (iOS d7a00a41 let the card's own rate be written again; under
+     * 10% everywhere a rate far from the agreed one needs the keeper's yes even when the card holds it already); #228 and
+     * #230 lift and put back a card at 97,000, the rate it says, after the keeper's yes to 200,000 was signed (#219): the
+     * agreed rate is the yes's from the moment it is signed, so the card's own is past 10% of it. The
+     * recording is iOS's at the pin; when iOS's rate10 branch lands, its own recording replaces this list.
+     */
+    private val TEN_PERCENT_REFUSES = setOf("ATTACKS" to 183, "ATTACKS" to 185, "ATTACKS" to 193, "ATTACKS" to 228, "ATTACKS" to 230)
 
     /** A kept list that is never kept: writes report failure and nothing reads back. */
     private class Broken : CardKept {
@@ -827,7 +840,9 @@ class CardOwnerGateTest {
         sawInfo(1000, 200, 50, rate = 194_000)
         assertEquals("a rate already agreed is not replaced at a read", 97_000L, gate.rateAgreed(key))
         assertFalse("three times the agreed rate", gate.allows(limit(1000, 200, 50, 291_000)))
-        assertTrue("twice the agreed rate, and the card's own", gate.allows(limit(1000, 200, 50, 194_000)))
+        assertFalse("10% everywhere: the card's own, twice the agreed rate", gate.allows(limit(1000, 200, 50, 194_000)))
+        assertFalse("back toward the agreed rate, still past 10% of it", gate.allows(limit(1000, 200, 50, 107_000)))
+        assertTrue("within 10% of the agreed rate (and within half of the card's own)", gate.allows(limit(1000, 200, 50, 106_000)))
         gate.sessionEnded()
         // the keeper's yes to a rate: once signed, that rate is the one agreed
         given(mapOf("label" to "set-limit", "rate" to 291_000.0))
@@ -843,6 +858,29 @@ class CardOwnerGateTest {
         sawKey()
         gate.saw(byteArrayOf(0xB0.toByte(), 0x51, 0x00, 0x00), ok)
         assertEquals(0L, gate.rateAgreed(key))
+        assertNull(gate.seen.agreed)
+        gate.sessionEnded()
+    }
+
+    /**
+     * The rate agreed is taken from the card's own answer however the tap orders it: GET_INFO before GET_KEY too (iOS
+     * d7a00a41 took it only when the key came first, so a page that asked the other way round had no agreed rate to be
+     * held to). Not once a rate was signed in the tap.
+     */
+    @Test
+    fun theAgreedRateIsTakenWhicheverWayTheTapAsks() {
+        gate.sessionBegan()
+        sawGrant()
+        sawInfo(1000, 200, 50, rate = 97_000, owner = false)
+        assertEquals("no key yet: nothing kept", 0L, gate.rateAgreed(key))
+        sawKey()
+        assertEquals("the card's own rate, said before its key", 97_000L, gate.rateAgreed(key))
+        assertEquals(97_000L, gate.seen.agreed)
+        sawRecord(1)
+        assertFalse("twice it, unasked", gate.allows(limit(1000, 200, 50, 194_000)))
+        assertTrue(gate.allows(limit(1000, 200, 50, 100_000)))
+        assertTrue("signed, so never agreed", gate.seen.rateSigned)
+        assertEquals(97_000L, gate.rateAgreed(key))
         gate.sessionEnded()
     }
 }

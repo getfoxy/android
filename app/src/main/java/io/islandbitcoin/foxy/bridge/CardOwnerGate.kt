@@ -218,18 +218,17 @@ class CardOwnerGate(
                 // the rate the card said to its owner in this tap, which a rate written with nobody asked is held near
                 CardOwner.rateSeen(body, seen.granted)?.let { rate ->
                     seen.rate = rate
-                    // a card this phone kept no agreed rate for (one set up before it was kept): the rate it holds now is taken as the one
-                    // agreed, at this first owner's read, so that every later rate written unasked is held near it (CardOwner.rateAgreed)
-                    val key = seen.key
-                    if (rate > 0 && key != null && rateAgreed(key) == 0L && !keepRate(key, rate)) {
-                        Log.line("[foxy] card: the rate it holds could not be kept on the phone as the one agreed")
-                    }
+                    seen.said = rate
+                    seen.key?.let { adoptRate(it) }
                 }
             }
             0x10 -> if (body.size == 33) {
                 // whether this key has taken an owner before, as it stood when the card first gave it in this tap
                 if (!(seen.key?.contentEquals(body) ?: false)) seen.setUpBefore = setUpBefore(body)
                 seen.key = body
+                // the rate the keeper agreed to for this card, as the phone keeps it; or the card's own, said before its key
+                seen.agreed = rateAgreed(body).takeIf { it > 0 }
+                adoptRate(body)
             }
             // the card took an owner (SET_OWNER): its key is kept as one that has, for good
             0x43 -> seen.key?.let { if (!keepSetUp(it)) Log.line("[foxy] card: a card that took an owner could not be noted on the phone") }
@@ -253,8 +252,9 @@ class CardOwnerGate(
                     }
                     // and the rate written with them, the rate agreed at its set-up (CardOwner.rateAgreed)
                     val rate = CardOwner.rateOf(value)
-                    if (rate != null && rate > 0 && !keepRate(key, rate)) {
-                        Log.line("[foxy] card: the rate written at its set-up could not be kept on the phone")
+                    if (rate != null && rate > 0) {
+                        if (keepRate(key, rate)) seen.agreed = rate
+                        else Log.line("[foxy] card: the rate written at its set-up could not be kept on the phone")
                     }
                 }
             }
@@ -263,7 +263,7 @@ class CardOwnerGate(
                 val key = seen.key
                 if (command[2] == 0x00.toByte() && key != null) {
                     if (!dropSetUp(key)) Log.line("[foxy] card: a card reset could not be let go on the phone")
-                    dropPeg(key)
+                    if (dropPeg(key)) seen.agreed = null
                 }
             }
             // the owner's grant (6200 on a card of 2.3; 9000 in the flows recorded before it): from here the card says its limit on one payment
@@ -344,6 +344,7 @@ class CardOwnerGate(
                     Log.line("[foxy] card: set-limit not signed: the rate the keeper agreed to could not be kept on the phone")
                     return false
                 }
+                if (request.label == CardOwner.Label.SET_LIMIT && shown != null && CardOwner.rateOf(request.value) == shown) seen.agreed = shown
                 approvals.removeAt(i)
                 Log.line("[foxy] card: ${request.label.raw} signed against the keeper's yes before the tap")
             } else if (request.label == CardOwner.Label.SET_CARD && CardOwner.useMove(keptMoves(), request, seen) != null) {
@@ -403,6 +404,18 @@ class CardOwnerGate(
         val peg = (list.firstOrNull { it.card.contentEquals(card) } ?: CardOwner.Peg(card)).withRate(rate)
         if (!kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap)))) return false
         return keptPegs().any { it == peg }
+    }
+
+    /**
+     * A card this phone kept no agreed rate for (one set up before it was kept): the rate it said in this tap is taken as the
+     * one agreed, at this first owner's read, so that every rate signed after it is held near it (CardOwner.rateAgreed). Not
+     * once a rate was signed in this tap: a rate signed never counts as agreed (the keeper's 2026-11-19 rule).
+     */
+    private fun adoptRate(key: ByteArray) {
+        val said = seen.said ?: return
+        if (said <= 0 || seen.rateSigned || rateAgreed(key) != 0L) return
+        if (keepRate(key, said)) seen.agreed = said
+        else Log.line("[foxy] card: the rate it holds could not be kept on the phone as the one agreed")
     }
 
     /** The rate agreed for the card, 0 for none kept (CardPegs.rate). */

@@ -652,6 +652,7 @@ test('card-owner.js: the owner key and its signatures are the iOS vectors, the l
  * them (app/src/test/resources/fixtures/card-gate-flows.json, copied from getfoxy/iOS tests/fixtures), as CardOwnerGateTest
  * holds the Kotlin and CardGateReplayTests the Swift: every signature allowed or refused as on iOS. And the Kotlin is the
  * one the fake host models, by its source: the same order of the rule's five ways to sign. */
+const TEN_PERCENT_REFUSES = new Set(['ATTACKS #183', 'ATTACKS #185', 'ATTACKS #193', 'ATTACKS #228', 'ATTACKS #230']);
 test('the owner key\'s rule: the page\'s own taps replayed through the fake host\'s model sign exactly what iOS signs', () => {
   const { makeGate } = require('../lib/card-gate');
   const CardOwner = require('../lib/card-owner');
@@ -670,8 +671,10 @@ test('the owner key\'s rule: the page\'s own taps replayed through the fake host
       else if (step.step === 'saw') g.saw(step.apdu, step.answer);
       else if (step.step === 'sign') {
         assert.ok(CardOwner.signRequest(step.body), where);
-        assert.equal(g.allows(step.body), step.allowed === true, where + ': ' + step.body.label + ' ' + step.body.value);
-        if (step.allowed) { signed++; if (step.body.label === 'set-limit' && /^00000000/.test(step.body.value)) lifted = true; } else refused++;
+        // where the keeper's 10% rule (2026-11-19) refuses what iOS d7a00a41 recorded as signed (CardOwnerGateTest.TEN_PERCENT_REFUSES)
+        const want = TEN_PERCENT_REFUSES.has(where) ? false : step.allowed === true;
+        assert.equal(g.allows(step.body), want, where + ': ' + step.body.label + ' ' + step.body.value);
+        if (want) { signed++; if (step.body.label === 'set-limit' && /^00000000/.test(step.body.value)) lifted = true; } else refused++;
       } else assert.fail(where + ': no such step');
     });
     if (flow.lifts) assert.ok(lifted, flow.flow + ' lifted under the keeper\'s yes');
