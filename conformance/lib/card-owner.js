@@ -164,9 +164,10 @@ function approval(m) {
     if (m.keep === true && m.card === undefined) return null;
     return { label, mint: m.mint };
   }
-  // set-limit; `rate` (Build 27): a whole number of sats per dollar above 0, and with no figures the rate alone
+  // set-limit; `rate` (Build 27): a whole number of sats per dollar, 100 to 20,000 ($1,000,000 to $5,000 for one bitcoin, iOS f54e2b2a),
+  // and with no figures the rate alone
   const whole = (n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < 2 ** 32;
-  if (m.rate !== undefined && !(whole(m.rate) && m.rate > 0)) return null;
+  if (m.rate !== undefined && !(whole(m.rate) && m.rate >= 100 && m.rate <= 20000)) return null;
   if (m.rate !== undefined && m.figures === undefined) {
     return (m.lift === undefined && m.off === undefined && m.numbers === undefined && m.unit === undefined) ? { label, rate: m.rate } : null;
   }

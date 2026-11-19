@@ -343,7 +343,8 @@ object CardOwner {
                 // the rate shown, where one is: a whole number of sats per dollar the card can hold
                 var rate: Long? = null
                 if (body.containsKey("rate")) {
-                    rate = u32Number(body["rate"])?.takeIf { it > 0 } ?: return null
+                    // a price the page's own price check takes, $5,000 to $1,000,000 for one bitcoin (iOS f54e2b2a): no alert names "$0" or "$1"
+                    rate = u32Number(body["rate"])?.takeIf { it in RATE_LOWEST..RATE_HIGHEST } ?: return null
                 }
                 // the rate alone: no figure the keeper sets, nothing lifted, every figure the card's own
                 if (rate != null && !body.containsKey("figures")) {
@@ -444,12 +445,17 @@ object CardOwner {
         var agreed: Long? = null,
         /** A rate was signed in this tap: what the card says after it is not taken as agreed (the keeper's 2026-11-19 rule). */
         var rateSigned: Boolean = false,
+        /**
+         * The card key this phone signed a reset for in this tap (against the keeper's yes): only a RESET_CARD answered 9000
+         * after it lets the phone forget that card's set-up and its agreed rate ([dropsAtReset], iOS f54e2b2a).
+         */
+        var resetSigned: ByteArray? = null,
     ) {
-        fun copy(): Seen = Seen(limits, unit, mint, unowned, granted, key, moveSigned, setUpBefore, rate, budget, window, owned, said, agreed, rateSigned)
+        fun copy(): Seen = Seen(limits, unit, mint, unowned, granted, key, moveSigned, setUpBefore, rate, budget, window, owned, said, agreed, rateSigned, resetSigned)
 
         val isEmpty: Boolean get() = limits == null && unit == null && mint == null && !unowned && !granted && key == null &&
             moveSigned == null && !setUpBefore && rate == null && budget == null && window == null && !owned && said == null &&
-            agreed == null && !rateSigned
+            agreed == null && !rateSigned && resetSigned == null
     }
 
     private fun u32(bytes: ByteArray, i: Int): Long =
@@ -705,12 +711,34 @@ object CardOwner {
 
     private fun sameCard(a: ByteArray?, b: ByteArray?) = if (a == null || b == null) a == b else a.contentEquals(b)
 
+    /**
+     * Whether a SET_LIMIT_PIN answered 9000 (the holder's numbers at a card's first set-up) is kept as the figures and
+     * rate agreed: only in a tap where the card said it had no owner and its key was never seen take one here, the tap
+     * that sets it up (iOS f54e2b2a). Any other device that answers 9000 to it moves nothing.
+     */
+    fun pegsAtSetUp(seen: Seen): Boolean = seen.unowned && !seen.setUpBefore && seen.key != null
+
+    /**
+     * Whether a RESET_CARD (P1 = 0) answered 9000 lets this phone forget `key`'s set-up and its pegs: only after this
+     * phone signed a reset for that key in this tap, against the keeper's yes. A device that answers 9000 to a reset
+     * nobody signed moves nothing.
+     */
+    fun dropsAtReset(seen: Seen, key: ByteArray): Boolean = seen.resetSigned?.contentEquals(key) == true
+
     /** The most card keys kept as having taken an owner ([keepSetUp]). */
     const val MOST_SET_UP = 512
 
-    /** The card keys seen taking an owner, with `key` last, [MOST_SET_UP] at the most. */
-    fun keepSetUp(kept: List<ByteArray>, key: ByteArray): List<ByteArray> =
-        (kept.filter { !it.contentEquals(key) } + key).takeLast(MOST_SET_UP)
+    /**
+     * The card keys seen taking an owner, with `key` last, [MOST_SET_UP] at the most. None is ever pushed out (iOS
+     * f54e2b2a): a key out of the list could say it has no owner and be set up again with any limit ([signsUnasked]),
+     * so once the list is full a new key is not kept (and the set-up that needs it signs nothing) until a reset this
+     * phone signed frees a place. A key already kept moves to the end.
+     */
+    fun keepSetUp(kept: List<ByteArray>, key: ByteArray): List<ByteArray> {
+        if (kept.any { it.contentEquals(key) }) return kept.filter { !it.contentEquals(key) } + key
+        if (kept.size >= MOST_SET_UP) return kept
+        return kept + key
+    }
 
     /**
      * A bitcoin card's figures as the keeper set them, in the sats they were at the moment the keeper chose them: a
@@ -747,9 +775,21 @@ object CardOwner {
     /** The keeper's 2026-11-19 rule: a rate signed without the keeper's yes to it stays within this many percent of the rate agreed. */
     const val AGREED_BAND_PERCENT = 10L
 
-    /** Whether `rate` is within [AGREED_BAND_PERCENT] of `agreed` (both ways, inclusive). No agreed rate (0) holds none. */
-    fun rateWithinAgreed(rate: Long, agreed: Long): Boolean =
-        agreed > 0 && rate * 100 >= agreed * (100 - AGREED_BAND_PERCENT) && rate * 100 <= agreed * (100 + AGREED_BAND_PERCENT)
+    /**
+     * Whether the price `rate` means (dollars for one bitcoin, 100,000,000 / rate) is within [AGREED_BAND_PERCENT] of the
+     * price `agreed` means, up or down (iOS f54e2b2a `rateWithin`): agreed price x 0.9 <= price <= agreed price x 1.1, so
+     * agreed / 1.1 <= rate <= agreed / 0.9, exactly in whole numbers: rate x 11 >= agreed x 10 and rate x 9 <= agreed x 10
+     * (64 bits, which no 32-bit rate overflows). No agreed rate (0) holds none.
+     */
+    fun rateWithinAgreed(rate: Long, agreed: Long): Boolean {
+        if (agreed <= 0) return false
+        val a = agreed * 10
+        return rate * (10 + AGREED_BAND_PERCENT / 10) >= a && rate * (10 - AGREED_BAND_PERCENT / 10) <= a
+    }
+
+    /** The rates a yes may name, sats per dollar: $1,000,000 to $5,000 for one bitcoin (iOS `rateLowest`, `rateHighest`). */
+    const val RATE_LOWEST = 100L
+    const val RATE_HIGHEST = 20_000L
 
     /**
      * Whether a limit's rate is one the keeper agreed to for this card holds: none carried, or one within

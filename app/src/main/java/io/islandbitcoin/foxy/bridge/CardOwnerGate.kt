@@ -242,9 +242,10 @@ class CardOwnerGate(
             }
             // the holder's numbers written at a card's first set-up (SET_LIMIT_PIN, under the PIN, before this phone claims it):
             // the figures the keeper chose, pegged at those sats for the re-peg at a later price (CardOwner.repegged)
+            // only in the tap that sets the card up (it said no owner, and its key never took one here): any other 9000 moves nothing
             0x33 -> {
                 val key = seen.key
-                if (key != null && command.size >= 5) {
+                if (key != null && command.size >= 5 && CardOwner.pegsAtSetUp(seen)) {
                     val length = command[4].toInt() and 0xff
                     val value = command.copyOfRange(5, minOf(command.size, 5 + length))
                     if (value.size in CardOwner.LIMIT_SIZES && !keepPeg(key, CardOwner.figures(value))) {
@@ -261,9 +262,11 @@ class CardOwnerGate(
             // a reset this phone signed (RESET_CARD P1 = 0): the card is nobody's, and what this phone kept for its key goes
             0x51 -> {
                 val key = seen.key
-                if (command[2] == 0x00.toByte() && key != null) {
+                // only after this phone signed a reset for that key in this tap (CardOwner.dropsAtReset): a 9000 nobody's reset earned moves nothing
+                if (command[2] == 0x00.toByte() && key != null && CardOwner.dropsAtReset(seen, key)) {
                     if (!dropSetUp(key)) Log.line("[foxy] card: a card reset could not be let go on the phone")
                     if (dropPeg(key)) seen.agreed = null
+                    seen.resetSigned = null
                 }
             }
             // the owner's grant (6200 on a card of 2.3; 9000 in the flows recorded before it): from here the card says its limit on one payment
@@ -361,6 +364,8 @@ class CardOwnerGate(
         }
         // what the card holds once it takes this, for what is asked after it in the tap
         seen = CardOwner.seenAfter(request, seen)
+        // a reset signed: only now may a RESET_CARD answered 9000 let the phone forget this card (CardOwner.dropsAtReset)
+        if (request.label == CardOwner.Label.RESET) seen.resetSigned = request.key
         return true
     }
 

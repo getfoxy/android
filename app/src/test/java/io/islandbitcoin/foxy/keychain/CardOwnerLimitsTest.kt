@@ -270,9 +270,10 @@ class CardOwnerLimitsTest {
         assertFalse("a card's own rate with none agreed: the keeper is asked (10% everywhere)", CardOwner.signsUnasked(request(v(own, seven, u32(1000))), seen))
         seen.agreed = 1000
         assertTrue(CardOwner.signsUnasked(request(v(own, seven, u32(1000))), seen))
-        assertTrue("10% over the agreed rate", CardOwner.signsUnasked(request(v(own, seven, u32(1100))), seen))
-        assertTrue("10% under", CardOwner.signsUnasked(request(v(own, seven, u32(900))), seen))
-        for (far in listOf(1101L, 899L, 2000L, 500L, 1L, 0L, 0xFFFF_FFFFL)) assertFalse("$far", CardOwner.signsUnasked(request(v(own, seven, u32(far))), seen))
+        // 10% of the price (100,000,000 / rate) either way (iOS f54e2b2a): 1,111 is a price 10% under the agreed one, 910 9.9% over
+        assertTrue("a price 10% under the agreed one", CardOwner.signsUnasked(request(v(own, seven, u32(1111))), seen))
+        assertTrue("a price 9.9% over it", CardOwner.signsUnasked(request(v(own, seven, u32(910))), seen))
+        for (far in listOf(1112L, 909L, 900L, 2000L, 500L, 1L, 0L, 0xFFFF_FFFFL)) assertFalse("$far", CardOwner.signsUnasked(request(v(own, seven, u32(far))), seen))
         assertFalse("another rollover budget", CardOwner.signsUnasked(request(v(own, byteArrayOf(30), u32(1000))), seen))
         seen.window = 1
         assertTrue("the switch as the card has it", CardOwner.signsUnasked(request(v(own, seven, u32(1000), byteArrayOf(1))), seen))
@@ -341,7 +342,12 @@ class CardOwnerLimitsTest {
         assertFalse("not even the card's own", CardOwner.matches(request(v(u32(1000), u32(200), u32(50), seven, u32(1000))), alone, seen))
         assertFalse("a short limit takes no rate", CardOwner.matches(request(v(u32(1000), u32(200))), alone, seen))
         assertFalse("nor a card that said no figures", CardOwner.matches(request(v(u32(1000), u32(200), u32(50), seven, u32(2000))), alone, CardOwner.Seen()))
-        for (bad in listOf<Any?>(0.0, 1.5, -3.0, 4_294_967_296.0, true, "2000")) assertNull("$bad", CardOwner.approval(mapOf("label" to "set-limit", "rate" to bad), 0))
+        // and only 100 to 20,000 sats a dollar, $1,000,000 to $5,000 for one bitcoin (iOS f54e2b2a): no alert names "$0" or "$1"
+        for (bad in listOf<Any?>(0.0, 1.5, -3.0, 4_294_967_296.0, true, "2000", 99.0, 20_001.0, 4_294_967_295.0, 70_000_000.0)) {
+            assertNull("$bad", CardOwner.approval(mapOf("label" to "set-limit", "rate" to bad), 0))
+        }
+        assertEquals(100L, CardOwner.approval(mapOf("label" to "set-limit", "rate" to 100.0), 0)?.rate)
+        assertEquals(20_000L, CardOwner.approval(mapOf("label" to "set-limit", "rate" to 20_000.0), 0)?.rate)
         assertNull("a lift alone names no rate", CardOwner.approval(mapOf("label" to "set-limit", "lift" to true, "rate" to 2000.0), 0))
         assertNull(CardOwner.approval(mapOf("label" to "set-limit", "rate" to 2000.0, "off" to listOf("tap")), 0))
         assertNull(CardOwner.approval(mapOf("label" to "set-limit", "rate" to 2000.0, "unit" to "usd"), 0))
@@ -365,7 +371,8 @@ class CardOwnerLimitsTest {
         assertEquals(2000L, after.rate)
         assertTrue(after.rateSigned)
         assertTrue(CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2100))), after))
-        assertFalse(CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2201))), after))
+        assertTrue("a price 10% under the agreed one", CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2222))), after))
+        assertFalse(CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2223))), after))
         assertEquals("with no figures said too", 1080L, CardOwner.seenAfter(request(v(own, seven, u32(1080))), CardOwner.Seen()).rate)
     }
 
@@ -459,7 +466,8 @@ class CardOwnerLimitsTest {
             said = 95_000, agreed = 95_000)
         assertEquals(1, CardOwner.putsBack(request(v(u32(1000), u32(200))), kept, lifted))
         assertEquals("with a rate near the card's own", 1, CardOwner.putsBack(request(v(u32(1000), u32(200), u32(50), seven, u32(96_000))), kept, lifted))
-        assertNull("10% everywhere: a put-back more than 10% from the agreed rate", CardOwner.putsBack(request(v(u32(1000), u32(200), u32(50), seven, u32(104_501))), kept, lifted))
+        assertNull("10% everywhere: a put-back whose price is more than 10% from the agreed one", CardOwner.putsBack(request(v(u32(1000), u32(200), u32(50), seven, u32(105_556))), kept, lifted))
+        assertEquals("and one just within it (105,555 x 9 <= 950,000)", 1, CardOwner.putsBack(request(v(u32(1000), u32(200), u32(50), seven, u32(105_555))), kept, lifted))
         assertNull("and with none agreed", CardOwner.putsBack(request(v(u32(1000), u32(200), u32(50), seven, u32(95_000))), kept, lifted.copy().also { it.agreed = null }))
         assertNull("the day's alone leaves the limit on one payment at 0", CardOwner.putsBack(request(u32(1000)), kept, lifted))
         assertNull("another day's limit", CardOwner.putsBack(request(v(u32(2000), u32(200))), kept, lifted))
@@ -540,10 +548,17 @@ class CardOwnerLimitsTest {
         seen.rate = 1000
         seen.said = 1000
         assertTrue("the agreed rate", CardOwner.signsUnasked(request(v(own, seven, u32(1000))), seen, agreed))
-        assertTrue("10% over", CardOwner.signsUnasked(request(v(own, seven, u32(1100))), seen, agreed))
-        assertTrue("10% under", CardOwner.signsUnasked(request(v(own, seven, u32(900))), seen, agreed))
-        assertFalse("past 10%", CardOwner.signsUnasked(request(v(own, seven, u32(1101))), seen, agreed))
-        assertFalse(CardOwner.signsUnasked(request(v(own, seven, u32(899))), seen, agreed))
+        assertTrue("a price 10% under", CardOwner.signsUnasked(request(v(own, seven, u32(1111))), seen, agreed))
+        assertTrue("a price 9.9% over", CardOwner.signsUnasked(request(v(own, seven, u32(910))), seen, agreed))
+        assertFalse("a sat past 10%", CardOwner.signsUnasked(request(v(own, seven, u32(1112))), seen, agreed))
+        assertFalse(CardOwner.signsUnasked(request(v(own, seven, u32(909))), seen, agreed))
+        assertFalse("10% of the rate is not 10% of the price", CardOwner.signsUnasked(request(v(own, seven, u32(900))), seen, agreed))
+        // exactly, with no rounding: 1,001 agreed takes 910 (10,010 >= 10,010) and 1,112 (10,008 <= 10,010), not 909 nor 1,113
+        val odd = listOf(CardOwner.Peg(key).withRate(1001))
+        assertTrue(CardOwner.signsUnasked(request(v(own, seven, u32(910))), seen, odd))
+        assertFalse(CardOwner.signsUnasked(request(v(own, seven, u32(909))), seen, odd))
+        assertTrue(CardOwner.signsUnasked(request(v(own, seven, u32(1112))), seen, odd))
+        assertFalse(CardOwner.signsUnasked(request(v(own, seven, u32(1113))), seen, odd))
         // the card holding 1,900 (written elsewhere): even its own rate is past 10% of the agreed one
         seen.rate = 1900
         seen.said = 1900
@@ -577,6 +592,11 @@ class CardOwnerLimitsTest {
         assertTrue(CardOwner.rateWithinAgreed(0xFFFF_FFFFL, 0xFFFF_FFFFL))
         assertFalse(CardOwner.rateWithinAgreed(0xFFFF_FFFFL, 1))
         assertFalse("no agreed rate holds none", CardOwner.rateWithinAgreed(0, 0))
+        assertFalse(CardOwner.rateWithinAgreed(1, 0xFFFF_FFFFL))
+        assertTrue("10/11 of the largest, rounded up", CardOwner.rateWithinAgreed(3_904_515_723, 0xFFFF_FFFFL))
+        assertFalse("10/11 of the largest, rounded down", CardOwner.rateWithinAgreed(3_904_515_722, 0xFFFF_FFFFL))
+        assertTrue("10/9 of 3,865,470,566 is past the largest", CardOwner.rateWithinAgreed(0xFFFF_FFFFL, 3_865_470_566))
+        assertFalse("10/9 of it, a little under", CardOwner.rateWithinAgreed(0xFFFF_FFFFL, 3_865_470_565))
     }
 
     /** A lift, a put-back and a yes to limits that names no rate are held to the agreed rate too (the red team's iOS F1). */

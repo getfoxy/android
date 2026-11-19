@@ -652,7 +652,8 @@ test('card-owner.js: the owner key and its signatures are the iOS vectors, the l
  * them (app/src/test/resources/fixtures/card-gate-flows.json, copied from getfoxy/iOS tests/fixtures), as CardOwnerGateTest
  * holds the Kotlin and CardGateReplayTests the Swift: every signature allowed or refused as on iOS. And the Kotlin is the
  * one the fake host models, by its source: the same order of the rule's five ways to sign. */
-const TEN_PERCENT_REFUSES = new Set(['ATTACKS #183', 'ATTACKS #185', 'ATTACKS #193', 'ATTACKS #228', 'ATTACKS #230']);
+// none since iOS's recording at f54e2b2a (b19/rate10), which carries the keeper's 10% rule
+const TEN_PERCENT_REFUSES = new Set();
 test('the owner key\'s rule: the page\'s own taps replayed through the fake host\'s model sign exactly what iOS signs', () => {
   const { makeGate } = require('../lib/card-gate');
   const CardOwner = require('../lib/card-owner');

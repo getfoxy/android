@@ -26,7 +26,7 @@ function makeGate(now) {
   // `setUp`: the card keys seen take an owner (SET_OWNER answered 9000, or limits signed in a set-up), as the phone keeps them (`CardsSetUp`)
   const g = { trace: [], approvals: [], moves: [], lifts: [], session: 0, open: false, seen: {}, declined: [], signed: [], setUp: [], pegs: [] };
   const fresh = () => ({ limits: null, unowned: false, owned: false, granted: false, key: null, unit: null, mint: null, moveSigned: null, setUpBefore: false, rate: null,
-    budget: null, window: null, said: null, rateSigned: false });
+    budget: null, window: null, said: null, rateSigned: false, resetSigned: null });
   g.seen = fresh();
   /* a limit's rate (17 or 18 bytes, at 13) is within half and twice the rate the card said to its owner's grant in this tap, 0 near
    * none but none; a shorter limit carries none (CardOwner.rateKept); its budget (byte 12) and no-PIN switch (byte 17) the card's own
@@ -51,23 +51,31 @@ function makeGate(now) {
     const kept = { card: key, figures: Object.assign({}, was.figures || {}, figs || {}) };
     const r = rate > 0 ? rate : (was.rate || 0);
     if (r > 0) kept.rate = r;
-    g.pegs = g.pegs.filter((x) => x.card !== key).concat([kept]).slice(-64);
+    g.pegs = g.pegs.filter((x) => x.card !== key).concat([kept]).slice(-512);
   };
   /* the rate the keeper last agreed to for the card (CardOwner.Peg.rate). Android follows the keeper's rule of 2026-11-19, "10% everywhere"
    * (CardOwner.rateAgreed): every limit signed that carries a rate is within 10% of it (what signs unasked, a lift, a put-back, a yes to limits
    * that names no rate); with none agreed only a card that said none may write none. A rate signed in a tap is never taken as agreed. */
   const agreedOf = (key) => (g.pegs.find((x) => x.card === key) || {}).rate || 0;
-  const within = (r, a) => a > 0 && r * 100 >= a * 90 && r * 100 <= a * 110;
+  // 10% of the PRICE (100,000,000 / rate) either way (iOS f54e2b2a): rate x 11 >= agreed x 10 and rate x 9 <= agreed x 10
+  const within = (r, a) => a > 0 && r * 11 >= a * 10 && r * 9 <= a * 10;
   const rateAgreed = (key, v) => {
     const r = rateOf(v);
     if (r === null) return true;
     const a = agreedOf(key);
     return a > 0 ? within(r, a) : r === 0 && g.seen.said === 0;
   };
+  // the card keys kept as set up (CardOwner.keepSetUp): none pushed out; a full list keeps no new key; one kept moves to the end
+  const keepSetUp = (key) => {
+    if (g.setUp.includes(key)) { g.setUp = g.setUp.filter((k) => k !== key).concat([key]); return true; }
+    if (g.setUp.length >= 512) return false;
+    g.setUp = g.setUp.concat([key]);
+    return true;
+  };
   // the card's own rate taken as the one agreed where none is kept, whichever of its key and its rate came first, and not once a rate was signed
   const adopt = () => {
     const k = g.seen.key;
-    if (k && g.seen.said > 0 && !g.seen.rateSigned && !(agreedOf(k) > 0)) keepPeg(k, {}, g.seen.said);
+    if (k && g.seen.said > 0 && !g.seen.rateSigned && !(agreedOf(k) > 0) && g.pegs.length < 512) keepPeg(k, {}, g.seen.said);
   };
   const isLift = (asked, seen, value) => {
     const l = seen.limits;
@@ -182,7 +190,7 @@ function makeGate(now) {
         g.seen.key = hex(body);
         adopt();
       }
-    } else if (c[1] === 0x43) { if (g.seen.key && !g.setUp.includes(g.seen.key)) g.setUp = g.setUp.concat([g.seen.key]).slice(-512); }
+    } else if (c[1] === 0x43) { if (g.seen.key) keepSetUp(g.seen.key); }
     else if (c[1] === 0x16) {
       if (body.length >= 107 && body[105] >= 1 && body[105] <= 80 && (body.length === 106 + body[105] || body.length === 109 + body[105])) {
         g.seen.unit = body[2]; g.seen.mint = hex(body.slice(106, 106 + body[105]));
@@ -191,9 +199,13 @@ function makeGate(now) {
     } else if (c[1] === 0x33) {
       // the holder's numbers at a first set-up, pegged at those sats (CardsPegs)
       const v = c.slice(5, 5 + c[4]);
-      if (g.seen.key && [4, 8, 12, 13, 17, 18].includes(v.length)) keepPeg(g.seen.key, figuresOf(v), rateOf(v) || 0);
+      // only in the tap that sets the card up (CardOwner.pegsAtSetUp)
+      if (g.seen.key && g.seen.unowned && !g.seen.setUpBefore && [4, 8, 12, 13, 17, 18].includes(v.length)) keepPeg(g.seen.key, figuresOf(v), rateOf(v) || 0);
     } else if (c[1] === 0x51 && c[2] === 0) {
-      if (g.seen.key) { g.setUp = g.setUp.filter((k) => k !== g.seen.key); g.pegs = g.pegs.filter((x) => x.card !== g.seen.key); }
+      // only after this phone signed a reset for that key in the tap (CardOwner.dropsAtReset)
+      if (g.seen.key && g.seen.resetSigned === g.seen.key) {
+        g.setUp = g.setUp.filter((k) => k !== g.seen.key); g.pegs = g.pegs.filter((x) => x.card !== g.seen.key); g.seen.resetSigned = null;
+      }
     } else if (c[1] === 0x45) g.seen.granted = true;
     else if (c[1] === 0x32 && g.seen.moveSigned) { const k = g.seen.moveSigned; g.moves = g.moves.filter((x) => x.card !== k); g.seen.moveSigned = null; }
   };
@@ -215,9 +227,8 @@ function makeGate(now) {
       g.lifts = g.lifts.filter((x) => x.card !== key).concat([{ card: key, from: Object.assign({}, g.seen.limits) }]).slice(-16);
       yes = true;
     } else if (unasked(r, value)) {
-      yes = true;
-      // a card set up in this tap is kept as one that has taken an owner
-      if (m.label === 'set-limit' && g.seen.unowned && !g.setUp.includes(key)) g.setUp = g.setUp.concat([key]).slice(-512);
+      // a card set up in this tap is kept as one that has taken an owner, or nothing is signed for it (a full list keeps no new key)
+      yes = !(m.label === 'set-limit' && g.seen.unowned) || keepSetUp(key);
     }
     else if (m.label === 'set-limit' && g.seen.limits && rateKept(value) && rateAgreed(key, value) && settingsKept(value) && g.lifts.some((x) => x.card === key && asked.day === x.from.day
              && (x.from.tap === undefined || asked.tap === x.from.tap) && Object.keys(asked).every((f) => x.from[f] === asked[f])
@@ -240,6 +251,7 @@ function makeGate(now) {
     }
     if (yes && m.label === 'set-limit' && g.seen.limits) g.seen.limits = Object.assign({}, g.seen.limits, asked);
     if (yes && m.label === 'set-limit' && rateOf(value) !== null) { g.seen.rate = rateOf(value); g.seen.rateSigned = true; }
+    if (yes && m.label === 'reset') g.seen.resetSigned = key;
     g.trace.push({ step: 'sign', body: { key: m.key, label: m.label, nonce: m.nonce, value: m.value }, allowed: yes });
     (yes ? g.signed : []).push(m.label + ' ' + m.value);
     if (!yes) {

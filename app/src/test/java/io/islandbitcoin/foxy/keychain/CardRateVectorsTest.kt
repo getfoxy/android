@@ -6,12 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * iOS's shared rate vectors (tests/fixtures/card-rate-vectors.json, iOS 6060463c,
+ * iOS's shared rate vectors (tests/fixtures/card-rate-vectors.json, iOS f54e2b2a,
  * b19/rate10; the page's model recorded them, NUT13Tests replays them): for every
  * case, how the owner key signs a set-limit (a lift, unasked, a put-back, a yes,
- * or not at all), and for six, whether a card's rate at an owner's read is taken
- * as agreed with the pegs this full. Android's [CardOwner.way] and
- * [CardOwner.seedsAgreed] agree with every one.
+ * or not at all); for six, whether a card's rate at an owner's read is taken as
+ * agreed with the pegs this full; for twelve, what a SET_LIMIT_PIN and a
+ * RESET_CARD answered 9000 may do; and seven yeses the phone refuses to ask.
+ * Android's [CardOwner.way], [CardOwner.seedsAgreed], [CardOwner.pegsAtSetUp],
+ * [CardOwner.dropsAtReset] and [CardOwner.approval] agree with every one.
  */
 class CardRateVectorsTest {
     @Suppress("UNCHECKED_CAST")
@@ -32,6 +34,7 @@ class CardRateVectorsTest {
         "own" -> u32(1000) + u32(200) + u32(50) + byteArrayOf(7) + u32(rate)
         "lift" -> u32(0) + u32(0) + u32(50) + byteArrayOf(7) + u32(rate)
         "tap" -> u32(1000) + u32(700) + u32(50) + byteArrayOf(7) + u32(rate)
+        "repeg" -> u32(1000) + u32(400) + u32(50) + byteArrayOf(7) + u32(rate)
         else -> u32(1000) + u32(200) + u32(50)
     }
 
@@ -46,6 +49,7 @@ class CardRateVectorsTest {
             budget = n(s["budget"])?.toInt()
             window = n(s["window"])?.toInt()
             owned = s["owned"] as? Boolean ?: false
+            rateSigned = s["rateSigned"] as? Boolean ?: false
             granted = true
         }
     }
@@ -67,7 +71,7 @@ class CardRateVectorsTest {
         (set as List<*>).mapNotNull { p ->
             p as Map<*, *>
             val card = CardOwner.key(p["card"]) ?: return@mapNotNull null
-            CardOwner.Peg(card).withRate(n(p["rate"]) ?: return@mapNotNull null)
+            CardOwner.Peg(card).with(figures(p["figures"]) ?: emptyMap()).withRate(n(p["rate"]) ?: 0)
         }
     }
 
@@ -87,7 +91,7 @@ class CardRateVectorsTest {
         val lifts = lifts()
         val pegs = pegs()
         val cases = all["cases"] as List<*>
-        assertEquals(5580, cases.size)
+        assertEquals(11615, cases.size)
         val off = mutableListOf<String>()
         val ways = mutableMapOf<String, Int>()
         for ((i, c) in cases.withIndex()) {
@@ -126,5 +130,43 @@ class CardRateVectorsTest {
             val seen = CardOwner.Seen(said = rate)
             assertEquals("$s", want, CardOwner.seedsAgreed(key, seen, list))
         }
+    }
+
+    /** What a SET_LIMIT_PIN and a RESET_CARD answered 9000 may do, as the model's own `saw` does them. */
+    @Test
+    fun onlyTheSetUpTapPegsAndOnlyASignedResetForgets() {
+        val other = byteArrayOf(0x03) + ByteArray(32) { 0x22 }
+        val off = mutableListOf<String>()
+        val saws = all["saws"] as List<*>
+        assertEquals(12, saws.size)
+        for (s in saws) {
+            s as List<*>
+            val seen = CardOwner.Seen(key = key, unowned = s[0] as Boolean, setUpBefore = s[1] as Boolean)
+            seen.resetSigned = when (n(s[2])?.toInt()) {
+                1 -> key
+                2 -> other
+                else -> null
+            }
+            val pegs = CardOwner.pegsAtSetUp(seen)
+            val drops = CardOwner.dropsAtReset(seen, key)
+            if (pegs != s[3] || drops != s[4]) off.add("$s: phone pegs $pegs, drops $drops")
+        }
+        assertTrue("${off.size} of ${saws.size} differ: $off", off.isEmpty())
+    }
+
+    /** Yeses the phone refuses to ask, as the model refuses to keep them. */
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun theYesesTheModelRefusesThePhoneRefuses() {
+        val off = mutableListOf<String>()
+        val refused = all["refused"] as List<*>
+        assertEquals(7, refused.size)
+        for (r in refused) {
+            r as List<*>
+            assertEquals(true, r[1])
+            val body = r[0] as Map<String, Any?>
+            if (CardOwner.approval(body, 0) != null) off.add("$body")
+        }
+        assertTrue("${off.size} of ${refused.size} taken: $off", off.isEmpty())
     }
 }

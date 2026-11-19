@@ -167,10 +167,15 @@ class CardOwnerApprovalTest {
         assertEquals(2, list.size)
         assertArrayEquals(b, list[0])
         assertArrayEquals(a, list[1])
-        var many: List<ByteArray> = emptyList()
+        // none is pushed out (iOS f54e2b2a): once full a new key is not kept, and the keeper's card stays however many others are set up
+        var many: List<ByteArray> = listOf(a)
         for (i in 0 until CardOwner.MOST_SET_UP + 3) many = CardOwner.keepSetUp(many, byteArrayOf(0x02) + ByteArray(31) { i.toByte() } + byteArrayOf((i shr 8).toByte()))
         assertEquals(CardOwner.MOST_SET_UP, many.size)
         assertEquals(512, CardOwner.MOST_SET_UP)
+        assertArrayEquals("the first card set up is still kept", a, many.first())
+        val late = byteArrayOf(0x02) + ByteArray(31) { CardOwner.MOST_SET_UP.toByte() } + byteArrayOf((CardOwner.MOST_SET_UP shr 8).toByte())
+        assertTrue("the 513th is not", many.none { it.contentEquals(late) })
+        assertArrayEquals("one kept already moves to the end", a, CardOwner.keepSetUp(many, a).last())
     }
 
     /** cardOwnerSign's `refundIndex`, read as iOS reads it (NUT13.swift `signRequest`): set-card only, a whole number 0 to 2^31 - 1. */
