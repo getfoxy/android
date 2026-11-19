@@ -187,11 +187,12 @@ class FoxyBridge(
          * signed time, `cardTime`, went with Build 26, as on iOS); ENG-667 the card session ([CardBridge.ACTIONS]:
          * `cardBegin`, `cardSend`, `cardSay`, `cardAgain`, `cardEnd`) over the NFC link; ENG-670 tap to pay's receiving side and
          * ENG-671 its paying side ([TapBridge.ACTIONS]); ENG-672 the onion inbox and post, and ENG-677 `nostrSend` ([DeliveryBridge.ACTIONS]); Build 26's `torRebuild` and `httpsPost`
-         * ([NetBridge.P3_ACTIONS]).
+         * ([NetBridge.P3_ACTIONS]); the Foxy ID's keys and signatures ([SeedBridge.CASHU_ID_ACTIONS]) and its
+         * inboxes ([CashuIdBridge.ACTIONS]).
          */
         val P3_ACTIONS: Set<String> =
             SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + CardBridge.ACTIONS + TapBridge.ACTIONS +
-                DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS
+                DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS + SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS
 
         /** Main frame, asset origin, nothing else (FoxyBridge.swift `answers`). */
         fun answers(isMainFrame: Boolean, origin: String?): Boolean = isMainFrame && origin == ORIGIN
@@ -225,6 +226,7 @@ class FoxyBridge(
     private val tap = TapBridge(host, ::resolve, inboxAnswers)
     private val cards = CardBridge(host, ::resolve, cardGate)
     private val delivery = DeliveryBridge(deliveryEnvironment, host, ::resolve, inboxAnswers)
+    private val ids = CashuIdBridge(seedEnvironment, seedExecutor, host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
 
     /** Whether a card session is open (the tests). */
     val cardSessionOpen: Boolean get() = cards.open
@@ -262,6 +264,8 @@ class FoxyBridge(
         cards.putAway()
         // and no onion address of this phone's outlives the foreground (FoxyWebView.swift `closeInboxForBackground`)
         delivery.closeForBackground()
+        // nor a Foxy ID's inbox: the page opens it again when it wakes
+        ids.close()
     }
 
     /**
@@ -284,6 +288,7 @@ class FoxyBridge(
         cards.pageGone()
         // the bridge goes with the page on Android, and nothing of its stays published
         delivery.pageGone()
+        ids.close()
         // and no answer is owed to a page that is gone, the tap's included
         inboxAnswers.clear()
     }
@@ -364,6 +369,13 @@ class FoxyBridge(
         // (`inboxAnswer` is in both sets; either way it lands in the one registry, InboxAnswers)
         for (action in DeliveryBridge.ACTIONS) {
             put(action) { id, body -> delivery.handle(action, id, body) }
+        }
+        // the Foxy ID: its keys and signatures on the seed executor (NativeSeedBridge.swift), its inboxes (FoxyBridge+CashuID.swift)
+        for (action in SeedBridge.CASHU_ID_ACTIONS) {
+            put(action) { id, body -> seeds.handle(action, id, body) }
+        }
+        for (action in CashuIdBridge.ACTIONS) {
+            put(action) { id, body -> ids.handle(action, id, body) }
         }
         // the later phase's actions the page asks first, answered as the contract's p1 stubs say
         for ((action, stub) in ContractStubs.p1) {

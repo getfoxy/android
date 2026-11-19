@@ -1086,6 +1086,44 @@ phone with a screen lock set.
     `export: an empty file was left`. A save with a label of hundreds of
     characters is named with the first 64 the name keeps.
 
+## The Foxy ID
+
+Not run: no Android phone was at hand when the Foxy ID was built, and nothing
+here has been tried on one. The JVM tests (`CashuIDTest` with iOS's
+`cashu-id-vectors.json`, `CashuIdChecksTest`, `IdInboxTest`,
+`CashuIdBridgeTest`, `FieldLogTest`) and the conformance flow
+`P3 (Android, Foxy ID)` in `flows-build26.test.js` hold the rules; these steps
+check them on a phone, with Tor up, a debug build and
+`adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy)` beside it. The
+page in `core/web` is Build 26's until the pin moves; its screens ask one ID.
+Use test ecash only.
+
+1. **The ID shown.** Open the Foxy ID screen. The ID string appears; the same
+   words in the iOS app show the same string. logcat shows
+   `foxy id inbox: 11 REQ(s) of the day's keys, for 1 ID(s)` and then
+   `every REQ answered; listening`, and no `foxyid1`, `nprofile1` or 64-hex
+   key in the field log (LOGS).
+2. **Paid while open.** From a second wallet that knows the ID, pay it a few
+   sats of test ecash. The payment arrives within a minute; logcat shows
+   `foxy id: a delivery arrived`.
+3. **Paid while away.** Put Foxy away (logcat: `foxy id: closing the inbox`),
+   pay the ID from the second wallet, and bring Foxy back. The page listens
+   again on its wake and the payment arrives.
+4. **A relay that will not.** With the phone's network on a connection that
+   blocks one of the three relays, open the ID screen a few times: when the
+   blocked relay is the one picked, logcat shows it let go and the next one
+   asked, and the listen still ends `listening`.
+5. **ANY WALLET.** Make an ANY WALLET request and pay it from a wallet that
+   cannot work out the day's keys. 3 to 30 s after the day's listen, logcat
+   shows `foxy id any wallet: listening`; the payment arrives.
+6. **A restore's copies.** Pay a contact's ID from this phone, then wipe it
+   and restore the same words: the page asks for its copies, logcat shows
+   `foxy id copies: listening` and the payment is rebuilt where it was not
+   collected.
+7. **The screen lock in front of the seed.** With the seed's protection on, the
+   ID screen's first read asks the phone's biometric or screen lock, as every
+   seed read does; a no shows no ID and opens no inbox.
+
 ## The P2 device exit (ENG-648)
 
 On the phone, debug build, unlocked, online, with the person's go for the run

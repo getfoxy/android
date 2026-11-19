@@ -76,6 +76,9 @@ object SeedActions {
         is SeedCandidates.Failure -> error.message ?: "unknown candidate"
         // an index no window reaches, and one past 2^31, are the same answer
         is P2PK.Failure.BadIndex -> "outside the lock-key window"
+        // a Foxy ID's one-time key (CashuID)
+        is CashuID.Failure.NotLocked -> NOT_LOCKED
+        is CashuID.Failure.BadPoint, is CashuID.Failure.BadTweak -> NOT_A_PAYMENT
         // an invalid BIP-32 child or r = 0, about 1 in 2^127, never a different key instead
         else -> "the secrets could not be derived"
     }
@@ -382,6 +385,113 @@ object SeedActions {
             SeedReply.refuse(problem(e))
         }
     }
+
+    // MARK: The Foxy ID (CashuID, NativeSeedBridge.swift's ID actions)
+
+    /** What the page is told when a secret is not locked to this ID's blinding (iOS's words). */
+    const val NOT_LOCKED = "That ecash is not locked to this Foxy ID."
+    const val NOT_A_PAYMENT = "That is not a payment to this Foxy ID."
+
+    /** cashuIdSign's request, checked (SeedBridge.cashuIdSignCheck): the pieces, and which ID they were paid to. */
+    class CashuIdSignRequest(val pieces: List<CashuID.Piece>, val index: Long = 0)
+
+    /** cashuIdSignUnblinded's request: the secrets alone, and the ID. */
+    class CashuIdSignUnblindedRequest(val secrets: List<String>, val index: Long = 0)
+
+    /** cashuIdTag's request: the other ID, the E the tag is bound to, and which of this phone's IDs makes it. */
+    class CashuIdTagRequest(val peer: ByteArray, val e: ByteArray, val index: Long = 0)
+
+    /** cashuIdEphemeral's request: the receiver's ID, the payment's index (below 2^32) and its locktime. */
+    class CashuIdEphemeralRequest(val id: ByteArray, val index: Long, val locktime: Long)
+
+    private fun idIndexFits(index: Long) = index >= 0 && index < CashuID.INDEX_LIMIT
+
+    /**
+     * cashuIdPublic {index} → {"id", "nostr", "sig", "recovery"}: ID `index`'s public
+     * key, its delivery key's x-only public key, the ID key's signature binding the
+     * two, and the recovery key's x-only public key. No counter moves; nothing
+     * private is answered.
+     */
+    fun cashuIdPublic(env: SeedEnvironment, index: Long = 0): SeedReply {
+        if (!idIndexFits(index)) return SeedReply.refuse("bad request")
+        return try {
+            SeedReply.answer(CashuID.publicReply(CashuID.publicKeys(readSavedSeed(env), index)))
+        } catch (e: Exception) {
+            SeedReply.refuse(problem(e))
+        }
+    }
+
+    /**
+     * cashuIdSign {pieces: [{secret, e}]} → {"sigs"}: signatures by each piece's
+     * one-time key, over secrets whose lock key is this ID blinded by that piece's
+     * E and nothing else. The key itself is never answered.
+     */
+    fun cashuIdSign(pieces: List<CashuID.Piece>, index: Long, env: SeedEnvironment): SeedReply {
+        if (pieces.isEmpty() || pieces.size > CashuID.MOST_SECRETS || !idIndexFits(index) ||
+            !pieces.all { CashuID.isPoint(it.e) && CashuID.lockOf(it.secret) != null }) return SeedReply.refuse("bad request")
+        return try {
+            SeedReply.answer(CashuID.signReply(CashuID.sign(readSavedSeed(env), pieces, index)))
+        } catch (e: Exception) {
+            SeedReply.refuse(problem(e))
+        }
+    }
+
+    /**
+     * cashuIdSignUnblinded {secrets} → {"sigs"}: signatures by the ID key itself,
+     * over secrets locked to the ID as it is, for the one delivery the receiver
+     * chose to take anyway. Logged every time it signs; the key is never answered.
+     */
+    fun cashuIdSignUnblinded(secrets: List<String>, index: Long, env: SeedEnvironment): SeedReply {
+        if (secrets.isEmpty() || secrets.size > CashuID.MOST_SECRETS || !idIndexFits(index) ||
+            !secrets.all { CashuID.lockOf(it) != null }) return SeedReply.refuse("bad request")
+        return try {
+            val sigs = CashuID.signUnblinded(readSavedSeed(env), secrets, index)
+            Log.line("[foxy] foxy id: the ID key of ID $index itself signed ${sigs.size} piece(s) of one delivery paid to it unblinded, on the receiver's TAKE IT ANYWAY")
+            SeedReply.answer(CashuID.signReply(sigs))
+        } catch (e: Exception) {
+            SeedReply.refuse(problem(e))
+        }
+    }
+
+    /** cashuIdTag {peer, e} → {"tag"}: the payer's name on a delivery, proved; the same on both sides. */
+    fun cashuIdTag(peer: ByteArray, e: ByteArray, index: Long, env: SeedEnvironment): SeedReply {
+        if (!CashuID.isPoint(peer) || !CashuID.isPoint(e) || !idIndexFits(index)) return SeedReply.refuse("bad request")
+        return try {
+            SeedReply.answer(CashuID.tagReply(CashuID.tag(readSavedSeed(env), peer, e, index)))
+        } catch (x: Exception) {
+            SeedReply.refuse(problem(x))
+        }
+    }
+
+    /** cashuIdEphemeral {to, index, locktime} → {"base"}: what one payment's throwaway keys come from; the paying key is never answered. */
+    fun cashuIdEphemeral(id: ByteArray, index: Long, locktime: Long, env: SeedEnvironment): SeedReply {
+        if (!CashuID.isPoint(id) || index < 0 || index > 0xFFFF_FFFFL || locktime < 0) return SeedReply.refuse("bad request")
+        return try {
+            SeedReply.answer(CashuID.baseReply(CashuID.payBase(readSavedSeed(env), id, index, locktime)))
+        } catch (e: Exception) {
+            SeedReply.refuse(problem(e))
+        }
+    }
+
+    /**
+     * The delivery keys of the IDs at `indexes`, in that order, the seed read once:
+     * for the inbox that listens on all of them, and for nothing else. Native only:
+     * no action answers them. The caller wipes them.
+     */
+    fun cashuIdDeliverySecrets(env: SeedEnvironment, indexes: List<Long>): List<ByteArray> {
+        val seed = readSavedSeed(env)
+        val out = ArrayList<ByteArray>()
+        try {
+            for (index in indexes) out.add(CashuID.secret(seed, CashuID.deliveryPath(index)))
+        } catch (e: Exception) {
+            out.forEach { Bytes.wipe(it) }
+            throw e
+        }
+        return out
+    }
+
+    /** The recovery key's private half, for the inbox that reads this phone's own copies back. Native only. The caller wipes it. */
+    fun cashuIdRecoverySecret(env: SeedEnvironment): ByteArray = CashuID.secret(readSavedSeed(env), CashuID.RECOVERY_PATH)
 
     // MARK: Adopting typed words, and wiping (P3)
 

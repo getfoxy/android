@@ -1,0 +1,387 @@
+package io.islandbitcoin.foxy.bridge
+
+import io.islandbitcoin.foxy.debug.Log
+import io.islandbitcoin.foxy.keychain.Bytes
+import io.islandbitcoin.foxy.keychain.CashuID
+import io.islandbitcoin.foxy.keychain.SeedActions
+import io.islandbitcoin.foxy.keychain.SeedEnvironment
+import io.islandbitcoin.foxy.nostr.IdInbox
+import io.islandbitcoin.foxy.nostr.RelayConnect
+import java.security.SecureRandom
+import java.util.concurrent.Executor
+
+/**
+ * The Foxy ID's inboxes on the bridge: a port of Foxy/Bridge/FoxyBridge+CashuID.swift.
+ *
+ * A Foxy ID names a Nostr key for this wallet's deliveries, the delivery key Q,
+ * derived from the words at its own path (CashuID) and used for nothing else. A
+ * payer gift-wraps each payment not to Q but to one of the sixteen keys Q moves
+ * to on the UTC day it posts, and the relays hold them until this phone listens.
+ *
+ * `cashuIdInboxOpen {ids, any}` names, for every ID of this phone's that the
+ * listen asks, its index and the oldest day it asks (`ids`: [[index, day], …],
+ * the IDs that can wait first), and listens on all of them at once, on one socket
+ * at one relay, in the REQs CashuID.listenAsks packs ([IdInbox]). Each delivery
+ * reaches the page with the index whose key it opened with
+ * (`_cashuIdArrived(body, index)`), and each ID whose REQs have all ended is
+ * handed back as heard on that day (`_cashuIdHeard(day, "0,3,7")`). With no
+ * `ids`, `days` names ID 0's days, as the page asked before there were several
+ * IDs. It answers "1" once the relay has ended every REQ, "0" when none would
+ * or the listen was ended first; a second open closes the first.
+ *
+ * A random few seconds later, in REQs of their own at every relay, it listens on
+ * each ANY WALLET request's key in `any` (8 hex each), moved from ID 0's delivery
+ * key, and once every relay has ended them or failed hands the ids back
+ * (`_cashuIdAnyHeard`). Q itself is never asked for.
+ *
+ * `cashuIdCopiesOpen {since}` is the same on the recovery key: the copies this
+ * phone sends itself of its own payments, read back after a restore, each
+ * reaching the page as `_cashuIdCopy(body)`. `cashuIdInboxClose` ends both, as
+ * Foxy being put away and the page going do ([close]); the page opens them again
+ * when it wakes.
+ *
+ * The private halves are read on the seed executor, through the same saved seed
+ * and the same protection every seed action goes through, and handed to the
+ * inbox, which keeps copies until it closes; nothing of them reaches the page or
+ * the log. Every handler runs on the main thread.
+ */
+class CashuIdBridge(
+    private val environment: () -> SeedEnvironment,
+    private val executor: Executor,
+    private val host: PageHost,
+    private val resolve: (id: String, text: String?, error: String?) -> Unit,
+    private val connect: RelayConnect,
+    /** A run on the main thread after `ms`. */
+    private val after: (Long, () -> Unit) -> Unit,
+    private val now: () -> Long = { System.currentTimeMillis() / 1000 },
+) {
+    companion object {
+        val ACTIONS = setOf("cashuIdInboxOpen", "cashuIdInboxClose", "cashuIdCopiesOpen")
+
+        const val CANNOT_MAKE = "The Foxy ID's inbox could not be made."
+
+        /** The furthest back the page may ask the relays to reach, and what is asked when it names no start: thirty-two days. */
+        const val WINDOW_S = 32 * 86_400L
+
+        /** How many pages of 500 one relay is asked for, back to `since`. */
+        const val PAGES = 8
+
+        /** The most ANY WALLET requests listened for at once, in REQs of 48. */
+        const val MOST_ANY = 20 * IdInbox.ASK_KEYS
+
+        /** How long after the day's keys the ANY WALLET keys are asked for, at the least and at the most. */
+        val LASTING_DELAY_MS = 3_000L..30_000L
+
+        private fun number(value: Any?): Double? = (value as? Double)?.takeIf { it.isFinite() }
+
+        /** The page's `since`, in unix seconds, when it is a number inside the last [WINDOW_S]; otherwise that far back from now. */
+        fun since(value: Any?, now: Long): Long {
+            val fallback = now - WINDOW_S
+            val seconds = number(value) ?: return fallback
+            if (seconds < (now - WINDOW_S).toDouble() || seconds > now.toDouble()) return fallback
+            return seconds.toLong()
+        }
+
+        /** The page's `days`: whole numbers from 32 days before `today` to `today`, each once, newest first; today alone when none are. */
+        fun days(value: Any?, today: Int): List<Int> {
+            val out = ArrayList<Int>()
+            for (item in value as? List<*> ?: emptyList<Any>()) {
+                val d = number(item) ?: continue
+                if (d != Math.floor(d)) continue
+                if (d < (today - (CashuID.WINDOW_DAYS - 1)).toDouble() || d > today.toDouble()) continue
+                val day = d.toInt()
+                if (day !in out) out.add(day)
+            }
+            out.sortDescending()
+            return out.ifEmpty { listOf(today) }
+        }
+
+        /** The page's `any`: 4-byte request ids in hex, each once, at most [MOST_ANY]. */
+        fun anyIds(value: Any?): List<ByteArray> {
+            val out = ArrayList<ByteArray>()
+            for (item in value as? List<*> ?: emptyList<Any>()) {
+                val text = item as? String ?: continue
+                if (text.length != 8) continue
+                val bytes = Bytes.fromHex(text) ?: continue
+                if (out.any { it.contentEquals(bytes) }) continue
+                out.add(bytes)
+                if (out.size == MOST_ANY) break
+            }
+            return out
+        }
+
+        /**
+         * The page's `ids`: [[index, oldest day], …], each index a whole number below
+         * 2^31 named once, each day a whole number no later than today; the rest
+         * dropped. With none, ID 0 from the oldest of `days`, as a page before there
+         * were several IDs asked.
+         */
+        fun listenIds(value: Any?, dayList: Any?, today: Int): List<CashuID.ListenID> {
+            val out = ArrayList<CashuID.ListenID>()
+            for (item in value as? List<*> ?: emptyList<Any>()) {
+                val pair = item as? List<*> ?: continue
+                if (pair.size != 2) continue
+                val index = SeedBridge.exactInteger(pair[0]) ?: continue
+                val oldest = SeedBridge.exactInteger(pair[1]) ?: continue
+                if (index < 0 || index >= CashuID.INDEX_LIMIT || oldest > today || out.any { it.index == index }) continue
+                out.add(CashuID.ListenID(index, maxOf((today - (CashuID.WINDOW_DAYS - 1)).toLong(), oldest).toInt()))
+            }
+            if (out.isNotEmpty()) return out
+            return listOf(CashuID.ListenID(0, days(dayList, today).min()))
+        }
+
+        /** For each REQ of a listen, the IDs it holds keys of; for each ID, how many REQs it is in. */
+        fun whose(plan: List<CashuID.ListenAsk>): Pair<List<Set<Long>>, Map<Long, Int>> {
+            val byAsk = plan.map { ask -> ask.pairs.map { it.index }.toSet() }
+            val count = HashMap<Long, Int>()
+            for (set in byAsk) for (o in set) count[o] = (count[o] ?: 0) + 1
+            return byAsk to count
+        }
+
+        private fun push(name: String, args: String) =
+            "window.FoxyWallet && window.FoxyWallet.$name && window.FoxyWallet.$name($args)"
+    }
+
+    private val random = SecureRandom()
+
+    /** The delivery keys' inbox, the open waiting on it, and the ticket that says which open is current. */
+    private var inbox: IdInbox? = null
+    private var answer: ((Int) -> Unit)? = null
+    private var ticket: Any? = null
+
+    /** The ANY WALLET keys' inbox, at every relay, made with the day's and opened later. */
+    private var lasting: IdInbox? = null
+
+    /** The recovery key's inbox. */
+    private var copies: IdInbox? = null
+    private var copiesAnswer: ((Int) -> Unit)? = null
+    private var copiesTicket: Any? = null
+
+    fun handle(action: String, id: String, body: Map<String, Any?>) {
+        when (action) {
+            "cashuIdInboxOpen" -> inboxOpen(id, body)
+            "cashuIdCopiesOpen" -> copiesOpen(id, body)
+            "cashuIdInboxClose" -> {
+                close()
+                resolve(id, "ok", null)
+            }
+            else -> resolve(id, null, "Unknown action: $action")
+        }
+    }
+
+    /** What the seed executor hands back for a listen: the day keys' REQs and the ANY WALLET keys' REQs, or why not. */
+    private class Read(val days: List<IdInbox.Wanted>, val lasting: List<IdInbox.Wanted>) {
+        fun wipe() {
+            for (w in days + lasting) w.secrets.forEach { Bytes.wipe(it) }
+        }
+    }
+
+    private fun inboxOpen(id: String, body: Map<String, Any?>) {
+        closeDelivery()
+        val today = (now() / 86_400).toInt()
+        val plan = CashuID.listenAsks(listenIds(body["ids"], body["days"], today), today)
+        val any = anyIds(body["any"])
+        // an ANY WALLET request is heard for a year; its payments reach back as far as a payment waits, rounded to the day
+        val lastingSince = (today - 32) * 86_400L
+        val mine = Any()
+        ticket = mine
+        executor.execute {
+            var problem: String? = null
+            val read = try {
+                readKeys(plan, any, lastingSince)
+            } catch (e: Exception) {
+                problem = SeedActions.problem(e)
+                null
+            } catch (e: Throwable) {
+                Log.line("[foxy] foxy id inbox: the keys could not be read (${e.javaClass.simpleName})")
+                problem = "the seed could not be read"
+                null
+            }
+            host.post { listen(id, read, problem, any, plan, today, mine) }
+        }
+    }
+
+    /** On the seed executor: every ID's delivery key read once, made into its days' keys and the ANY WALLET keys. */
+    private fun readKeys(plan: List<CashuID.ListenAsk>, any: List<ByteArray>, lastingSince: Long): Read {
+        val indexes = ArrayList<Long>()
+        for (ask in plan) for (pair in ask.pairs) if (pair.index !in indexes) indexes.add(pair.index)
+        if (0L !in indexes) indexes.add(0L)
+        val keys = SeedActions.cashuIdDeliverySecrets(environment(), indexes)
+        try {
+            val at = indexes.withIndex().associate { it.value to it.index }
+            val days = plan.map { ask ->
+                val secrets = ArrayList<ByteArray>()
+                val whose = ArrayList<Int>()
+                for (pair in ask.pairs) {
+                    val made = CashuID.dropSecrets(keys[at.getValue(pair.index)], listOf(pair.day.toLong()))
+                    secrets += made
+                    whose += List(made.size) { pair.index.toInt() }
+                }
+                IdInbox.Wanted(secrets, ask.since, whose)
+            }
+            // the ANY WALLET codes are keys moved from ID 0's delivery key
+            val lasting = CashuID.anySecrets(keys[at.getValue(0L)], any).chunked(IdInbox.ASK_KEYS).map { IdInbox.Wanted(it, lastingSince) }
+            return Read(days, lasting)
+        } finally {
+            keys.forEach { Bytes.wipe(it) }
+        }
+    }
+
+    /** The day's inbox, made and opened unless a close (or another open) came while the seed was read; then the ANY WALLET one, later. */
+    private fun listen(id: String, read: Read?, problem: String?, any: List<ByteArray>, plan: List<CashuID.ListenAsk>, today: Int, mine: Any) {
+        if (read == null) return resolve(id, null, problem ?: "the seed could not be read")
+        try {
+            if (ticket !== mine) return resolve(id, "0", null)
+            val made = IdInbox.make(read.days, "foxy id inbox", PAGES, mostOpen = IdInbox.MOST_OPEN_ASKS,
+                onPayment = { arrived(it, 0) }, connect = connect, main = host::post, after = after)
+                ?: return resolve(id, null, CANNOT_MAKE)
+            made.onPaymentFrom = { body, index -> arrived(body, index) }
+            /* Each ID whose REQs have all ended at the relay listening is heard for the day, and handed back as
+             * such (`_cashuIdHeard`): a listen cut short keeps what it finished. */
+            val (byAsk, counts) = whose(plan)
+            val left = HashMap(counts)
+            val ended = HashSet<Int>()
+            made.onAskEnded = { ask ->
+                if (ask in byAsk.indices && ended.add(ask)) {
+                    val heard = ArrayList<Long>()
+                    for (o in byAsk[ask].sorted()) {
+                        val n = (left[o] ?: 0) - 1
+                        left[o] = n
+                        if (n == 0) heard.add(o)
+                    }
+                    if (heard.isNotEmpty()) host.evaluate(push("_cashuIdHeard", "$today, " + FoxyBridge.literal(heard.joinToString(","))))
+                }
+            }
+            val anyText = any.joinToString(",") { Bytes.hex(it) }
+            val later = if (read.lasting.isEmpty()) null else IdInbox.make(read.lasting, "foxy id any wallet", PAGES, everyRelay = true,
+                onPayment = { arrived(it, 0) }, connect = connect, main = host::post, after = after)
+            // only now does the page count these requests as asked (a listen put away before this asks them again)
+            later?.onEnded = { host.evaluate(push("_cashuIdAnyHeard", FoxyBridge.literal(anyText))) }
+            inbox = made
+            answer = { n -> resolve(id, n.toString(), null) }
+            Log.line("[foxy] foxy id inbox: ${read.days.size} REQ(s) of the day's keys, for ${counts.size} ID(s)" +
+                if (later == null) "" else ", the ANY WALLET keys later")
+            made.open { ok ->
+                if (inbox !== made) return@open
+                if (!ok) {
+                    made.close()
+                    inbox = null
+                }
+                Log.line("[foxy] foxy id inbox: " + if (ok) "every REQ answered; listening" else "not listening: no relay answered every REQ")
+                val waiting = answer
+                answer = null
+                waiting?.invoke(if (ok) 1 else 0)
+            }
+            if (later == null) return
+            /* Not in the same REQ, nor on the same circuit, nor at the same moment: an ANY WALLET key
+             * is asked on many days, so a REQ holding it beside the day's keys would tie those days
+             * together. At every relay, a random few seconds on. */
+            lasting = later
+            val wait = LASTING_DELAY_MS.first + (random.nextDouble() * (LASTING_DELAY_MS.last - LASTING_DELAY_MS.first)).toLong()
+            after(wait) {
+                host.post {
+                    if (lasting !== later || ticket !== mine) return@post
+                    later.open { ok ->
+                        if (lasting !== later) return@open
+                        if (!ok) {
+                            later.close()
+                            lasting = null
+                        }
+                        Log.line("[foxy] foxy id any wallet: " + if (ok) "listening" else "not listening: no relay answered")
+                    }
+                }
+            }
+        } finally {
+            read.wipe()
+        }
+    }
+
+    private fun copiesOpen(id: String, body: Map<String, Any?>) {
+        closeCopies()
+        val from = since(body["since"], now())
+        val mine = Any()
+        copiesTicket = mine
+        executor.execute {
+            var problem: String? = null
+            val secret = try {
+                SeedActions.cashuIdRecoverySecret(environment())
+            } catch (e: Exception) {
+                problem = SeedActions.problem(e)
+                null
+            } catch (e: Throwable) {
+                problem = "the seed could not be read"
+                null
+            }
+            host.post {
+                if (secret == null) return@post resolve(id, null, problem ?: "the seed could not be read")
+                try {
+                    if (copiesTicket !== mine) return@post resolve(id, "0", null)
+                    val made = IdInbox.single(secret, from, "foxy id copies", PAGES, onPayment = ::copyArrived,
+                        connect = connect, main = host::post, after = after) ?: return@post resolve(id, null, CANNOT_MAKE)
+                    copies = made
+                    copiesAnswer = { n -> resolve(id, n.toString(), null) }
+                    made.open { ok ->
+                        if (copies !== made) return@open
+                        if (!ok) {
+                            made.close()
+                            copies = null
+                        }
+                        Log.line("[foxy] foxy id copies: " + if (ok) "listening" else "not listening: no relay would")
+                        val waiting = copiesAnswer
+                        copiesAnswer = null
+                        waiting?.invoke(if (ok) 1 else 0)
+                    }
+                } finally {
+                    Bytes.wipe(secret)
+                }
+            }
+        }
+    }
+
+    /** Ends every inbox of the ID's: `cashuIdInboxClose`, Foxy put away, the page gone. Main thread. */
+    fun close() {
+        closeDelivery()
+        closeCopies()
+    }
+
+    /** Ends the delivery keys' inbox and the ANY WALLET one, and answers an open still waiting with "0". */
+    private fun closeDelivery() {
+        ticket = null
+        val open = inbox
+        inbox = null
+        val waiting = answer
+        answer = null
+        lasting?.close()
+        lasting = null
+        if (open != null) {
+            Log.line("[foxy] foxy id: closing the inbox")
+            open.close()
+        }
+        waiting?.invoke(0)
+    }
+
+    private fun closeCopies() {
+        copiesTicket = null
+        val open = copies
+        copies = null
+        val waiting = copiesAnswer
+        copiesAnswer = null
+        if (open != null) {
+            Log.line("[foxy] foxy id: closing the copies' inbox")
+            open.close()
+        }
+        waiting?.invoke(0)
+    }
+
+    /** One delivery: nobody to answer; the page decides whether it takes it. `index`: the ID whose key it opened with. */
+    private fun arrived(payment: String, index: Int) {
+        Log.line("[foxy] foxy id: a delivery arrived (${payment.toByteArray(Charsets.UTF_8).size} bytes)")
+        host.evaluate(push("_cashuIdArrived", FoxyBridge.literal(payment) + ", ${maxOf(0, index)}"))
+    }
+
+    /** One of this phone's own copies, read back after a restore. The page believes it only where this seed made it. */
+    private fun copyArrived(copy: String) {
+        Log.line("[foxy] foxy id: a copy of a payment arrived (${copy.toByteArray(Charsets.UTF_8).size} bytes)")
+        host.evaluate(push("_cashuIdCopy", FoxyBridge.literal(copy)))
+    }
+}

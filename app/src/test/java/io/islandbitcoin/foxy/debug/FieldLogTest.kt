@@ -54,6 +54,17 @@ class FieldLogTest {
         assertFalse(FieldLog.json().contains("A1b2"))
     }
 
+    /** A Foxy ID names a person for as long as they keep it, and so does the nprofile it is delivered to, and a Lightning address (LogRedaction.swift). */
+    @Test
+    fun aFoxyIdAndTheAddressesOfAPersonAreRedacted() {
+        val id = "foxyid1AgNlIzuO9oM0GjHpzSncvCYSxfTge7XbrS0ufWT-_AvYlmZtyOXIU-UVU9JX7nrzYmsmyeEdPbEa6ASNFPd48g26EPOPUFyYCy9xZzTbsvViIhV2HDzAJDNeGcYIGblEp2iMep1sFKXAuXUXqKl1GLigDLYZscBObqRIv-AtDSG9YJyYCL4"
+        val profile = "nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gpp4mhxue69uhhytnc9e3k7mgpz4mhxue69uhkg6nzv9ejuumpv34kytnrdaksjlyr9p"
+        val address = "satoshi@pay.example.com"
+        assertEquals("shown <foxy id, ${id.length} chars, not logged>.", FieldLog.redact("shown $id."))
+        assertEquals("to <nostr profile, ${profile.length} chars, not logged>", FieldLog.redact("to $profile"))
+        assertEquals("tip <lightning address, ${address.length} chars, not logged>", FieldLog.redact("tip $address"))
+    }
+
     @Test
     fun troubleIsMarkedAndTheShapeIsThePages() {
         FieldLog.clock = { 1_234L }

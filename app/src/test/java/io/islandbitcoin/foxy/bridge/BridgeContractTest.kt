@@ -23,7 +23,8 @@ import java.util.concurrent.Executor
  * ENG-667; tap to pay's receiving side, `tapChange`, `tapAsking`, `tapChangeDue`,
  * `tapTerms`, `shakeStart`, `shakeStop` and `inboxAnswer`, since ENG-670; the
  * payer's `tapPayStart`, `tapPayStop`, `tapSend`, `tapChangeKept` and `tapQuote`
- * since ENG-671; `inboxOpen`, `inboxClose` and `onionPost` since ENG-672; `nostrSend` since ENG-677) and the `p1` stubs of the LATER
+ * since ENG-671; `inboxOpen`, `inboxClose` and `onionPost` since ENG-672; `nostrSend` since ENG-677; the Foxy ID's
+ * eight since the Foxy ID job) and the `p1` stubs of the LATER
  * actions are all there (Build 26's `torRebuild` and `httpsPost` P3 since the
  * catch-up's network stage; its other new doors each answered by its stub until
  * it is built), and no P3 action is answered by its stub (four have
@@ -38,6 +39,12 @@ class BridgeContractTest {
         /** Build 26's doors built in stage 3 of the catch-up: P3, each keeping its `p1` stub for a P1 or P2 host. */
         val BUILD_26_BUILT_STAGE_3 = setOf("cardOwnerApprove", "cardSendMany", "exportText")
 
+        /** The Foxy ID's doors, built in the Foxy ID job: P3, each keeping its `p1` stub for a P1 or P2 host. */
+        val FOXY_ID = setOf(
+            "cashuIdPublic", "cashuIdSign", "cashuIdSignUnblinded", "cashuIdTag", "cashuIdEphemeral",
+            "cashuIdInboxOpen", "cashuIdCopiesOpen", "cashuIdInboxClose",
+        )
+
         /**
          * Build 26's doors Android has not built: each answered by the stub the contract
          * gives it (CATCHUP stage 1), named one by one so a door that is built, or one
@@ -45,13 +52,15 @@ class BridgeContractTest {
          */
         val BUILD_26_LATER = setOf(
             "reminder",
-            "cashuIdPublic", "cashuIdSign", "cashuIdSignUnblinded", "cashuIdTag", "cashuIdEphemeral", "cashuIdShop",
-            "cashuIdInboxOpen", "cashuIdCopiesOpen", "cashuIdInboxClose",
+            // the newer iOS tree has no cashuIdShop: its stub's "Unknown action" is what the iOS app built from it says
+            "cashuIdShop",
             "tillKeyMake", "tillKeyDrop", "tillInboxOpen", "tillInboxClose",
         )
     }
 
     private val host = FakeHost()
+    private val POINT = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    private val LOCKED = "[\"P2PK\",{\"nonce\":\"00\",\"data\":\"$POINT\",\"tags\":[]}]"
     private val dir = TestSupport.tempDir("contract")
     private val env = SeedEnvironment(
         savedSeed = { SeedVault.SecretsSeed.Absent },
@@ -99,8 +108,10 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        assertEquals(51, p3.size)
+        assertEquals(59, p3.size)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
+        assertTrue("the Foxy ID's doors are P3", p3.containsAll(FOXY_ID))
+        assertEquals("the Foxy ID's keys are seed actions, its inboxes CashuIdBridge's", FOXY_ID, SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS)
         assertTrue("the keeper's yes is a seed bridge action", "cardOwnerApprove" in SeedBridge.CARD_ACTIONS)
         assertTrue("the batch is the card session's", "cardSendMany" in CardBridge.ACTIONS)
         assertTrue("the file export is the platform's", "exportText" in PlatformBridge.ACTIONS)
@@ -124,7 +135,7 @@ class BridgeContractTest {
         assertEquals("the delivery bridge's are exactly the onion's and Nostr's", DeliveryBridge.ACTIONS, setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "nostrSend"))
         assertEquals(
             setOf("captured", "seedProtection", "tapPayStart", "pasteStart", "pasteStop", "torRebuild", "httpsPost") + BUILD_26_BUILT_STAGE_3 +
-                BUILD_26_LATER + "orbotRefresh" + "orbotAccess",
+                FOXY_ID + BUILD_26_LATER + "orbotRefresh" + "orbotAccess",
             stubs,
         )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)
@@ -200,6 +211,12 @@ class BridgeContractTest {
             // Build 26's network doors on a host with no Tor: no control link to ask on, and the route's refusal
             "torRebuild" to ""","silent":3""",
             "httpsPost" to ""","url":"https://shop.example.com/pay","body":"{}","timeout":30000""",
+            // the Foxy ID on a host with no seed: the seed actions' "no seed", and nothing to close
+            "cashuIdPublic" to ""","index":3""", "cashuIdTag" to ""","peer":"$POINT","e":"$POINT"""",
+            "cashuIdEphemeral" to ""","to":"$POINT","index":1,"locktime":1""",
+            "cashuIdSign" to ""","pieces":[{"secret":${Json.quote(LOCKED)},"e":"$POINT"}]""",
+            "cashuIdSignUnblinded" to ""","secrets":[${Json.quote(LOCKED)}]""",
+            "cashuIdInboxOpen" to ""","ids":[[0,20400]],"any":[]""", "cashuIdCopiesOpen" to ""","since":0""", "cashuIdInboxClose" to "",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
         // and each again with what the page should not send, which must still be a listed answer
@@ -216,6 +233,9 @@ class BridgeContractTest {
             "nostrSend" to ""","target":5,"body":""""",
             "torRebuild" to ""","silent":"many"""", "httpsPost" to ""","url":"http://shop.example.com/pay","body":"{}"""",
             "cardSendMany" to ""","apdus":"b030000000"""", "cardOwnerApprove" to ""","label":"load"""", "exportText" to ""","text":"   """",
+            "cashuIdPublic" to ""","index":-1""", "cashuIdTag" to ""","peer":"04"""", "cashuIdEphemeral" to ""","id":"$POINT","index":1,"locktime":1""",
+            "cashuIdSign" to ""","pieces":[]""", "cashuIdSignUnblinded" to ""","secrets":"x"""", "cashuIdInboxOpen" to ""","ids":"x","any":5""",
+            "cashuIdCopiesOpen" to ""","since":true""",
         )
         for (round in listOf(bodies, wrong)) {
             for ((name, extra) in round) {

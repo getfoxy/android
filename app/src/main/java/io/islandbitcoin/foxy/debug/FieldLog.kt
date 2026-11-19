@@ -149,12 +149,16 @@ object FieldLog {
     fun json(onlyBad: Boolean = false): String =
         Json.write(lines(onlyBad).map { mapOf("at" to it.at, "text" to it.text, "bad" to it.bad) })
 
-    // Redaction: the shapes that carry money or a payee, an onion address, a
-    // nostr key and long hex. Mint hosts and sat amounts stay.
+    // Redaction: the shapes that carry money or a payee (a Foxy ID, the nprofile
+    // it is delivered to and a Lightning address among them, as LogRedaction.swift),
+    // an onion address, a nostr key and long hex. Mint hosts and sat amounts stay.
     private val secrets: List<Pair<Regex, String>> = listOf(
         Regex("cashu[AB][A-Za-z0-9_=-]{20,}", RegexOption.IGNORE_CASE) to "cashu token",
         Regex("ln(bc|tb|bcrt)[0-9][a-z0-9]{30,}", RegexOption.IGNORE_CASE) to "lightning invoice",
         Regex("creq[A-Za-z0-9_=-]{20,}", RegexOption.IGNORE_CASE) to "payment request",
+        Regex("foxyid1[A-Za-z0-9_-]{20,}", RegexOption.IGNORE_CASE) to "foxy id",
+        Regex("\\bnprofile1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr profile",
+        Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+") to "lightning address",
         Regex("\\b[a-z2-7]{55,56}\\.onion\\b", RegexOption.IGNORE_CASE) to "onion address",
         Regex("\\bnsec1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr key",
         Regex("\\b[0-9a-f]{64,}\\b", RegexOption.IGNORE_CASE) to "hex",

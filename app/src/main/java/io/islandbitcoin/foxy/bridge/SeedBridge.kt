@@ -2,6 +2,8 @@ package io.islandbitcoin.foxy.bridge
 
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.keychain.BIP39
+import io.islandbitcoin.foxy.keychain.Bytes
+import io.islandbitcoin.foxy.keychain.CashuID
 import io.islandbitcoin.foxy.keychain.CardOwner
 import io.islandbitcoin.foxy.keychain.CounterRules
 import io.islandbitcoin.foxy.keychain.NUT13
@@ -72,6 +74,13 @@ class SeedBridge(
          * `cardTime`, went with Build 26.)
          */
         val CARD_ACTIONS = setOf("cardOwnerKey", "cardOwnerSign", "cardOwnerApprove")
+
+        /**
+         * The Foxy ID's keys and signatures (CashuID): seed actions, on the seed
+         * executor, as iOS has them in `nativeSeedActions`; served from P3 on. The
+         * inbox's three are [CashuIdBridge]'s.
+         */
+        val CASHU_ID_ACTIONS = setOf("cashuIdPublic", "cashuIdSign", "cashuIdSignUnblinded", "cashuIdTag", "cashuIdEphemeral")
 
         /** A card question with no answer by then is a no (NativeSeedBridge.swift `cardOwnerAnswerWait`). */
         const val CARD_OWNER_ANSWER_WAIT_MS = 50_000L
@@ -252,6 +261,84 @@ class SeedBridge(
             return Check.Ok(request)
         }
 
+        /**
+         * Which of this phone's IDs a Foxy ID action is about: a whole number below
+         * 2^31, and 0 when the page names none (every request made before there were
+         * several IDs). Null for anything else.
+         */
+        fun cashuIdIndex(value: Any?): Long? {
+            if (value == null) return 0
+            val n = exactInteger(value) ?: return null
+            return if (n >= 0 && n < CashuID.INDEX_LIMIT) n else null
+        }
+
+        /** A compressed point as the page hands one over: 66 hex characters (either case), 02 or 03 first. The curve is the seed's question. */
+        fun pointText(value: Any?): ByteArray? {
+            val text = value as? String ?: return null
+            if (text.length != 66) return null
+            val bytes = Bytes.fromHex(text) ?: return null
+            return if (CashuID.isPoint(bytes)) bytes else null
+        }
+
+        /** cashuIdPublic {index?}. */
+        fun cashuIdPublicCheck(body: Map<String, Any?>): Check<Long> =
+            cashuIdIndex(body["index"])?.let { Check.Ok(it) } ?: Check.Refuse("bad request")
+
+        /**
+         * cashuIdSign {pieces: [{secret, e}], index?}: 1 to 100 pieces, each a NUT-10
+         * P2PK secret of at most 1,024 characters that does not ask for SIG_ALL, with
+         * the E it carried as a point. Whether each is locked to this ID's blinding by
+         * its E is the seed's question (CashuID.sign), asked after.
+         */
+        fun cashuIdSignCheck(body: Map<String, Any?>): Check<SeedActions.CashuIdSignRequest> {
+            val list = body["pieces"] as? List<*> ?: return Check.Refuse("bad request")
+            if (list.isEmpty() || list.size > CashuID.MOST_SECRETS) return Check.Refuse("bad request")
+            val pieces = ArrayList<CashuID.Piece>()
+            for (item in list) {
+                val piece = item as? Map<*, *> ?: return Check.Refuse("bad request")
+                val secret = piece["secret"] as? String ?: return Check.Refuse("bad request")
+                if (CashuID.lockOf(secret) == null) return Check.Refuse("bad request")
+                val e = pointText(piece["e"]) ?: return Check.Refuse("bad request")
+                pieces.add(CashuID.Piece(secret, e))
+            }
+            val index = cashuIdIndex(body["index"]) ?: return Check.Refuse("bad request")
+            return Check.Ok(SeedActions.CashuIdSignRequest(pieces, index))
+        }
+
+        /** cashuIdSignUnblinded {secrets, index?}: 1 to 100 NUT-10 P2PK secrets that do not ask for SIG_ALL. */
+        fun cashuIdSignUnblindedCheck(body: Map<String, Any?>): Check<SeedActions.CashuIdSignUnblindedRequest> {
+            val list = body["secrets"] as? List<*> ?: return Check.Refuse("bad request")
+            if (list.isEmpty() || list.size > CashuID.MOST_SECRETS) return Check.Refuse("bad request")
+            val secrets = ArrayList<String>()
+            for (item in list) {
+                val secret = item as? String ?: return Check.Refuse("bad request")
+                if (CashuID.lockOf(secret) == null) return Check.Refuse("bad request")
+                secrets.add(secret)
+            }
+            val index = cashuIdIndex(body["index"]) ?: return Check.Refuse("bad request")
+            return Check.Ok(SeedActions.CashuIdSignUnblindedRequest(secrets, index))
+        }
+
+        /** cashuIdTag {peer, e, index?}: two points, the other wallet's ID and the E the tag is bound to. */
+        fun cashuIdTagCheck(body: Map<String, Any?>): Check<SeedActions.CashuIdTagRequest> {
+            val peer = pointText(body["peer"]) ?: return Check.Refuse("bad request")
+            val e = pointText(body["e"]) ?: return Check.Refuse("bad request")
+            val index = cashuIdIndex(body["index"]) ?: return Check.Refuse("bad request")
+            return Check.Ok(SeedActions.CashuIdTagRequest(peer, e, index))
+        }
+
+        /**
+         * cashuIdEphemeral {to, index, locktime}: the receiver's ID as a point (`to`, not
+         * `id`, which names the request), the payment's index below 2^32 and its
+         * locktime in whole seconds.
+         */
+        fun cashuIdEphemeralCheck(body: Map<String, Any?>): Check<SeedActions.CashuIdEphemeralRequest> {
+            val id = pointText(body["to"]) ?: return Check.Refuse("bad request")
+            val index = exactInteger(body["index"])?.takeIf { it in 0..0xFFFF_FFFFL } ?: return Check.Refuse("bad request")
+            val locktime = exactInteger(body["locktime"])?.takeIf { it >= 0 } ?: return Check.Refuse("bad request")
+            return Check.Ok(SeedActions.CashuIdEphemeralRequest(id, index, locktime))
+        }
+
         /** seedMigrate {words}: a BIP-39 phrase, one string or an array, joined with single spaces. */
         fun seedMigrateCheck(body: Map<String, Any?>, wordlist: List<String>): Check<String> {
             val words: List<String> = when (val given = body["words"]) {
@@ -282,7 +369,7 @@ class SeedBridge(
     /** The seed screens, one at a time, none while a native question is up. Main thread. */
     private val screens = ScreenQueue({ host?.alertShowing() ?: false }, { ms, r -> host?.later(ms) { r() } })
 
-    fun handles(action: String) = action in ACTIONS || action in P3_ACTIONS || action in CARD_ACTIONS
+    fun handles(action: String) = action in ACTIONS || action in P3_ACTIONS || action in CARD_ACTIONS || action in CASHU_ID_ACTIONS
 
     /** Foxy went away, the page went, or the seed changed: every seed screen closes, and those waiting are answered as closed. Main thread. */
     fun closeScreens() {
@@ -340,6 +427,11 @@ class SeedBridge(
             "cardOwnerKey" -> run(id, cardOwnerKeyCheck(body)) { key, env -> SeedActions.cardOwnerKey(key, env) }
             "cardOwnerSign" -> cardOwnerSign(id, body)
             "cardOwnerApprove" -> cardOwnerApprove(id, body)
+            "cashuIdPublic" -> run(id, cashuIdPublicCheck(body)) { index, env -> SeedActions.cashuIdPublic(env, index) }
+            "cashuIdSign" -> run(id, cashuIdSignCheck(body)) { r, env -> SeedActions.cashuIdSign(r.pieces, r.index, env) }
+            "cashuIdSignUnblinded" -> run(id, cashuIdSignUnblindedCheck(body)) { r, env -> SeedActions.cashuIdSignUnblinded(r.secrets, r.index, env) }
+            "cashuIdTag" -> run(id, cashuIdTagCheck(body)) { r, env -> SeedActions.cashuIdTag(r.peer, r.e, r.index, env) }
+            "cashuIdEphemeral" -> run(id, cashuIdEphemeralCheck(body)) { r, env -> SeedActions.cashuIdEphemeral(r.id, r.index, r.locktime, env) }
             else -> resolve(id, null, "Unknown action: $action")
         }
     }

@@ -22,6 +22,7 @@ import io.islandbitcoin.foxy.network.HostApprovals
 import io.islandbitcoin.foxy.network.OnionInbox
 import io.islandbitcoin.foxy.network.OnionPost
 import io.islandbitcoin.foxy.network.Route
+import io.islandbitcoin.foxy.network.RouteSocket
 import io.islandbitcoin.foxy.nostr.NostrDelivery
 import io.islandbitcoin.foxy.nostr.NostrInbox
 import io.islandbitcoin.foxy.tor.Tor
@@ -145,6 +146,7 @@ class FoxyServices(context: Context) {
         after = after,
         newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main) },
         nostrSend = { payload, target, done -> NostrDelivery(main = main, after = after).send(payload, target, done) },
+        relays = RouteSocket::start,
     )
 
     fun environment(): SeedEnvironment = SeedEnvironment(

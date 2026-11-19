@@ -6,7 +6,7 @@
  * asked for new circuits after a return (torRebuild), a payment posted to a web
  * address (httpsPost), the fifteen-day reminder, a text saved outside Foxy
  * (exportText), the keeper's yes before a card is held up (cardOwnerApprove), a
- * card's load sent as one batch (cardSendMany), the Cashu ID (its keys, its
+ * card's load sent as one batch (cardSendMany), the Foxy ID (its keys, its
  * signatures, its inbox and what arrives there), the till (a cashier code's key,
  * its inbox and a cashier's payment), the shake off the receive screen
  * (`_shaken`), what opened Foxy on a first run (`_arrived`), and the two globals
@@ -14,8 +14,10 @@
  * today: `torRebuild` and `httpsPost` served (P3 since the catch-up's network
  * stage, Android's httpsPost Tor only); `cardOwnerApprove`, `cardSendMany` and
  * `exportText` served (P3 since stage 3: the keeper's yes held to by every owner's
- * signature, the batch, a file the person saves); every other one LATER, answered
- * by its contract stub, and the screens that ask them still standing.
+ * signature, the batch, a file the person saves); the Foxy ID's keys, signatures
+ * and inboxes and their three pushes served (P3 since the Foxy ID job:
+ * CashuIdBridge and keychain/CashuID.kt); every other one LATER, answered by its
+ * contract stub, and the screens that ask them still standing.
  *
  * The checks after every flow (no violation, nothing on the network, every
  * answer in the contract), and the record of what the flows posted for the
@@ -31,10 +33,11 @@ const { makeCard } = require('../lib/flashcard-card');
 record(__filename);
 
 const by = (n) => CONTRACT.find((e) => e.name === n);
-const BUILD_26_P3 = ['torRebuild', 'httpsPost', 'cardOwnerApprove', 'cardSendMany', 'exportText'];
-const BUILD_26 = ['reminder',
-  'cashuIdPublic', 'cashuIdSign', 'cashuIdSignUnblinded', 'cashuIdTag', 'cashuIdEphemeral', 'cashuIdShop',
-  'cashuIdInboxOpen', 'cashuIdCopiesOpen', 'cashuIdInboxClose', 'tillKeyMake', 'tillKeyDrop', 'tillInboxOpen', 'tillInboxClose'];
+const FOXY_ID_P3 = ['cashuIdPublic', 'cashuIdSign', 'cashuIdSignUnblinded', 'cashuIdTag', 'cashuIdEphemeral',
+  'cashuIdInboxOpen', 'cashuIdCopiesOpen', 'cashuIdInboxClose'];
+const BUILD_26_P3 = ['torRebuild', 'httpsPost', 'cardOwnerApprove', 'cardSendMany', 'exportText', ...FOXY_ID_P3];
+// cashuIdShop stays LATER: the newer iOS tree has no such action, so its stub's "Unknown action" is what the iOS app built from it says
+const BUILD_26 = ['reminder', 'cashuIdShop', 'tillKeyMake', 'tillKeyDrop', 'tillInboxOpen', 'tillInboxClose'];
 const STORAGE = { 'foxy.intro.seen': '2026-10-12', 'foxy.custody.told': JSON.stringify({ Minibits: true, Forge: true }) };
 
 /* As the page's `tillAsk` asks (08d-till.js): the message's own id is the cashier code's. */
@@ -99,11 +102,11 @@ test('the iOS table (Build 26): a payment posted to a request\'s https address, 
   assert.equal(s.host.posts.length, 3, 'only the three good addresses reached a website');
 });
 
-test('the iOS table (Build 26): the fifteen-day reminder, asked only with a Cashu ID in use, and a text saved outside Foxy', async () => {
+test('the iOS table (Build 26): the fifteen-day reminder, asked only with a Foxy ID in use, and a text saved outside Foxy', async () => {
   await flow({ seed: true, tor: 'up', storage: STORAGE }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
-    assert.equal(await W.remindStatus(), 'none', 'no Cashu ID in use: nobody is asked');
+    assert.equal(await W.remindStatus(), 'none', 'no Foxy ID in use: nobody is asked');
     assert.ok(!s.host.asked.has('reminder'));
     await W.cashuIdShown();
     // never asked: the phone says the question is still to be asked, and the card is due
@@ -161,7 +164,7 @@ test('the iOS table (Build 26): the keeper\'s yes before a card is held up, and 
   });
 });
 
-test('the iOS table (Build 26): the Cashu ID\'s keys and signatures, held to its own binding, and the tag the same from both sides', async () => {
+test('the iOS table (Build 26): the Foxy ID\'s keys and signatures, held to its own binding, and the tag the same from both sides', async () => {
   const other = makeHost({ seed: true, seedLabel: 'the other phone' });
   await flow({ seed: true, tor: 'up', storage: STORAGE }, async (s) => {
     const W = s.W;
@@ -202,7 +205,7 @@ test('the iOS table (Build 26): the Cashu ID\'s keys and signatures, held to its
   });
 });
 
-test('the iOS table (Build 26): the Cashu ID\'s inbox opened once it is shown, a delivery and the ANY WALLET answer pushed, closed again', async () => {
+test('the iOS table (Build 26): the Foxy ID\'s inbox opened once it is shown, a delivery and the ANY WALLET answer pushed, closed again', async () => {
   await flow({ seed: true, tor: 'up', storage: STORAGE }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
@@ -280,24 +283,20 @@ test('the iOS table (Build 26): a shake off the receive screen, what opened Foxy
   });
 });
 
-/* Android today: every Build 26 door but the network's two and stage 3's three is LATER, answered by its contract stub
- * (the Kotlin bridge's generated ContractStubs), and the screens that ask them stand. */
+/* Android today: every Build 26 door but the network's two, stage 3's three and the Foxy ID's eight is LATER, answered by
+ * its contract stub (the Kotlin bridge's generated ContractStubs), and the screens that ask them stand. */
 test('P3 (Android today): every LATER Build 26 action is answered by its stub, and the screens that ask them stand', async () => {
   const s = await flow({ seed: true, tor: 'up', phase: 'P3', storage: STORAGE }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
     // the screens' own calls, answered by stubs: nothing breaks, nothing changes
-    await assert.rejects(W.cashuIdMine(), /Unknown action: cashuIdPublic/);
     assert.equal(await W.remindStatus(), 'none');
     assert.equal(await W.tillListen(), 0);
     // and every other one, as the page would ask it
-    const E = point('E');
     const ask = {
       reminder: { days: 15, ask: false },
-      cashuIdSign: { pieces: [{ secret: lockSecret(point('a')), e: E }] },
-      cashuIdSignUnblinded: { secrets: [lockSecret(point('a'))] }, cashuIdTag: { peer: E, e: E }, cashuIdEphemeral: { to: E, index: 1, locktime: 1 },
-      cashuIdShop: { kind: 'collect', nonce: '22'.repeat(32), host: 'shop.example.com' }, cashuIdInboxOpen: { days: [], any: [] },
-      cashuIdCopiesOpen: { since: 0 }, cashuIdInboxClose: {}, tillInboxOpen: { ids: [], since: 0 }, tillInboxClose: {},
+      cashuIdShop: { kind: 'collect', nonce: '22'.repeat(32), host: 'shop.example.com' },
+      tillInboxOpen: { ids: [], since: 0 }, tillInboxClose: {},
     };
     for (const [name, extra] of Object.entries(ask)) {
       const e = by(name);
@@ -313,14 +312,42 @@ test('P3 (Android today): every LATER Build 26 action is answered by its stub, a
     assert.ok(by(name).p1, name + ' has a stub');
     assert.ok(s.host.asked.get(name) > 0, name + ' asked of the P3 host');
   }
-  // stage 3's doors keep their stubs for a P1 or P2 host: the keeper's yes declines, the batch is unknown, no sheet
+  // stage 3's doors and the Foxy ID's keep their stubs for a P1 or P2 host: the keeper's yes declines, the batch is unknown, no sheet
   assert.deepEqual([by('cardOwnerApprove').p1.text, by('cardOwnerApprove').p1.error], [null, 'Nothing was changed on the card.']);
   assert.deepEqual([by('cardSendMany').p1.text, by('cardSendMany').p1.error], [null, 'Unknown action: cardSendMany']);
   assert.deepEqual([by('exportText').p1.text, by('exportText').p1.error], [null, 'Nothing to show the sheet on.']);
-  // and the pushes: a P3 host may not send them yet
+  for (const name of FOXY_ID_P3) assert.ok(by(name).p1, name + ' keeps its stub for a P1 or P2 host');
+  // and the pushes: a P3 host may send the Foxy ID's, not yet the others
   const h = makeHost({ phase: 'P3' });
-  for (const name of ['_shaken', '_arrived', '_tillArrived', '_cashuIdArrived', '_cashuIdCopy', '_cashuIdAnyHeard']) h.pushAs(name, '');
-  assert.deepEqual(h.violations.map((v) => v.kind), Array(6).fill('unserved'));
+  for (const name of ['_shaken', '_arrived', '_tillArrived']) h.pushAs(name, '');
+  assert.deepEqual(h.violations.map((v) => v.kind), Array(3).fill('unserved'));
+  const h2 = makeHost({ phase: 'P3' });
+  for (const name of ['_cashuIdArrived', '_cashuIdCopy', '_cashuIdAnyHeard']) h2.pushAs(name, '');
+  assert.deepEqual(h2.violations, []);
+});
+
+/* Android since the Foxy ID job: the ID's keys, signatures and inboxes served from P3 (SeedBridge, CashuIdBridge), the page's
+ * own screens asking them as in the iOS app, and what the relays hand the inboxes pushed. */
+test('P3 (Android, Foxy ID): the ID shown, its tag and signatures, its inbox opened, a delivery pushed, closed again', async () => {
+  await flow({ seed: true, tor: 'up', phase: 'P3', storage: STORAGE }, async (s) => {
+    const W = s.W;
+    await s.until(() => W.connected === true, 30000, 'connected');
+    const mine = await W.cashuIdMine();
+    assert.ok(W.cashuIdLooks(mine.text), 'an ID string');
+    const E = point('E');
+    assert.match(JSON.parse(await askAsPage(s, 'cashuIdTag', { peer: point('peer'), e: E })).tag, /^[0-9a-f]{64}$/);
+    assert.match(JSON.parse(await askAsPage(s, 'cashuIdEphemeral', { to: point('peer'), index: 1, locktime: 1 })).base, /^[0-9a-f]{64}$/);
+    assert.equal(JSON.parse(await askAsPage(s, 'cashuIdSign', { pieces: [{ secret: lockSecret(point('a')), e: E }] })).sigs.length, 1);
+    assert.equal(JSON.parse(await askAsPage(s, 'cashuIdSignUnblinded', { secrets: [lockSecret(mine.id)] })).sigs.length, 1);
+    assert.equal(await W.cashuIdShown(), 1);
+    assert.equal(await s.host.cashuId.arrive('{"not":"a payment"}'), 'refused');
+    assert.equal(await askAsPage(s, 'cashuIdCopiesOpen', { since: Math.floor(Date.now() / 1000) - 86400 }), '1');
+    assert.equal(await s.host.cashuId.copy('{"not":"a copy"}'), 'refused');
+    assert.equal(await W.cashuIdHush(), true);
+    assert.equal(s.host.cashuId.arrive('{}'), undefined, 'a closed inbox hears nothing');
+    for (const name of FOXY_ID_P3) assert.ok(s.host.asked.get(name) > 0, name + ' asked of the P3 host');
+    assert.ok(s.host.pushes.includes('_cashuIdArrived') && s.host.pushes.includes('_cashuIdCopy'));
+  });
 });
 
 /* Android since the catch-up's network stage: torRebuild served by NetBridge and the Tor machine (tor/TorReturn.kt), with

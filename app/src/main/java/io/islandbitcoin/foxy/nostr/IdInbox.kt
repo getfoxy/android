@@ -1,0 +1,479 @@
+package io.islandbitcoin.foxy.nostr
+
+import io.islandbitcoin.foxy.bridge.Json
+import io.islandbitcoin.foxy.debug.Log
+import io.islandbitcoin.foxy.keychain.Bytes
+import io.islandbitcoin.foxy.network.MintCircuit
+import io.islandbitcoin.foxy.network.RelayListener
+import io.islandbitcoin.foxy.network.RelaySocket
+
+/**
+ * The Foxy ID's inboxes: the Nostr keys the ID's words give, listened on
+ * (the `init(asks:…)` and `init(secret:…)` halves of Foxy/Nostr/NostrInbox.swift;
+ * a request's own throwaway key stays [NostrInbox]).
+ *
+ * Unlike a request's key, these are derived from the words on purpose: an ID is
+ * a name the person gives out, and lasts as long as it. So the relays are never
+ * asked for the delivery key itself, but for the keys the day moves it to
+ * (CashuID `dropTweak`), in REQs of exactly [ASK_KEYS] keys each, the real ones
+ * and fresh keys made for that REQ alone (real points, so nothing tells them
+ * apart), shuffled; at one relay picked at random, moving to the next only when
+ * that one fails, drops the socket, refuses a REQ, sends a NOTICE before every
+ * REQ has ended or goes quiet past [RELAY_DEADLINE_MS]. `open` answers true only
+ * once that relay has ended every REQ (EOSE). At most `mostOpen` REQs are open at
+ * once on the socket; each that ends is closed for the next while any wait.
+ *
+ * An inbox at every relay ([make] with `everyRelay`) is the ANY WALLET keys':
+ * `onEnded` once every relay it opened has ended every REQ or failed, and at
+ * least one ended them. [single] is the recovery key's: one key, unpadded, at
+ * every relay.
+ *
+ * Each REQ is read back page by page to its own `since`: a relay answers at most
+ * [LIMIT] wraps to one REQ, so a full page asks for the next, up to before its
+ * oldest wrap, at most `pages` in all.
+ *
+ * Made, opened, fed and closed on the main thread; the sockets' callbacks are
+ * posted there through `main`. The secrets are copies, wiped on [close].
+ */
+class IdInbox private constructor(
+    /** The REQs, in the order sent. Internal for a test. */
+    internal val asks: List<Ask>,
+    private val secrets: HashMap<String, ByteArray>,
+    private val whose: HashMap<String, Int>,
+    private val label: String,
+    private val pages: Int,
+    private val oneRelay: Boolean,
+    private val mostOpen: Int,
+    private val onPayment: (body: String) -> Unit,
+    private val connect: RelayConnect,
+    private val main: (Runnable) -> Unit,
+    private val after: (Long, () -> Unit) -> Unit,
+) {
+    companion object {
+        /** Every REQ of an ID's inbox names exactly this many keys: three days of sixteen. */
+        const val ASK_KEYS = 48
+
+        /** The most REQs an ID's inbox holds open at once at its one relay. */
+        const val MOST_OPEN_ASKS = 16
+
+        /** How many stored wraps one page asks a relay for. */
+        const val LIMIT = 500
+
+        /** How many opened wraps are remembered before the set is emptied. */
+        private const val SEEN_CAP = 4096
+
+        /** How long the one relay has to end its next REQ, or send the next wrap, before it is let go. */
+        const val RELAY_DEADLINE_MS = 30_000L
+
+        /** One REQ for gift wraps addressed to `pubkeys`, from `since`, and up to `until` for a page after the first. */
+        fun ask(subscription: String, pubkeys: List<ByteArray>, since: Long, until: Long?, limit: Int): String {
+            val keys = pubkeys.joinToString(",") { "\"" + Bytes.hex(it) + "\"" }
+            val upTo = if (until == null) "" else ",\"until\":$until"
+            return "[\"REQ\",\"$subscription\",{\"kinds\":[1059],\"#p\":[$keys],\"since\":$since$upTo,\"limit\":$limit}]"
+        }
+
+        private fun newSubscription(): String = Bytes.hex(NostrCrypto.newKey().copyOf(8))
+
+        /**
+         * An inbox of one REQ per [Wanted]: each names exactly [ASK_KEYS] keys, the
+         * real ones and then filler, shuffled; a REQ with no real key is all filler.
+         * At one relay picked at random, or at every relay with `everyRelay`. Null for
+         * no REQ, no real key at all, more than [ASK_KEYS] in one, or a secret that is
+         * not a key. The secrets are copied; the caller wipes its own.
+         */
+        fun make(
+            wanted: List<Wanted>,
+            label: String,
+            pages: Int = 1,
+            everyRelay: Boolean = false,
+            mostOpen: Int = Int.MAX_VALUE,
+            onPayment: (String) -> Unit,
+            connect: RelayConnect,
+            main: (Runnable) -> Unit,
+            after: (Long, () -> Unit) -> Unit,
+        ): IdInbox? = build(wanted, true, label, pages, !everyRelay, mostOpen, onPayment, connect, main, after)
+
+        /** The recovery key's inbox: one key, at every relay, from `since`. Null for a secret that is not a key. */
+        fun single(
+            secret: ByteArray,
+            since: Long,
+            label: String,
+            pages: Int = 1,
+            onPayment: (String) -> Unit,
+            connect: RelayConnect,
+            main: (Runnable) -> Unit,
+            after: (Long, () -> Unit) -> Unit,
+        ): IdInbox? = build(listOf(Wanted(listOf(secret), since)), false, label, pages, false, Int.MAX_VALUE, onPayment, connect, main, after)
+
+        private fun build(
+            wanted: List<Wanted>, pad: Boolean, label: String, pages: Int, oneRelay: Boolean, mostOpen: Int,
+            onPayment: (String) -> Unit, connect: RelayConnect, main: (Runnable) -> Unit, after: (Long, () -> Unit) -> Unit,
+        ): IdInbox? {
+            if (wanted.isEmpty() || wanted.none { it.secrets.isNotEmpty() } || wanted.any { it.secrets.size > ASK_KEYS }) return null
+            val held = HashMap<String, ByteArray>()
+            val byKey = HashMap<String, Int>()
+            val made = ArrayList<Ask>()
+            try {
+                for (one in wanted) {
+                    val keys = ArrayList<ByteArray>()
+                    for ((at, secret) in one.secrets.withIndex()) {
+                        if (secret.size != 32) throw NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_KEY)
+                        val p = NostrCrypto.publicKey(secret)
+                        held[Bytes.hex(p)] = secret.copyOf()
+                        one.whose.getOrNull(at)?.let { byKey[Bytes.hex(p)] = it }
+                        keys.add(p)
+                    }
+                    if (pad) {
+                        while (keys.size < ASK_KEYS) {
+                            val filler = NostrCrypto.newKey()
+                            keys.add(NostrCrypto.publicKey(filler))
+                            Bytes.wipe(filler)
+                        }
+                        keys.shuffle(java.security.SecureRandom())
+                    }
+                    made.add(Ask(newSubscription(), keys, one.since))
+                }
+            } catch (e: NostrCrypto.Failure) {
+                held.values.forEach { Bytes.wipe(it) }
+                return null
+            }
+            return IdInbox(made, held, byKey, label, maxOf(1, pages), oneRelay, maxOf(1, mostOpen), onPayment, connect, main, after)
+        }
+    }
+
+    /** What [make] is handed for one REQ: the real keys' secrets, its `since`, and whose each secret is (a Foxy ID's index). */
+    class Wanted(val secrets: List<ByteArray>, val since: Long, val whose: List<Int> = emptyList())
+
+    /** One REQ: its subscription, the keys it names in the order sent, and how far back it reaches. */
+    class Ask(val subscription: String, val pubkeys: List<ByteArray>, val since: Long)
+
+    /** A delivery and the index of the ID whose key its wrap opened with, in place of `onPayment`. */
+    var onPaymentFrom: ((body: String, index: Int) -> Unit)? = null
+
+    /** For a one-relay inbox: each REQ, by its place in [asks], once the relay listening has ended it. */
+    var onAskEnded: ((ask: Int) -> Unit)? = null
+
+    /** Called once: for an every-relay inbox when every relay it opened has ended every REQ or failed; for a one-relay inbox when its relay has. */
+    var onEnded: (() -> Unit)? = null
+
+    private var closed = false
+    private val seen = HashSet<String>()
+
+    /** The sockets, by the relay's place in this listen's list. */
+    private val sockets = HashMap<Int, RelaySocket>()
+
+    /** How many relays this inbox still has a socket to (a test). */
+    val relaysListening: Int get() = sockets.size
+
+    private var order: List<String> = emptyList()
+    private var tried = 0
+    private var answer: ((Boolean) -> Unit)? = null
+    private val finished = HashMap<Int, HashSet<Int>>()
+    private val sentAsks = HashMap<Int, Int>()
+    private var opened = 0
+    private val settled = HashSet<Int>()
+    private var endedAll = false
+
+    /** Which deadline is the live one: an older one that fires does nothing. */
+    private var deadline = 0
+
+    private class Paging(var count: Int = 0, var oldest: Long = Long.MAX_VALUE, var until: Long? = null, var asked: Int = 1)
+
+    private val paging = HashMap<Pair<Int, Int>, Paging>()
+
+    /**
+     * Ask the relays; `done(true)` once listening (for a one-relay inbox: once its
+     * relay has ended every REQ), `done(false)` when none will. A closed inbox's
+     * open is never answered after it closed. Main thread.
+     */
+    fun open(done: (Boolean) -> Unit) {
+        if (closed) return done(false)
+        val urls = NostrDelivery.relays(NostrInbox.RELAYS.take(NostrInbox.MOST_RELAYS))
+        if (urls.isEmpty()) return done(false)
+        if (oneRelay) {
+            order = urls.shuffled(java.security.SecureRandom())
+            tried = 0
+            answer = done
+            tryNextRelay()
+            return
+        }
+        var answered = false
+        var left = urls.size
+        val report: (Boolean) -> Unit = { ok ->
+            if (!closed) {
+                if (ok && !answered) {
+                    answered = true
+                    done(true)
+                } else if (!ok) {
+                    left--
+                    if (left == 0 && !answered) {
+                        answered = true
+                        done(false)
+                    }
+                }
+            }
+        }
+        opened = urls.size
+        for ((place, url) in urls.withIndex()) start(url, place, report)
+    }
+
+    /** The next relay of this listen's random order, on a circuit of its own; with none left, a listen still waiting hears none would. */
+    private fun tryNextRelay() {
+        if (closed) return
+        if (tried >= order.size) {
+            Log.line("[foxy] $label: no relay left to ask")
+            val waiting = answer
+            answer = null
+            waiting?.invoke(false)
+            return
+        }
+        val place = tried
+        tried++
+        finished.remove(place)
+        deadline++
+        start(order[place], place) { ok -> if (!closed && !ok) tryNextRelay() }
+    }
+
+    /** From now, [RELAY_DEADLINE_MS] for the relay at `place` to end its next REQ or send the next wrap, while the listen waits. */
+    private fun armDeadline(place: Int) {
+        val mine = ++deadline
+        after(RELAY_DEADLINE_MS) {
+            main(Runnable {
+                if (closed || mine != deadline || answer == null || sockets[place] == null) return@Runnable
+                Log.line("[foxy] $label: the relay did not end every REQ in time")
+                relayLost(place)
+            })
+        }
+    }
+
+    /** One relay: its socket, and every REQ on it (queued until the socket is up). `report` once, with whether it came up. */
+    private fun start(url: String, place: Int, report: (Boolean) -> Unit) {
+        var socket: RelaySocket? = null
+        var up = false
+        var reported = false
+        fun once(ok: Boolean) {
+            if (reported) return
+            reported = true
+            report(ok)
+        }
+        val listener = object : RelayListener {
+            override fun opened() {
+                main(Runnable {
+                    val s = socket
+                    if (closed || s == null || sockets[place] !== s) return@Runnable
+                    up = true
+                    if (oneRelay && answer != null) armDeadline(place)
+                    once(true)
+                })
+            }
+
+            override fun text(message: String) {
+                main(Runnable { if (sockets[place] === socket) took(message, place) })
+            }
+
+            override fun ended(why: String) {
+                main(Runnable {
+                    val s = socket
+                    if (closed || s == null || sockets[place] !== s) return@Runnable
+                    if (!up) {
+                        // given up for this listen, at once and once; the other relays go on
+                        Log.line("[foxy] $label: a relay would not take the ask ($why); left for this listen")
+                        drop(s, place)
+                        once(false)
+                    } else if (oneRelay) {
+                        relayLost(place)
+                    } else {
+                        drop(s, place)
+                    }
+                })
+            }
+        }
+        val made = connect(url, MintCircuit.label(null), listener)
+        if (made == null) {
+            if (!oneRelay) settled.add(place)
+            main(Runnable {
+                endedCheck()
+                once(false)
+            })
+            return
+        }
+        socket = made
+        sockets[place] = made
+        for (i in asks.indices) paging[place to i] = Paging()
+        val first = minOf(asks.size, mostOpen)
+        sentAsks[place] = first
+        for (i in 0 until first) made.send(ask(asks[i].subscription, asks[i].pubkeys, asks[i].since, null, LIMIT))
+    }
+
+    /** Let go of one relay's socket for the rest of this listen. */
+    private fun drop(socket: RelaySocket, place: Int) {
+        socket.close()
+        if (sockets[place] === socket) sockets.remove(place)
+        paging.keys.removeAll { it.first == place }
+        if (!oneRelay) {
+            settled.add(place)
+            endedCheck()
+        }
+    }
+
+    /** An every-relay inbox's `onEnded`, once every relay it opened has ended or failed and one has ended. */
+    private fun endedCheck() {
+        if (oneRelay || !endedAll || opened == 0 || settled.size < opened) return
+        val ended = onEnded ?: return
+        onEnded = null
+        ended()
+    }
+
+    /** The one relay was listening and is no longer (its socket ended, or it refused): let go, and the next one tried. */
+    private fun relayLost(place: Int) {
+        if (!oneRelay || closed) return
+        val socket = sockets[place] ?: return
+        Log.line("[foxy] $label: the relay stopped answering; trying another")
+        drop(socket, place)
+        tryNextRelay()
+    }
+
+    private fun send(place: Int, text: String) {
+        if (!closed) sockets[place]?.send(text)
+    }
+
+    /**
+     * The relay at `relay` said EOSE to the REQ at `index`: when the page it just
+     * sent was full and reached back no further than that REQ's `since`, the next
+     * page is asked for, up to before its oldest wrap (the same second once more,
+     * if a whole page sat in it), at most `pages` in all. True when one was asked.
+     */
+    private fun pageEnded(relay: Int, index: Int): Boolean {
+        val p = paging[relay to index] ?: return false
+        val full = p.count >= LIMIT
+        val oldest = p.oldest
+        val since = asks[index].since
+        p.count = 0
+        p.oldest = Long.MAX_VALUE
+        if (!full || p.asked >= pages || oldest == Long.MAX_VALUE || oldest <= since) return false
+        // a page whose wraps all sat in one second is asked past it, or the same page comes back for ever
+        val until = if (p.until?.let { oldest >= it } == true) oldest - 1 else oldest
+        if (until <= since) return false
+        p.until = until
+        p.asked++
+        send(relay, ask(asks[index].subscription, asks[index].pubkeys, since, until, LIMIT))
+        return true
+    }
+
+    /** While REQs wait their turn at `relay`, the one that just ended is closed and the next goes; the last ones sent stay open. */
+    private fun sendNextAsk(after: Int, relay: Int) {
+        val sent = sentAsks[relay] ?: asks.size
+        if (sent >= asks.size || sockets[relay] == null) return
+        sentAsks[relay] = sent + 1
+        val next = asks[sent]
+        send(relay, "[\"CLOSE\",\"${asks[after].subscription}\"]")
+        send(relay, ask(next.subscription, next.pubkeys, next.since, null, LIMIT))
+    }
+
+    /**
+     * One line from a relay. An EVENT for one of this inbox's subscriptions may be
+     * a delivery; an EOSE may ask for the next page, end a REQ and send the next;
+     * a CLOSED moves a one-relay inbox on, as a NOTICE does while it still waits
+     * for its REQs' ends; everything else is ignored. `relay`: the relay's place,
+     * -1 where no page is followed. Main thread.
+     */
+    fun took(text: String, relay: Int = -1) {
+        if (closed || text.length > NostrInbox.LARGEST_PAYMENT || text.toByteArray(Charsets.UTF_8).size > NostrInbox.LARGEST_PAYMENT) return
+        val parts = try {
+            Json.parse(text) as? List<*>
+        } catch (e: Json.Malformed) {
+            null
+        } ?: return
+        // a NOTICE while an ID's listen waits for its REQs' ends is a refusal (a relay over its limits says so)
+        if (parts.firstOrNull() == "NOTICE" && oneRelay && relay >= 0 && answer != null && sockets[relay] != null) {
+            Log.line("[foxy] $label: the relay sent a notice before ending every REQ; trying another")
+            relayLost(relay)
+            return
+        }
+        if (parts.size < 2) return
+        val sub = parts[1] as? String ?: return
+        val index = asks.indexOfFirst { it.subscription == sub }
+        if (index < 0) return
+        when (parts[0]) {
+            "EOSE" -> {
+                // an end for a REQ this relay was not sent yet is no end
+                if (relay >= 0 && index >= (sentAsks[relay] ?: asks.size)) return
+                val more = pages > 1 && relay >= 0 && pageEnded(relay, index)
+                if (relay < 0 || sockets[relay] == null) return
+                if (oneRelay && answer != null) armDeadline(relay)
+                if (more) return
+                if (!finished.getOrPut(relay) { HashSet() }.add(index)) return
+                if (oneRelay) onAskEnded?.invoke(index)
+                sendNextAsk(index, relay)
+                if (finished[relay]?.size != asks.size) return
+                if (oneRelay) {
+                    onEnded?.let {
+                        onEnded = null
+                        it()
+                    }
+                    answer?.let { waiting ->
+                        deadline++
+                        answer = null
+                        waiting(true)
+                    }
+                } else {
+                    endedAll = true
+                    settled.add(relay)
+                    endedCheck()
+                }
+                return
+            }
+            "CLOSED" -> {
+                if (relay >= 0) relayLost(relay)
+                return
+            }
+            "EVENT" -> {}
+            else -> return
+        }
+        // a wrap streaming in is the relay answering: the deadline starts again
+        if (oneRelay && relay >= 0 && answer != null && sockets[relay] != null) armDeadline(relay)
+        if (parts.size < 3) return
+        val wrap = NostrEvent.fromJson(parts[2]) ?: return
+        // counted for the page whether or not it opens: the relay's limit counts every wrap it sends
+        if (relay >= 0 && pages > 1) {
+            val p = paging.getOrPut(relay to index) { Paging() }
+            p.count++
+            p.oldest = minOf(p.oldest, wrap.createdAt)
+        }
+        /* Every relay sends the same wrap: one that has opened is not opened again. An id
+         * is remembered only once its wrap has opened and checked out, so a relay sending
+         * a wrap that only claims the id cannot make the genuine one drop as a copy. */
+        if (wrap.id.isEmpty() || wrap.id in seen) return
+        // the key the wrap names; an inbox of one key tries that key whatever it names
+        val named = wrap.tags.firstOrNull { it.size >= 2 && it[0] == "p" }?.get(1)?.lowercase()
+        val secret = named?.let { secrets[it] } ?: secrets.values.singleOrNull() ?: return
+        val rumor = NostrEvent.unwrap(wrap, secret) ?: return
+        if (seen.size >= SEEN_CAP) seen.clear()
+        seen.add(wrap.id)
+        Log.line("[foxy] $label: a payment arrived")
+        val from = onPaymentFrom
+        val who = named?.let { whose[it] }
+        if (from != null && who != null) from(rumor.content, who) else onPayment(rumor.content)
+    }
+
+    /**
+     * End the keys and the sockets. The relays keep whatever they were given;
+     * nothing here can take that back. Main thread.
+     */
+    fun close() {
+        if (closed) return
+        closed = true
+        sockets.values.forEach { it.close() }
+        sockets.clear()
+        answer = null
+        onEnded = null
+        onAskEnded = null
+        onPaymentFrom = null
+        deadline++
+        seen.clear()
+        whose.clear()
+        secrets.values.forEach { Bytes.wipe(it) }
+        secrets.clear()
+        Log.line("[foxy] $label closed")
+    }
+}

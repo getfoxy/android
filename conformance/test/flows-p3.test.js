@@ -66,7 +66,7 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
     await s.settle(800);
   });
   const p3 = CONTRACT.filter((e) => e.kind === 'action' && e.phase === 'P3').map((e) => e.name);
-  assert.equal(p3.length, 51);
+  assert.equal(p3.length, 59);
   // The page asks a card's owner key only inside a card session, which
   // opens with cardBegin: they are asked of a P3 host, as the page's card code asks them, by
   // the ENG-666 flows, and the session itself by the ENG-667 flows (both flows-card.test.js).
@@ -84,6 +84,10 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
   // And a text saved outside Foxy only from the full store's list of unclaimed tokens (stage 3): asked of a P3 host by
   // the flow 'P3 (Android, stage 3): a text saved outside Foxy' in flows-build26.test.js.
   afterAReturnOrForAWebsite.push('exportText');
+  // And the Foxy ID's eight only once a person shows their ID, pays one or restores: asked of a P3 host by the flow
+  // 'P3 (Android, Foxy ID)' in flows-build26.test.js.
+  afterAReturnOrForAWebsite.push('cashuIdPublic', 'cashuIdSign', 'cashuIdSignUnblinded', 'cashuIdTag', 'cashuIdEphemeral',
+    'cashuIdInboxOpen', 'cashuIdCopiesOpen', 'cashuIdInboxClose');
   assert.deepEqual(p3.filter((a) => !inACardSession.includes(a) && !IN_A_TAP_LINK.includes(a) && !IN_A_PAY_LINK.includes(a) && !betweenTwoPhones.includes(a)
     && !afterAReturnOrForAWebsite.includes(a) && !(s.host.asked.get(a) > 0)), [],
     'every other P3 action was asked of the P3 host');

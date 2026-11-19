@@ -37,6 +37,15 @@ onion connection in place of your IP address.
   or through a Tor onion address. Over Nostr the payment is encrypted to the
   other person (NIP-44 and NIP-59 gift wraps), so a relay sees an encrypted
   message. Over an onion address it travels inside Tor from end to end.
+- **Nostr relays, for your Foxy ID.** A Foxy ID is a name you give out so that
+  others can pay you, made from your twelve words. While Foxy is open it asks
+  one relay, picked at random and reached through Tor, for payments to it. It
+  never asks for the ID's own key: each day's sixteen keys are asked instead,
+  among keys made for nobody, so a relay cannot tell one day's asking
+  from another's by the keys. Anyone you gave the ID to can work those keys out,
+  and so can a relay that was given it. A request for "any wallet" is asked
+  for at every relay, a few seconds later, apart from the day's keys. After a
+  restore, Foxy also asks for the copies it sent itself of its own payments.
 - **The Tor network.** Tor relays and directory authorities, and when a direct
   connection to Tor fails, Tor bridges (obfs4) or Snowflake. These carry
   everything above. Snowflake reaches Tor through a content delivery network,

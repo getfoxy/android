@@ -13,6 +13,15 @@ the commit in `core/PIN` (and at `e35eacf7f9941f9a00b611d0a580d08d6defb426` befo
 | `card-gate-flows.json` (sha256 `f1527934…2edc046abf`, copied at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806`) | the page's own card taps, step by step: every yes the page asked for (`cardOwnerApprove`), every card session, the card's answers the owner key's rule reads (its key, its limits, its record, the owner's grant) and every owner's signature asked, with whether iOS's rule signs it; fourteen flows (WITHDRAW, RENEW, SWAP, RESET, TRANSFER and the rest, and ATTACKS) | the node suites run with `FOXY_GATE_RECORD` (`tests/flashcard-gate.js`), the rule's model in `tests/harness.js` (`cardGate`) held to the Swift by `FoxyTests/CardGateReplayTests.swift` |
 | `nip44.vectors.json` (sha256 `269ed0f6…3ce25040`, copied at `8df0bb19992cceda44d04e947bce211e1415975e`) | the NIP-44 reference vectors (paulmillr/nip44 `nip44.vectors.json`, the file and hash NIP-44 itself names): conversation keys, message keys, padding, encrypt/decrypt and the long messages, valid and invalid | paulmillr/nip44's own file, unchanged (its sha256 is the one NIP-44 names) |
 
+`cashu-id-vectors.json` comes from the iOS tree with the Foxy ID build
+(`tests/fixtures/cashu-id-vectors.json`, not yet at a commit `core/PIN` names),
+copied unchanged: NUT-28's own vectors (cashubtc/nuts tests/28-tests.md) and
+Foxy's, worked out by the iOS harness's BigInt arithmetic, which shares no code
+with libsecp256k1: the ID, delivery, paying and recovery keys of one phrase,
+several IDs' keys and strings, a one-time key both ways, the payer's tag, a
+payment's base, and the drop and ANY WALLET keys. `CashuIDTest` holds the
+Kotlin to every one, as `FoxyTests/CashuIDTests.swift` does.
+
 One file from the card's own repository, getfoxy/card at
 `88840aaea8b2c55ac1b6588d82818dfd2326008e`, `spec/vectors/owner.json`, copied
 unchanged as `card-owner-proofs.json` (sha256 `bfbac2d9…9db099fc`): an owner

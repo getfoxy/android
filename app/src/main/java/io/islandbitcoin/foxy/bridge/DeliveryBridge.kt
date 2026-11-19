@@ -9,6 +9,7 @@ import io.islandbitcoin.foxy.network.OnionPost
 import io.islandbitcoin.foxy.nostr.NostrAddress
 import io.islandbitcoin.foxy.nostr.NostrCrypto
 import io.islandbitcoin.foxy.nostr.NostrDelivery
+import io.islandbitcoin.foxy.nostr.RelayConnect
 
 /**
  * What the onion actions need from the rest of the app, passed in so the JVM
@@ -40,6 +41,12 @@ class DeliveryEnvironment(
      * reached ([NostrDelivery] with no way out), as on a phone without Tor.
      */
     val nostrSend: (payload: String, target: String, done: (NostrDelivery.Result) -> Unit) -> Unit = NO_RELAY,
+    /**
+     * A socket to one relay, for the Foxy ID's inboxes (CashuIdBridge): a WebSocket
+     * over Tor on the phone (RouteSocket), null when none can be opened. Unset,
+     * none can, as on a phone without Tor.
+     */
+    val relays: RelayConnect = { _, _, _ -> null },
 ) {
     companion object {
         /** No Tor: no address is made and no post leaves. What a host with nothing wired answers. */
