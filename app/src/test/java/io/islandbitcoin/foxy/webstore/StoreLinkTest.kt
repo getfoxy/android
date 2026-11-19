@@ -85,7 +85,7 @@ class StoreLinkTest {
         var ran = false
         onMain {
             link.storePut(batch(gen, 1, "foxy.cashu.swaps" to "[1]"))
-            link.arrive("mintRequest", "a", mapOf("w" to 1.0), { ran = true }, { fail("refused") })
+            link.arrive("mintRequest", "a", mapOf("w" to 1.0, "wg" to gen.toDouble()), { ran = true }, { fail("refused") })
         }
         assertFalse("the action ran before its write was durable", onMain { ran })
         assertEquals(listOf("mintRequest"), onMain { link.gate.heldNames })
@@ -104,7 +104,7 @@ class StoreLinkTest {
         var ran = false
         onMain {
             link.storePut(batch(gen, 1, "k" to "v"))
-            link.arrive("mintRequest", "a", mapOf("w" to 1.0), { ran = true }, { fail("refused") })
+            link.arrive("mintRequest", "a", mapOf("w" to 1.0, "wg" to gen.toDouble()), { ran = true }, { fail("refused") })
         }
         assertTrue("mode 1 held an action", onMain { ran })
         held.countDown()
@@ -125,7 +125,7 @@ class StoreLinkTest {
         var refused = false
         onMain {
             link.storePut(batch(gen, 1, "foxy.flashcard.taken" to "[signed]"))
-            link.arrive("mintRequest", "a", mapOf("w" to 1.0), { fail("sent while the write was not on disk") }, { refused = true })
+            link.arrive("mintRequest", "a", mapOf("w" to 1.0, "wg" to gen.toDouble()), { fail("sent while the write was not on disk") }, { refused = true })
         }
         until { refused }
         assertTrue(page.any { it.contains("FoxyStore._stalled($gen, true)") })
@@ -134,7 +134,7 @@ class StoreLinkTest {
         assertTrue(page.any { it.contains("FoxyStore._stalled($gen, false)") })
         assertEquals("the stalled batch was kept and landed", mapOf("foxy.flashcard.taken" to "[signed]"), rows(w))
         var ran = false
-        onMain { link.arrive("mintRequest", "b", mapOf("w" to 1.0), { ran = true }, { fail("refused after the commit") }) }
+        onMain { link.arrive("mintRequest", "b", mapOf("w" to 1.0, "wg" to gen.toDouble()), { ran = true }, { fail("refused after the commit") }) }
         assertTrue(ran)
     }
 
@@ -157,7 +157,7 @@ class StoreLinkTest {
             var refused = false
             onMain {
                 link.storePut(batch(gen1, 1, "foxy.cashu.swaps" to "[1]"))
-                link.arrive("mintRequest", "a", mapOf("w" to 1.0), { fail("sent before its write was on disk") }, { refused = true })
+                link.arrive("mintRequest", "a", mapOf("w" to 1.0, "wg" to gen1.toDouble()), { fail("sent before its write was on disk") }, { refused = true })
             }
             until { refused }
             assertTrue(link.stalledNow)
@@ -180,13 +180,13 @@ class StoreLinkTest {
                 assertTrue("the new page was not told the stall ended", page.drop(told).any { it.contains("FoxyStore._stalled($gen2, false)") })
                 assertFalse(link.stalledNow)
                 var ran = false
-                onMain { link.arrive("mintRequest", "b", mapOf("w" to 0.0), { ran = true }, { fail("refused after a commit landed") }) }
+                onMain { link.arrive("mintRequest", "b", mapOf("w" to 0.0, "wg" to gen2.toDouble()), { ran = true }, { fail("refused after a commit landed") }) }
                 assertTrue("a send with nothing of its own unwritten was not run once the store could save", ran)
             } else {
                 var refused2 = false
                 onMain {
                     link.storePut(batch(gen2, 1, "foxy.cashu.pending" to "[]"))
-                    link.arrive("mintRequest", "c", mapOf("w" to 1.0), { fail("sent while stalled") }, { refused2 = true })
+                    link.arrive("mintRequest", "c", mapOf("w" to 1.0, "wg" to gen2.toDouble()), { fail("sent while stalled") }, { refused2 = true })
                 }
                 until { refused2 }
                 stillFull.set(false)
@@ -201,6 +201,35 @@ class StoreLinkTest {
         }
     }
 
+    /**
+     * A gated action of a page that is no longer the one loaded is refused as it arrives, never held: its batches
+     * are no longer taken, and it must never run on the next page's commits.
+     */
+    @Test
+    fun anActionOfAnEarlierPageNeverRunsOnTheNextPagesCommits() {
+        val w = writer()
+        val link = onMain { StoreLink(StoreGate.Mode.TWO, w, {}) }
+        val gen1 = onMain { link.newPage() }
+        val held = hold(w)
+        onMain { link.storePut(batch(gen1, 1, "foxy.cashu.swaps" to "[1]")) }
+        // the page goes before its write is on disk, and the next one loads
+        onMain { link.pageGone() }
+        val gen2 = onMain { link.newPage() }
+        var refused = false
+        onMain {
+            link.arrive("mintRequest", "old", mapOf("w" to 1.0, "wg" to gen1.toDouble()), { fail("an earlier page's send ran") }, { refused = true })
+        }
+        assertTrue("refused as it arrived", onMain { refused })
+        assertEquals(0, onMain { link.gate.heldCount })
+        var ran = false
+        onMain {
+            link.storePut(batch(gen2, 1, "foxy.cashu.pending" to "[]"))
+            link.arrive("mintRequest", "new", mapOf("w" to 1.0, "wg" to gen2.toDouble()), { ran = true }, { fail("refused") })
+        }
+        held.countDown()
+        until { ran }
+    }
+
     /** A batch past a ceiling is broken: refused whole, and the page told. */
     @Test
     fun aBatchPastACeilingIsBroken() {
@@ -213,7 +242,7 @@ class StoreLinkTest {
         var refused = false
         onMain {
             link.storePut(batch(gen, 1, "k" to big))
-            link.arrive("tapSend", "a", mapOf("w" to 1.0), { fail("sent") }, { refused = true })
+            link.arrive("tapSend", "a", mapOf("w" to 1.0, "wg" to gen.toDouble()), { fail("sent") }, { refused = true })
         }
         until { refused }
         assertTrue(page.any { it.startsWith("window.FoxyStore && FoxyStore._down($gen, ") })
@@ -249,7 +278,7 @@ class StoreLinkTest {
         val gen = link.newPage()
         link.storePut(batch(gen, 1, "k" to "v"))
         var refused = false
-        link.arrive("inboxAnswer", "a", mapOf("w" to 1.0, "dl" to t + 5000), { fail("ran") }, { refused = true })
+        link.arrive("inboxAnswer", "a", mapOf("w" to 1.0, "wg" to gen.toDouble(), "dl" to t + 5000), { fail("ran") }, { refused = true })
         t += 4400; link.tick()
         assertFalse(refused)
         t += 100; link.tick()

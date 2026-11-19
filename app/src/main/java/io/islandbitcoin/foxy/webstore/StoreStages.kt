@@ -19,6 +19,8 @@ object StoreStages {
 
     /** The one line the later builds change. */
     const val BUILD = 1
+    /** The last stage any build of this one knows. A file or a hint past it was written by a newer build. */
+    const val LAST_STAGE = 3
 
     // the old store's own keys
 
@@ -51,12 +53,20 @@ object StoreStages {
         val follow: String? = null,
         val schemaKept: Boolean = false,
         val reserveKept: Boolean = false,
-        /** `foxy.seed.v1` or `foxy.seed.v1.toPhone` is there. */
+        /**
+         * `foxy.seed.v1` is there: words an older install kept in the page. The record of a move
+         * (`foxy.seed.v1.toPhone`) is not words, and does not count.
+         */
         val legacyWords: Boolean = false,
         /** It holds money or history (a pile, the log, words) under the wallet's own keys. */
         val money: Boolean = false,
         /** Nothing but the tombstone, the follow key and the check's mark is left. */
         val cleared: Boolean = false,
+        /**
+         * It holds money or history the file lacks: words, or a key of the wallet ([holdsMore]) whose value is not
+         * the file's. Read only of a good file.
+         */
+        val holdsMore: Boolean = false,
     )
 
     data class Found(
@@ -85,12 +95,19 @@ object StoreStages {
         val startedEmpty: Boolean = false,
         /** The file carries a seed tag. */
         val fileTagged: Boolean = false,
+        /** The file holds money or history: a pile with pieces in it, or the log ([holdsMoney]). */
+        val fileMoney: Boolean = false,
+        /** The wallet was erased (ERASE) since the last comparison: a file left holding money is not kept. */
+        val erased: Boolean = false,
     )
 
     data class Plan(
         /** "go", "wait" (back to the lock screen: nothing decided), "cannotOpen", or "stop" ([stop] says why). */
         val open: String = "go",
-        /** "damaged", "twoWallets", "seedChanged" or "seedUnknown". */
+        /**
+         * "damaged", "twoWallets", "seedChanged", "seedUnknown", or "newer" (a newer build wrote the file or its
+         * hint: no button, nothing changed).
+         */
         val stop: String? = null,
         /** Rename the bad file aside first. */
         val setAside: Boolean = false,
@@ -116,6 +133,11 @@ object StoreStages {
         val noFile: Boolean = false,
         val rollback: Boolean = false,
         val forgetCleared: Boolean = false,
+        /**
+         * At stage 1: a good file that holds money while the old store holds none (the old store lost) is set
+         * aside, kept and said, and a new file is filled from the old store. It is never corrected to empty.
+         */
+        val keptMoney: Boolean = false,
     )
 
     fun mode(reached: Int): Int = if (reached >= 3) 3 else if (reached == 2) 2 else 1
@@ -125,6 +147,29 @@ object StoreStages {
         if (!old.tombstone || old.follow == null) return 0
         return if (old.follow == GONE) 3 else 2
     }
+
+    /** Keys whose value says nothing of money or history: a difference in them is never something the file lacks. */
+    val NEVER_MORE: Set<String> = setOf(RESERVE_KEY, "foxy.price.last", "foxy.price.line", "foxy.intro.seen", "foxy.intro.day",
+        "foxy.mint.health")
+
+    /**
+     * Whether the old store holds money or history the file lacks: words, or a key of the wallet with a value (not
+     * empty) that is not the file's. `fileSums` are the file's sums by key ([NativeStore.sums]).
+     */
+    fun holdsMore(old: List<Pair<String, String>>, legacyWords: Boolean, fileSums: Map<String, ByteArray>): Boolean {
+        if (legacyWords) return true
+        for ((k, v) in old) {
+            if (OldStore.walletName(k) == null || k in NEVER_MORE || k in NativeStore.NEVER_COPIED || v in OldStore.EMPTY_VALUES) continue
+            val kb = StoreText.keyBytes(k) ?: continue
+            val fs = fileSums[k]
+            if (fs == null || !fs.contentEquals(StoreText.sum(kb, StoreText.encode(v)))) return true
+        }
+        return false
+    }
+
+    /** Whether rows hold money or history: a pile, the log, or words, with a value that is not empty. */
+    fun holdsMoney(rows: List<Pair<String, String>>): Boolean =
+        rows.any { OldStore.isMoney(it.first) && it.second !in OldStore.EMPTY_VALUES }
 
     /** Every launch decision. */
     fun decide(found: Found): Plan {
@@ -136,6 +181,10 @@ object StoreStages {
             }
             val fileMayBeTheTruth = f.old.tombstone || (f.hint ?: 0) >= 2
             return Plan(open = if (f.unreadableStreak >= UNREADABLE_BEFORE_MESSAGE && fileMayBeTheTruth) "cannotOpen" else "wait")
+        }
+        // a stage past the last this build knows: a newer build wrote it. Nothing is set aside or made, no button
+        if ((f.reached ?: 0) > LAST_STAGE || (f.hint ?: 0) > LAST_STAGE) {
+            return Plan(open = "stop", stop = "newer")
         }
         // a good file that says less than the phone has reached is not a new phone's: taken as a bad file of that stage
         if (f.file == FileState.GOOD && (f.reached ?: 0) <= 1) {
@@ -174,12 +223,15 @@ object StoreStages {
             return p.copy(open = "stop", stop = "seedChanged")
         }
         if (reached >= 2 && !f.old.tombstone) {
-            if (f.seedTag == "same") {
-                // Build 26's ERASE makes a new seed: the same seed means the old store was rolled back or replaced
-                p = p.copy(rollback = f.old.money)
-            } else if (f.old.money) {
+            /* An old store back without its tombstone that holds money or history the file lacks is never written
+             * over: the tombstone written again would let the next launch make it the file's spare (removing the rest)
+             * or clear it. The same seed does not make it a rollback: an older build's ERASE and the same words
+             * restored there give the same seed, and the money that build took is in the old store alone. */
+            if (f.old.holdsMore || (f.old.money && f.seedTag != "same")) {
                 return p.copy(open = "stop", stop = "twoWallets")
             }
+            // the same seed and nothing the file lacks: a rollback or a replaced old store, the file still the truth
+            if (f.seedTag == "same") p = p.copy(rollback = f.old.money)
             p = p.copy(rewriteTombstone = true)
             if (reached == 2) p = p.copy(spareStale = true)
             if (reached >= 3 && f.oldCleared) p = p.copy(forgetCleared = true)
@@ -193,7 +245,14 @@ object StoreStages {
         }
         p = p.copy(mode = mode(reached))
         return when (p.mode) {
-            1 -> p.copy(check = "today", compare = true, handover = handover(f, reached))
+            1 -> if (f.fileMoney && !f.old.money && !f.erased) {
+                /* The old store is the truth and holds no money or history, while the file does: the old store was
+                 * lost. The file is the one copy left, so it is kept, set aside, and a new file follows the old store,
+                 * as the build before the store runs on it. ERASE empties both, so after it nothing is kept. */
+                p.copy(check = "today", compare = true, setAside = true, newFile = true, keptMoney = true)
+            } else {
+                p.copy(check = "today", compare = true, handover = handover(f, reached))
+            }
             2 -> p.copy(check = "spare")
             else -> if (f.oldCleared && !p.forgetCleared) {
                 p.copy(check = "none")

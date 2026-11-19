@@ -130,6 +130,25 @@ class StoreSeedTagTest {
         assertEquals("none", tags.against(null))
     }
 
+    /**
+     * A store that reaches a phone with no seed and no note (the seed's storage stays behind): the file's seed is not
+     * on this phone, so "different", never "none", which would load the file and let a seed made now take its place.
+     * A phone with a seed and no note (an older build's) still says nothing: the first read decides.
+     */
+    @Test
+    fun noNoteAndNoSeedIsDifferent() {
+        val fileTag = tag(wordsA)
+        phone.stamp = StoreSeedTag.Stamp.NoSeed
+        phone.note = null
+        coldLaunch()
+        assertEquals("different", tags.against(fileTag))
+        assertEquals("none", tags.against(null))
+        phone.written()
+        assertEquals("an older build's phone, with its seed", "none", tags.against(fileTag))
+        phone.stamp = StoreSeedTag.Stamp.Unreadable
+        assertEquals("the storage will not say", "none", tags.against(fileTag))
+    }
+
     @Test
     fun aSeedReadMendsTheNoteAndFillsTheFile() {
         phone.written()

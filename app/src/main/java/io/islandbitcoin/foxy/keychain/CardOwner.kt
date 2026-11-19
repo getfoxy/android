@@ -156,11 +156,12 @@ object CardOwner {
         if (utf8Length(valueText) > 2 * MOST_VALUE_BYTES) return null
         val value = Bytes.fromHex(valueText) ?: return null
         if (!label.accepts(value)) return null
-        // set-card's refund index, where given: a whole number a lock key can be derived at (NUT13.swift `signRequest`)
+        // set-card's refund index, where given: a whole number inside the lock keys the wallet walks to find one of its own
+        // (P2PK.LAST_SCANNED, which the page's walk stops at too), so money a card sends back lands where the wallet looks
         var refundIndex: Long? = null
         if (body.containsKey("refundIndex")) {
             val n = body["refundIndex"] as? Double ?: return null
-            if (label != Label.SET_CARD || !n.isFinite() || n < 0 || n >= (1L shl 31).toDouble() || n != Math.floor(n)) return null
+            if (label != Label.SET_CARD || !n.isFinite() || n < 0 || n >= P2PK.LAST_SCANNED.toDouble() || n != Math.floor(n)) return null
             refundIndex = n.toLong()
         }
         return SignRequest(key, label, nonce, value, refundIndex)
@@ -201,8 +202,10 @@ object CardOwner {
      *  - set-card: the mint, and the units it may hold there (0 bitcoin, 1 dollars;
      *    none named is either). The key its money goes back to is checked against
      *    this phone's seed when it is signed (SeedActions.cardOwnerSign).
-     *  - set-limit: which figures the keeper set; every other figure in the value
-     *    must be what the card itself said in this tap ([Seen]).
+     *  - set-limit: which figures the keeper set, and which of them were set to no
+     *    limit ([off], 0 on the card); every other figure in the value must be what
+     *    the card itself said in this tap ([Seen]). A figure set and not named in
+     *    [off] is not 0, so a yes to a limit is never a yes to none (iOS a935dcbb).
      *  - [card]: the card it is for, where the page knows it; then no other.
      *  - [keep]: a move to another mint whose record is written at a later tap:
      *    kept on the phone until the card takes that record.
@@ -221,14 +224,16 @@ object CardOwner {
         val keep: Boolean,
         val at: Long,
         val lift: Boolean = false,
+        /** set-limit: the figures the keeper set to no limit, each one of [figures]; null for none. */
+        val off: List<Figure>? = null,
     ) {
-        fun copy(lift: Boolean = this.lift, at: Long = this.at): Approval = Approval(label, value, mint, units, figures, card, keep, at, lift)
+        fun copy(lift: Boolean = this.lift, at: Long = this.at): Approval = Approval(label, value, mint, units, figures, card, keep, at, lift, off)
 
         override fun equals(other: Any?): Boolean = other is Approval && label == other.label && same(value, other.value) &&
             same(mint, other.mint) && same(units, other.units) && figures == other.figures && same(card, other.card) &&
-            keep == other.keep && at == other.at && lift == other.lift
+            keep == other.keep && at == other.at && lift == other.lift && off == other.off
 
-        override fun hashCode(): Int = listOf(label, value?.contentHashCode(), mint?.contentHashCode(), card?.contentHashCode(), keep, at, lift).hashCode()
+        override fun hashCode(): Int = listOf(label, value?.contentHashCode(), mint?.contentHashCode(), card?.contentHashCode(), keep, at, lift, off).hashCode()
 
         override fun toString(): String = "Approval($label${if (lift) ", lift" else ""}${if (keep) ", kept" else ""})"
 
@@ -245,7 +250,7 @@ object CardOwner {
     private fun isTrue(value: Any?) = value == true
 
     /**
-     * cardOwnerApprove {label, value | mint, units, card?, keep? | figures, lift?}: the shape
+     * cardOwnerApprove {label, value | mint, units, card?, keep? | figures, off?, lift?}: the shape
      * each label's approval takes, and nothing else (NUT13.swift `approval`). Load is asked
      * nothing. `lift` (true, or absent) is taken with reset, set-card and set-limit, which with
      * it alone and no figures is the yes to a withdrawal's lift and no more. A key present
@@ -294,8 +299,11 @@ object CardOwner {
                 Approval(name, null, mint, units, null, card, keep, at, lift)
             }
             Label.SET_LIMIT -> {
-                // the lift alone: no figure the keeper sets
-                if (lift && !body.containsKey("figures")) return Approval(name, null, null, null, null, card, false, at, true)
+                // the lift alone: no figure the keeper sets, and none set to no limit
+                if (lift && !body.containsKey("figures")) {
+                    if (body.containsKey("off")) return null
+                    return Approval(name, null, null, null, null, card, false, at, true)
+                }
                 val list = body["figures"] as? List<*> ?: return null
                 if (list.isEmpty() || list.size > 3) return null
                 val figures = ArrayList<Figure>()
@@ -304,7 +312,20 @@ object CardOwner {
                     if (figure in figures) return null
                     figures.add(figure)
                 }
-                Approval(name, null, null, null, figures, card, false, at, lift)
+                // the figures set to no limit: each one of those set, named once (NUT13.swift `approval`, a935dcbb)
+                var off: List<Figure>? = null
+                if (body.containsKey("off")) {
+                    val names = body["off"] as? List<*> ?: return null
+                    if (names.size > figures.size) return null
+                    val none = ArrayList<Figure>()
+                    for (f in names) {
+                        val figure = (f as? String)?.let { Figure.of(it) } ?: return null
+                        if (figure !in figures || figure in none) return null
+                        none.add(figure)
+                    }
+                    off = none.ifEmpty { null }
+                }
+                Approval(name, null, null, null, figures, card, false, at, lift, off)
             }
             Label.LOAD -> null
         }
@@ -335,10 +356,16 @@ object CardOwner {
         var key: ByteArray? = null,
         /** A record signed in this tap against a move kept for this card: the move is done with when the card answers 9000 to it. */
         var moveSigned: ByteArray? = null,
+        /**
+         * The card's key, when it gave it in this tap, was one this phone had already seen take an owner: such a card is
+         * not set up again under the same key, so its saying it has no owner is not taken (iOS a935dcbb).
+         */
+        var setUpBefore: Boolean = false,
     ) {
-        fun copy(): Seen = Seen(limits, unit, mint, unowned, granted, key, moveSigned)
+        fun copy(): Seen = Seen(limits, unit, mint, unowned, granted, key, moveSigned, setUpBefore)
 
-        val isEmpty: Boolean get() = limits == null && unit == null && mint == null && !unowned && !granted && key == null && moveSigned == null
+        val isEmpty: Boolean get() = limits == null && unit == null && mint == null && !unowned && !granted && key == null &&
+            moveSigned == null && !setUpBefore
     }
 
     private fun u32(bytes: ByteArray, i: Int): Long =
@@ -486,7 +513,11 @@ object CardOwner {
                 // a yes to a lift is matched by a lift, and by nothing else
                 if (approval.lift) return isLift(request, seen)
                 val chosen = approval.figures.orEmpty().toSet()
-                figures(request.value).all { (f, n) -> f in chosen || seen.limits?.get(f) == n }
+                val off = approval.off.orEmpty().toSet()
+                figures(request.value).all { (f, n) ->
+                    // no limit only where the keeper set none, and a limit where they set one
+                    if (f in chosen) (n == 0L) == (f in off) else seen.limits?.get(f) == n
+                }
             }
             Label.LOAD -> false
         }
@@ -506,11 +537,19 @@ object CardOwner {
 
     private fun sameCard(a: ByteArray?, b: ByteArray?) = if (a == null || b == null) a == b else a.contentEquals(b)
 
+    /** The most card keys kept as having taken an owner ([keepSetUp]). */
+    const val MOST_SET_UP = 512
+
+    /** The card keys seen taking an owner, with `key` last, [MOST_SET_UP] at the most. */
+    fun keepSetUp(kept: List<ByteArray>, key: ByteArray): List<ByteArray> =
+        (kept.filter { !it.contentEquals(key) } + key).takeLast(MOST_SET_UP)
+
     /**
      * What signs with nobody asked, because it changes nothing the keeper chose:
      *  - a limit of card software 1.23 whose day's, one payment's and no-PIN figures are
      *    the card's own, said in this tap (the rate written before a top-up);
-     *  - a limit written in the tap that sets a card up, the card having said in it that it had no owner;
+     *  - a limit written in the tap that sets a card up, the card having said in it that it had no owner, and its
+     *    key being one this phone has never seen take an owner ([Seen.setUpBefore]);
      *  - a record at the card's own mint and unit, said in this tap: only its refund key
      *    changes, and that is checked to be this phone's (SeedActions.cardOwnerSign).
      */
@@ -518,7 +557,7 @@ object CardOwner {
         Label.SET_LIMIT -> {
             val limits = seen.limits
             when {
-                seen.unowned -> true
+                seen.unowned && !seen.setUpBefore -> true
                 request.value.size != 16 || limits == null -> false
                 else -> figures(request.value).all { (f, n) -> limits[f] == n }
             }
@@ -566,18 +605,22 @@ object CardOwner {
                 )
             } else {
                 val names = mapOf(Figure.DAY to "its daily limit", Figure.TAP to "its limit on one payment", Figure.NO_PIN to "its allowance without a PIN")
-                val chosen = approval.figures.orEmpty().mapNotNull { names[it] }
-                val named = list(chosen)
-                val sentence = named.take(1).uppercase() + named.drop(1)
-                Question(
-                    "Change this card's limits?",
-                    "$card $sentence change${if (chosen.size == 1) "s" else ""} to what was just set. The card pays that much without this phone.",
-                    "Change", false, "",
-                )
+                val off = approval.off.orEmpty()
+                val set = approval.figures.orEmpty().filter { it !in off }.mapNotNull { names[it] }
+                val none = approval.figures.orEmpty().filter { it in off }.mapNotNull { names[it] }
+                val said = ArrayList<String>()
+                if (set.isNotEmpty()) {
+                    said.add(capitalized(list(set)) + " change${if (set.size == 1) "s" else ""} to what was just set. The card pays that much without this phone.")
+                }
+                if (none.isNotEmpty()) {
+                    said.add(capitalized(list(none)) + " ${if (none.size == 1) "is" else "are"} taken off: no limit, so the card pays any amount there without this phone.")
+                }
+                Question("Change this card's limits?", (listOf(card) + said).joinToString(" "), "Change", false, "")
             }
+            // the PIN is never shown here: what this dialog can say of it is that it changes, and how many digits it has
             Label.CHANGE_PIN -> Question(
                 "Change this card's PIN?",
-                "$card Its PIN becomes the one just typed, and the old one stops working.",
+                "$card Its PIN becomes the ${approval.value?.size ?: 0}-digit PIN just typed on this phone, and the PIN it has now stops working.",
                 "Change PIN", true, "Change a card's PIN",
             )
             Label.SET_OWNER -> {
@@ -585,7 +628,7 @@ object CardOwner {
                 Question(
                     "Give this card to another wallet?",
                     "$card From then on it takes orders only from the wallet whose key begins " +
-                        "${shortHex(if (value.isEmpty()) value else value.copyOfRange(1, value.size), 8)}, and no longer from this phone.",
+                        "${groupedHex(if (value.isEmpty()) value else value.copyOfRange(1, value.size), OWNER_KEY_SHOWN)}, and no longer from this phone.",
                     "Give It Away", true, "Give a card to another wallet",
                 )
             }
@@ -630,6 +673,17 @@ object CardOwner {
 
     /** The first `count` hex characters of `bytes`, lowercase. */
     private fun shortHex(bytes: ByteArray, count: Int): String = Bytes.hex(bytes).take(count)
+
+    /**
+     * How many hex characters of a new owner key the question shows: 24, 96 bits, which no one can find a second key to
+     * match by trying keys, in six groups of four a person can read against the other wallet's.
+     */
+    const val OWNER_KEY_SHOWN = 24
+
+    /** The first `count` hex characters of `bytes`, lowercase, in groups of four. */
+    private fun groupedHex(bytes: ByteArray, count: Int): String = shortHex(bytes, count).chunked(4).joinToString(" ")
+
+    private fun capitalized(text: String): String = text.take(1).uppercase() + text.drop(1)
 
     // MARK: The key
 

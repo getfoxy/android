@@ -1,8 +1,8 @@
 # ANDROID-MAPPING.md: each iOS component, and what it becomes
 
-The iOS app (getfoxy/iOS `34b338a6681d0ee9dee97a2e5243cc33d2fcc806`, Build 26;
+The iOS app (getfoxy/iOS `a935dcbb6e2b8fc93639dd4522b212c6d7fbdb02`, after Build 26;
 the Kotlin app was written against `e35eacf` and `8df0bb1`, Build 15, whose
-native code is the same) is a WKWebView host around the page plus a Swift
+native code is the same, and caught up to Build 26 and then to this pin) is a WKWebView host around the page plus a Swift
 bridge. What Build 26 added that Android does not do yet is listed below,
 "Build 26: not on Android yet". The Android app is the same
 shape: a Kotlin host around an Android System WebView running `core/web`
@@ -145,7 +145,7 @@ and against a P3 host.
 | `Foxy/Bridge/FoxyBridge+Flashcard.swift` `handleCardSendMany`, `CardGate.batch` | a card's LOADs sent as batches of up to 16 | **Built (P3, stage 3).** `CardBridge.sendMany`, `CardGate.batch`/`batchAnswer`/`BATCH_MOST` |
 | `Foxy/Flashcard/CardLink.swift` `interrupted` | a sheet ended by the system, Foxy put away among it, says "the session was interrupted" | still "the session was cancelled" |
 | `Foxy/Flashcard/CardTapDelivery.swift` `Arrival` | on a first run, what opened Foxy (a card) kept for the end of the set-up and asked of the page (`_arrived`) | the card's tap goes to `_cardTapped` as before |
-| `Foxy/Keychain/CashuID.swift`, `Foxy/Bridge/FoxyBridge+CashuID.swift`, `NostrInbox.swift` (asks of many keys, one relay, pages), `Foxy/Debug/LogRedaction.swift` | the Foxy ID: its keys from the words (several IDs, one at each index), the one-time keys' signatures, the payer's tag, the throwaway keys' base, a shop's collection; its inbox on the day's sixteen drop keys of every ID asked and the ANY WALLET keys; a restore's copies; a Foxy ID, an nprofile and a Lightning address kept out of the log | **Built (P3, Foxy ID job)**, from the iOS tree with the Foxy ID build (not yet at a pinned commit): `keychain/CashuID.kt` (the paths for every index, NUT-28's blinding, the one-time key either parity, `sign`, `signUnblinded`, `tag`, `payBase`, `listenAsks`, the drop and ANY WALLET keys; every vector of iOS's `cashu-id-vectors.json` held in `CashuIDTest`), `SeedActions`' `cashuId*` and `SeedBridge`'s checks on the seed executor (the five key actions), `bridge/CashuIdBridge.kt` (`cashuIdInboxOpen` with `ids` or the older page's `days`, `cashuIdCopiesOpen`, `cashuIdInboxClose`, and the pushes `_cashuIdArrived(body, index)`, `_cashuIdHeard`, `_cashuIdAnyHeard`, `_cashuIdCopy`), `nostr/IdInbox.kt` (REQs of 48 keys at one relay picked at random, 16 open at a time, moving on at a failure, a CLOSED, an early NOTICE or 30 s of silence; the ANY WALLET keys at every relay; pages of 500 back to `since`, eight at most), and FieldLog's redaction of `foxyid1…`, `nprofile1…` and Lightning addresses. Every inbox ends when Foxy is put away and when the page goes. `cashuIdShop` is left as its stub's "Unknown action": the newer iOS tree no longer has it. Not run on a phone (DEVICE-TESTS.md, "The Foxy ID") |
+| `Foxy/Keychain/CashuID.swift`, `Foxy/Bridge/FoxyBridge+CashuID.swift`, `NostrInbox.swift` (asks of many keys, one relay, pages), `Foxy/Debug/LogRedaction.swift` | the Foxy ID: its keys from the words (several IDs, one at each index), the one-time keys' signatures, the payer's tag, the throwaway keys' base, a shop's collection; its inbox on the day's sixteen drop keys of every ID asked and the ANY WALLET keys; a restore's copies; a Foxy ID, an nprofile and a Lightning address kept out of the log | **Built (P3, Foxy ID job)**, from the iOS tree with the Foxy ID build (not yet at a pinned commit): `keychain/CashuID.kt` (the paths for every index, NUT-28's blinding, the one-time key either parity, `sign`, `signUnblinded`, `tag`, `payBase`, `listenAsks`, the drop and ANY WALLET keys; every vector of iOS's `cashu-id-vectors.json` held in `CashuIDTest`), `SeedActions`' `cashuId*` and `SeedBridge`'s checks on the seed executor (the five key actions), `bridge/CashuIdBridge.kt` (`cashuIdInboxOpen` with `ids` or the older page's `days`, `cashuIdCopiesOpen`, `cashuIdInboxClose`, and the pushes `_cashuIdArrived(body, index)`, `_cashuIdHeard`, `_cashuIdAnyHeard`, `_cashuIdCopy`), `nostr/IdInbox.kt` (REQs of 48 keys at one relay picked at random, 16 open at a time, moving on at a failure, a CLOSED, an early NOTICE or 30 s of silence; the ANY WALLET keys at every relay; pages of 500 back to `since`, eight at most), and FieldLog's redaction of `foxyid1…`, `nprofile1…` and Lightning addresses. Every inbox ends when Foxy is put away and when the page goes. `cashuIdShop` is gone, from the page and from iOS, at the pin. Not run on a phone (DEVICE-TESTS.md, "The Foxy ID") |
 | `Foxy/Bridge/FoxyBridge+Till.swift` | the till: a Nostr key per cashier code kept in the Keychain for the code's life, its inbox, a cashier's payment pushed | `tillKeyMake` answers "A key for the cashier code could not be made.", `tillInboxOpen` "0", the others "ok" |
 | `Foxy/Bridge/FoxyBridge+Tap.swift` `shaken`; `Foxy/Bluetooth/TapLink.swift`, `TapProtocol.swift` (`TapPlace`, `TapOutbox`) | a shake off the receive screen asks about the logs (`_shaken`); a receiver gives its place back to a payer who said nothing; a write batch taken only from the holder; the near threshold -35 dBm | none of these; Android's threshold stays -33 dBm until it is tuned on two phones |
 | `Foxy/Bridge/NativeSeedBridge.swift` `handleSeedMigrate` | an older page's words saved as the seed only after the alert and Face ID | `seedMigrate` writes with no question |
@@ -180,11 +180,20 @@ in `webstore/`: the file `noBackupFilesDir/FoxyStore/wallet.sqlite` on the
 platform's own SQLite, its three stages behind `StoreStages.BUILD` (1, as iOS
 ships), the launch's decisions, the gate on the bridge, and the stop screen.
 
-- **Asleep for the pinned page.** The store wakes only for a page whose
-  `index.html` loads `.store.js`. The build decides it once, from the page that
-  ships (`BuildConfig.PAGE_ASKS_STORE`), and the pinned Build 26 page does not:
-  with it there is no check page, no `.store.js`, no thread, no file, no note
-  and no new log line, and the app runs exactly as before (`StoreAsleepTest`).
+- **Asleep in this build.** The store wakes only for a page whose
+  `index.html` loads `.store.js` (`BuildConfig.PAGE_ASKS_STORE`, decided once
+  from the page that ships), and only in a build that wakes it
+  (`StoreHost.WAKES`). The pinned page asks; this build does not wake it, so
+  there is no check page, no `.store.js` (the asset loader answers it 404), no
+  thread, no file, no note and no new log line. The page's store object then
+  runs as plain localStorage, and the money stays in the WebView's localStorage
+  as on every earlier Android build (`StoreAsleepTest`;
+  `conformance/test/store-asleep.test.js`, which also starts the pinned page over
+  a wallet the Build 26 page funded). The store wakes with the native-only
+  design, a bring-in that checks each piece with the mint, once that has passed
+  on an iPhone: an Android phone cannot go back to an older build, so none is
+  moved before then. Even woken, this build's stage (`StoreStages.BUILD = 1`)
+  only copies: the WebView's store stays the truth.
 - **The launch** (`webstore/StoreHost.kt`, iOS `FoxyWebView.swift` `openStore`).
   A blank check page is loaded first, at the wallet's own address (the one
   URL a WebView of Foxy's ever loads), answered from memory instead of the
@@ -199,7 +208,18 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
   START EMPTY, `webstore/StoreStop.kt`, `web/StoreStopView.kt`). The main
   thread never waits; the launch's thread waits for it at most 20 s for the
   check page and 30 s for a script, and the request thread at most 30 s for
-  `.store.js`; each limit ends in a refusal the launch already handles.
+  `.store.js`; each limit ends in a refusal the launch already handles. The
+  file's open has 5 s on a phone whose old store is the truth (no hint of 2 or
+  more), then the session runs on the old store with no copy; a phone whose
+  file is, or may be, the truth waits for it up to 60 s. At stage 1 no file is
+  made with less than 64 MB free. A file or a hint at a stage past 3 is a
+  newer build's: its own stop, with no button and nothing changed. A stage 1
+  copy that holds money while the old store holds none is set aside and kept,
+  unless ERASE ran since the last comparison. An old store back without its
+  tombstone that holds money or history the file lacks stops the launch with
+  both kept. With no seed on the phone and no note, a tagged file's seed is
+  "different". The record of words moved to the phone
+  (`foxy.seed.v1.toPhone`) is not words.
 - **The gate** (`webstore/StoreGate.kt`, `StoreLink.kt`): `storePut` and the
   pushes, BRIDGE.md "The native store".
 - **The seed.** A note beside the vault's files, `foxy.store.seedtag` in
@@ -304,7 +324,7 @@ closed on Android by construction, not by a later fix:
    is the JS core's, and it is **already fixed at 5581c96** (and still at 8df0bb1): `payLnurl`
    refuses an invoice whose amount is not exactly the one asked, to the
    millisat, and one whose description hash does not match the metadata
-   (`Web/foxy-wallet.js:34134-34159`; iOS REVIEW.md row 64, `tests/run.js`).
+   (`Web/foxy-wallet.js:34742-34767`; iOS REVIEW.md row 64, `tests/run.js`).
    Android ships that code byte for byte (`tools/verify-core.sh`).
 3. **A failed Tor check left traffic flowing.** Android: there is no page-side
    switch to forget; `Route.available` is false unless Tor is running or the
@@ -313,8 +333,8 @@ closed on Android by construction, not by a later fix:
    falls back to direct. Conformance proves the page asks for nothing that
    needs a route while Tor is connecting or failed (`flows-p1-p2.test.js`).
 4. **Background pollers and the NUT-17 socket were not gated.** At 5581c96 (and 8df0bb1) the
-   page opens no socket (`Web/foxy-wallet.js:32162`) and its sweeps check
-   `routeOpen()` first (`Web/foxy-wallet.js:32469`); and native refuses every
+   page opens no socket (`Web/foxy-wallet.js:32718`) and its sweeps check
+   `routeOpen()` first (`Web/foxy-wallet.js:33025`); and native refuses every
    request without a route, shuts the door while the app is put away, and runs
    no background job. Android adds no `WorkManager`, alarm or foreground service.
 5. **Native price, chart and Tor-check requests had no tunnel precondition.**

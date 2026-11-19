@@ -23,10 +23,11 @@ const WEB = path.join(ROOT, 'core', 'web');
 const IOS = process.env.FOXY_IOS_REF || '';
 
 const PHASES = new Set(['P1', 'P2', 'P3', 'LATER', 'STORE']);
-/* Phase STORE: the native store's own doors (webstore/), served only to a page that asks for .store.js. The pinned
- * page never does, and the store was built in iOS after the pinned commit, so these entries carry no file:line to
- * hold to the pin: `after` names where iOS has them instead, and every check of the pinned page leaves them out. */
-const atPin = (e) => e.phase !== 'STORE';
+/* Phase STORE: the native store's own doors (webstore/). The pinned page asks for .store.js and posts storePut through
+ * Web/foxy-store.js, and iOS serves them at the pin, so these entries cite the pin like every other. This build keeps
+ * the store asleep (webstore/StoreHost.WAKES): no `.store.js` is served, the page's store object is plain localStorage,
+ * and none of these is ever posted or pushed (store-asleep.test.js). */
+const atPin = () => true;
 const KINDS = { 'page->native': new Set(['action', 'message']), 'native->page': new Set(['push', 'global', 'script', 'read']) };
 const FORMATS = new Set(['text', 'json', 'json-array', 'json-or-text', 'status-body', 'none']);
 
@@ -46,11 +47,8 @@ test('contract.json: an array of entries, each with what docs/BRIDGE.md promises
     assert.ok(FORMATS.has(e.reply.format), e.name + ': reply format ' + e.reply.format);
     if (e.reply.json) validateSchema(e.reply.json);
     if (e.reply.items && typeof e.reply.items === 'object') validateSchema(e.reply.items);
-    if (atPin(e)) assert.ok(Array.isArray(e.iosRef) && e.iosRef.length > 0, e.name + ' names where iOS does it');
-    else {
-      assert.deepEqual([e.iosRef, e.pageRef], [[], []], e.name + ': a STORE entry cites nothing at the pin');
-      assert.ok(typeof e.after === 'string' && e.after.length > 0, e.name + ': a STORE entry says where iOS has it');
-    }
+    assert.ok(Array.isArray(e.iosRef) && e.iosRef.length > 0, e.name + ' names where iOS does it');
+    assert.ok(!('after' in e), e.name + ': every entry cites the pin now, none points after it');
     if (e.kind === 'action') {
       assert.equal(e.payloadSchema.fields.action, 'string', e.name + ' carries action');
       assert.equal(e.payloadSchema.fields.id, 'string', e.name + ' carries id');
@@ -89,7 +87,7 @@ test('contract.json: every iOS file:line is real at the pinned commit', (t) => {
 function pageActions() {
   const found = new Map();
   const add = (name, where) => { if (!found.has(name)) found.set(name, where); };
-  for (const f of ['foxy-wallet.js', 'foxy-tor-gate.js', 'foxy-send-progress.js', 'foxy-receive-progress.js', 'foxy-move-progress.js', 'index.html']) {
+  for (const f of ['foxy-store.js', 'foxy-wallet.js', 'foxy-tor-gate.js', 'foxy-send-progress.js', 'foxy-receive-progress.js', 'foxy-move-progress.js', 'index.html']) {
     const src = fs.readFileSync(path.join(WEB, f), 'utf8');
     // tillAsk posts {action, id: the cashier code's id} (08d-till.js), the code's id standing for the request's
     for (const m of src.matchAll(/(?:bridgeAsk|nativeJson|bridgeSeed|tillAsk)\(\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
@@ -112,9 +110,8 @@ test('the page asks for nothing the contract does not list', () => {
 test('every action in the contract is one the page asks for, or says why not', () => {
   const asked = pageActions();
   const unasked = CONTRACT.filter((e) => e.kind === 'action' && atPin(e) && !asked.has(e.name)).map((e) => e.name);
-  // and the store's own, which the pinned page never posts
-  assert.deepEqual(CONTRACT.filter((e) => e.kind === 'action' && !atPin(e)).map((e) => e.name), ['storePut']);
-  assert.ok(!asked.has('storePut'), 'the pinned page never posts storePut');
+  // the store's own batch is posted by the page's store object, only when native gave it a store (Web/foxy-store.js)
+  assert.equal(asked.get('storePut'), 'foxy-store.js', 'storePut is the store object\'s alone');
   // isDebug: served by iOS, asked by nobody at the pinned commit (the page reads window.FOXY_DEBUG)
   assert.deepEqual(unasked, ['isDebug']);
   for (const name of unasked) assert.deepEqual(CONTRACT.find((e) => e.name === name).pageRef, [], name + ' has no caller to cite');
@@ -122,9 +119,10 @@ test('every action in the contract is one the page asks for, or says why not', (
 
 test('the two actionless messages are the ones the shipped page posts', () => {
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
-  assert.match(html, /postMessage\(\{ haptic: kind \}\)/);
-  assert.match(html, /postMessage\(\{ haptic: 'pulse' \}\)/);
-  assert.match(html, /bridge\.foxy\.postMessage\(payload\)/);
+  // through the page's store object, the one place a message is posted (Web/foxy-store.js `post`)
+  assert.match(html, /FoxyStore\.post\(\{ haptic: kind \}\)/);
+  assert.match(html, /FoxyStore\.post\(\{ haptic: 'pulse' \}\)/);
+  assert.match(html, /FoxyStore\.post\(payload\)/);
   assert.deepEqual(CONTRACT.filter((e) => e.kind === 'message').map((e) => e.name).sort(), ['haptic', 'username']);
 });
 
@@ -132,6 +130,7 @@ test('every push the contract names is defined by the shipped page', () => {
   const wallet = fs.readFileSync(path.join(WEB, 'foxy-wallet.js'), 'utf8');
   const gate = fs.readFileSync(path.join(WEB, 'foxy-tor-gate.js'), 'utf8');
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+  const store = fs.readFileSync(path.join(WEB, 'foxy-store.js'), 'utf8');
   // Pushes the app puts on the wallet at boot rather than the wallet declaring them
   // (build/app/06-wallet-boot-and-restore.js), each with the assignment index.html ships.
   const SET_BY_APP = {
@@ -142,6 +141,11 @@ test('every push the contract names is defined by the shipped page', () => {
     if (e.name in SET_BY_APP) {
       assert.match(html, SET_BY_APP[e.name], e.name + ' is put on FoxyWallet by the app in index.html');
       assert.ok(!new RegExp('\\n    ' + e.name + ': ').test(wallet), e.name + ' is not also a member in foxy-wallet.js: take it off SET_BY_APP');
+      continue;
+    }
+    // the store's pushes are its page object's (Web/foxy-store.js), not the wallet's
+    if (e.phase === 'STORE') {
+      assert.ok(new RegExp('\\n    ' + e.name + ': ').test(store), e.name + ' is a FoxyStore member in foxy-store.js');
       continue;
     }
     assert.ok(new RegExp('\\n    ' + e.name + ': ').test(wallet), e.name + ' is a FoxyWallet member in foxy-wallet.js');

@@ -22,6 +22,25 @@ fun interface OldStore {
         /** iOS's mark of its own WebKit check (WebStore.markKey). Android never writes it; it is hidden as there. */
         const val MARK_KEY = "foxy-store-mark"
 
+        /**
+         * Words an older install kept in the page. Of the keys never copied, only this one is words: the other is the
+         * record of their move to the phone, kept for good once the move is answered.
+         */
+        const val WORDS_KEY = "foxy.seed.v1"
+
+        /** Written on every launch, or records of a one-time move: not the wallet (WebStore.notTheWallet). */
+        val NOT_THE_WALLET: Set<String> = setOf("foxy.schema", "foxy.counter.v1.sentToPhone", "foxy.seed.v1.toPhone")
+
+        /** Values that hold nothing (WebStore.emptyValues). */
+        val EMPTY_VALUES: Set<String> = setOf("", "[]", "{}", "null", "\"\"", "0")
+
+        /** The key's name in the wallet, `flash.` read as the `foxy.` the page renames it to; null for a key that is not the wallet's. */
+        fun walletName(key: String): String? {
+            val name = if (key.startsWith("flash.")) "foxy." + key.removePrefix("flash.") else key
+            if (!name.startsWith("foxy.") || name in NOT_THE_WALLET) return null
+            return name
+        }
+
         /** The arguments the store scripts take: the check's mark key and the store's own keys. */
         fun arguments(): Map<String, Any?> = linkedMapOf(
             "markKey" to MARK_KEY,
@@ -32,6 +51,7 @@ fun interface OldStore {
             "reserveKeptKey" to StoreStages.RESERVE_KEPT_KEY,
             "followKey" to StoreStages.FOLLOW_KEY,
             "legacyKeys" to NativeStore.NEVER_COPIED.sorted(),
+            "wordsKey" to WORDS_KEY,
             "live" to StoreStages.LIVE,
             "gone" to StoreStages.GONE,
             "keptSchema" to null,
@@ -110,7 +130,8 @@ fun interface OldStore {
          * Every item of the old store as the wallet sees it: without the check's
          * mark and the store's own keys, and with the wallet's schema and reserve
          * read from their kept names while the tombstone stands. The words an old
-         * install kept are never returned, only said to be there.
+         * install kept are never returned, only said to be there (`wordsKey`; the
+         * record of their move is never returned and says nothing).
          */
         const val EXPORT = """
 var tomb = localStorage.getItem(tombstoneKey) === tombstone;
@@ -122,7 +143,7 @@ for (var i = 0; i < localStorage.length; i++) {
   if (own[k] === 1) continue;
   if (tomb && k === tombstoneKey) continue;
   if (tomb && k === reserveKey) continue;
-  if (legacy.has(k)) { words = true; continue; }
+  if (legacy.has(k)) { if (k === wordsKey) words = true; continue; }
   left++;
   items.push([k, localStorage.getItem(k)]);
 }

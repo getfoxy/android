@@ -15,6 +15,16 @@ interface PageHost {
     /** evaluateJavascript in the page's main frame; a no-op once the WebView is destroyed. */
     fun evaluate(js: String)
 
+    /**
+     * evaluateJavascript with its result, as JSON text (WebHost). A host that
+     * cannot read one evaluates and answers "true", so what waits on the answer
+     * runs once rather than again on every call.
+     */
+    fun read(js: String, answer: (String?) -> Unit) {
+        evaluate(js)
+        answer("true")
+    }
+
     /** The page has the screen covered: the splash can come down. */
     fun covered()
 
@@ -147,7 +157,9 @@ interface PageHost {
  *
  * With the native store awake for a page that asks for it ([store]), every
  * action but `storePut` passes the store's gate on its way to its handler
- * (webstore/StoreGate, S38); with none, every action runs as before.
+ * (webstore/StoreGate, S38); with none, every action runs as before, unless
+ * the store's session was stopped with its page still up ([storeShut]): then a
+ * gated action is refused until the next page is loaded.
  */
 class FoxyBridge(
     private val host: PageHost,
@@ -254,6 +266,12 @@ class FoxyBridge(
      */
     var store: io.islandbitcoin.foxy.webstore.StoreLink? = null
 
+    /**
+     * The store's session was stopped with its page still up, and [store] taken away: until the next page is loaded
+     * a gated action is refused (StoreGate.runsWithoutStore), never run with no gate. Main thread.
+     */
+    var storeShut = false
+
     /** Whether a card session is open (the tests). */
     val cardSessionOpen: Boolean get() = cards.open
 
@@ -308,6 +326,8 @@ class FoxyBridge(
      * and [tapAway]. Main thread.
      */
     fun pageGone() {
+        // the next page has not been given the route yet (NetBridge.tellPageTheRoute)
+        net.pageStarted()
         platform.pageGone()
         tap.pageGone()
         seeds.closeScreens()
@@ -326,7 +346,11 @@ class FoxyBridge(
      * which keeps this bridge): the card yeses given to the page before go
      * (CardOwnerGate.pageStarted). Main thread.
      */
-    fun pageStarted() = cardGate.pageStarted()
+    fun pageStarted() {
+        cardGate.pageStarted()
+        // and a reload is a page that has not been given the route yet
+        net.pageStarted()
+    }
 
     /** Foxy's page left the screen (the activity stopped): nothing is advertised while it is away (ENG-670). Main thread. */
     fun tapAway() = tap.away()
@@ -344,6 +368,8 @@ class FoxyBridge(
     val handlers: Map<String, (id: String, body: Map<String, Any?>) -> Unit> = buildMap {
         put("covered") { id, _ ->
             host.post { host.covered() }
+            // and the route, once a page, for a page that started after it last changed
+            net.tellPageTheRoute()
             resolve(id, "ok", null)
         }
         put("awake") { id, body ->
@@ -454,8 +480,11 @@ class FoxyBridge(
                 val run = { handlers.getValue(d.action)(d.id, d.body) }
                 // through the store's gate: held until the writes made before it are durable (StoreGate)
                 val gate = store
-                if (gate == null || d.action in STORE_ACTIONS) run()
-                else gate.arrive(d.action, d.id, d.body, run) { resolve(d.id, null, io.islandbitcoin.foxy.webstore.StoreGate.REFUSAL) }
+                val refuse = { resolve(d.id, null, io.islandbitcoin.foxy.webstore.StoreGate.REFUSAL) }
+                if (d.action in STORE_ACTIONS) run()
+                else if (gate == null) {
+                    if (io.islandbitcoin.foxy.webstore.StoreGate.runsWithoutStore(d.action, storeShut)) run() else refuse()
+                } else gate.arrive(d.action, d.id, d.body, run, refuse)
             }
         }
     }

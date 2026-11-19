@@ -579,4 +579,110 @@ class CardOwnerGateTest {
         gate.again()
         assertFalse(gate.otherApplet)
     }
+
+    /** A GET_INFO answer of a card with no owner (byte 16 zero), with a day's limit of 1000. */
+    private fun CardOwnerGate.sawUnowned() {
+        val info = ByteArray(51)
+        info[0] = 1
+        info[1] = 23
+        info[6] = 15
+        u32(1000).copyInto(info, 12)
+        saw(byteArrayOf(0xB0.toByte(), 0x01, 0x03, 0x00, 0x00), info + ok)
+    }
+
+    private fun CardOwnerGate.sawKeyOf(k: ByteArray) = saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), k + ok)
+
+    /** SET_OWNER answered 9000: the card took an owner. */
+    private fun CardOwnerGate.sawOwnerTaken() = saw(byteArrayOf(0xB0.toByte(), 0x43, 0x00, 0x00, 0x41, 0x04) + ByteArray(64) { 0x55 }, ok)
+
+    /**
+     * "No owner" is taken only from a card whose key this phone has never seen take an owner. A card set up here (its
+     * limits signed in the set-up tap, before or after SET_OWNER) is kept as one that has; a card that later gives that
+     * key and says it has no owner gets nothing signed unasked. A card this phone has never seen still sets up
+     * (BridgeTests testNoOwnerIsTakenOnlyFromACardNeverSetUpHere, iOS a935dcbb).
+     */
+    @Test
+    fun noOwnerIsTakenOnlyFromACardNeverSetUpHere() {
+        val wide = limit(0, 0xFFFF_FFFFL, 0xFFFF_FFFFL)
+        // an older card's set-up: no owner, then SET_OWNER, then its first limits with the owner key, in one tap
+        gate.sessionBegan()
+        gate.sawKeyOf(key)
+        gate.sawUnowned()
+        gate.sawOwnerTaken()
+        gate.sawKeyOf(key)
+        assertTrue("the set-up's own limits", gate.allows(limit(0, 500, 100)))
+        gate.sessionEnded()
+        assertTrue(gate.setUpBefore(key))
+        // later, something gives that card's key and says it has no owner
+        gate.sessionBegan()
+        gate.sawKeyOf(key)
+        gate.sawUnowned()
+        assertFalse("a card that took an owner here is not set up again under its key", gate.allows(wide))
+        gate.sessionEnded()
+        // a newer card's set-up, limits signed while it has no owner and before SET_OWNER: kept from the signature
+        val other = Bytes.fromHex("03" + "11".repeat(32))!!
+        val first = CardOwner.SignRequest(other, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, byteArrayOf(0, 0, 1, 0))
+        gate.sessionBegan()
+        gate.sawKeyOf(other)
+        gate.sawUnowned()
+        assertTrue("a card never seen here, being set up", gate.allows(first))
+        assertTrue("and again in the same tap", gate.allows(first))
+        gate.sessionEnded()
+        assertTrue(gate.setUpBefore(other))
+        gate.sessionBegan()
+        gate.sawKeyOf(other)
+        gate.sawUnowned()
+        assertFalse("and not in a later tap", gate.allows(first))
+        gate.sessionEnded()
+        // a newer card takes its owner with no limit signed at all (SET_OWNER answered 9000): kept from that answer alone
+        val fourth = Bytes.fromHex("03" + "44".repeat(32))!!
+        gate.sessionBegan()
+        gate.sawKeyOf(fourth)
+        gate.sawUnowned()
+        gate.sawOwnerTaken()
+        gate.sessionEnded()
+        assertTrue(gate.setUpBefore(fourth))
+        gate.sessionBegan()
+        gate.sawKeyOf(fourth)
+        gate.sawUnowned()
+        assertFalse(
+            "a card that took its owner here, saying it has none",
+            gate.allows(CardOwner.SignRequest(fourth, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, byteArrayOf(0, 0, 1, 0))),
+        )
+        gate.sessionEnded()
+        // kept on the phone: a gate made again over the same files knows them
+        val again = CardOwnerGate(kept) { now }
+        assertTrue(again.setUpBefore(key) && again.setUpBefore(other) && again.setUpBefore(fourth))
+    }
+
+    /** A set-up whose card cannot be noted on the phone signs nothing unasked: the next "no owner" from it could not be told apart. */
+    @Test
+    fun aSetUpThatCannotBeNotedSignsNothing() {
+        val third = Bytes.fromHex("02" + "33".repeat(32))!!
+        val stuck = object : CardKept {
+            val files = HashMap<String, String>()
+            override fun read(name: String): String? = files[name]
+            override fun write(name: String, text: String?): Boolean {
+                if (name == CardKept.SETUP) return false
+                if (text == null) files.remove(name) else files[name] = text
+                return true
+            }
+        }
+        val g = CardOwnerGate(stuck) { now }
+        g.sessionBegan()
+        g.sawKeyOf(third)
+        g.sawUnowned()
+        assertFalse(g.allows(CardOwner.SignRequest(third, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, byteArrayOf(0, 0, 1, 0))))
+        // the real files: the list is a file of its own beside the moves and lifts, read back as written
+        val dir = TestSupport.tempDir("card-setup")
+        val files = CardKept.Files(dir)
+        val g2 = CardOwnerGate(files) { now }
+        g2.sessionBegan()
+        g2.sawKeyOf(third)
+        g2.sawUnowned()
+        g2.sawOwnerTaken()
+        g2.sessionEnded()
+        assertTrue(java.io.File(dir, CardKept.SETUP + ".json").isFile)
+        assertTrue(CardOwnerGate(CardKept.Files(dir)) { now }.setUpBefore(third))
+    }
 }

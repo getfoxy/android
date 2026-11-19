@@ -588,6 +588,27 @@ class SeedActionsTest {
         assertEquals("refused before the seed is read", reads, vault.reads)
     }
 
+    /**
+     * A record's refund key must be at an index the wallet walks for its own lock keys (P2PK.LAST_SCANNED): this phone's
+     * own key past it is a key the wallet would never find again, and is not signed (SeedActionsTests
+     * testARefundKeyPastTheWalkIsNotSigned, iOS a935dcbb).
+     */
+    @Test
+    fun aRefundKeyPastTheWalkIsNotSigned() {
+        vault.words = TestSupport.ABANDON_ABOUT
+        val seed = NUT13.seed(TestSupport.ABANDON_ABOUT)
+        fun record(index: Long) = CardOwner.SignRequest(cardKeyBytes, CardOwner.Label.SET_CARD, nonceBytes,
+            bytes("01" + Bytes.hex(P2PK.publicKeys(seed, index, 1).single()) + "04" + "33".repeat(64) + "03" + "6d6d6d"), index)
+        assertNull("the last index walked", run(SeedActions.cardOwnerSign(record(P2PK.LAST_SCANNED - 1), env)).error)
+        for (index in listOf(P2PK.LAST_SCANNED, 2_000_000_000L)) {
+            val before = vault.reads
+            val reply = run(SeedActions.cardOwnerSign(record(index), env))
+            assertNull("$index", reply.text)
+            assertEquals("$index", CardOwner.DECLINED, reply.error)
+            assertEquals("declined before the seed is read", before, vault.reads)
+        }
+    }
+
     @Test
     fun theOwnerAnswersHoldNeitherTheWordsNorTheSeedNorTheKey() {
         vault.words = TestSupport.ABANDON_ABOUT

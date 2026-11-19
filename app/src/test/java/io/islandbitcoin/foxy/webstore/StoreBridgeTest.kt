@@ -96,7 +96,7 @@ class StoreBridgeTest {
         val held = CountDownLatch(1)
         w.onThread { held.await(5, TimeUnit.SECONDS) }
         send("""{"action":"storePut","id":"s$gen.1","gen":$gen,"seq":1,"ops":[["foxy.cashu.swaps","[1]"]]}""")
-        send("""{"action":"copy","id":"c","text":"cashuB","w":1}""")
+        send("""{"action":"copy","id":"c","text":"cashuB","w":1,"wg":$gen}""")
         // free, but behind a held action: first in, first out; the log line and a haptic never wait
         send("""{"action":"scan","id":"s","prompt":"x"}""")
         send("""{"action":"log","id":"l","text":"line"}""")
@@ -117,6 +117,37 @@ class StoreBridgeTest {
         // a gated message with no w cannot be placed after any write: refused before sending
         send("""{"action":"nostrSend","id":"n","payload":"x"}""")
         assertEquals(listOf(Triple("n", null, StoreGate.REFUSAL)), replies())
+    }
+
+    /**
+     * A session stopped with its page still up takes the store away: until the next page is loaded a gated action is
+     * refused and answered, never run with no gate, and a free one runs.
+     */
+    @Test
+    fun aStoppedSessionRefusesGatedActionsUntilTheNextPage() {
+        val (k, _) = link(StoreGate.Mode.TWO)
+        onMain { k.newPage() }
+        onMain { bridge.store = null; bridge.storeShut = true }
+        send("""{"action":"copy","id":"c","text":"cashuB","w":0,"wg":1}""")
+        send("""{"action":"tapSend","id":"t","w":0,"wg":1}""")
+        send("""{"action":"isDebug","id":"d"}""")
+        assertEquals(listOf(Triple("c", null, StoreGate.REFUSAL), Triple("t", null, StoreGate.REFUSAL), Triple("d", "no", null)), replies())
+        // the next page: no store (a session without the file), every action as before
+        onMain { bridge.storeShut = false }
+        send("""{"action":"copy","id":"c2","text":"cashuB"}""")
+        assertEquals(Triple("c2", "ok", null), replies().last())
+    }
+
+    /** A gated message of an earlier page, through the bridge: refused as it arrives, and the new page's own runs. */
+    @Test
+    fun aGatedMessageOfAnEarlierPageIsRefused() {
+        val (k, _) = link(StoreGate.Mode.THREE)
+        val gen1 = onMain { k.newPage() }
+        val gen2 = onMain { k.newPage() }
+        send("""{"action":"copy","id":"old","text":"cashuB","w":0,"wg":$gen1}""")
+        send("""{"action":"copy","id":"none","text":"cashuB","w":0}""")
+        send("""{"action":"copy","id":"new","text":"cashuB","w":0,"wg":$gen2}""")
+        assertEquals(listOf(Triple("old", null, StoreGate.REFUSAL), Triple("none", null, StoreGate.REFUSAL), Triple("new", "ok", null)), replies())
     }
 
     @Test
@@ -143,7 +174,7 @@ class StoreBridgeTest {
         val held = CountDownLatch(1)
         w.onThread { held.await(5, TimeUnit.SECONDS) }
         send("""{"action":"storePut","id":"s$gen.1","gen":$gen,"seq":1,"ops":[["k","v"]]}""")
-        send("""{"action":"copy","id":"c","text":"cashuB","w":1}""")
+        send("""{"action":"copy","id":"c","text":"cashuB","w":1,"wg":$gen}""")
         onMain { bridge.pageGone() }
         assertEquals(0, onMain { k.gate.heldCount })
         held.countDown()

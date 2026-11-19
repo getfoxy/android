@@ -88,6 +88,12 @@ class SeedBridge(
         /** Another card question is still up (NativeSeedBridge.swift `cardOwnerBusy`). */
         const val CARD_OWNER_BUSY = "Another change to a card is still waiting for an answer. Nothing was changed."
 
+        /** A card question asked in the dialog alone, refused for a while after a no (NativeSeedBridge.swift `cardOwnerPaused`). */
+        const val CARD_OWNER_PAUSED = "A change to a card was just turned down. Try again in a moment. Nothing was changed."
+
+        /** After a card question answered no (or not at all), one asked in the dialog alone is refused this long (`cardOwnerPause`). */
+        const val CARD_OWNER_PAUSE_MS = 10_000L
+
         const val BUSY_SCREEN = "a seed screen is already open"
         const val PAUSED = "try again in a moment"
         const val NO_PRESENTER = "Nothing to present the screen from."
@@ -366,6 +372,9 @@ class SeedBridge(
      */
     private val showPause = RetryPause(SHOW_PAUSE_MS)
 
+    /** After a card question answered no: one asked in the dialog alone waits (NativeSeedBridge.swift `cardOwnerPause`). Main thread. */
+    private val cardOwnerPause = RetryPause(CARD_OWNER_PAUSE_MS)
+
     /** The seed screens, one at a time, none while a native question is up. Main thread. */
     private val screens = ScreenQueue({ host?.alertShowing() ?: false }, { ms, r -> host?.later(ms) { r() } })
 
@@ -512,7 +521,8 @@ class SeedBridge(
      * (CardOwner.approval for what each label names). The phone's own dialog, its words
      * built from what the approval holds (CardOwner.question); then, for set-owner,
      * set-card, change-pin and reset, the screen lock asked fresh (a prompt of its own,
-     * never the seed's key already opened); set-limit asks the dialog alone. One question
+     * never the seed's key already opened); set-limit asks the dialog alone, and so is not
+     * asked for 10 seconds after any card question was answered no. One question
      * at a time, and no answer in 50 seconds is a no. A yes lasts for the next card session
      * or 90 seconds, whichever ends first; a move (`keep`) is kept on the phone for its
      * card until the card takes the record it signs.
@@ -528,6 +538,11 @@ class SeedBridge(
                 Log.line("[foxy] card: a question refused; another is still waiting for an answer")
                 return@post resolve(id, null, CARD_OWNER_BUSY)
             }
+            // one asked in the dialog alone, just after a card question was answered no: a page cannot put it straight back up
+            if (!question.askOwner && cardOwnerPause.refuses(cardGate.now())) {
+                Log.line("[foxy] card: a question refused; a change to a card was just turned down")
+                return@post resolve(id, null, CARD_OWNER_PAUSED)
+            }
             cardGate.asking = true
             // a yes is for the page that asked: one that has started loading again since is given none
             val page = cardGate.page
@@ -535,6 +550,8 @@ class SeedBridge(
             val finish: (Boolean) -> Unit = { yes ->
                 h.post {
                     cardGate.asking = false
+                    // a no, or no answer, or the screen lock not given: the dialog alone is not asked again for a moment
+                    if (!yes) cardOwnerPause.start(cardGate.now())
                     // the command's own yes, and its lift's where it named one (CardOwner.split); a move the
                     // phone could not keep is no yes, so the page is never told approved for a yes not held
                     if (yes && cardGate.page == page && cardGate.approved(approval)) {

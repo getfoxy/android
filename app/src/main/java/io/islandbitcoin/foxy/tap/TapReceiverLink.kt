@@ -86,6 +86,13 @@ class TapReceiverLink(
 
     var early = false
     private var session: TapSession? = null
+
+    /** Handshakes on this receiver that ended with no code on its screen. */
+    private val guesses = TapGuesses()
+
+    /** Off the air for good: as many handshakes as [TapGuesses.MOST] ended with no code shown. */
+    var paused = false
+        private set
     private var talkingTo: String? = null
     private var arriving = TapProtocol.Bytes()
     private val queued = ArrayDeque<Pair<String, ByteArray>>()
@@ -178,8 +185,31 @@ class TapReceiverLink(
     }
 
     private fun advertise() {
-        if (!armed || finished || !radioOn) return
+        if (!armed || finished) return
+        // back on the air only while handshakes are left on this screen
+        if (guesses.spent) return pause()
+        if (!radioOn) return
         radio.advertise()
+    }
+
+    /** The session is over: counted when it gave this phone's key and put no code on the screen ([TapGuesses]). */
+    private fun letSessionGo() {
+        guesses.ended(session)
+        session = null
+    }
+
+    /**
+     * Off the air, and told to the page, after [TapGuesses.MOST] handshakes ended
+     * with no code on this screen. Nothing is offered again until TAP is pressed,
+     * which retires this receiver and builds a new one ([takenOne]).
+     */
+    private fun pause() {
+        if (paused || finished) return
+        paused = true
+        say("${guesses.unseen} handshakes ended before a code was shown; off the air until TAP is pressed again")
+        arriving = TapProtocol.Bytes()
+        reallyStop()
+        onEvent(TapStage.PAUSED, null)
     }
 
     /** Whether this receiver is in the middle of something a teardown would break: a payment, or change owed. */
@@ -189,8 +219,8 @@ class TapReceiverLink(
             return !resultSent && (resultTimer != null || arriving.buffer.isNotEmpty())
         }
 
-    /** Whether this one has handed an offer to somebody. It cannot be armed again. */
-    val takenOne: Boolean get() = offerSent
+    /** Whether this one has handed an offer to somebody, or paused. It cannot be armed again. */
+    val takenOne: Boolean get() = offerSent || paused
 
     /** A payer has the offer and has not paid yet. */
     val withPayer: Boolean get() = linked && offerSent && !resultSent
@@ -339,6 +369,9 @@ class TapReceiverLink(
 
     /** The place is this phone's: a session for it, off the air, and a clock on the rest of the handshake. */
     private fun takePlace(central: String) {
+        // a handshake starting over ends the one before it
+        letSessionGo()
+        if (guesses.spent) return pause()
         talkingTo = central
         arriving = TapProtocol.Bytes()
         session = newSession(service)
@@ -346,11 +379,13 @@ class TapReceiverLink(
         onEvent(TapStage.CONNECTING, null)
         handshakeTimer?.cancel()
         handshakeTimer = clock.after(HANDSHAKE_WAIT) {
-            if (linked || finished || talkingTo != central || arriving.buffer.isNotEmpty()) return@after
+            // whatever it left half-written
+            if (!TapPlace.givenBackByClock(linked) || finished || talkingTo != central) return@after
             say("that phone began and did not finish in ${HANDSHAKE_WAIT.toInt()}s; back on the air")
             subscribed.remove(central)
+            arriving = TapProtocol.Bytes()
             talkingTo = null
-            session = null
+            letSessionGo()
             linkedCentral = null
             offerSent = false
             onEvent(TapStage.SEARCHING, null)
@@ -378,6 +413,18 @@ class TapReceiverLink(
                 say("the payer has gone, so the change is no longer waited for")
                 changeAnswered(false)
             }
+            // and when nothing of it reached the page, the place goes with the phone that held it
+            if (TapPlace.givenBackByLeaving(paymentHeard, resultSent, changeOwed)) {
+                say("nothing of it reached the page; the place is given back and this phone is on the air again")
+                handshakeTimer?.cancel()
+                handshakeTimer = null
+                talkingTo = null
+                letSessionGo()
+                linked = false
+                linkedCentral = null
+                offerSent = false
+                advertise()
+            }
             return
         }
         if (linked) {
@@ -390,7 +437,7 @@ class TapReceiverLink(
         // back on the air: the person is still holding a code up
         say("that phone went away before the handshake finished")
         talkingTo = null
-        session = null
+        letSessionGo()
         linkedCentral = null
         offerSent = false
         advertise()
@@ -429,6 +476,16 @@ class TapReceiverLink(
                 TapProtocol.Bytes.Result.Bad -> {
                     arriving = TapProtocol.Bytes()
                     made.stopped("a message that would not read")
+                    // before the link, as a stop: the place goes and this phone is back on the air
+                    if (TapPlace.givenBackByBadBytes(linked)) {
+                        handshakeTimer?.cancel()
+                        handshakeTimer = null
+                        letSessionGo()
+                        talkingTo = null
+                        linkedCentral = null
+                        offerSent = false
+                        advertise()
+                    }
                 }
                 is TapProtocol.Bytes.Result.Done -> {
                     arriving = TapProtocol.Bytes()
@@ -488,7 +545,7 @@ class TapReceiverLink(
             }
             is TapSession.Step.Stop -> {
                 made.stopped(step.why)
-                session = null
+                letSessionGo()
                 talkingTo = null
                 linked = false
                 linkedCentral = null
@@ -500,7 +557,7 @@ class TapReceiverLink(
                 made.stopped("the payer speaks version ${step.theirs} of the tap; this phone speaks ${TapCrypto.VERSION}")
                 handshakeTimer?.cancel()
                 handshakeTimer = null
-                session = null
+                letSessionGo()
                 talkingTo = null
                 linked = false
                 linkedCentral = null

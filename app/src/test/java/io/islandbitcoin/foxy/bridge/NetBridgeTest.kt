@@ -364,4 +364,26 @@ class NetBridgeTest {
         assertNull(NetBridge.candleRows("not json"))
         assertNull(NetBridge.candleRows("""{"error":["EGeneral"]}"""))
     }
+
+    /** The route, to a page that may have started after it last changed: until the page takes it, then not again until the next page. */
+    @Test
+    fun aPageIsGivenTheRouteUntilItTakesItAndTheNextPageAgain() {
+        host.readAnswer = "false"
+        net.tellPageTheRoute()
+        assertEquals("a page with no wallet yet is given it", 1, host.reads.size)
+        host.readAnswer = null
+        net.tellPageTheRoute()
+        assertEquals("and again when it said nothing", 2, host.reads.size)
+        host.readAnswer = "true"
+        net.tellPageTheRoute()
+        net.tellPageTheRoute()
+        net.tellPageTheRoute()
+        assertEquals("once taken, not again for every screen it draws", 3, host.reads.size)
+        net.pageStarted()
+        net.tellPageTheRoute()
+        net.tellPageTheRoute()
+        assertEquals("the next page is given it, once", 4, host.reads.size)
+        assertTrue(host.reads.all { it.contains("window.FoxyWallet._privacy(" + env.snapshot()) })
+        assertTrue("nothing is pushed by it", host.evaluated.isEmpty())
+    }
 }

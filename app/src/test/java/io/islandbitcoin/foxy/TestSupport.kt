@@ -167,6 +167,13 @@ class FakeHost : PageHost {
     override fun evaluate(js: String) {
         evaluated.add(js)
     }
+    /** What `read` was asked, and what the page answers: "true", "false", or null for none. */
+    val reads = CopyOnWriteArrayList<String>()
+    var readAnswer: String? = "true"
+    override fun read(js: String, answer: (String?) -> Unit) {
+        reads.add(js)
+        answer(readAnswer)
+    }
     override fun covered() {
         coveredCount++
     }

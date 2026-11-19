@@ -392,7 +392,8 @@ object SeedActions {
      * Which requests need the keeper's yes first is the bridge's (CardOwnerGate).
      * A new owner key must be a point on P-256. A record (set-card) is signed only
      * when the key its money goes back to is this phone's own: the lock key this
-     * seed derives at the index the request names (P2PK). Any other key, none, or
+     * seed derives at the index the request names (P2PK), an index inside the lock keys the wallet walks
+     * (P2PK.LAST_SCANNED). Any other key, none, or
      * no index is [CardOwner.DECLINED] (SeedActions.swift `cardOwnerSign`, Build 26).
      */
     fun cardOwnerSign(request: CardOwner.SignRequest, env: SeedEnvironment): SeedReply {
@@ -401,6 +402,9 @@ object SeedActions {
         if (request.label == CardOwner.Label.SET_OWNER && !CardOwner.isOwnerKey(request.value)) return SeedReply.refuse("bad request")
         // a record is signed only when the key its money goes back to is this phone's own (SeedActions.swift `cardOwnerSign`)
         if (request.label == CardOwner.Label.SET_CARD && request.refundIndex == null) return SeedReply.refuse(CardOwner.DECLINED)
+        // a refund key past the lock keys the wallet walks (P2PK.LAST_SCANNED) is one it would never find again
+        val walked = request.refundIndex
+        if (request.label == CardOwner.Label.SET_CARD && walked != null && walked >= P2PK.LAST_SCANNED) return SeedReply.refuse(CardOwner.DECLINED)
         return try {
             val seed = readSavedSeed(env)
             val index = request.refundIndex

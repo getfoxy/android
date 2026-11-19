@@ -27,7 +27,7 @@ class FakeOldStore(vararg items: Pair<String, String>) : OldStore {
         ran.add(n)
         if (n == "export" && failExport) return Result.failure(IllegalStateException("the page did not answer"))
         return Result.success(when (n) {
-            "export" -> export()
+            "export" -> export(args["wordsKey"] as String?)
             "offer" -> offer(args["keptSchema"] as String?)
             "refollow" -> refollow(@Suppress("UNCHECKED_CAST") (args["items"] as List<List<String>>))
             "clear" -> clear()
@@ -47,7 +47,7 @@ class FakeOldStore(vararg items: Pair<String, String>) : OldStore {
 
     fun tomb() = ls[TOMB] == StoreStages.TOMBSTONE
 
-    private fun export(): Map<String, Any?> {
+    private fun export(wordsKey: String?): Map<String, Any?> {
         val t = tomb()
         val own = setOf(MARK, KEPT, RES_KEPT, FOLLOW)
         val items = ArrayList<List<String>>()
@@ -56,7 +56,7 @@ class FakeOldStore(vararg items: Pair<String, String>) : OldStore {
         for ((k, v) in ls) {
             if (k in own) continue
             if (t && (k == TOMB || k == RES)) continue
-            if (k in NativeStore.NEVER_COPIED) { words = true; continue }
+            if (k in NativeStore.NEVER_COPIED) { if (k == wordsKey) words = true; continue }
             left++
             items.add(listOf(k, v))
         }

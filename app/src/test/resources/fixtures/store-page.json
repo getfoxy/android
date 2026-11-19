@@ -18,7 +18,7 @@
   "pageScript": "FoxyStore.setItem('foxy.cashu.swaps', '[1]');\nFoxyStore.post({ action: 'mintRequest', id: 'm1', url: 'https://mint.example.com/v1/info', method: 'GET' }, { timeoutMs: 30000 });\nFoxyStore.post({ action: 'log', id: 'l1', text: 'sent' });\nFoxyStore.setItem('foxy.u', 'x\\ud800');",
   "posted": [
     "{\"action\":\"storePut\",\"id\":\"s1.1\",\"gen\":1,\"seq\":1,\"ops\":[[\"foxy.cashu.swaps\",\"[1]\"]]}",
-    "{\"action\":\"mintRequest\",\"id\":\"m1\",\"url\":\"https://mint.example.com/v1/info\",\"method\":\"GET\",\"w\":1,\"dl\":1700000030000}",
+    "{\"action\":\"mintRequest\",\"id\":\"m1\",\"url\":\"https://mint.example.com/v1/info\",\"method\":\"GET\",\"w\":1,\"wg\":1,\"dl\":1700000030000}",
     "{\"action\":\"log\",\"id\":\"l1\",\"text\":\"sent\"}",
     "{\"action\":\"storePut\",\"id\":\"s1.2\",\"gen\":1,\"seq\":2,\"ops\":[[\"foxy.u\",\"x\\ud800\"]]}"
   ],

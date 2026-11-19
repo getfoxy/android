@@ -210,7 +210,8 @@ function makeHost(o) {
   const opts = o || {};
   const state = {
     tor: opts.tor || 'up', progress: 0, everUp: (opts.tor || 'up') === 'up', unprotected: false,
-    seed: opts.seed !== false, counters: new Map(), p2pkNext: 0, candidates: new Set(), migrated: false,
+    // the counters live on the phone, beside the seed: an app updated over its old self keeps them (o.counters)
+    seed: opts.seed !== false, counters: opts.counters || new Map(), p2pkNext: 0, candidates: new Set(), migrated: false,
     protection: 'none', imported: false, notifiedAt: 0, receiverHeld: false,
     bluetooth: opts.bluetooth || 'unsupported', linked: false, offered: '', early: false,
     shakeArmed: false, answers: new Map(), m6: [],
@@ -593,20 +594,6 @@ function makeHost(o) {
       msg.writeUInt32BE(m.index, 0);
       msg.writeBigUInt64BE(BigInt(m.locktime), 4);
       return J({ base: crypto.createHmac('sha256', cid().pay).update(Buffer.concat([Buffer.from('foxy-cashu-id-e-v1'), Buffer.from(m.to, 'hex'), msg])).digest('hex') });
-    },
-    cashuIdShop: (m) => {
-      const ok = m.kind === 'collect' ? isHex(m.nonce, 64) && typeof m.host === 'string' && /^[a-z0-9.-]+$/.test(m.host)
-          && (m.path === undefined || m.path === '' || /^\/[!-~]*$/.test(String(m.path)))
-        : m.kind === 'quote' ? isHex(m.r, 64) && typeof m.quote === 'string' && m.quote.length > 0 && isPointHex(m.pubkey)
-          && Array.isArray(m.outputs) && m.outputs.length > 0 && m.outputs.length <= 256
-          && m.outputs.every((o) => o && Number.isInteger(o.amount) && o.amount >= 0 && isPointHex(o.B_))
-        : m.kind === 'proofs' ? isHex(m.r, 64) && Array.isArray(m.secrets) && m.secrets.length > 0 && m.secrets.length <= 100 && m.secrets.every(isLockSecret)
-        : false;
-      if (!ok) return NO('bad request');
-      if (!state.seed) return NO('no seed');
-      if (m.kind === 'collect') return J({ pub: cid().id.toString('hex'), sig: madeUp('collect|' + m.nonce + '|' + m.host + '|' + (m.path || ''), 64) });
-      if (m.kind === 'quote') return J({ sig: madeUp('quote|' + m.quote, 64), legacy: madeUp('legacy|' + m.quote, 64) });
-      return J({ sigs: m.secrets.map((x) => madeUp('moved|' + m.r + '|' + x, 64)) });
     },
     /* Its inbox (FoxyBridge+CashuID.swift): "1" once a relay listens, "0" when none would (o.nostrDeaf); what the relays
      * hand it is pushed by host.cashuId (below), only while it is open. */

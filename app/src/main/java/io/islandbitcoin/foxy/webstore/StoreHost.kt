@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
  * in plain Kotlin over [Page], so the JVM tests run every step, every wait and
  * every timeout.
  *
- * Made only for a page that asks for the store (BuildConfig.PAGE_ASKS_STORE).
+ * Made only for a page that asks for the store (BuildConfig.PAGE_ASKS_STORE), in a build that wakes it ([WAKES]).
  * For any other page, the pinned one among them, nothing here exists: no
  * thread, no file, no check page, no script.
  *
@@ -72,6 +72,11 @@ class StoreHost(
         fun attach(link: StoreLink?)
         /** The page is gone (FoxyBridge.pageGone): nothing it held is run or answered. */
         fun pageGone()
+        /**
+         * The session was stopped with its page still up (FoxyBridge.storeShut): until the next page is loaded a
+         * gated action is refused, never run with no gate. [loadPage] lifts it.
+         */
+        fun shut()
         fun showStop(words: String, button: String?, tapped: () -> Unit)
         fun stopLine(text: String)
         fun hideStop()
@@ -104,6 +109,18 @@ class StoreHost(
 
         /** Whether a page asks for the store: its index.html loads `.store.js`. */
         fun asks(indexHtml: ByteArray): Boolean = String(indexHtml, Charsets.UTF_8).contains(ASKS)
+
+        /**
+         * Whether this build wakes the store at all. false: the store sleeps even for a page that asks for it, so
+         * no `.store.js` is served and the page's store object is plain localStorage, as on every earlier Android
+         * build. The move off the WebView's store waits for the native-only design (a bring-in that checks each
+         * piece with the mint), which comes after it has passed on an iPhone. A phone that once ran a store build
+         * could not go back to an older one, so none is woken before then.
+         */
+        const val WAKES = false
+
+        /** Whether the store wakes for this page: only in a build that wakes it ([WAKES]), and only for a page that asks. */
+        fun wakes(pageAsks: Boolean): Boolean = WAKES && pageAsks
 
         private val launched = Any()
         private var processLaunched = false
@@ -228,7 +245,8 @@ class StoreHost(
                 val w = l.writer
                 val k = if (w == null) null else StoreLink(StoreGate.Mode.of(l.mode), w, { js -> page.evaluate(js) {} }, { page.log("[foxy] store: $it") }) { ms, f -> page.after(ms, f) }
                 val r = run
-                k?.onBroken = { page.main { if (r == run) reloadFromFile() } }
+                // only while this launch's store is the bridge's: a session already stopped loads no page
+                k?.onBroken = { page.main { if (r == run && k != null && link === k) reloadFromFile() } }
                 link = k
                 page.attach(k)
                 loaded = true
@@ -261,6 +279,19 @@ class StoreHost(
 
     /** Modes 2 and 3: the store went down broken. The page is loaded again from the file, where the wallet's own recovery starts. */
     private fun reloadFromFile() {
+        page.pageGone()
+        prepareAndLoad()
+    }
+
+    /**
+     * The WebView started a load of the main frame the app did not start (the page reloaded or refreshed itself; the
+     * host has stopped it): the page is loaded again the app's own way, after [Page.pageGone] and with a new `gen`
+     * and its store prepared, as the store's own reload does. While no wallet's page of this launch is loaded nothing
+     * is loaded. Main thread.
+     */
+    fun pageStartedByItself() {
+        if (closed || !loaded) return
+        page.log("[foxy] store: a load the page started itself was stopped; the page is loaded again")
         page.pageGone()
         prepareAndLoad()
     }
@@ -325,6 +356,8 @@ class StoreHost(
             }
         }
         override fun pageGone() {
+            // the page is still up until the check page replaces it: its gated actions are refused, never run ungated
+            page.shut()
             // the check page in its place: the old store's origin, where START EMPTY marks the spare stale
             link?.let { page.attach(null) }
             link = null

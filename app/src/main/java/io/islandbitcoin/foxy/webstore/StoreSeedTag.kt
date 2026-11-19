@@ -22,8 +22,10 @@ import java.security.MessageDigest
  * note's, and so not the file's.
  *
  * Four answers to [against]: "same" and "different" when the note vouches for
- * the seed on the phone, "none" when nothing can be said, and "unknown" when a
- * seed item was written that the note did not see (one approved read decides).
+ * the seed on the phone, "different" too when the phone has no seed at all,
+ * "none" when nothing can be said (no note on a phone with a seed, an older
+ * build's phone), and "unknown" when a seed item was written that the note did
+ * not see (one approved read decides).
  *
  * Plain Kotlin over [Keychain]; on a phone [StoreSeedNotes] stands behind it,
  * a note file beside the vault's seed files, dated by those files' own stat.
@@ -124,11 +126,16 @@ class StoreSeedTag(private val keychain: Keychain) {
         return if (s.value == n.stamp) n.tag else null
     }
 
-    /** The seed on this phone against a file's tag: "same", "different", "unknown", or "none". */
+    /** The seed on this phone against a file's tag: "same", "different" (also: no seed on the phone at all), "unknown", or "none". */
     fun against(fileTag: String?): String {
         if (fileTag.isNullOrEmpty()) return "none"
         synchronized(lock) { known }?.let { return if (it.tag == fileTag) "same" else "different" }
-        val n = keychain.read() ?: return "none"                    // never noted: an older build's phone
+        val n = keychain.read() ?: run {
+            // never noted: an older build's phone, which has its seed. With no seed either, the file's seed is not on
+            // this phone (its seed wiped, or the store carried to another phone without it): never "none", which
+            // would load the file and let a seed made now take its place
+            return if (keychain.stamp() == Stamp.NoSeed) "different" else "none"
+        }
         return when (val s = keychain.stamp()) {
             Stamp.Unreadable -> "none"
             Stamp.NoSeed -> "different"                              // the file's seed is gone from the phone

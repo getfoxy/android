@@ -1,9 +1,9 @@
 'use strict';
 /* store-page.test.js — the native store's wiring speaks the page's language.
  *
- * The page that uses the store is not the pinned one: its store object is
- * Web/foxy-store.js in the iOS tree after the pinned commit, read here from
- * FOXY_IOS_REF's working copy (read only) and skipped without it. One
+ * The pinned page uses the store: its store object is Web/foxy-store.js,
+ * read here from core/web (this build keeps the store asleep, so on a phone
+ * the page never meets the transcript below: store-asleep.test.js). One
  * transcript, app/src/test/resources/fixtures/store-page.json, ties the two
  * sides together: here the real foxy-store.js, behind Android's real shim
  * (app/.../web/Scripts.kt) and given the `.store.js` body the transcript
@@ -19,9 +19,12 @@ const path = require('path');
 const { JSDOM } = require('jsdom');
 
 const ROOT = path.join(__dirname, '..', '..');
+/* The pinned page's own store object (core/web is Web/ at core/PIN's commit). */
+const STORE_JS = path.join(ROOT, 'core', 'web', 'foxy-store.js');
 const IOS = process.env.FOXY_IOS_REF || '';
-const STORE_JS = IOS ? path.join(IOS, 'Web', 'foxy-store.js') : '';
-const HAVE = !!(STORE_JS && fs.existsSync(STORE_JS));
+const { execFileSync } = require('child_process');
+const { pin } = require('../lib/refs');
+const HAVE = fs.existsSync(STORE_JS);
 const T = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'src', 'test', 'resources', 'fixtures', 'store-page.json'), 'utf8'));
 
 /* Android's shim, as WebHost installs it at document start. */
@@ -50,7 +53,7 @@ function page() {
 
 const tick = (w) => new Promise((ok) => w.setTimeout(ok, 0));
 
-test('the store object reads the store it is given, a lone surrogate as its code unit', { skip: !HAVE && 'FOXY_IOS_REF has no Web/foxy-store.js' }, () => {
+test('the store object reads the store it is given, a lone surrogate as its code unit', { skip: !HAVE && 'core/web has no foxy-store.js' }, () => {
   const { w } = page();
   const s = w.FoxyStore._state();
   assert.equal(s.mode, T.mode);
@@ -62,14 +65,14 @@ test('the store object reads the store it is given, a lone surrogate as its code
   assert.deepEqual([...w.FoxyStore.FREE].sort(), Object.keys(T.free).sort(), 'the page frees what the gate frees');
 });
 
-test('the page posts exactly the transcript, through the shim', { skip: !HAVE && 'FOXY_IOS_REF has no Web/foxy-store.js' }, async () => {
+test('the page posts exactly the transcript, through the shim', { skip: !HAVE && 'core/web has no foxy-store.js' }, async () => {
   const { w, posted } = page();
   w.eval(T.pageScript);
   await tick(w);
   assert.deepEqual(posted, T.posted);
 });
 
-test('the pushes native sends do in the page what they say', { skip: !HAVE && 'FOXY_IOS_REF has no Web/foxy-store.js' }, async () => {
+test('the pushes native sends do in the page what they say', { skip: !HAVE && 'core/web has no foxy-store.js' }, async () => {
   const { w } = page();
   w.eval(T.pageScript);
   await tick(w);
@@ -87,4 +90,53 @@ test('the pushes native sends do in the page what they say', { skip: !HAVE && 'F
   w.eval(T.down.push);
   assert.equal(w.FoxyStore._state().down, T.down.why);
   assert.throws(() => w.FoxyStore.setItem('foxy.x', '1'), (e) => e.message === T.refusal);
+});
+
+/* The old store's scripts (app/.../webstore/OldStore.kt), as the launch runs them in the check page. */
+function oldStoreScript(name) {
+  const src = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy', 'webstore', 'OldStore.kt'), 'utf8');
+  const m = new RegExp('const val ' + name + ' = """([\\s\\S]*?)"""').exec(src);
+  assert.ok(m, name + ' is in OldStore.kt');
+  return m[1];
+}
+const ARGS = {
+  markKey: 'foxy-store-mark', tombstoneKey: 'foxy.schema', tombstone: '1000', schemaKeptKey: 'foxy.schema.kept',
+  reserveKey: 'foxy.store.reserve', reserveKeptKey: 'foxy.store.reserve.kept', followKey: 'foxy.follow',
+  legacyKeys: ['foxy.seed.v1', 'foxy.seed.v1.toPhone'], wordsKey: 'foxy.seed.v1', live: 'live ', gone: 'gone ', keptSchema: null,
+};
+function runOld(name, items) {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://appassets.androidplatform.net/assets/web/index.html', runScripts: 'outside-only' });
+  const w = dom.window;
+  for (const [k, v] of items) w.localStorage.setItem(k, v);
+  const vars = Object.entries(ARGS).map(([k, v]) => 'var ' + k + ' = ' + JSON.stringify(v) + ';').join('\n');
+  return JSON.parse(w.eval('JSON.stringify((function () {\n' + vars + '\nreturn (function () {\n' + oldStoreScript(name) + '\n})();\n})())'));
+}
+
+test('the export says words only for the words themselves, never for the record of their move', () => {
+  const pile = ['foxy.cashu.proofs.https://m', '[{"amount":8}]'];
+  const moved = runOld('EXPORT', [pile, ['foxy.seed.v1.toPhone', '{"answer":"migrated"}']]);
+  assert.equal(moved.legacyWords, false);
+  assert.deepEqual(moved.items, [pile], 'the record is never returned');
+  const words = runOld('EXPORT', [pile, ['foxy.seed.v1', 'abandon about']]);
+  assert.equal(words.legacyWords, true);
+  assert.deepEqual(words.items, [pile], 'the words are never returned');
+});
+
+test("the old store's scripts are iOS's, word for word", { skip: !IOS && 'no FOXY_IOS_REF' }, () => {
+  const swift = execFileSync('git', ['-C', IOS, 'show', pin().commit + ':Foxy/WebStore/WebStore.swift'], { encoding: 'utf8' });
+  const norm = (t) => t.trim().split('\n').map((l) => l.trim()).join('\n');
+  for (const [kotlin, ios] of [['EXPORT', 'exportScript'], ['OFFER', 'offerScript'], ['REFOLLOW', 'refollowScript'], ['CLEAR', 'clearScript']]) {
+    const m = new RegExp('static let ' + ios + ' = """([\\s\\S]*?)"""').exec(swift);
+    assert.ok(m, ios + ' is in WebStore.swift');
+    assert.equal(norm(oldStoreScript(kotlin)), norm(m[1]), kotlin);
+  }
+});
+
+test('the page stamps every gated message with its own gen (wg), the gen the gate checks', { skip: !HAVE && 'core/web has no foxy-store.js' }, async () => {
+  const { w, posted } = page();
+  w.eval(T.pageScript);
+  await tick(w);
+  const gated = posted.map((s) => JSON.parse(s)).filter((m) => m.action && !(m.action in T.free));
+  assert.ok(gated.length > 0);
+  for (const m of gated) assert.equal(m.wg, T.gen, m.action);
 });

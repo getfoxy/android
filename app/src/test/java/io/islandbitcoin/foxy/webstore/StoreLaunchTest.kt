@@ -183,15 +183,25 @@ class StoreLaunchTest {
         assertNull("one request in one load", two.door.take())
     }
 
-    /** As iOS decides it: no offer while the old store holds either legacy words key (the mark of words moved included). */
+    /**
+     * The record that words were moved to the phone (`foxy.seed.v1.toPhone`, kept for good) is not words: the
+     * hand-over is offered. Words still in the page are: it is not.
+     */
     @Test
-    fun noOfferWhileTheOldStoreHoldsTheLegacyWordsMark() {
-        val old = wallet()
-        old.ls["foxy.seed.v1.toPhone"] = "{\"answer\":\"migrated\"}"
-        launch(old, build = 2)
-        val (l, _) = launch(old, build = 2)
-        assertEquals("none", l.plan!!.handover)
-        assertFalse(old.tomb())
+    fun theRecordOfAMoveIsNotWordsAndTheHandOverIsOffered() {
+        for (words in listOf(false, true)) {
+            val old = wallet()
+            old.ls["foxy.seed.v1.toPhone"] = "{\"answer\":\"migrated\"}"
+            if (words) old.ls["foxy.seed.v1"] = "abandon abandon"
+            launch(old, build = 2)                              // the first copy
+            val (l, _) = launch(old, build = 2)                 // the offer
+            assertEquals("words $words", if (words) "none" else "offer", l.plan!!.handover)
+            assertEquals("words $words", !words, old.tomb())
+            assertEquals("words $words", !words, l.offered)
+            current?.closeForSession(); StoreLaunch.settleOpens(); current = null
+            FakeDisk.reset()
+            folder.deleteRecursively()
+        }
     }
 
     @Test

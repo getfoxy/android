@@ -1126,20 +1126,21 @@ Use test ecash only.
 
 ## The native store
 
-Not run: no Android phone or emulator image was at hand when the store was
-wired, and nothing here has been tried on one. The JVM tests (`StoreGateTest`,
+Run on an emulator on 2026-11-11 (the results are under the steps). Not run
+on a phone: no Android phone was at hand. The JVM tests (`StoreGateTest`,
 `StoreLinkTest`, `StoreBridgeTest`, `StorePageTest`, `StoreHostTest`,
 `StoreStopTest`, `StoreSeedHooksTest`, `StoreAsleepTest` and stage A's) and
-`conformance/test/store-page.test.js` hold the rules; `SqliteDiskTest` is
-written and compiled and has not run. The pinned page never asks for the
-store, so steps 2 to 9 need a debug build whose `core/web` is a page that
-does (iOS's `Web/` after the pinned commit), built for this test only and
-never shipped. Use test ecash only, and `adb logcat --pid=$(adb shell pidof
-io.islandbitcoin.getfoxy)` beside it.
+`conformance/test/store-page.test.js` hold the rules. The pinned page asks
+for the store and this build keeps it asleep (`StoreHost.WAKES`), so steps 2
+to 10 need a debug build with `WAKES` set true, built for this test only and
+never shipped. Use test ecash only, and `adb logcat --pid=$(adb shell
+pidof io.islandbitcoin.getfoxy)` beside it.
 
 1. **Asleep with the pinned page.** The build from this branch with the pinned
-   page: launch, use the wallet, put it away and bring it back. No
-   `[foxy] store:` line in logcat, one load of the page only, and no
+   page, installed over the Build 26 build holding test ecash: launch, check the
+   balance is the one before, send and take back, put it away and bring it
+   back. No `[foxy] store:` line in logcat, one load of the page only, one
+   `[bundle] resource failed to load: SCRIPT …/.store.js` warning, and no
    `FoxyStore` folder, `foxy.store.seedtag` or `shared_prefs/foxy.store.xml`
    under the app's data (`adb shell run-as io.islandbitcoin.getfoxy ls -R`).
 2. **The first launch.** With a page that asks, on a phone holding a wallet
@@ -1159,19 +1160,74 @@ io.islandbitcoin.getfoxy)` beside it.
    the file from the old store; the wallet shows the same balance as before.
 6. **`.store.js` once.** In a debug build, Chrome's remote inspector on the
    page: `fetch('.store.js')` after the page loaded is refused (403).
-7. **Put away.** Put Foxy away for ten seconds: `-wal` shrinks to empty
-   (the log folded), and the next launch's report row carries `last` with the
-   session's holds.
+7. **Put away.** Put Foxy away for ten seconds: `-wal` shrinks to empty or
+   to a few frames (the log folded, and a write after the fold starts it
+   again), and the next launch's report row carries `last` with the session's
+   holds.
 8. **A page process that ends.** On an emulator with root, end the WebView's
    renderer (`adb shell ps -A | grep sandboxed_process`, then `adb shell kill`
    on it): Foxy loads the page again with a new `gen` and no second check page
    (`[foxy] webview: the page's process ended; loading it again`, then no
    `launch:` line).
-9. **The stop screen.** Only with a stage-2 debug build: reach mode 2, then
-   replace the seed's words with another seed's (ERASE and new words in an
-   older build of Foxy) and launch: the stop with CHECK or START EMPTY; START
-   EMPTY asks first, sets the file aside (`wallet-*.sqlite` beside it) and
-   opens as a new phone.
+9. **A reload the page starts.** In a debug build with a page that asks,
+   run `location.reload()` with `tools/cdp-eval.js`: logcat says `[foxy]
+   webview: a load the page started itself was stopped`, then the page loads
+   again with a new `gen` (`window.__foxyStoreMode`), no second check page,
+   and the wallet is the same. `location.href` carries `?load=` and the page's
+   files still load (the asset loader reads the path alone).
+10. **The stop screen.** Only with a stage-2 debug build: reach mode 2, then
+    replace the seed's words with another seed's (ERASE and new words in an
+    older build of Foxy) and launch: the stop with CHECK or START EMPTY; START
+    EMPTY asks first, sets the file aside (`wallet-*.sqlite` beside it) and
+    opens as a new phone.
+
+### The run on an emulator, 2026-11-11
+
+AVD `foxy1`: the Android 16 (API 36) arm64 image with root, WebView
+133.0.6943.137, a PIN set with `locksettings set-pin`. The app was this
+branch's working tree. Step 1 used its own debug build. Steps 2 to 8 used
+debug builds made from a copy of the tree with `core/web` replaced by a page
+that asks for the store and `StoreStages.BUILD` at 1, then 2, then 3; none of
+them is shipped. All money was test ecash at testnut.cashu.space. The page
+was driven through the WebView's remote inspector (`tools/cdp-eval.js`).
+
+| Step | Stage 1 (`BUILD = 1`) |
+|---|---|
+| 1 | pass: no `store:` line, one load of the page, no `FoxyStore` folder |
+| 2 | pass: `launch: build 1, file missing, plan mode 1`, then `L4: first copy made (15 only in the old store, 0 only in the file, 0 differ)`; `wallet.sqlite` and `-wal`, no `-shm` |
+| 3 | pass: `journal_mode` answers `wal`; `SqliteDiskTest` `OK (7 tests)` |
+| 4 | pass: a receive of 64 and a send of 20, a kill and a launch after each: `L4: stores agree` |
+| 5 | pass: five kills between 0.15 s and 2.5 s into a receive. Each launch corrected the file from the old store. Where the kill fell before the old store had written, the wallet brought the 32 back from the mint by its counters. Balance 224 as expected, the audit off by 0 |
+| 6 | pass: `fetch('.store.js')` after the page loaded answers 403 with no body |
+| 7 | pass: `-wal` 156,592 bytes to 8,272; the next report row carries `last` with the holds |
+| 8 | pass: the same app process, `gen` 1 to 2, `the page's process ended; loading it again`, no second `launch:` line, the balance the same |
+| 9 | not run yet (added after this run). `PageLoadsTest` and `StoreHostTest` hold the rule; the WebView's own start of a reload needs this step |
+| 10 | not run: no way to change the seed under a kept file on this emulator. `StoreStopTest` holds it |
+
+Stage 2 (`BUILD = 2`, installed over the stage 1 wallet): the first launch
+offers the hand-over (`plan mode 1, hand-over offer`), the second confirms it
+(`the hand-over is confirmed: the file is the truth from this launch (reached
+2)`). A receive, then five kills during receives: every launch reads `build
+2, file good, plan mode 2, seed same`, and the balance ends at 273 + 5 × 32 =
+433 with the audit off by 0. The older build (this branch's own, with the
+pinned page) installed over it logs `storage is at version 1000 and this
+build knows 2 — leaving it untouched and refusing writes`, shows the balance
+from the spare, and refuses an invoice with "This wallet was last used by a
+newer version of Foxy." The stage 2 build put back opens in mode 2 with the
+same balance.
+
+Stage 3 (`BUILD = 3`, installed over the stage 2 wallet): `launch: build 3,
+file good, plan mode 3, stage 3 advance`, then `the old store cleared:
+{removed=22, left=2}`; the two left are the marker and its follower. The
+balance is the same over three launches. A receive, then five kills during
+receives: the balance ends at 465 + 5 × 32 = 625, the audit off by 0. Put
+away: `-wal` 234,872 bytes to 24,752. The page's process ended: `gen` 1 to 2,
+the same balance. The older build installed over it shows no balance, refuses
+an invoice with the same sentence and leaves `wallet.sqlite` byte for byte the
+same size; the stage 3 build put back shows the balance again.
+
+Still to run on a real phone: steps 2 to 8 on an API 28 or 29 phone and on
+one with StrongBox, steps 9 and 10, and a tap between two phones with the store on.
 
 ## The P2 device exit (ENG-648)
 

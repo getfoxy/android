@@ -156,6 +156,12 @@ class TapPayer(
     private var link: TapPayerLink? = null
     private var tick: TapClock.Timer? = null
 
+    /** Handshakes in this listen that ended with no code on this screen. */
+    private val guesses = TapGuesses()
+
+    /** No more handshakes in this listen: as many as [TapGuesses.MOST] ended with no code shown. */
+    private var paused = false
+
     private var warmReady = false
     private var nearNow = false
     private var asking = false
@@ -287,7 +293,8 @@ class TapPayer(
     /** iOS's `scan`: everything about the last receiver forgotten, listening, and the verdict taken ten times a second. */
     private fun scan() {
         val c = central ?: return
-        if (finished || linked || !front) return
+        if (finished || linked || !front || paused) return
+        if (guesses.spent) return pause()
         proximity.forget()
         seen.clear()
         resetTarget()
@@ -320,7 +327,7 @@ class TapPayer(
         scanRetry = clock.after(scanWait) {
             scanRetry = null
             val c = central ?: return@after
-            if (finished || linked || !front || scanning || !radioUp) return@after
+            if (finished || linked || !front || scanning || !radioUp || paused) return@after
             scanning = c.startScan()
             if (!scanning) say("Android would not start a scan")
         }
@@ -328,9 +335,9 @@ class TapPayer(
 
     private fun everyTick(): TapClock.Timer = clock.after(TICK) {
         tick = null
-        if (finished || linked || !front) return@after
+        if (finished || linked || !front || paused) return@after
         judge()
-        if (tick == null && !finished && !linked && !nearNow && front) tick = everyTick()
+        if (tick == null && !finished && !linked && !nearNow && front && !paused) tick = everyTick()
     }
 
     private fun resetTarget() {
@@ -453,7 +460,7 @@ class TapPayer(
     // MARK: the verdict
 
     private fun judge() {
-        if (finished || nearNow || !front) return
+        if (finished || paused || nearNow || !front) return
         val c = central ?: return
         val now = clock.now()
         target?.let { warm ->
@@ -590,6 +597,28 @@ class TapPayer(
         target = id
         service = found
         c.connect(id)
+    }
+
+    /**
+     * No more handshakes in this listen, after [TapGuesses.MOST] of them ended
+     * with no code on this screen (TapLink.swift `TapPayer.pause`). The scan stops
+     * and the page is told; the listen's own call is left waiting, so nothing
+     * starts it again by itself. The page's next listen is a new payer.
+     */
+    private fun pause() {
+        if (paused || finished) return
+        paused = true
+        say("${guesses.unseen} handshakes ended before a code was shown; not linking again in this listen")
+        tick?.cancel()
+        tick = null
+        scanRetry?.cancel()
+        scanRetry = null
+        val c = central
+        if (scanning) c?.stopScan()
+        scanning = false
+        target?.let { c?.disconnect(it) }
+        resetTarget()
+        onStage(TapStage.PAUSED)
     }
 
     /** Opens a link before the verdict, and says nothing down it. */
@@ -870,6 +899,7 @@ class TapPayer(
 
         override fun giveUp(why: String) {
             if (!mine) return
+            guesses.ended(link.codeUnseen)
             letGo(why, wasNear = true)
         }
 

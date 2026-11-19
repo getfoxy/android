@@ -454,6 +454,17 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         return out
     }
 
+    /** Whether the file holds money or history ([StoreStages.holdsMoney]). Only the piles, the log and words are kept for it. */
+    fun holdsMoney(): Boolean {
+        val rows = ArrayList<Pair<String, String>>()
+        for (r in d().rows()) {
+            val k = StoreText.utf8(r.key) ?: continue
+            if (!OldStore.isMoney(k)) continue
+            StoreText.decode(StoreText.Stored(r.form, r.value))?.let { rows.add(k to it) }
+        }
+        return StoreStages.holdsMoney(rows)
+    }
+
     /** The sums by key, for comparing with the old store without the values. */
     fun sums(): Map<String, ByteArray> = index.mapValues { it.value.sum }
 
@@ -538,7 +549,8 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
     /** After `reached` of 2 or more is committed: the hint beside the file. */
     private fun noteHint(reached: String?) {
         val r = reached?.toIntOrNull() ?: return
-        if (r < 2) return
+        // a stage this build knows, 2 or 3: never one past it, which would stop every later launch as a newer build's
+        if (r !in 2..StoreStages.LAST_STAGE) return
         if ((readHint(folder) ?: 0) < r) writeHint(folder, r)
     }
 

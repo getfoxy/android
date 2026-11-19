@@ -219,9 +219,93 @@ class CardOwnerApproveTest {
         timer.run()
         assertEquals(declined, reply(first))
         assertTrue("the screen lock was never asked", host.ownerReasons.isEmpty())
-        // and the next question may be asked
+        // and the next question may be asked, once the pause after a no is over
         host.promptAnswer = true
+        now += SeedBridge.CARD_OWNER_PAUSE_MS
         assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("day")))))
+    }
+
+    /**
+     * A card question asked in the dialog alone (a limit, a lift alone) is not asked for ten seconds after any card question
+     * was answered no, or not at all; those that ask the screen lock after the yes are asked as before
+     * (BridgeTests testAQuestionInTheAlertAloneWaitsAndIsNotRepeatedAfterANo, iOS a935dcbb).
+     */
+    @Test
+    fun aQuestionInTheDialogAloneIsNotRepeatedForAMomentAfterANo() {
+        assertEquals(10_000L, SeedBridge.CARD_OWNER_PAUSE_MS)
+        assertEquals(
+            "A change to a card was just turned down. Try again in a moment. Nothing was changed.",
+            SeedBridge.CARD_OWNER_PAUSED,
+        )
+        val limit = mapOf("label" to "set-limit", "figures" to listOf("tap"))
+        val lift = mapOf("label" to "set-limit", "lift" to true)
+        val pin = mapOf("label" to "change-pin", "value" to "31323334")
+        assertEquals(approved, reply(ask("cardOwnerApprove", limit)))
+        // a no: from here a question in the dialog alone waits ten seconds
+        host.promptAnswer = false
+        assertEquals(declined, reply(ask("cardOwnerApprove", limit)))
+        host.promptAnswer = true
+        val asked = host.prompts.size
+        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", limit)))
+        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", lift)))
+        assertEquals("nothing was put up", asked, host.prompts.size)
+        assertEquals("the screen lock after the yes is its own pause", approved, reply(ask("cardOwnerApprove", pin)))
+        now += SeedBridge.CARD_OWNER_PAUSE_MS - 1
+        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", limit)))
+        now += 1
+        assertEquals(approved, reply(ask("cardOwnerApprove", limit)))
+        // a no to the screen lock is a no too
+        host.ownerApproves = false
+        assertEquals(declined, reply(ask("cardOwnerApprove", pin)))
+        host.ownerApproves = true
+        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", limit)))
+        now += SeedBridge.CARD_OWNER_PAUSE_MS
+        // and one never answered (the 50 seconds) as well
+        host.promptAnswer = null
+        val late = ask("cardOwnerApprove", limit)
+        host.later.last().second.run()
+        assertEquals(declined, reply(late))
+        host.promptAnswer = true
+        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", lift)))
+        // a yes that was given starts no pause
+        now += SeedBridge.CARD_OWNER_PAUSE_MS
+        assertEquals(approved, reply(ask("cardOwnerApprove", limit)))
+        assertEquals(approved, reply(ask("cardOwnerApprove", limit)))
+    }
+
+    /** A set-limit that takes a figure off (`off`) is asked in words that say "no limit", and signs only a 0 there. */
+    @Test
+    fun aLimitTakenOffIsSaidAsNoLimitAndSignsOnlyAZeroThere() {
+        val id = ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("tap"), "off" to listOf("tap"), "card" to cardKey))
+        assertEquals(approved, reply(id))
+        assertEquals(
+            "The card whose key begins 79be667e. Its limit on one payment is taken off: no limit, so the card pays any amount there without this phone.",
+            host.prompts.last().message,
+        )
+        // the card says its limits: 1000 a day, 200 on one payment, 50 without a PIN
+        fun limits(card: Card) {
+            val info = ByteArray(51)
+            info[0] = 1
+            info[1] = 23
+            info[6] = 15
+            info[16] = 1
+            byteArrayOf(0, 0, 0x03, 0xe8.toByte()).copyInto(info, 12)
+            byteArrayOf(0, 0, 0, 0xc8.toByte()).copyInto(info, 30)
+            byteArrayOf(0, 0, 0, 0x32).copyInto(info, 34)
+            card.answer = { info + byteArrayOf(0x90.toByte(), 0x00) }
+            ask("cardSend", mapOf("apdu" to "b001030000"))
+        }
+        limits(session())
+        val some = "000003e8" + "000001f4" + "00000032" + "00017b08"
+        val none = "000003e8" + "00000000" + "00000032" + "00017b08"
+        assertEquals("a limit where none was chosen", declined, sign("set-limit", some))
+        assertTrue("no limit, as chosen", verifies(sign("set-limit", none), "set-limit", none))
+        // and a yes to a limit is no yes to none
+        ask("cardEnd")
+        assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("tap"), "card" to cardKey))))
+        limits(session())
+        assertEquals(declined, sign("set-limit", none))
+        assertTrue(verifies(sign("set-limit", some), "set-limit", some))
     }
 
     @Test

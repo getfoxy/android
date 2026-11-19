@@ -221,6 +221,107 @@ object TapPlace {
     @Suppress("UNUSED_PARAMETER")
     fun taken(writer: String, holder: String?, listening: Boolean, linked: Boolean, early: Boolean): Boolean =
         holder == null && listening && !linked && !early
+
+    /**
+     * Whether every piece of a long write is on the input door. One answer
+     * covers the whole batch, so a piece on any other door refuses them all.
+     */
+    fun allOnInput(doors: List<java.util.UUID>, input: java.util.UUID): Boolean =
+        doors.isNotEmpty() && doors.all { it == input }
+
+    /*
+     * And how the place is given back. A first word is all it takes to hold
+     * it, so everything that ends a handshake that came to nothing gives it
+     * back: the clock, bytes that will not read, the phone leaving.
+     */
+
+    /** The handshake clock has run: before the link, whatever was half-written, the place goes. */
+    fun givenBackByClock(linked: Boolean): Boolean = !linked
+
+    /** A message that would not read, before the link: the place goes as for a stop. */
+    fun givenBackByBadBytes(linked: Boolean): Boolean = !linked
+
+    /**
+     * The holder left while something was in flight: the place goes when
+     * nothing reached the page, no answer was sent and no change is owed.
+     * Anything that did reach the page is the page's to finish.
+     */
+    fun givenBackByLeaving(paymentHeard: Boolean, resultSent: Boolean, changeOwed: Boolean): Boolean =
+        !paymentHeard && !resultSent && !changeOwed
+}
+
+/**
+ * The payer's words on their way out, piece by piece, each marked with
+ * whether it is the question "what became of it" (M12), so a write that
+ * fails is judged by the word the failed piece belonged to (`TapOutbox`).
+ */
+class TapOutbox {
+    private val pieces = ArrayDeque<Pair<ByteArray, Boolean>>()
+
+    /** Whether the piece on its way now is the question's. */
+    var questionInFlight = false
+        private set
+
+    val isEmpty: Boolean get() = pieces.isEmpty()
+    val count: Int get() = pieces.size
+
+    /** A framed message, in pieces of [size]. */
+    fun add(frame: ByteArray, size: Int, question: Boolean = false) {
+        for (piece in TapProtocol.pieces(frame, size)) pieces.addLast(piece to question)
+    }
+
+    /** The next piece to write, now on its way. */
+    fun take(): ByteArray? {
+        val next = pieces.removeFirstOrNull() ?: return null
+        questionInFlight = next.second
+        return next.first
+    }
+
+    /** The piece on its way went. */
+    fun written() {
+        questionInFlight = false
+    }
+
+    /** Everything still to go is dropped: a piece failed, and the link carries nothing more. */
+    fun drop() {
+        pieces.clear()
+    }
+
+    /** Whether any piece of the question is still to go. */
+    val questionWaiting: Boolean get() = pieces.any { it.second }
+}
+
+/**
+ * How many handshakes may end before a code is on this screen (TapProtocol.swift `TapGuesses`).
+ *
+ * A handshake hands the other phone this side's key and nonce, and with them
+ * the four digits this side would show. One that then ends with no code on this
+ * screen is a try at the digits that no person saw, one chance in 10,000 each.
+ * They are counted ([TapSession.codeUnseen]), and after [MOST] of them this side
+ * stops: the receiver goes off the air until TAP is pressed again, which is a new
+ * receiver with a count of its own; the payer stops linking until its page starts
+ * a new listen. A code that reaches the screen is not counted: a person can see it.
+ *
+ * Three, so a real tap that fails once or twice still goes through on its own,
+ * and the other phone gets at most three unseen tries for each press.
+ */
+class TapGuesses {
+    companion object {
+        const val MOST = 3
+    }
+
+    var unseen = 0
+        private set
+
+    /** A session is over. Counted when it gave this side's key and showed no code. */
+    fun ended(codeUnseen: Boolean) {
+        if (codeUnseen) unseen++
+    }
+
+    fun ended(session: TapSession?) = ended(session?.codeUnseen == true)
+
+    /** No more handshakes on this screen. */
+    val spent: Boolean get() = unseen >= MOST
 }
 
 /**
@@ -262,5 +363,8 @@ enum class TapStage(val word: String) {
     SHAKE("shake"),
     NEARBY("nearby"),
     VERSION("version"),
+
+    /** Handshakes on this screen ended before a code was shown, as many as [TapGuesses.MOST]. */
+    PAUSED("paused"),
     OFF("off"), DENIED("denied"), UNSUPPORTED("unsupported"),
 }

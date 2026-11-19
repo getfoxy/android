@@ -151,6 +151,24 @@ class TapSession(
     /** The four digits, once there are any. */
     val code: String? get() = keys?.code
 
+    /**
+     * This side's key and nonce have gone out: in the hello at the receiver, in
+     * the reveal at the payer. From then on the other phone can work out the
+     * four digits this side would show.
+     */
+    var keyGiven = false
+        private set
+
+    /** The four digits have reached this side's screen: the link at the receiver, the offer at the payer. */
+    var codeShown = false
+        private set
+
+    /**
+     * This side's key went out and no code reached this screen: a try at the
+     * four digits that no person saw ([TapGuesses]).
+     */
+    val codeUnseen: Boolean get() = keyGiven && !codeShown
+
     /** The frames sealed under [counter] or later, oldest first. */
     fun framesSince(counter: ULong): List<ByteArray> = repeatable.filter { it.first >= counter }.map { it.second }
 
@@ -169,6 +187,8 @@ class TapSession(
         val rest = body.copyOfRange(1, body.size)
         return when {
             role == Role.RECEIVER && kind == Kind.COMMIT -> {
+                // one promise a handshake, whatever its shape: this receiver's key and nonce have gone out against the first
+                if (theirCommit.isNotEmpty() || keyGiven) return Step.Stop("a second promise")
                 // a promise with no version in front of it is a Foxy from before one was sent
                 if (rest.size == 32) {
                     note("handshake: the payer is a Foxy from before the version was sent")
@@ -183,10 +203,13 @@ class TapSession(
                 if (rest.size != 1 + 32) return Step.Stop("a promise of the wrong size")
                 theirCommit = rest.copyOfRange(1, rest.size)
                 note("handshake: a payer promised a key")
+                keyGiven = true
                 Step.Send(frame(Kind.HELLO, byteArrayOf(TapCrypto.VERSION.toByte()) + publicKey + myNonce))
             }
 
             role == Role.PAYER && kind == Kind.HELLO -> {
+                // one hello a handshake: this payer's key and nonce went out in answer to the first, and the keys stay as agreed
+                if (keys != null || keyGiven) return Step.Stop("a second hello")
                 // an older receiver stops at this phone's promise and never says hello; kept for the one that does
                 if (rest.size == 32 + TapCrypto.NONCE_LENGTH) {
                     note("handshake: the receiver is a Foxy from before the version was sent")
@@ -202,10 +225,13 @@ class TapSession(
                 val theirNonce = rest.copyOfRange(33, rest.size)
                 if (!settle(theirKey, theirNonce, publicKey, myNonce)) return Step.Stop("that key is not a key")
                 note("handshake: keys agreed")
+                keyGiven = true
                 Step.Send(frame(Kind.REVEAL, publicKey + myNonce))
             }
 
             role == Role.RECEIVER && kind == Kind.REVEAL -> {
+                // one reveal a handshake: the keys are agreed once
+                if (keys != null) return Step.Stop("a second reveal")
                 if (rest.size != 32 + TapCrypto.NONCE_LENGTH) return Step.Stop("a reveal of the wrong size")
                 val p = rest.copyOfRange(0, 32)
                 val np = rest.copyOfRange(32, rest.size)
@@ -215,6 +241,7 @@ class TapSession(
                 }
                 if (!settle(publicKey, myNonce, p, np)) return Step.Stop("that key is not a key")
                 note("handshake: keys agreed, the code is on screen")
+                codeShown = true
                 Step.Linked(keys?.code ?: "")
             }
 
@@ -260,6 +287,7 @@ class TapSession(
                     ?: return Step.Stop("an offer that would not open")
                 heardCounter++
                 note("the offer arrived, sealed (${rest.size} bytes on the wire)")
+                codeShown = true
                 Step.Offer(text, k.code)
             }
 
@@ -434,13 +462,17 @@ class TapSession(
 
     /**
      * M7: the change owed. One size whenever it fits; change that does not fit
-     * goes in whole blocks, as a payment does, rather than not at all.
+     * goes in whole blocks, as a payment does, rather than not at all. Eleven
+     * blocks at most, as one part of a payment is: twelve sealed is past what
+     * the payer takes in one message, so change that large is refused here,
+     * before it takes a place in the count.
      */
     fun sealChange(text: String): ByteArray? {
         val k = keys
         if (role != Role.RECEIVER || k == null) return null
         val body = text.toByteArray(Charsets.UTF_8)
-        val padded = TapCrypto.pad(body, TapCrypto.CHANGE_SIZE) ?: TapCrypto.padPayment(body) ?: run {
+        val blocks = if (body.size <= TapCrypto.PART_BODY) TapCrypto.padPayment(body) else null
+        val padded = TapCrypto.pad(body, TapCrypto.CHANGE_SIZE) ?: blocks ?: run {
             note("the change is too big to hand over (${body.size} bytes)")
             return null
         }

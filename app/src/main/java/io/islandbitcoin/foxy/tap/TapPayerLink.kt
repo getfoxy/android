@@ -100,7 +100,7 @@ class TapPayerLink(
     private var finished = false
     private var spent = false
     private var spoke = false
-    private val outgoing = ArrayDeque<ByteArray>()
+    private val outgoing = TapOutbox()
     private var writing = false
     private var sendDone: ((Handover) -> Unit)? = null
     private var paymentSent = false
@@ -114,6 +114,10 @@ class TapPayerLink(
 
     /** How far the payment in hand has got, as a percentage, for the page. */
     var progress = 0
+        private set
+
+    /** Given up on with this phone's key out and no code on the screen ([TapGuesses]). */
+    var codeUnseen = false
         private set
 
     private fun say(what: String) = diary("[tap] pay: $what")
@@ -241,9 +245,10 @@ class TapPayerLink(
         }
         giveUpTimer?.cancel()
         giveUpTimer = null
-        outgoing.clear()
+        outgoing.drop()
         writing = false
         spent = true
+        codeUnseen = session?.codeUnseen == true
         session = null
         radio.giveUp(why)
     }
@@ -281,7 +286,7 @@ class TapPayerLink(
      * word that the change was kept (M8) is never cut off mid-flight.
      */
     fun stop() {
-        if ((writing || outgoing.isNotEmpty()) && radio.connected && !closingAfterWrites) {
+        if ((writing || !outgoing.isEmpty) && radio.connected && !closingAfterWrites) {
             closingAfterWrites = true
             say("a word is still going out; the link closes once it has")
             clock.after(CLOSE_WAIT) {
@@ -302,7 +307,7 @@ class TapPayerLink(
         finished = true
         giveUpTimer?.cancel()
         giveUpTimer = null
-        outgoing.clear()
+        outgoing.drop()
         radio.close()
         session = null
         if (sendDone != null) finishSend(Handover.Lost("Nobody is connected any more."))
@@ -320,19 +325,23 @@ class TapPayerLink(
 
     // MARK: writes, one at a time and the next only when the last is acknowledged
 
-    private fun write(message: ByteArray) {
+    /** [question]: this is M12, and a failed write of one of its pieces is the question failing, not the payment. */
+    private fun write(message: ByteArray, question: Boolean = false) {
         val frame = TapProtocol.framed(message) ?: run {
             say("a message too long to frame")
             return
         }
-        outgoing.addAll(TapProtocol.pieces(frame, radio.writeLength()))
+        outgoing.add(frame, radio.writeLength(), question)
         pumpWrites()
     }
 
     private fun pumpWrites() {
-        if (writing || outgoing.isEmpty() || !radio.connected) return
+        if (writing || outgoing.isEmpty || !radio.connected) return
+        val piece = outgoing.take() ?: return
         writing = true
-        radio.write(outgoing.removeFirst())
+        // the question is out only once one of its own pieces is
+        againOut = outgoing.questionInFlight
+        radio.write(piece)
     }
 
     /** The last write was acknowledged, or failed with [error]. */
@@ -340,7 +349,7 @@ class TapPayerLink(
         writing = false
         if (error != null) {
             say("a piece would not go — $error")
-            outgoing.clear()
+            outgoing.drop()
             // which word it was decides what follows
             val failed = TapWriteFailure.after(question = againOut, payment = sendDone != null, changeKept = ackOut)
             if (ackOut) {
@@ -371,19 +380,21 @@ class TapPayerLink(
             }
             return
         }
-        if (ackOut && outgoing.isEmpty()) {
+        if (ackOut && outgoing.isEmpty) {
             ackOut = false
             say("the receiver was told the change was kept")
         }
-        if (againOut && outgoing.isEmpty()) againOut = false
-        if (closingAfterWrites && outgoing.isEmpty()) {
+        // the piece that went was the one in flight; the next one says whether it is the question's
+        outgoing.written()
+        againOut = false
+        if (closingAfterWrites && outgoing.isEmpty) {
             closingAfterWrites = false
             stop()
             return
         }
         // a payment of many pieces says how far it has got
         if (sendDone != null && sendPieces > 12) {
-            sentSaid.step(sendPieces - outgoing.size, sendPieces)?.let {
+            sentSaid.step(sendPieces - outgoing.count, sendPieces)?.let {
                 progress = it
                 onStage(TapStage.SENDING)
             }
@@ -419,7 +430,7 @@ class TapPayerLink(
         paymentSent = true
         size?.let { write(it) }
         frames.forEach { write(it) }
-        sendPieces = outgoing.size
+        sendPieces = outgoing.count
         progress = 0
         sentSaid = TapProgress()
     }
@@ -443,12 +454,10 @@ class TapPayerLink(
         if (!paymentSent || !linked || now - askedAgainAt <= AGAIN_EVERY || !radio.connected) return
         askedAgainAt = now
         incoming = TapProtocol.Bytes()
-        // only when nothing else is waiting to be written: then a refusal is this question's
-        val alone = outgoing.isEmpty() && !writing
         val sealed = made.sealAgain() ?: return
         say("back in front with a payment handed over; asking the receiver to say it again")
-        againOut = alone
-        write(sealed)
+        // marked as the question piece by piece, behind whatever is still going out
+        write(sealed, question = true)
         if (sendDone == null) return
         againTimer?.cancel()
         againTimer = clock.after(AGAIN_WAIT) {

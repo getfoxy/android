@@ -343,8 +343,8 @@ class TapGattServer(
             peripheral?.respond(device, requestId, TapGatt.SUCCESS, 0, null)
             return
         }
-        // the first request's door decides, and every piece is read in the order it came (TapLink.swift:669-698)
-        val ok = link.write(device, queue.map { it.second }, inDoor = queue.first().first == layout.into.uuid)
+        // one answer covers the batch, so every piece must be on the in door; each is read in the order it came
+        val ok = link.write(device, queue.map { it.second }, inDoor = TapPlace.allOnInput(queue.map { it.first }, layout.into.uuid))
         peripheral?.respond(device, requestId, if (ok) TapGatt.SUCCESS else TapGatt.INSUFFICIENT_AUTHORIZATION, 0, null)
     }
 

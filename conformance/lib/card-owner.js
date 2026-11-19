@@ -140,7 +140,7 @@ function ownerSign(m, seed) {
  * a card key where given; `lift` true only, and only with reset, set-card or set-limit; change-pin, reset and set-owner
  * a `value` of that label's shape (set-owner a point on P-256); set-card a `mint` of 1 to 80 printable ASCII, `units`
  * one or two of "sat" and "usd", and `keep` only with a `card`; set-limit one to three of "day", "tap" and "noPin", each
- * once, or none with `lift`. Only the shape: the yes itself is the keeper's. */
+ * once, and `off` those of them set to no limit, or none with `lift`. Only the shape: the yes itself is the keeper's. */
 function approval(m) {
   const label = m && m.label;
   if (typeof label !== 'string' || !LABELS.includes(label) || label === 'load') return null;
@@ -159,11 +159,12 @@ function approval(m) {
     if (m.keep === true && m.card === undefined) return null;
     return { label, mint: m.mint };
   }
-  // set-limit
-  if (m.lift === true && m.figures === undefined) return { label, lift: true };
+  // set-limit; `off` (a935dcbb): those of the figures set to no limit, each one of them, once, and never with the lift alone
+  if (m.lift === true && m.figures === undefined) return m.off === undefined ? { label, lift: true } : null;
   const f = m.figures;
   if (!Array.isArray(f) || !f.length || f.length > 3 || new Set(f).size !== f.length || !f.every((x) => ['day', 'tap', 'noPin'].includes(x))) return null;
-  return { label, figures: f };
+  if (m.off !== undefined && !(Array.isArray(m.off) && m.off.length <= f.length && new Set(m.off).size === m.off.length && m.off.every((x) => f.includes(x)))) return null;
+  return m.off && m.off.length ? { label, figures: f, off: m.off } : { label, figures: f };
 }
 
 /* A P-256 public key, uncompressed (CardOwner.isOwnerKey). */

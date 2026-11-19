@@ -45,9 +45,9 @@ class StoreGateTest {
         val bridge = FoxyBridge(FakeHost(), { error("no seed here") as SeedEnvironment }, { it.run() }, false)
         for (name in StoreGate.FREE.keys) assertTrue("$name is free and is not an action", name in bridge.handlers)
         val gated = bridge.handlers.keys.filter { !StoreGate.isFree(it) }.toSet()
-        // the 92 actions of the contract and storePut: 71 gated, 22 free (storePut among them)
-        assertEquals(93, bridge.handlers.size)
-        assertEquals(71, gated.size)
+        // the 92 actions of the contract, storePut among them (cashuIdShop gone at the a935dcbb pin): 70 gated, 22 free
+        assertEquals(92, bridge.handlers.size)
+        assertEquals(70, gated.size)
         for (name in listOf("mintRequest", "nostrSend", "onionPost", "cardSend", "tapSend", "seedWipe", "httpsPost", "share", "copy")) {
             assertTrue("$name is gated", name in gated)
         }
@@ -80,7 +80,7 @@ class StoreGateTest {
                     "msg", "haptic" -> {
                         val id = step["id"] as String
                         val m = StoreGate.Message(if (step["do"] == "haptic") null else step["action"] as String, id,
-                            (step["w"] as? Double)?.toInt(), step["dl"] as? Double)
+                            (step["w"] as? Double)?.toInt(), step["dl"] as? Double, (step["wg"] as? Double)?.toInt())
                         gate.arrive(m, now, { events.add("run $id") }, { events.add("refuse $id") })
                     }
                     "durable" -> gate.durable(n("gen"), n("seq"), now)

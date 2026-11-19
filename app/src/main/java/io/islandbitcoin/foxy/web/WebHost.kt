@@ -54,6 +54,7 @@ import io.islandbitcoin.foxy.tap.TapBluetooth
 import io.islandbitcoin.foxy.tap.TurnDetector
 import io.islandbitcoin.foxy.tor.Tor
 import io.islandbitcoin.foxy.webstore.NativeStore
+import io.islandbitcoin.foxy.webstore.PageLoads
 import io.islandbitcoin.foxy.webstore.SqliteDisk
 import io.islandbitcoin.foxy.webstore.StoreHost
 import io.islandbitcoin.foxy.webstore.StoreLaunch
@@ -81,8 +82,10 @@ import java.io.ByteArrayInputStream
  *
  * The native store (webstore/StoreHost) wakes only for a page that asks for
  * it (BuildConfig.PAGE_ASKS_STORE, decided at build time from the page's own
- * index.html). The pinned page does not, and for it nothing here differs:
- * no check page, no `.store.js`, no thread, no file.
+ * index.html), and only in a build that wakes it (StoreHost.WAKES). The pinned
+ * page asks; this build does not wake it, so nothing here differs from a page
+ * that does not ask: no check page, no `.store.js` (the loader answers it 404),
+ * no thread, no file.
  */
 @SuppressLint("SetJavaScriptEnabled")
 class WebHost(
@@ -225,11 +228,15 @@ class WebHost(
 
     /**
      * The native store, made with the first page that asks for it and kept
-     * across a page made again after its process ended; null for the pinned
-     * page, which never asks. Main thread; read by the request thread.
+     * across a page made again after its process ended; null while the store
+     * sleeps (this build: StoreHost.WAKES). Main thread; read by the request thread.
      */
     @Volatile private var store: StoreHost? = null
     private var storeLink: StoreLink? = null
+    /** The store's session was stopped with its page still up (FoxyBridge.storeShut), kept across a page made again. */
+    private var storeShut = false
+    /** The loads of the main frame the app started, for a page that asks for the store (PageLoads). */
+    private val pageLoads = PageLoads()
     private var modeScript: androidx.webkit.ScriptHandler? = null
     private var stopView: StoreStopView? = null
     /** The page's process ended and a new WebView follows ([recreate]): the store's session goes on. */
@@ -665,8 +672,9 @@ class WebHost(
             // a card yes's 90 seconds count on while the phone sleeps (CardOwnerGate)
             cardClock = { SystemClock.elapsedRealtime() })
         bridge = b
-        // a page made again keeps the store's gate (the store outlives the WebView)
+        // a page made again keeps the store's gate (the store outlives the WebView), and a stopped session's refusal
         b.store = storeLink
+        b.storeShut = storeShut
         // the receive screen turns itself round for a payer across the table (`_turned`); the activity stays portrait
         turning = object : OrientationEventListener(activity) {
             override fun onOrientationChanged(degrees: Int) = turn.reading(degrees)
@@ -738,7 +746,8 @@ class WebHost(
         if (pageLoaded || !proxyReady || destroyed) return
         pageLoaded = true
         services.migrationWindow.noteLaunch(java.io.File(activity.dataDir, "app_webview"))
-        if (!BuildConfig.PAGE_ASKS_STORE) {
+        // the store asleep (this build: StoreHost.WAKES), or a page that does not ask: the page alone, on the WebView's store
+        if (!StoreHost.wakes(BuildConfig.PAGE_ASKS_STORE)) {
             webView?.loadUrl(PAGE_URL)
             return
         }
@@ -767,7 +776,7 @@ class WebHost(
         override fun loadCheckPage() {
             if (destroyed) return
             // the wallet's own address, answered with the blank check page while StoreHost.servingCheck
-            webView?.loadUrl(PAGE_URL)
+            webView?.loadUrl(pageLoads.address(PAGE_URL))
         }
         override fun evaluate(js: String, answer: (String?) -> Unit) {
             val view = webView
@@ -783,11 +792,18 @@ class WebHost(
             this@WebHost.modeScript = modeScript?.let { WebViewCompat.addDocumentStartJavaScript(view, StoreHost.inPage(it), ALLOWED_ORIGINS) }
             services.vault.pageWillLoad()
             pageFinished = false
-            view.loadUrl(PAGE_URL)
+            // a new page: the gate it meets is the one set up for it
+            storeShut = false
+            bridge?.storeShut = false
+            view.loadUrl(pageLoads.address(PAGE_URL))
         }
         override fun attach(link: StoreLink?) {
             storeLink = link
             bridge?.store = link
+        }
+        override fun shut() {
+            storeShut = true
+            bridge?.storeShut = true
         }
         override fun pageGone() { bridge?.pageGone() }
         override fun showStop(words: String, button: String?, tapped: () -> Unit) {
@@ -865,6 +881,7 @@ class WebHost(
             store?.close()
             store = null
             storeLink = null
+            storeShut = false
         }
     }
 
@@ -885,7 +902,7 @@ class WebHost(
             val url = request.url
             // the store's two answers, from memory only while the store is awake (never for the pinned page)
             store?.let { s ->
-                if (s.servingCheck && url.toString() == PAGE_URL) return storeAnswer("text/html", StoreHost.CHECK_PAGE)
+                if (s.servingCheck && PageLoads.page(url.toString()) == PAGE_URL) return storeAnswer("text/html", StoreHost.CHECK_PAGE)
                 if (serves(url) && url.path == StoreHost.STORE_SCRIPT_PATH) {
                     return s.storeScript()?.let { storeAnswer("text/javascript", it) } ?: refusal()
                 }
@@ -903,11 +920,21 @@ class WebHost(
         // called for the main frame only: a reload keeps the bridge, and drops the card yeses given before it
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             bridge?.pageStarted()
+            // a page that asks for the store starts only from a load the app started (PageLoads): a reload or a
+            // refresh the page started itself is stopped before it can take the store's script, and the page loaded
+            // again the app's own way. Before the wallet's page is loaded every load is answered with the blank
+            // check page, which runs nothing, so nothing is stopped then.
+            val s = store ?: return
+            if (!pageLoads.started(url) && s.loaded) {
+                Log.line("[foxy] webview: a load the page started itself was stopped")
+                view.stopLoading()
+                s.pageStartedByItself()
+            }
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             // the store's check page is not the wallet's: only the launch hears it
-            store?.let { if (it.servingCheck && url == PAGE_URL) return it.checkLoaded() }
+            store?.let { if (it.servingCheck && PageLoads.page(url) == PAGE_URL) return it.checkLoaded() }
             pushUptime()
             pageFinished = true
             flushDeepLink()

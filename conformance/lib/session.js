@@ -23,6 +23,7 @@ async function boot(o) {
   const host = makeHost(opts);
   const page = loadPage({
     storage: opts.storage,
+    web: opts.web,
     postMessage: (m, w) => host.postMessage(m, w),
     beforeScripts: (w) => {
       host.window = w;

@@ -36,8 +36,8 @@ const by = (n) => CONTRACT.find((e) => e.name === n);
 const FOXY_ID_P3 = ['cashuIdPublic', 'cashuIdSign', 'cashuIdSignUnblinded', 'cashuIdTag', 'cashuIdEphemeral',
   'cashuIdInboxOpen', 'cashuIdCopiesOpen', 'cashuIdInboxClose'];
 const BUILD_26_P3 = ['torRebuild', 'httpsPost', 'cardOwnerApprove', 'cardSendMany', 'exportText', ...FOXY_ID_P3];
-// cashuIdShop stays LATER: the newer iOS tree has no such action, so its stub's "Unknown action" is what the iOS app built from it says
-const BUILD_26 = ['reminder', 'cashuIdShop', 'tillKeyMake', 'tillKeyDrop', 'tillInboxOpen', 'tillInboxClose'];
+// (cashuIdShop is gone: neither the pinned page nor the iOS table at the pin has it)
+const BUILD_26 = ['reminder', 'tillKeyMake', 'tillKeyDrop', 'tillInboxOpen', 'tillInboxClose'];
 const STORAGE = { 'foxy.intro.seen': '2026-10-12', 'foxy.custody.told': JSON.stringify({ Minibits: true, Forge: true }) };
 
 /* As the page's `tillAsk` asks (08d-till.js): the message's own id is the cashier code's. */
@@ -195,13 +195,6 @@ test('the iOS table (Build 26): the Foxy ID\'s keys and signatures, held to its 
     await assert.rejects(askAsPage(s, 'cashuIdSign', { pieces: [] }), /^Error: bad request$/);
     assert.equal(JSON.parse(await askAsPage(s, 'cashuIdSignUnblinded', { secrets: [lockSecret(mine.id)] })).sigs.length, 1);
     await assert.rejects(askAsPage(s, 'cashuIdSignUnblinded', { secrets: ['not a secret'] }), /^Error: bad request$/);
-    // a shop's collection, in its three kinds
-    const r = '11'.repeat(32);
-    assert.deepEqual(Object.keys(JSON.parse(await askAsPage(s, 'cashuIdShop', { kind: 'collect', nonce: '22'.repeat(32), host: 'shop.example.com', path: '/collect' }))).sort(), ['pub', 'sig']);
-    assert.deepEqual(Object.keys(JSON.parse(await askAsPage(s, 'cashuIdShop', { kind: 'quote', r, quote: 'q1', pubkey: point('k'), outputs: [{ amount: 8, B_: point('B') }] }))).sort(), ['legacy', 'sig']);
-    assert.equal(JSON.parse(await askAsPage(s, 'cashuIdShop', { kind: 'proofs', r, secrets: [lockSecret(point('m'))] })).sigs.length, 1);
-    await assert.rejects(askAsPage(s, 'cashuIdShop', { kind: 'collect', nonce: 'zz', host: 'shop.example.com' }), /^Error: bad request$/);
-    await assert.rejects(askAsPage(s, 'cashuIdShop', { kind: 'sell' }), /^Error: bad request$/);
   });
 });
 
@@ -295,7 +288,6 @@ test('P3 (Android today): every LATER Build 26 action is answered by its stub, a
     // and every other one, as the page would ask it
     const ask = {
       reminder: { days: 15, ask: false },
-      cashuIdShop: { kind: 'collect', nonce: '22'.repeat(32), host: 'shop.example.com' },
       tillInboxOpen: { ids: [], since: 0 }, tillInboxClose: {},
     };
     for (const [name, extra] of Object.entries(ask)) {

@@ -6,7 +6,9 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * The launch of the native store, between the lock screen and the page
@@ -89,11 +91,34 @@ class StoreLaunch(
         const val STARTED_EMPTY_JOB_KEY = "startedEmptyJob"
         /** In the file before the hand-over is confirmed: the tag of the last seed read since the offer. */
         const val READ_SINCE_OFFER_KEY = "seedReadSinceOffer"
+        /**
+         * ERASE ran since the last comparison (set by [erased], removed once a comparison has run): a file left
+         * holding money then is corrected to empty, never kept (StoreStages.Found.erased).
+         */
+        const val ERASED_KEY = "foxy.nativeStore.erased"
+        /** Stage 1 launches in a row that made no file for want of free space, said in the first copy's report row. */
+        const val LOW_SPACE_KEY = "foxy.nativeStore.lowSpace"
+        /** At stage 1 no file is made with less free space than this: the old store, the truth, may need the room. */
+        const val FREE_FLOOR: Long = 64L * 1024 * 1024
+        /** How long the file's open may take before a session whose old store is the truth goes on without it. */
+        @Volatile var openDeadlineMs: Long = 5_000
+        /** How long the open may take on a phone whose file is, or may be, the truth: the launch waits for it. */
+        const val OPEN_LIMIT_MS: Long = 60_000
+        /** Tests: run on the open thread after the hint is read and before the file is opened (a slow disk). */
+        @Volatile var openPause: (() -> Unit)? = null
+
+        /** The usable space on the volume of `folder` (or of the first of its parents that exists); null when it will not say. */
+        fun volumeFree(folder: File): Long? {
+            var at: File? = folder
+            while (at != null && !at.exists()) at = at.parentFile
+            val free = try { at?.usableSpace } catch (_: Exception) { null } ?: return null
+            return if (free > 0) free else null
+        }
 
         /** Every open, set-aside, new file and close of the file, one after another, across launches. */
         private val openThread = Executors.newSingleThreadExecutor { r -> Thread(r, "foxy-store-open").also { it.isDaemon = true } }
 
-        private fun <T> onOpen(work: () -> T): T = openThread.submit(work).get(60, TimeUnit.SECONDS)
+        private fun <T> onOpen(work: () -> T): T = openThread.submit(work).get(OPEN_LIMIT_MS, TimeUnit.MILLISECONDS)
 
         /** Waits until every open and close given so far is done (tests, and a launch that follows a close). */
         fun settleOpens() { onOpen { } }
@@ -103,6 +128,7 @@ class StoreLaunch(
             "seedChanged" -> "The wallet's words on this phone are not the ones its store was made with.\n\nBoth are kept exactly as they are. Nothing was sent. Restore with your words, or ask for help."
             "seedUnknown" -> "Foxy must check that the wallet's words on this phone are the ones its store was made with.\n\nNothing was sent. Tap CHECK and approve, as when you pay."
             "cannotOpen" -> "Foxy could not open its stored wallet.\n\nNothing was changed or removed. Close Foxy and open it again."
+            "newer" -> "A newer version of Foxy used this phone, and this version cannot read its store.\n\nNothing was sent or changed. Install the newest Foxy to open this wallet."
             else -> "Foxy could not read its store on this phone. Restore with your words.\n\nNothing was sent, and the damaged store is kept on the phone."
         }
 
@@ -179,6 +205,8 @@ class StoreLaunch(
     var onReport: ((String) -> Unit)? = null
     /** The session stopped after the page loaded (a seed read that is not the file's), with the words. */
     var sessionStopped: ((String) -> Unit)? = null
+    /** The free space on the store's volume, in bytes; null when the phone will not say. */
+    var freeBytes: () -> Long? = { volumeFree(folder) }
 
     /** `.store.js` for the load being prepared: armed by [preparePage], taken once by whatever serves it. */
     val door = StoreScriptDoor()
@@ -215,7 +243,20 @@ class StoreLaunch(
         var fromSpare: Boolean = false,
         var startedEmpty: Boolean = false,
         var seedReadOther: String? = null,
+        /** A file at reached 0 or 1 holds money or history (StoreStages.holdsMoney). */
+        var money: Boolean = false,
     )
+
+    /** What the open thread found, handed to the launch only while the launch still waits for it. */
+    private class InFlight {
+        var given = false
+        var hintRead = false
+        var hint: Int? = null
+        var done = false
+        var opened: Opened? = null
+        var facts = Facts()
+        var store: NativeStore? = null
+    }
 
     private var opened: Opened? = null
     private var facts = Facts()
@@ -223,6 +264,10 @@ class StoreLaunch(
     private var wasUnlocked = true
     private var seedSaid = "none"
     private var nextMode = 1
+    /** The file's open did not answer within [openDeadlineMs] on a phone whose old store is the truth. */
+    private var openTimedOut = false
+    /** The name a file holding money the old store lacked was kept under (StoreStages.Plan.keptMoney). */
+    private var keptAs: String? = null
 
     /** Why this launch stopped, or why its session was stopped. */
     var stopKind: String? = null; private set
@@ -231,31 +276,83 @@ class StoreLaunch(
 
     // L1
 
-    /** L1. A missing file is opened (and so made) only once the launch has decided to make one. */
+    /**
+     * L1. A missing file is opened (and so made) only once the launch has decided to make one.
+     *
+     * The open runs on the open thread. A phone whose old store is the truth (the hint read and below 2) waits for
+     * it [openDeadlineMs], then goes on without the file this session; whatever the open finds after that is closed
+     * where it lands. A phone whose file is, or may be, the truth, or whose hint could not be read yet, waits for the
+     * open up to [OPEN_LIMIT_MS], as before.
+     */
     fun begin() {
         // a session stopped by a seed read refused every read until now, the next launch
         if (seed.truthTag == StoreSeedLink.REFUSE_EVERY) seed.truthTag = null
         val before = unlocked()
-        onOpen {
+        val box = InFlight()
+        val started = System.nanoTime()
+        val job: Future<*> = openThread.submit {
             finishStartEmpty(folder, opener, unlocked)?.let { log(it) }
-            hint = NativeStore.readHint(folder)
-            facts = Facts()
-            opened = when {
+            val h = NativeStore.readHint(folder)
+            synchronized(box) { box.hintRead = true; box.hint = h }
+            openPause?.invoke()
+            var found = Facts()
+            var good: NativeStore? = null
+            val result = when {
                 // START EMPTY chosen and not yet finished: nothing is decided until it is
                 File(folder, STARTING_EMPTY_NAME).exists() -> Opened.Unreadable("START EMPTY is not finished yet")
                 !NativeStore.exists(folder) -> Opened.Missing
                 else -> when (val o = NativeStore.open(folder, opener, unlocked)) {
                     is NativeStore.Opened.Good -> {
                         val s = o.store
-                        facts = Facts(s.reached, s.meta("oldCleared") == "1", s.seedTag, s.meta("fromSpare") == "1",
+                        found = Facts(s.reached, s.meta("oldCleared") == "1", s.seedTag, s.meta("fromSpare") == "1",
                             s.meta("startedEmpty") == "1", s.meta("seedReadOther"))
-                        store = s
+                        // at stage 0 or 1 whether the copy holds money, read here with the open
+                        if (s.reached <= 1) found.money = try { s.holdsMoney() } catch (_: Exception) { false }
+                        good = s
                         Opened.Good(s)
                     }
                     is NativeStore.Opened.Bad -> Opened.Bad(o.why, o.reached)
                     is NativeStore.Opened.Unreadable -> Opened.Unreadable(o.why)
                 }
             }
+            val given = synchronized(box) {
+                if (!box.given) { box.done = true; box.opened = result; box.facts = found; box.store = good }
+                box.given
+            }
+            // the launch went on without it: whatever this open found is closed here, on the open thread
+            if (given) good?.close()
+        }
+        fun waitFor(ms: Long): Boolean = try {
+            job.get(maxOf(0, ms), TimeUnit.MILLISECONDS); true
+        } catch (_: TimeoutException) {
+            false
+        }
+        var done = waitFor(openDeadlineMs)
+        if (!done) {
+            val gaveUp = synchronized(box) {
+                val may = !box.done && box.hintRead && (box.hint ?: 0) < 2
+                if (may) box.given = true
+                may
+            }
+            if (gaveUp) {
+                openTimedOut = true
+                hint = synchronized(box) { box.hint }
+                wasUnlocked = true
+                opened = Opened.Unreadable("the file's open did not answer within ${openDeadlineMs} ms")
+                return
+            }
+            done = waitFor(OPEN_LIMIT_MS - (System.nanoTime() - started) / 1_000_000)
+            if (!done) {
+                // the launch's own time limit: given up, and what the open finds later is closed where it lands
+                synchronized(box) { box.given = true; hint = box.hint }
+                throw TimeoutException("the file's open did not answer in ${OPEN_LIMIT_MS / 1000} s")
+            }
+        }
+        synchronized(box) {
+            hint = box.hint
+            facts = box.facts
+            opened = box.opened
+            store = box.store
         }
         wasUnlocked = before && unlocked()
     }
@@ -298,7 +395,19 @@ class StoreLaunch(
     }
 
     private fun decideAndAct(oldStore: OldStore, r: Map<String, Any?>): Outcome {
-        val (old, items) = OldStore.exported(r)
+        var (old, items) = OldStore.exported(r)
+        if (openTimedOut) {
+            // the old store handed over (an offered phone): never a session without the file; back to the lock screen
+            if (old.tombstone) {
+                log("the file's open did not answer in time and the old store was handed over; back to the lock screen, nothing decided")
+                closeForSession()
+                return Outcome.Wait
+            }
+            log("THE FILE'S OPEN DID NOT ANSWER IN TIME; this session runs on the old store as before, with no copy, and the file is left as it is")
+            plan = StoreStages.Plan(noFile = true)
+            closeForSession()
+            return Outcome.Load
+        }
         val o = opened
         val state = o?.state ?: StoreStages.FileState.MISSING
         var streak = notes.int(STREAK_KEY)
@@ -327,6 +436,11 @@ class StoreLaunch(
                 log("the seed's tag the file had refused could not be written yet (${e.message})")
             }
         }
+        // an old store without its tombstone over a good file at stage 2 or 3: does it hold anything the file lacks
+        val s1 = store
+        if (o is Opened.Good && s1 != null && (reached ?: 0) >= 2 && !old.tombstone) {
+            old = old.copy(holdsMore = StoreStages.holdsMore(items, old.legacyWords, s1.sums()))
+        }
         var seedTag = seed.against(fileTag)
         val other = facts.seedReadOther
         if (seedTag == "none" && !other.isNullOrEmpty() && other != fileTag && o is Opened.Good) {
@@ -338,6 +452,7 @@ class StoreLaunch(
             unreadableStreak = if (state == StoreStages.FileState.UNREADABLE) streak else 0,
             oldCleared = oldCleared, hint = hint, unlocked = wasUnlocked && unlocked(), seedTag = seedTag,
             fileFromSpare = facts.fromSpare, startedEmpty = facts.startedEmpty, fileTagged = !fileTag.isNullOrEmpty(),
+            fileMoney = facts.money, erased = notes.int(ERASED_KEY) != 0,
         )
         seedSaid = seedTag
         var p = StoreStages.decide(found)
@@ -368,8 +483,11 @@ class StoreLaunch(
                 return Outcome.Stop(stopWords("cannotOpen"))
             }
             "stop" -> {
-                // START EMPTY (the stop screen's one button) makes a new empty file at the stage the phone had reached
-                if (p.stop == "damaged" || p.stop == "seedChanged") startEmptyStage = maxOf(2, reachedAtStop(), hint ?: 0)
+                // START EMPTY (the stop screen's one button) makes a new empty file at the stage the phone had reached,
+                // never at a stage outside 2 to 3
+                if (p.stop == "damaged" || p.stop == "seedChanged") {
+                    startEmptyStage = minOf(StoreStages.LAST_STAGE, maxOf(2, reachedAtStop(), hint ?: 0))
+                }
                 stopKind = p.stop
                 closeForSession()
                 return Outcome.Stop(stopWords(p.stop))
@@ -381,7 +499,19 @@ class StoreLaunch(
             return Outcome.Load
         }
         var made = store?.madeNow ?: false
-        if (p.setAside || p.newFile || store == null) {
+        val making = p.setAside || p.newFile || store == null
+        // stage 1: no file is made with too little room left, which the old store (the truth) may need
+        if (making && p.mode == 1 && p.card == null && !old.tombstone && (hint ?: 0) < 2) {
+            val free = freeBytes()
+            if (free != null && free < FREE_FLOOR) {
+                val n = notes.int(LOW_SPACE_KEY) + 1
+                notes.put(LOW_SPACE_KEY, n)
+                log("too little free space (${free / (1024 * 1024)} MB, under ${FREE_FLOOR / (1024 * 1024)} MB): no file is made this launch ($n in a row); this session runs on the old store as before, with no copy")
+                closeForSession()
+                return Outcome.Load
+            }
+        }
+        if (making) {
             // a bad file is renamed aside (closed first), then a new one is made; a missing file is made now
             val was = store
             store = null
@@ -393,7 +523,10 @@ class StoreLaunch(
                 }
                 why to NativeStore.open(folder, opener) { true }
             }
-            if (result.first.isNotEmpty()) log("the damaged file was " + result.first)
+            if (result.first.isNotEmpty()) {
+                log((if (p.keptMoney) "the copy held money the old store has none of; it was " else "the damaged file was ") + result.first)
+            }
+            if (p.keptMoney && result.first.startsWith("set aside as ")) keptAs = result.first.removePrefix("set aside as ")
             val madeStore = (result.second as? NativeStore.Opened.Good)?.store
             if (madeStore == null) {
                 log("a new file could not be made; this session runs on the old store as before, with no copy")
@@ -460,14 +593,6 @@ class StoreLaunch(
         val w = StoreWriter(s)
         w.callbacks = callbacks
         writer = w
-        // a read of the seed before this offer vouches for nothing the confirmation needs: forgotten first
-        val forgetting = if (p.handover == "offer" || p.handover == "reoffer") {
-            java.util.concurrent.CompletableFuture<String?>().also { f ->
-                w.onThread { st ->
-                    try { st.setMeta(mapOf(READ_SINCE_OFFER_KEY to null)); f.complete(null) } catch (e: Exception) { f.complete(e.message ?: "refused") }
-                }
-            }
-        } else null
         seed.sink = { tag ->
             // this build changed the seed: the file follows it, and until it has, the tag is pending
             notes.put(PENDING_TAG_KEY, tag ?: "")
@@ -482,10 +607,22 @@ class StoreLaunch(
             }
         }
         seed.fill = { tag -> w.onThread { st -> fill(st, tag) } }
+        // the tag the seed's note vouches for, given to the file as a read would give it; no person approved it, so
+        // on an offer launch it goes before the step below, which forgets every read from before the offer
         seed.known()?.let { seed.fill?.invoke(it) }
+        // a read of the seed before this offer vouches for nothing the confirmation needs: forgotten after every item
+        // about the seed this launch queued, and the offer is made only once that write is known written
+        val forgetting = if (p.handover == "offer" || p.handover == "reoffer") {
+            java.util.concurrent.CompletableFuture<String?>().also { f ->
+                w.onThread { st ->
+                    try { st.setMeta(mapOf(READ_SINCE_OFFER_KEY to null)); f.complete(null) } catch (e: Exception) { f.complete(e.message ?: "refused") }
+                }
+            }
+        } else null
         nextMode = p.mode
         offered = old.tombstone && p.mode == 1
         val steps = ArrayList<String>()
+        if (p.keptMoney) steps.add("the copy held money while the old store held none; it is kept" + (keptAs?.let { " as $it" } ?: ""))
         if (p.rollback) steps.add("tombstone missing, same seed: a rollback or a replaced old store; written again")
         if (p.forgetCleared) {
             steps.add("the old store came back: it is cleared again")
@@ -506,6 +643,8 @@ class StoreLaunch(
             if (made && p.card == "damagedSpare") meta["fromSpare"] = "1"
             val card = p.card
             val stepsNow = steps.toList()
+            val erasedBefore = notes.int(ERASED_KEY) != 0
+            val lowSpace = if (made) notes.int(LOW_SPACE_KEY) else 0
             w.onThread { st ->
                 val c = StoreReport.compare(items, sums, salt, sizes)
                 val fixes = StoreReport.corrections(items, sums)
@@ -527,11 +666,18 @@ class StoreLaunch(
                 if (lastSession != null) try { extra["last"] = Json.parse(lastSession) } catch (_: Exception) {}
                 if (stepsNow.isNotEmpty()) extra["steps"] = stepsNow
                 if (card != null) extra["card"] = card
+                if (lowSpace > 0 && putError.isEmpty()) extra["lowSpaceBefore"] = lowSpace
                 val line = StoreReport.line(now(), buildName, c, extra)
                 var reportError = ""
                 try { st.addReport(line) } catch (e: Exception) { reportError = e.message ?: e.toString() }
                 callbacks.execute {
                     log("L4: $said (${c.onlyOld} only in the old store, ${c.onlyFile} only in the file, ${c.differ} differ)")
+                    if (putError.isEmpty()) {
+                        // the comparison ran and the file follows the old store: ERASE's mark and the count of launches
+                        // with too little room have been used
+                        if (erasedBefore) notes.remove(ERASED_KEY)
+                        if (lowSpace > 0) notes.remove(LOW_SPACE_KEY)
+                    }
                     if (reportError.isNotEmpty()) log("the report row could not be written: $reportError")
                     tellPage(line)
                 }
@@ -711,7 +857,7 @@ class StoreLaunch(
     /** The seed read in this session is not the file's while the file is the truth: closed for the session, and the stop shown. */
     private fun seedNotTheFiles() {
         if (writer == null) return
-        startEmptyStage = maxOf(2, facts.reached, hint ?: 0)
+        startEmptyStage = minOf(StoreStages.LAST_STAGE, maxOf(2, facts.reached, hint ?: 0))
         stopKind = "seedChanged"
         // every seed read is refused until the next launch: the truth tag goes straight to that, never through null
         closeForSession(StoreSeedLink.REFUSE_EVERY)
@@ -783,6 +929,7 @@ class StoreLaunch(
 
     /** ERASE: the files set aside are whole wallets, and the person asked for the wallet to go. */
     fun erased() {
+        notes.put(ERASED_KEY, 1)
         val w = writer
         if (w != null) {
             w.onThread { st -> st.checkpoint(true); NativeStore.removeSetAside(folder) }

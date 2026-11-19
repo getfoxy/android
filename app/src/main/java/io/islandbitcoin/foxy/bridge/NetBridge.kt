@@ -305,6 +305,33 @@ class NetBridge(
         host.post { host.evaluate(js) }
     }
 
+    /** Whether the page up now has taken the route from [tellPageTheRoute], and which page that is. Main thread. */
+    private var routeTold = false
+    private var routePage = 0
+
+    /**
+     * The route as it is now, to a page that may have started after it last
+     * changed (FoxyBridge.swift `tellPageTheRoute`). A push goes only on a
+     * change, and a page that starts after Tor is up hears none. Every page
+     * says "covered" once it has something on screen, and again for every
+     * screen it draws, so this goes on those until the page has taken it (its
+     * wallet was there to apply it), and then never again for that page.
+     */
+    fun tellPageTheRoute() {
+        host.post {
+            if (routeTold) return@post
+            val page = routePage
+            val js = "!!(window.FoxyWallet && window.FoxyWallet._privacy && (window.FoxyWallet._privacy(${env.snapshot()}), true))"
+            host.read(js) { taken -> if (taken == "true" && page == routePage) routeTold = true }
+        }
+    }
+
+    /** A new page, or the page loading again: it has not been given the route yet. Main thread. */
+    fun pageStarted() {
+        routePage++
+        routeTold = false
+    }
+
     // MARK: CONTINUE WITHOUT TOR
 
     /** Turning it on needs a yes in a native dialog; off needs nothing; ignored while Tor runs (FoxyBridge.swift:878-902). */

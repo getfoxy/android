@@ -192,7 +192,7 @@
      * what showed in that frame was the home screen. Two
      * frames is the guarantee: one to lay out, one to paint. */
     var post = function () {
-      try { mh.postMessage({ id: 'covered-' + Date.now(), action: 'covered' }); } catch (e) {}
+      try { FoxyStore.post({ id: 'covered-' + Date.now(), action: 'covered' }); } catch (e) {}
     };
     /* And on a clock as well. At launch, under the phone's splash, the two
      * frames did not come, and the splash sat over the PIN pad for the
@@ -1226,6 +1226,14 @@
        * a connected wallet and played its ending (seen on a phone). */
       if (homeFirst() && !tapRaised && !screen && through(state())) {
         if (!offRaised) takeDown(true, 'home first: through already');
+        /* Working offline until the connection is up, and the native side
+         * says so only when the route changes: a page that starts after Tor
+         * is up hears no change. So it asks, once, and the answer goes the
+         * way a change does (`_privacy`, then `_changed`). Not waited for:
+         * the home screen comes now. The holder's own choice to work offline
+         * is left as it is. */
+        var q = state();
+        if (q && q.offline && !q.offlineChosen) w.refreshPrivacy().catch(function () {});
         return Promise.resolve(true);
       }
       if (chosenOffline()) {
@@ -1858,7 +1866,7 @@
   var WARNED = 'foxy.warned';
   function warningDue() {
     if (window.FOXY_SHOW_WARNING) return true;     // a debug launch asked to see it again
-    try { return !localStorage.getItem(WARNED); } catch (e) { return false; }
+    try { return !FoxyStore.getItem(WARNED); } catch (e) { return false; }
   }
   var WARNING_CSS =
     '@keyframes ftg-triDraw{from{stroke-dashoffset:101}to{stroke-dashoffset:0}}' +
@@ -1941,7 +1949,7 @@
       if (e && e.preventDefault) e.preventDefault();
       if (pressed) return;
       pressed = true;
-      try { localStorage.setItem(WARNED, String(Date.now())); } catch (x) {}
+      try { FoxyStore.setItem(WARNED, String(Date.now())); } catch (x) {}
       var going = warning;
       warning = null;
       going.style.transition = 'opacity .35s linear';
@@ -1975,7 +1983,7 @@
   var BT_ASKED = 'foxy.bt.asked';
   function bluetoothDue() {
     if (window.FOXY_SHOW_WARNING) return true;
-    try { return !!localStorage.getItem(WARNED) && !localStorage.getItem(BT_ASKED); } catch (e) { return false; }
+    try { return !!FoxyStore.getItem(WARNED) && !FoxyStore.getItem(BT_ASKED); } catch (e) { return false; }
   }
   var BLUETOOTH_CSS =
     '@keyframes ftg-discIn{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1);opacity:1}}' +
@@ -2040,7 +2048,7 @@
     var go = button('ftg-bt-go', 'Approve', 'background:' + INK + ';color:#fff;box-shadow:0 10px 24px rgba(19,51,60,.3)');
     var asking = false;
     var leave = function (why) {
-      try { localStorage.setItem(BT_ASKED, why); } catch (x) {}
+      try { FoxyStore.setItem(BT_ASKED, why); } catch (x) {}
       var going = bluetooth;
       bluetooth = null;
       window.__foxyBluetoothAnswer = null;
@@ -2068,7 +2076,7 @@
       var mh = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.foxy;
       if (!mh) { leave('approved, no phone to ask'); return; }
       asking = true;
-      try { mh.postMessage({ id: 'bt-' + Date.now(), action: 'bluetoothAsk' }); }
+      try { FoxyStore.post({ id: 'bt-' + Date.now(), action: 'bluetoothAsk' }); }
       catch (x) { asking = false; leave('approved, the phone could not be asked'); }
     });
     var reject = once(function () { leave('rejected; iOS asks when Bluetooth is first needed'); });
@@ -2128,8 +2136,8 @@
    * holds the old daily stamp has seen it. */
   function introDue() {
     try {
-      if (localStorage.getItem('foxy.intro.seen') || localStorage.getItem('foxy.intro.day')) return false;
-      localStorage.setItem('foxy.intro.seen', introDay());
+      if (FoxyStore.getItem('foxy.intro.seen') || FoxyStore.getItem('foxy.intro.day')) return false;
+      FoxyStore.setItem('foxy.intro.seen', introDay());
       return true;
     } catch (e) { return false; }      // no storage: no intro rather than every launch
   }

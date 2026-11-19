@@ -1,8 +1,9 @@
 # Test fixtures from the iOS app
 
 Copied unchanged from getfoxy/iOS at `5581c963dd29b28ebec547473ada532873d49a77`,
-`tests/fixtures/`; the same bytes at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806`,
-the commit in `core/PIN` (and at `e35eacf7f9941f9a00b611d0a580d08d6defb426` before it):
+`tests/fixtures/`; the same bytes at `a935dcbb6e2b8fc93639dd4522b212c6d7fbdb02`,
+the commit in `core/PIN` (and at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806` and
+`e35eacf7f9941f9a00b611d0a580d08d6defb426` before it), except where a row names its own commit:
 
 | File | What | Made by (in the iOS repo) |
 |---|---|---|
@@ -10,7 +11,7 @@ the commit in `core/PIN` (and at `e35eacf7f9941f9a00b611d0a580d08d6defb426` befo
 | `nut13-cross.json` | the bundled cashu-ts's own secrets and blinding factors for random mnemonics, both keyset versions, counters at the edges | `tools/gen-nut13-cross.js` |
 | `card-owner-vectors.json` (sha256 `26f196d4…7a0e99fd`, copied at `8df0bb19992cceda44d04e947bce211e1415975e`) | a Foxy card's owner key for three seeds and cards (scalar, public key), a signature by it for each of the six labels, and the reduction mod P-256's n at its edges, all worked out with Node's own crypto | `tools/gen-card-owner-vectors.js` |
 | `animated-qr.json` (sha256 `2e281d15…fe752c9`) | animated QR frames (UR `ur:bytes`, fountain-coded) for six tokens, the fragments 289 mixed frames hold, and two CRC-32s, all made by `@gandlaf21/bc-ur` 1.1.12, the library cashu.me draws its animated codes with | `tests/fixtures/animated-qr-generate.js` |
-| `card-gate-flows.json` (sha256 `f1527934…2edc046abf`, copied at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806`) | the page's own card taps, step by step: every yes the page asked for (`cardOwnerApprove`), every card session, the card's answers the owner key's rule reads (its key, its limits, its record, the owner's grant) and every owner's signature asked, with whether iOS's rule signs it; fourteen flows (WITHDRAW, RENEW, SWAP, RESET, TRANSFER and the rest, and ATTACKS) | the node suites run with `FOXY_GATE_RECORD` (`tests/flashcard-gate.js`), the rule's model in `tests/harness.js` (`cardGate`) held to the Swift by `FoxyTests/CardGateReplayTests.swift` |
+| `card-gate-flows.json` (sha256 `8796f238…cbe73dd04`, copied at `a935dcbb6e2b8fc93639dd4522b212c6d7fbdb02`) | the page's own card taps, step by step: every yes the page asked for (`cardOwnerApprove`), every card session, the card's answers the owner key's rule reads (its key, its limits, its record, the owner's grant) and every owner's signature asked, with whether iOS's rule signs it; fourteen flows (WITHDRAW, RENEW, SWAP, RESET, TRANSFER and the rest, and ATTACKS) | the node suites run with `FOXY_GATE_RECORD` (`tests/flashcard-gate.js`), the rule's model in `tests/harness.js` (`cardGate`) held to the Swift by `FoxyTests/CardGateReplayTests.swift` |
 | `nip44.vectors.json` (sha256 `269ed0f6…3ce25040`, copied at `8df0bb19992cceda44d04e947bce211e1415975e`) | the NIP-44 reference vectors (paulmillr/nip44 `nip44.vectors.json`, the file and hash NIP-44 itself names): conversation keys, message keys, padding, encrypt/decrypt and the long messages, valid and invalid | paulmillr/nip44's own file, unchanged (its sha256 is the one NIP-44 names) |
 
 `cashu-id-vectors.json` comes from the iOS tree with the Foxy ID build
@@ -67,7 +68,7 @@ SHA-256). `TapVectorsTest` replays all of it byte for byte;
 `tools/tap-vectors/generate.sh <ios-clone> --check` says whether the file is
 still what the iOS code writes.
 
-`native-store.json` (sha256 `a2c01408…a58b5b7c2`) comes from the iOS tree with
+`native-store.json` (sha256 `1c0142ff…1280507ce`) comes from the iOS tree with
 the native store work (`tests/fixtures/native-store.json`, not yet at a commit
 `core/PIN` names), copied unchanged: the page's free actions, and every launch
 decision of the native store as what was found and the plan made of it.

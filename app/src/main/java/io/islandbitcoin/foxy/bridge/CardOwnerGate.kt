@@ -8,10 +8,11 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Where the moves and lifts the keeper said yes to are kept between taps (iOS
- * keeps them in the Keychain, this device only: `CardMoves`, `CardLifts` in
- * NativeSeedBridge.swift). On a phone, two small files in `noBackupFilesDir`,
- * written whole or not at all, gone with the app; the page cannot reach them.
+ * Where the moves and lifts the keeper said yes to are kept between taps, and the
+ * cards this phone has seen take an owner (iOS keeps them in the Keychain, this
+ * device only: `CardMoves`, `CardLifts`, `CardsSetUp` in NativeSeedBridge.swift).
+ * On a phone, three small files in `noBackupFilesDir`, written whole or not at
+ * all, gone with the app; the page cannot reach them.
  */
 interface CardKept {
     fun read(name: String): String?
@@ -24,7 +25,7 @@ interface CardKept {
 
     class Files(private val dir: File) : CardKept {
         private fun file(name: String): File {
-            require(name == MOVES || name == LIFTS) { "not a card file" }
+            require(name == MOVES || name == LIFTS || name == SETUP) { "not a card file" }
             return File(dir, "$name.json")
         }
 
@@ -75,14 +76,17 @@ interface CardKept {
     companion object {
         const val MOVES = "foxy.card.moves"
         const val LIFTS = "foxy.card.lifts"
+        /** The keys of the cards this phone has seen take an owner (SET_OWNER answered 9000), as hex, the newest last. */
+        const val SETUP = "foxy.card.setup"
     }
 }
 
 /**
  * The keeper's yes as the phone holds it, and the owner key's rule for every
  * label but load: the port of NativeSeedBridge.swift's `cardOwnerAllows`,
- * `dropSpentCardApprovals`, `cardSessionBegan`/`Ended`, `cardSaw`, and the two
- * kept lists `CardMoves` and `CardLifts` (iOS Build 26).
+ * `dropSpentCardApprovals`, `cardSessionBegan`/`Ended`, `cardSaw`, and the three
+ * kept lists `CardMoves`, `CardLifts` and `CardsSetUp` (iOS Build 26, and a935dcbb's
+ * cards already set up).
  *
  * The yeses ([approvals]) are given before a card session (`cardOwnerApprove`)
  * and are for the next one to begin; each ends with that session, or after 90 s
@@ -223,7 +227,13 @@ class CardOwnerGate(
                 }
                 if (CardOwner.unownedSeen(body)) seen.unowned = true
             }
-            0x10 -> if (body.size == 33) seen.key = body
+            0x10 -> if (body.size == 33) {
+                // whether this key has taken an owner before, as it stood when the card first gave it in this tap
+                if (!(seen.key?.contentEquals(body) ?: false)) seen.setUpBefore = setUpBefore(body)
+                seen.key = body
+            }
+            // the card took an owner (SET_OWNER): its key is kept as one that has, for good
+            0x43 -> seen.key?.let { if (!keepSetUp(it)) Log.line("[foxy] card: a card that took an owner could not be noted on the phone") }
             0x16 -> CardOwner.recordSeen(body)?.let { (unit, mint) ->
                 seen.unit = unit
                 seen.mint = mint
@@ -273,6 +283,11 @@ class CardOwnerGate(
             }
             Log.line("[foxy] card: its limit lifted against the keeper's yes before the tap; what it was is kept until it is put back")
         } else if (CardOwner.signsUnasked(request, seen)) {
+            // a card set up in this tap: its key is kept as one that has taken an owner, or nothing is signed for it
+            if (request.label == CardOwner.Label.SET_LIMIT && seen.unowned && !keepSetUp(request.key)) {
+                Log.line("[foxy] card: set-limit not signed: the card being set up could not be noted on the phone")
+                return false
+            }
             Log.line("[foxy] card: ${request.label.raw} signed unasked: it changes nothing the keeper chose")
         } else if (CardOwner.putsBack(request, lifts, seen) != null) {
             // kept until the card is seen holding it (saw): one that never reached the card is asked again
@@ -302,7 +317,29 @@ class CardOwnerGate(
         return true
     }
 
-    // MARK: The kept lists (CardMoves, CardLifts)
+    // MARK: The kept lists (CardMoves, CardLifts, CardsSetUp)
+
+    /** Whether this phone has seen the card with this key take an owner (CardsSetUp.has). */
+    @Synchronized
+    fun setUpBefore(card: ByteArray): Boolean = keptSetUp().any { it.contentEquals(card) }
+
+    private fun keptSetUp(): List<ByteArray> {
+        val text = kept.read(CardKept.SETUP) ?: return emptyList()
+        val list = try {
+            Json.parse(text) as? List<*>
+        } catch (e: Json.Malformed) {
+            null
+        } ?: return emptyList()
+        return list.mapNotNull { (it as? String)?.let { h -> CardOwner.key(h) } }
+    }
+
+    /** Whether the card's key is kept as one that has taken an owner: written, and read back (CardsSetUp.keep). */
+    private fun keepSetUp(card: ByteArray): Boolean {
+        val list = keptSetUp()
+        if (list.any { it.contentEquals(card) }) return true
+        if (!kept.write(CardKept.SETUP, Json.write(CardOwner.keepSetUp(list, card).map { Bytes.hex(it) }))) return false
+        return keptSetUp().any { it.contentEquals(card) }
+    }
 
     @Synchronized
     fun keptMoves(): List<CardOwner.Approval> = readList(CardKept.MOVES, ::moveOf)

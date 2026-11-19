@@ -24,8 +24,10 @@ function makeGate(now) {
     return o;
   };
   const recordMint = (v) => (v.length > 100 && v.length >= 100 + v[99]) ? { unit: v[0], mint: hex(v.slice(100, 100 + v[99])) } : null;
-  const g = { approvals: [], moves: [], lifts: [], session: 0, open: false, declined: [], signed: [] };
-  const fresh = () => ({ limits: null, unowned: false, granted: false, key: null, unit: null, mint: null, moveSigned: null });
+  // setUp (a935dcbb): the keys of the cards this phone has seen take an owner, the newest last, 512 at the most
+  const g = { approvals: [], moves: [], lifts: [], setUp: [], session: 0, open: false, declined: [], signed: [] };
+  const fresh = () => ({ limits: null, unowned: false, granted: false, key: null, unit: null, mint: null, moveSigned: null, setUpBefore: false });
+  const keepSetUp = (k) => { if (!g.setUp.includes(k)) g.setUp = g.setUp.concat([k]).slice(-512); };
   g.seen = fresh();
   g.now = now || (() => Date.now());
   const isLift = (asked, seen) => {
@@ -45,13 +47,16 @@ function makeGate(now) {
     if (m.label === 'set-limit') {
       const asked = figuresOf(value);
       if (a.lift) return isLift(asked, g.seen);
-      return Object.keys(asked).every((f) => (a.figures || []).includes(f) || (g.seen.limits && g.seen.limits[f] === asked[f]));
+      // a figure set: no limit (0) only where the keeper set none (`off`), and a limit where they set one
+      return Object.keys(asked).every((f) => ((a.figures || []).includes(f)
+        ? (asked[f] === 0) === (a.off || []).includes(f)
+        : !!(g.seen.limits && g.seen.limits[f] === asked[f])));
     }
     return false;
   };
   const unasked = (m, value) => {
     if (m.label === 'set-limit') {
-      if (g.seen.unowned) return true;
+      if (g.seen.unowned && !g.seen.setUpBefore) return true;
       const l = g.seen.limits, asked = figuresOf(value);
       return value.length === 16 && !!l && Object.keys(asked).every((f) => l[f] === asked[f]);
     }
@@ -71,6 +76,7 @@ function makeGate(now) {
   g.approve = (m) => {
     const a = { label: m.label, value: m.value !== undefined ? bytes(m.value) : null, mint: m.mint ? hex(Buffer.from(String(m.mint), 'ascii')) : null,
                 units: m.units ? m.units.map((u) => (u === 'usd' ? 1 : 0)) : null, figures: m.figures || null,
+                off: m.off && m.off.length ? m.off : null,
                 card: m.card ? String(m.card).toLowerCase() : null, keep: m.keep === true, lift: m.lift === true };
     const own = Object.assign({}, a, { lift: false });
     const liftOnly = a.label === 'set-limit' && !a.figures;
@@ -95,7 +101,9 @@ function makeGate(now) {
       const l = limitsSeen(body, g.seen.granted);
       if (l) { g.seen.limits = l; settle(l); }
       if ([29, 30, 42, 51, 55].includes(body.length) && body[16] === 0) g.seen.unowned = true;
-    } else if (c[1] === 0x10) { if (body.length === 33) g.seen.key = hex(body); }
+    } else if (c[1] === 0x10) {
+      if (body.length === 33) { const k = hex(body); if (g.seen.key !== k) g.seen.setUpBefore = g.setUp.includes(k); g.seen.key = k; }
+    } else if (c[1] === 0x43) { if (g.seen.key) keepSetUp(g.seen.key); }
     else if (c[1] === 0x16) {
       if (body.length >= 107 && body[105] >= 1 && body[105] <= 80 && (body.length === 106 + body[105] || body.length === 109 + body[105])) {
         g.seen.unit = body[2]; g.seen.mint = hex(body.slice(106, 106 + body[105]));
@@ -119,7 +127,11 @@ function makeGate(now) {
              && (() => { const k = g.lifts.find((x) => x.card === key); return !k || holds(k, g.seen.limits); })() && g.seen.limits) {
       g.lifts = g.lifts.filter((x) => x.card !== key).concat([{ card: key, from: Object.assign({}, g.seen.limits) }]).slice(-16);
       yes = true;
-    } else if (unasked(r, value)) yes = true;
+    } else if (unasked(r, value)) {
+      // a card set up in this tap is kept as one that has taken an owner
+      if (m.label === 'set-limit' && g.seen.unowned) keepSetUp(key);
+      yes = true;
+    }
     else if (m.label === 'set-limit' && g.seen.limits && g.lifts.some((x) => x.card === key && asked.day === x.from.day
              && (x.from.tap === undefined || asked.tap === x.from.tap) && Object.keys(asked).every((f) => x.from[f] === asked[f])
              && g.seen.limits.day === 0 && (x.from.tap === undefined || g.seen.limits.tap === 0))) yes = true;

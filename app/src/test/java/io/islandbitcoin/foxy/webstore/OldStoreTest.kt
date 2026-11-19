@@ -15,6 +15,7 @@ class OldStoreTest {
         assertTrue(js.endsWith("})()"))
         assertTrue(js.contains("var markKey = \"foxy-store-mark\";"))
         assertTrue(js.contains("var legacyKeys = [\"foxy.seed.v1\",\"foxy.seed.v1.toPhone\"];"))
+        assertTrue("only the words are words", js.contains("var wordsKey = \"foxy.seed.v1\";"))
         assertTrue(js.contains("var keptSchema = null;"))
         assertTrue(js.contains("var followKey = \"foxy.follow\";"))
         assertTrue(js.contains("var live = \"live \";"))

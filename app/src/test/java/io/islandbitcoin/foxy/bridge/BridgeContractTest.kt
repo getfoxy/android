@@ -52,8 +52,7 @@ class BridgeContractTest {
          */
         val BUILD_26_LATER = setOf(
             "reminder",
-            // the newer iOS tree has no cashuIdShop: its stub's "Unknown action" is what the iOS app built from it says
-            "cashuIdShop",
+            // (cashuIdShop is gone: neither the pinned page nor iOS's table at the pin has it)
             "tillKeyMake", "tillKeyDrop", "tillInboxOpen", "tillInboxClose",
         )
     }

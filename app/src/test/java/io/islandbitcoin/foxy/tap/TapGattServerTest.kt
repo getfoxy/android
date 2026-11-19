@@ -244,6 +244,40 @@ class TapGattServerTest {
         assertTrue(air.diary.any { it.contains("refused") })
     }
 
+    /**
+     * A long write is answered once, so every piece of it must be on the in
+     * door: a later piece on another door refuses the whole batch, and none
+     * of its bytes reach the link.
+     */
+    @Test
+    fun aLongWriteWithAPieceOnAnotherDoorIsRefusedWhole() {
+        val air = GattAir()
+        air.link()
+        assertNotNull(air.offer)
+        val server = air.receiver.server
+        val p = air.bluetooth.peripheral
+        val layout = TapGatt.Layout(air.receiver.link.service)
+        for (other in listOf(layout.out.uuid, layout.nearDoor("left"), layout.nearDoor("right"))) {
+            server.characteristicWrite("payer-1", 200, layout.into.uuid, true, true, 0, byteArrayOf(0x00))
+            server.characteristicWrite("payer-1", 201, other, true, true, 1, byteArrayOf(0x05, 0x01, 0x02))
+            server.executeWrite("payer-1", 202, true)
+            assertEquals("a piece on another door: the batch is refused", TapGatt.INSUFFICIENT_AUTHORIZATION, p.responses.last().third)
+            // and the other way round, the in door last
+            server.characteristicWrite("payer-1", 203, other, true, true, 0, byteArrayOf(0x00))
+            server.characteristicWrite("payer-1", 204, layout.into.uuid, true, true, 1, byteArrayOf(0x05, 0x01, 0x02))
+            server.executeWrite("payer-1", 205, true)
+            assertEquals("the in door last does not speak for the batch", TapGatt.INSUFFICIENT_AUTHORIZATION, p.responses.last().third)
+        }
+        // and a batch all on the in door is the link's to read
+        assertTrue(TapPlace.allOnInput(listOf(layout.into.uuid, layout.into.uuid), layout.into.uuid))
+        assertFalse(TapPlace.allOnInput(listOf(layout.into.uuid, layout.out.uuid), layout.into.uuid))
+        assertFalse(TapPlace.allOnInput(emptyList(), layout.into.uuid))
+        // nothing half-written was left behind: the payment still crosses whole
+        assertFalse(air.receiver.busy)
+        assertEquals(true, (air.pay("{\"proofs\":[]}") as TapPayerLink.Handover.Answered).text.contains("\"ok\":true"))
+        assertEquals(1, air.payments.size)
+    }
+
     // MARK: disconnects and waits
 
     @Test

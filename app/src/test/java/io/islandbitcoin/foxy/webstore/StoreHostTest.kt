@@ -88,9 +88,12 @@ class StoreHostTest {
             val result = old.run(script, args).getOrThrow()
             answer(Json.quote(Json.write(result)))
         }
-        override fun loadPage(modeScript: String?) { loads.add(modeScript) }
-        override fun attach(link: StoreLink?) { attached.add(link) }
-        override fun pageGone() { gone += 1 }
+        /** What the bridge was told, in order: "shut", "attach", "detach", "gone", "load". */
+        val told = CopyOnWriteArrayList<String>()
+        override fun loadPage(modeScript: String?) { loads.add(modeScript); told.add("load") }
+        override fun attach(link: StoreLink?) { attached.add(link); told.add(if (link == null) "detach" else "attach") }
+        override fun pageGone() { gone += 1; told.add("gone") }
+        override fun shut() { told.add("shut") }
         override fun showStop(words: String, button: String?, tapped: () -> Unit) { stops.add(words to button); tap = tapped }
         override fun stopLine(text: String) { lines.add(text) }
         override fun hideStop() { hidden += 1 }
@@ -274,6 +277,71 @@ class StoreHostTest {
         assertEquals(1, page.hidden)
         assertTrue("the spare was marked stale first", page.old.ran.contains("markStale"))
         assertTrue("the file was set aside, never deleted", NativeStore.setAsideFiles(folder).isNotEmpty())
+    }
+
+    /** Reached 2 under TAG_A, through three launches each a process of its own. */
+    private fun stageTwo(old: FakeOldStore) {
+        build = 2
+        repeat(3) {
+            val p = Page(old)
+            val h = host(p)
+            launchTo(p, h, 1)
+            onMain { h.close() }
+            StoreLaunch.settleOpens()
+        }
+    }
+
+    /**
+     * A session stopped with its page still up: the bridge is shut before its store is taken away, so no gated action
+     * of that page runs with no gate; and a store that goes down broken after the stop loads no page.
+     */
+    @Test
+    fun aStoppedSessionShutsTheBridgeAndLoadsNoPage() {
+        val old = wallet()
+        stageTwo(old)
+        val page = Page(old)
+        val h = host(page)
+        launchTo(page, h, 1)
+        val link = page.attached.last()!!
+        assertEquals(StoreGate.Mode.TWO, link.gate.mode)
+        page.told.clear()
+        // a seed read in the session that is not the file's
+        seedLink.fill!!(TAG_B)
+        until(what = "the session was not stopped") { page.stops.isNotEmpty() }
+        val told = page.told.toList()
+        assertTrue("$told", told.indexOf("shut") in 0 until told.indexOf("detach"))
+        assertTrue("$told", told.indexOf("shut") < told.indexOf("gone"))
+        // the store, gone down broken after the stop, loads nothing
+        val loads = page.loads.size
+        onMain { link.onBroken!!("a commit failed") }
+        onMain { }
+        assertEquals("no page after the session stopped", loads, page.loads.size)
+        assertFalse(h.loaded)
+    }
+
+    /**
+     * A load the page started itself (a reload): the page is loaded again the app's own way, after pageGone and with
+     * a new gen and its store armed; before the wallet's page is loaded nothing is loaded.
+     */
+    @Test
+    fun aLoadThePageStartedItselfIsLoadedAgainTheAppsWay() {
+        val page = Page(wallet())
+        val h = host(page)
+        launchTo(page, h, 1)
+        timers.submit<ByteArray?> { h.storeScript() }.get(5, TimeUnit.SECONDS)
+        page.told.clear()
+        onMain { h.pageStartedByItself() }
+        assertEquals(listOf("gone", "load"), page.told.toList())
+        assertEquals(listOf(StoreScript.modeScript(1, 1), StoreScript.modeScript(1, 2)), page.loads)
+        assertEquals("no second check page", 1, page.checkPages.size)
+        assertNotNull("armed again for the app's own load", timers.submit<ByteArray?> { h.storeScript() }.get(5, TimeUnit.SECONDS))
+        // a stopped launch: nothing of the wallet's is loaded
+        onMain { h.close() }
+        StoreLaunch.settleOpens()
+        val stopped = Page(wallet())
+        val s = host(stopped)
+        onMain { s.pageStartedByItself() }
+        assertEquals(emptyList<String>(), stopped.told.toList())
     }
 
     @Test

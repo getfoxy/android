@@ -263,9 +263,96 @@ class CardOwnerApprovalTest {
             q(mapOf("label" to "reset", "value" to "03", "card" to cardHex)),
         )
         assertEquals(
-            "The card whose key begins 79be667e. From then on it takes orders only from the wallet whose key begins 6b17d1f2, and no longer from this phone.",
+            "The card whose key begins 79be667e. From then on it takes orders only from the wallet whose key begins " +
+                "6b17 d1f2 e12c 4247 f8bc e6e5, and no longer from this phone.",
             q(mapOf("label" to "set-owner", "value" to Bytes.hex(g), "card" to cardHex)).message,
         )
+    }
+
+    /**
+     * A limit of 0 is no limit. The yes to a limit names which figures were set to none (`off`), the dialog says so in
+     * words, and a figure set is bound to that: 0 only where the keeper chose no limit, a limit where they chose one
+     * (NUT13Tests testNoLimitIsSaidAndBound, iOS a935dcbb).
+     */
+    @Test
+    fun noLimitIsSaidAndBound() {
+        val seen = seen(mapOf(Figure.DAY to 0L, Figure.TAP to 200L, Figure.NO_PIN to 50L))
+        val some = approval(mapOf("label" to "set-limit", "figures" to listOf("tap")))
+        assertTrue("the limit chosen", CardOwner.matches(limit(0, 500, 50, 97_000), some, seen))
+        assertFalse("a yes to a limit is no yes to none", CardOwner.matches(limit(0, 0, 50, 97_000), some, seen))
+        val none = approval(mapOf("label" to "set-limit", "figures" to listOf("tap"), "off" to listOf("tap")))
+        assertEquals(listOf(Figure.TAP), none.off)
+        assertTrue("no limit, as chosen", CardOwner.matches(limit(0, 0, 50, 97_000), none, seen))
+        assertFalse("and no other figure", CardOwner.matches(limit(0, 500, 50, 97_000), none, seen))
+        assertNull("only a figure set is set to none", approve(mapOf("label" to "set-limit", "figures" to listOf("tap"), "off" to listOf("noPin"))))
+        assertNull(approve(mapOf("label" to "set-limit", "figures" to listOf("tap"), "off" to listOf("tap", "tap"))))
+        assertNull(approve(mapOf("label" to "set-limit", "figures" to listOf("tap"), "off" to "tap")))
+        assertNull("JSON null is refused, as iOS refuses NSNull", approve(mapOf("label" to "set-limit", "figures" to listOf("tap"), "off" to null)))
+        assertNull("a lift alone names no figure", approve(mapOf("label" to "set-limit", "lift" to true, "off" to listOf("day"))))
+        assertNull("an empty off is read as none", approval(mapOf("label" to "set-limit", "figures" to listOf("tap"), "off" to emptyList<String>())).off)
+        // the words
+        val said = CardOwner.question(some)!!.message
+        assertTrue(said, said.contains("Its limit on one payment changes to what was just set"))
+        assertFalse(said, said.contains("no limit"))
+        val off = CardOwner.question(none)!!.message
+        assertTrue(off, off.contains("Its limit on one payment is taken off: no limit"))
+        assertFalse(off, off.contains("changes to what was just set"))
+        val both = CardOwner.question(approval(mapOf("label" to "set-limit", "figures" to listOf("tap", "noPin"), "off" to listOf("noPin"))))!!.message
+        assertTrue(both, both.contains("Its limit on one payment changes") && both.contains("Its allowance without a PIN is taken off"))
+        assertEquals(
+            "The next card held to this phone. Its daily limit and its limit on one payment are taken off: no limit, so the card pays any amount there without this phone.",
+            CardOwner.question(approval(mapOf("label" to "set-limit", "figures" to listOf("day", "tap"), "off" to listOf("day", "tap"))))!!.message,
+        )
+        // its kept form keeps it: a yes is equal only to a yes with the same figures set to none
+        assertNotEquals("a yes to a limit is not the yes to none", some, none)
+        assertEquals("a copy keeps it (split, a lift's yes)", listOf(Figure.TAP), none.copy(lift = true).off)
+    }
+
+    /**
+     * What the dialog can say of a PIN it must not show: that it changes, and how many digits the new one has. And a new
+     * owner key by 24 hex characters in groups of four, not 8 (NUT13Tests testThePinAndANewOwnerAreSaidAsFarAsTheAlertCan).
+     */
+    @Test
+    fun thePinAndANewOwnerAreSaidAsFarAsTheDialogCan() {
+        fun q(body: Map<String, Any?>) = CardOwner.question(approval(body))!!
+        val four = q(mapOf("label" to "change-pin", "value" to "31323334")).message
+        assertTrue(four, four.contains("4-digit PIN just typed"))
+        assertFalse(four, four.contains("1234"))
+        val six = q(mapOf("label" to "change-pin", "value" to "393837363534")).message
+        assertTrue(six, six.contains("6-digit PIN"))
+        assertFalse(six, six.contains("987654"))
+        assertEquals(
+            "The next card held to this phone. Its PIN becomes the 4-digit PIN just typed on this phone, and the PIN it has now stops working.",
+            four,
+        )
+        val owner = q(mapOf("label" to "set-owner", "value" to Bytes.hex(g))).message
+        assertTrue(owner, owner.contains("begins 6b17 d1f2 e12c 4247 f8bc e6e5, and"))
+        assertEquals(24, CardOwner.OWNER_KEY_SHOWN)
+    }
+
+    /**
+     * "No owner" is taken only from a card whose key this phone has never seen take an owner: a key it has, saying it has
+     * none, signs nothing unasked. A card that really is new still sets up with its first limits
+     * (NUT13Tests testNoOwnerIsTakenOnlyFromAKeyNeverSetUp).
+     */
+    @Test
+    fun noOwnerIsTakenOnlyFromAKeyNeverSetUp() {
+        val request = limit(0, 0xFFFF_FFFFL, 0xFFFF_FFFFL)
+        val fresh = CardOwner.Seen(unowned = true, key = key)
+        assertTrue("a card never set up, being set up", CardOwner.signsUnasked(request, fresh))
+        val known = fresh.copy().also { it.setUpBefore = true }
+        assertFalse("a key that took an owner before, saying it has none", CardOwner.signsUnasked(request, known))
+        // the list: a key once, the newest last, and no longer than its most
+        val a = bytes("03" + "11".repeat(32))
+        val b = bytes("02" + "22".repeat(32))
+        val list = CardOwner.keepSetUp(CardOwner.keepSetUp(listOf(a), b), a)
+        assertEquals(2, list.size)
+        assertArrayEquals(b, list[0])
+        assertArrayEquals(a, list[1])
+        var many: List<ByteArray> = emptyList()
+        for (i in 0 until CardOwner.MOST_SET_UP + 3) many = CardOwner.keepSetUp(many, byteArrayOf(0x02) + ByteArray(31) { i.toByte() } + byteArrayOf((i shr 8).toByte()))
+        assertEquals(CardOwner.MOST_SET_UP, many.size)
+        assertEquals(512, CardOwner.MOST_SET_UP)
     }
 
     /** A yes to a lift matches a lift and nothing else (NUT13Tests testAYesToALiftMatchesALiftAndNothingElse). */
@@ -358,8 +445,11 @@ class CardOwnerApprovalTest {
         val base = mapOf("key" to cardHex, "label" to "set-card", "nonce" to "00".repeat(16), "value" to Bytes.hex(record(0x00, mint)))
         assertNull("none given", CardOwner.signRequest(base)!!.refundIndex)
         assertEquals(7L, CardOwner.signRequest(base + ("refundIndex" to 7.0))!!.refundIndex)
-        assertEquals(2147483647L, CardOwner.signRequest(base + ("refundIndex" to 2147483647.0))!!.refundIndex)
-        for (bad in listOf(-1.0, 2147483648.0, 1.5, Double.NaN, "7", true, null)) {
+        // an index the wallet walks to find its own lock keys (P2PK.LAST_SCANNED), so money a card sends back lands where it looks
+        assertEquals(0L, CardOwner.signRequest(base + ("refundIndex" to 0.0))!!.refundIndex)
+        assertEquals(P2PK.LAST_SCANNED - 1, CardOwner.signRequest(base + ("refundIndex" to (P2PK.LAST_SCANNED - 1).toDouble()))!!.refundIndex)
+        assertEquals(20_000L, P2PK.LAST_SCANNED)
+        for (bad in listOf(-1.0, P2PK.LAST_SCANNED.toDouble(), 2_000_000_000.0, 2147483647.0, 2147483648.0, 1.5, Double.NaN, "7", true, null)) {
             assertNull("$bad", CardOwner.signRequest(base + ("refundIndex" to bad)))
         }
         val reset = mapOf("key" to cardHex, "label" to "reset", "nonce" to "00".repeat(16), "value" to "")

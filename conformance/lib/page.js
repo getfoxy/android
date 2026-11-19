@@ -47,11 +47,12 @@ const TYPES = {
 
 /* Is this a URL the asset loader serves? Only files under core/web, by a path
  * that stays inside it. */
-function assetFile(url) {
+function assetFile(url, web) {
+  const root = web || WEB;
   if (!url.startsWith(BASE)) return null;
   const rel = decodeURIComponent(url.slice(BASE.length).split(/[?#]/)[0]);
-  const file = path.resolve(WEB, rel);
-  if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return null;
+  const file = path.resolve(root, rel);
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return null;
   return file;
 }
 
@@ -83,6 +84,8 @@ const WATCHED = [...URL_ATTRS, 'style'];
  *                           page posts to window.webkit.messageHandlers.foxy
  *   o.storage               localStorage entries to start with
  *   o.beforeScripts(w)      runs before the page's first script
+ *   o.web                   another page's folder to serve instead of core/web (an
+ *                           earlier pin's, for an upgrade: store-asleep.test.js)
  * Returns { window, violations, logs, close, ready(), logic() }.
  */
 function loadPage(o) {
@@ -110,7 +113,7 @@ function loadPage(o) {
       violate('blob', 'an unknown blob URL: ' + url);
       return new Response('', { status: 404 });
     }
-    const file = assetFile(url);
+    const file = assetFile(url, opts.web);
     if (file) {
       return new Response(fs.readFileSync(file), { headers: { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' } });
     }
@@ -136,7 +139,7 @@ function loadPage(o) {
     on() { return this; }, once() { return this; }, off() { return this; }, emit() { return false; },
   };
 
-  const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(opts.web || WEB, 'index.html'), 'utf8');
   let logic = null;
 
   const dom = new JSDOM(html, {

@@ -42,6 +42,34 @@ class DispatchTest {
         assertEquals(listOf("""window.FoxyWallet && window.FoxyWallet._scanResult("1", "yes", null)"""), host.evaluated)
     }
 
+    /**
+     * The route, to a page that may have started after it last changed (FoxyBridge.swift `tellPageTheRoute`, iOS
+     * a935dcbb): every "covered" the page says gives it the route until the page has taken it, then no more until a
+     * page starts again, by a reload (pageStarted) or a new page (pageGone).
+     */
+    @Test
+    fun coveredGivesThePageTheRouteUntilItTakesItAndEachNewPageAgain() {
+        fun covered() = bridge.onMessage("""{"action":"covered","id":"c${host.reads.size}"}""", true, FoxyBridge.ORIGIN)
+        host.readAnswer = "false"
+        covered()
+        covered()
+        assertEquals("a page with no wallet yet is given it on every covered", 2, host.reads.size)
+        host.readAnswer = "true"
+        covered()
+        covered()
+        covered()
+        assertEquals("once taken, not again for every screen it draws", 3, host.reads.size)
+        bridge.pageStarted()
+        covered()
+        covered()
+        assertEquals("a reload is given it, once", 4, host.reads.size)
+        bridge.pageGone()
+        covered()
+        assertEquals("and a new page", 5, host.reads.size)
+        assertTrue(host.reads.all { it.startsWith("!!(window.FoxyWallet && window.FoxyWallet._privacy && (window.FoxyWallet._privacy(") })
+        assertEquals("covered is still answered ok each time", 8, host.evaluated.count { it.contains("_scanResult(\"c") && it.contains("\"ok\"") })
+    }
+
     @Test
     fun aMessageTooLongIsDroppedUnread() {
         val long = """{"action":"log","id":"1","text":"${"x".repeat(FoxyBridge.MOST_MESSAGE_CHARS)}"}"""

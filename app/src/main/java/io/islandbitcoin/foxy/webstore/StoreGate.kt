@@ -6,9 +6,13 @@ package io.islandbitcoin.foxy.webstore
  * is durable.
  *
  * The page stamps every gated message with `w`, the number of the last batch
- * of writes it had made when it posted it, and with `dl`, its own deadline for
- * the answer (milliseconds since 1970). In modes 2 and 3 a gated action runs
- * only once `durable >= w`; until then it is held, first in first out: while
+ * of writes it had made when it posted it, with `wg`, the `gen` of the page
+ * that made those writes, and with `dl`, its own deadline for the answer
+ * (milliseconds since 1970). In modes 2 and 3 a gated action of any page but
+ * the one now loaded is refused as it arrives: its batches are no longer
+ * taken, so nothing it wrote can become durable, and it must never run on the
+ * next page's commits. A gated action of this page runs only once
+ * `durable >= w`; until then it is held, first in first out: while
  * anything is held every later message waits behind it, free or gated, except
  * `storePut`, `log` and the haptics, so a free action never overtakes a held
  * one (`tapReceiveStop` past a held `tapReceiveStart`). A held action is
@@ -44,8 +48,11 @@ class StoreGate(val mode: Mode) {
         class Broken(why: String) : Down(why)
     }
 
-    /** One message as the gate sees it. [action] is null for a haptic, which has no action. */
-    class Message(val action: String?, val id: String, val w: Int?, val dl: Double?)
+    /**
+     * One message as the gate sees it. [action] is null for a haptic, which has no action. [wg] is the `gen` of the
+     * page that posted it (the page whose batches [w] counts).
+     */
+    class Message(val action: String?, val id: String, val w: Int?, val dl: Double?, val wg: Int? = null)
 
     /** The mode-1 measure of one action's would-be waits. */
     data class Stat(var count: Int = 0, var longestMs: Double = 0.0, var over50: Int = 0, var over250: Int = 0)
@@ -95,6 +102,13 @@ class StoreGate(val mode: Mode) {
         const val DEADLINE_MARGIN_MS = 500L
 
         fun isFree(action: String): Boolean = action in FREE
+
+        /**
+         * With no store on the bridge every action runs, as it always has, unless the session was stopped with its
+         * page still up (`shut`): from then until the next page is loaded a gated action is refused, never run with
+         * no gate.
+         */
+        fun runsWithoutStore(action: String, shut: Boolean): Boolean = !shut || isFree(action)
     }
 
     private val order = BatchOrder()
@@ -158,7 +172,7 @@ class StoreGate(val mode: Mode) {
             if (free) run() else refuse()
             return
         }
-        if (!free && m.w == null) return refuse()
+        if (!free && (m.w == null || m.wg != gen)) return refuse()
         if (held.isNotEmpty() || (!free && (m.w ?: 0) > durable)) {
             held.add(Held(m, run, refuse))
             return

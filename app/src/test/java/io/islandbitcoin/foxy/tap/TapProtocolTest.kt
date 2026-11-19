@@ -571,10 +571,109 @@ class TapProtocolTest {
         assertEquals(
             listOf(
                 "searching", "far", "connecting", "linked", "sending", "receiving", "code", "asking",
-                "gone", "shake", "nearby", "version", "off", "denied", "unsupported",
+                "gone", "shake", "nearby", "version", "paused", "off", "denied", "unsupported",
             ),
             TapStage.entries.map { it.word },
         )
         assertEquals(io.islandbitcoin.foxy.bridge.TapRules.UNSUPPORTED, TapStage.UNSUPPORTED.word)
+    }
+    /**
+     * Three handshakes may end with no code on the screen; the third is the last
+     * (TapProtocolTests.swift `testThreeHandshakesWithNoCodeAreTheMost`). One or
+     * two failed taps go on by themselves.
+     */
+    @Test
+    fun threeHandshakesWithNoCodeAreTheMost() {
+        assertEquals(3, TapGuesses.MOST)
+        val service = TapCrypto.newService()
+        fun unseen(): TapSession {
+            val r = TapSession(TapSession.Role.RECEIVER, service) {}
+            r.received(byteArrayOf(0x01, TapCrypto.VERSION.toByte()) + ByteArray(32))
+            return r
+        }
+        val g = TapGuesses()
+        g.ended(null as TapSession?)
+        g.ended(TapSession(TapSession.Role.RECEIVER, service) {})
+        g.ended(false)
+        assertEquals(0, g.unseen)
+        g.ended(unseen())
+        assertFalse("one failed tap", g.spent)
+        g.ended(unseen())
+        assertFalse("two failed taps", g.spent)
+        g.ended(unseen())
+        assertTrue("the third is the last", g.spent)
+        assertEquals("the page reads this word", "paused", TapStage.PAUSED.word)
+    }
+
+    @Test
+    fun theReceiverGivesThePlaceBackByTheseRules() {
+        assertTrue("the clock lets a half-written handshake go", TapPlace.givenBackByClock(linked = false))
+        assertFalse("a link that was made is not the handshake clock's", TapPlace.givenBackByClock(linked = true))
+        assertTrue(TapPlace.givenBackByLeaving(paymentHeard = false, resultSent = false, changeOwed = false))
+        assertFalse("a payment the page has is the page's to finish", TapPlace.givenBackByLeaving(true, false, false))
+        assertFalse(TapPlace.givenBackByLeaving(paymentHeard = true, resultSent = true, changeOwed = true))
+        assertFalse(TapPlace.givenBackByLeaving(paymentHeard = false, resultSent = true, changeOwed = false))
+        assertFalse(TapPlace.givenBackByLeaving(paymentHeard = false, resultSent = false, changeOwed = true))
+        assertTrue(TapPlace.givenBackByBadBytes(linked = false))
+        assertFalse(TapPlace.givenBackByBadBytes(linked = true))
+        var junk = TapProtocol.Bytes()
+        assertEquals(TapProtocol.Bytes.Result.Bad, junk.add(byteArrayOf(0xff.toByte(), 0xff.toByte(), 0x00)))
+        junk = TapProtocol.Bytes()
+        assertEquals("one byte is a message half-written", TapProtocol.Bytes.Result.More, junk.add(byteArrayOf(0x01)))
+    }
+
+    /**
+     * Foxy comes back with the last pieces of a payment still to go and asks
+     * its question behind them. The pieces go and the question's does not:
+     * that failure is the question's, and the payment is not lost.
+     */
+    @Test
+    fun aQuestionBehindAPaymentFailsAsTheQuestion() {
+        val out = TapOutbox()
+        out.add(ByteArray(50) { 1 }, size = 20)
+        out.add(ByteArray(30) { 2 }, size = 20, question = true)
+        assertEquals(5, out.count)
+        assertTrue(out.questionWaiting)
+        repeat(3) {
+            assertTrue(out.take() != null)
+            assertFalse("a payment piece is not the question", out.questionInFlight)
+            out.written()
+        }
+        assertTrue(out.take() != null)
+        assertTrue("the question is out once one of its own pieces is", out.questionInFlight)
+        out.drop()
+        assertEquals(
+            "a question that did not go gave up a payment the receiver holds",
+            TapWriteFailure.WAIT_FOR_ANSWER,
+            TapWriteFailure.after(question = out.questionInFlight, payment = true, changeKept = false),
+        )
+        assertTrue(out.isEmpty)
+        assertFalse(out.questionWaiting)
+    }
+
+    @Test
+    fun aPaymentPieceThatFailsIsStillThePayments() {
+        val out = TapOutbox()
+        out.add(ByteArray(25) { 1 }, size = 20)
+        out.add(ByteArray(10) { 2 }, size = 20, question = true)
+        assertTrue(out.take() != null)
+        assertFalse(out.questionInFlight)
+        out.drop()
+        assertEquals(TapWriteFailure.PAYMENT_LOST, TapWriteFailure.after(question = out.questionInFlight, payment = true, changeKept = false))
+    }
+
+    @Test
+    fun outboxPiecesComeOutInOrderAndWhole() {
+        val out = TapOutbox()
+        val frame = ByteArray(45) { it.toByte() }
+        out.add(frame, size = 20)
+        var back = ByteArray(0)
+        while (true) {
+            val piece = out.take() ?: break
+            back += piece
+            out.written()
+        }
+        assertTrue(back.contentEquals(frame))
+        assertNull(out.take())
     }
 }

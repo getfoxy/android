@@ -138,8 +138,9 @@ class StoreLink(
         val started = now()
         try {
             val w = whole(body["w"])
+            val wg = whole(body["wg"])
             val dl = (body["dl"] as? Number)?.toDouble()
-            gate.arrive(StoreGate.Message(action, id, w, dl), now(), run, refuse)
+            gate.arrive(StoreGate.Message(action, id, w, dl, wg), now(), run, refuse)
             syncHolding()
             if (gate.heldCount > 0) arm()
         } finally {

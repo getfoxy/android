@@ -30,12 +30,14 @@ class StoreStagesTest {
         val cases = vectors["launch"] as List<Map<String, Any?>>
         assertTrue(cases.size > 30)
         val foundFields = setOf("build", "file", "reached", "old", "newProcess", "unreadableStreak", "oldCleared", "equal",
-            "hint", "unlocked", "seedTag", "fileFromSpare", "startedEmpty", "fileTagged")
+            "hint", "unlocked", "seedTag", "fileFromSpare", "startedEmpty", "fileTagged", "fileMoney", "erased")
+        val oldFields = setOf("tombstone", "follow", "schemaKept", "reserveKept", "legacyWords", "money", "cleared", "holdsMore")
         for (c in cases) {
             val name = c["name"] as String
             val f = c["found"] as Map<String, Any?>
             for (k in f.keys) assertTrue("$name: a found field this test does not know: $k", k in foundFields)
             val o = f["old"] as? Map<String, Any?> ?: emptyMap()
+            for (k in o.keys) assertTrue("$name: an old-store field this test does not know: $k", k in oldFields)
             fun n(v: Any?): Int? = (v as? Double)?.toInt()
             val found = StoreStages.Found(
                 build = n(f["build"]) ?: 0,
@@ -49,6 +51,7 @@ class StoreStagesTest {
                     legacyWords = o["legacyWords"] as? Boolean ?: false,
                     money = o["money"] as? Boolean ?: false,
                     cleared = o["cleared"] as? Boolean ?: false,
+                    holdsMore = o["holdsMore"] as? Boolean ?: false,
                 ),
                 newProcess = f["newProcess"] as? Boolean ?: true,
                 unreadableStreak = n(f["unreadableStreak"]) ?: 0,
@@ -60,6 +63,8 @@ class StoreStagesTest {
                 fileFromSpare = f["fileFromSpare"] as? Boolean ?: false,
                 startedEmpty = f["startedEmpty"] as? Boolean ?: false,
                 fileTagged = f["fileTagged"] as? Boolean ?: false,
+                fileMoney = f["fileMoney"] as? Boolean ?: false,
+                erased = f["erased"] as? Boolean ?: false,
             )
             var want = StoreStages.Plan()
             for ((k, v) in c["plan"] as Map<String, Any?>) {
@@ -81,11 +86,62 @@ class StoreStagesTest {
                     "noFile" -> want.copy(noFile = v as Boolean)
                     "rollback" -> want.copy(rollback = v as Boolean)
                     "forgetCleared" -> want.copy(forgetCleared = v as Boolean)
+                    "keptMoney" -> want.copy(keptMoney = v as Boolean)
                     else -> { fail("$name: a plan field this test does not know: $k"); want }
                 }
             }
             assertEquals(name, want, StoreStages.decide(found))
         }
+    }
+
+    /**
+     * An old store without its tombstone that holds money or history the file lacks is never written over, whatever
+     * the seed says: no tombstone written again (which makes it a spare to refollow, or a store to clear), no page.
+     * And a stage past 3, of the file or of the hint, is a newer build's: its own stop, nothing set aside or made.
+     */
+    @Test
+    fun anOldStoreHoldingMoreIsNeverWrittenOverAndANewerStageStops() {
+        for (build in 1..3) for (reached in 2..3) for (seed in listOf("same", "none", "different", "unknown"))
+            for (money in listOf(false, true)) for (tagged in listOf(false, true)) for (cleared in listOf(false, true)) {
+                val old = StoreStages.Old(money = money, holdsMore = true)
+                val p = StoreStages.decide(StoreStages.Found(build, StoreStages.FileState.GOOD, reached, old, oldCleared = cleared,
+                    seedTag = seed, fileTagged = tagged))
+                val what = "build $build reached $reached seed $seed money $money tagged $tagged cleared $cleared"
+                assertEquals(what, "stop", p.open)
+                assertFalse(what, p.rewriteTombstone || p.spareStale || p.stage3 != "none")
+            }
+        for (stage in 4..6) {
+            for (found in listOf(
+                StoreStages.Found(1, StoreStages.FileState.BAD, reached = stage),
+                StoreStages.Found(3, StoreStages.FileState.MISSING, hint = stage),
+                StoreStages.Found(2, StoreStages.FileState.GOOD, reached = 2, hint = stage),
+            )) {
+                val p = StoreStages.decide(found)
+                assertEquals("$found", "newer", p.stop)
+                assertFalse("$found", p.setAside || p.newFile)
+            }
+        }
+    }
+
+    /** What the old store holds that the file lacks, and what counts as money in a file, as the launch reads them. */
+    @Test
+    fun holdingMoreAndHoldingMoney() {
+        val pile = "foxy.cashu.proofs.https://m"
+        val rows = listOf(pile to "[{\"amount\":8}]", "foxy.intro.seen" to "1")
+        val sums = rows.associate { (k, v) -> k to StoreText.sum(StoreText.keyBytes(k)!!, StoreText.encode(v)) }
+        assertFalse("the same rows", StoreStages.holdsMore(rows, false, sums))
+        assertTrue("words", StoreStages.holdsMore(rows, true, sums))
+        assertTrue("a pile the file lacks", StoreStages.holdsMore(rows + ("foxy.cashu.proofs" to "[{\"amount\":1}]"), false, sums))
+        assertTrue("a pile whose value differs", StoreStages.holdsMore(listOf(pile to "[{\"amount\":9}]"), false, sums))
+        assertTrue("an unclaimed token, not a pile", StoreStages.holdsMore(listOf("foxy.req.unclaimed" to "[{\"t\":1}]"), false, sums))
+        assertTrue("an old name the page renames", StoreStages.holdsMore(listOf("flash.cashu.log" to "[1]"), false, sums))
+        for (k in listOf("foxy.price.last", "foxy.store.reserve", "foxy.intro.seen", "foxy.schema", "foxy.seed.v1.toPhone", "other.key")) {
+            assertFalse(k, StoreStages.holdsMore(listOf(k to "something new"), false, sums))
+        }
+        for (v in listOf("", "[]", "{}", "null", "\"\"", "0")) assertFalse("empty $v", StoreStages.holdsMore(listOf("foxy.cashu.log" to v), false, sums))
+        assertTrue(StoreStages.holdsMoney(listOf(pile to "[{\"amount\":8}]")))
+        assertTrue(StoreStages.holdsMoney(listOf("foxy.cashu.log" to "[1]")))
+        assertFalse(StoreStages.holdsMoney(listOf(pile to "[]", "foxy.cashu.log" to "[]", "foxy.req.unclaimed" to "[1]")))
     }
 
     /** Whatever was found, a launch never moves a phone back, never runs below what it reached, never decides on a file it could not read. */
