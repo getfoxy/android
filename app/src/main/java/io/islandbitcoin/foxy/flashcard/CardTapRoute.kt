@@ -27,6 +27,17 @@ object CardTapRoute {
     /** MainActivity's one-shot extra: a card was tapped. Nothing of the address rides with it. */
     const val EXTRA = "io.islandbitcoin.foxy.CARD_TAPPED"
 
+    /**
+     * With [EXTRA], for a Cashu Card 2.3 whose tag rotates (iOS d7a00a41, RotatingTag): the card's address, only where its
+     * fragment is `new` or the 48 lowercase hex characters of a set-up card's tag ([tagOf]), so that the page can be sent
+     * to the card's set-up, its own card's screen or SET AMOUNT. Any other address rides with nothing.
+     */
+    const val TAG_EXTRA = "io.islandbitcoin.foxy.CARD_TAG"
+
+    /** The address to hand on as [TAG_EXTRA]: the card's own, with a fragment of the rotating tag's shape; null for any other. */
+    fun tagOf(address: String?): String? =
+        address?.takeIf { CardAddress.isCard(it) && RotatingTag.shape(it) !is RotatingTag.Shape.Plain }
+
     enum class Way { LAUNCHED, DELIVERED, DROPPED }
 
     /**

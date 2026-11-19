@@ -46,10 +46,16 @@ function makeGate(now) {
       return peg[f] === 0 ? n === 0 : n * 2 >= peg[f] && n <= peg[f] * 2;
     });
   };
-  const keepPeg = (key, figs) => {
-    const had = (g.pegs.find((x) => x.card === key) || {}).figures || {};
-    g.pegs = g.pegs.filter((x) => x.card !== key).concat([{ card: key, figures: Object.assign({}, had, figs) }]).slice(-64);
+  const keepPeg = (key, figs, rate) => {
+    const was = g.pegs.find((x) => x.card === key) || {};
+    const kept = { card: key, figures: Object.assign({}, was.figures || {}, figs || {}) };
+    const r = rate > 0 ? rate : (was.rate || 0);
+    if (r > 0) kept.rate = r;
+    g.pegs = g.pegs.filter((x) => x.card !== key).concat([kept]).slice(-64);
   };
+  // the rate the keeper last agreed to for the card (CardOwner.Peg.rate): a rate written unasked is held near it too (CardOwner.rateAgreed, iOS d7a00a41)
+  const agreedOf = (key) => (g.pegs.find((x) => x.card === key) || {}).rate || 0;
+  const rateAgreed = (key, v) => rateOf(v) === null || rateOf(v) === g.seen.rate || !(agreedOf(key) > 0) || near(rateOf(v), agreedOf(key));
   const isLift = (asked, seen, value) => {
     const l = seen.limits;
     if (!l || !((l.day || 0) > 0 || (l.tap || 0) > 0) || !rateKept(value)) return false;
@@ -97,7 +103,7 @@ function makeGate(now) {
   const unasked = (m, value) => {
     if (m.label === 'set-limit') {
       if (g.seen.unowned && !g.seen.setUpBefore) return true;
-      return rateOf(value) !== null && rateKept(value) && settingsKept(value) && repegged(m.key, value);
+      return rateOf(value) !== null && rateKept(value) && rateAgreed(m.key, value) && settingsKept(value) && repegged(m.key, value);
     }
     if (m.label === 'refresh') return g.seen.owned && g.seen.key === m.key;
     if (m.label === 'set-card') { const r = recordMint(value); return !!r && g.seen.unit != null && r.unit === g.seen.unit && r.mint === g.seen.mint; }
@@ -151,7 +157,11 @@ function makeGate(now) {
       if ([29, 30, 42, 43, 51, 55, 59].includes(body.length) && body[16] === 0) g.seen.unowned = true;
       if ([29, 30, 42, 43, 51, 55, 59].includes(body.length) && body[16] === 1) g.seen.owned = true;
       // the rate, said to its owner's grant alone
-      if (g.seen.granted && (body.length === 51 || body.length === 55 || body.length === 59)) g.seen.rate = u32(body, 44);
+      if (g.seen.granted && (body.length === 51 || body.length === 55 || body.length === 59)) {
+        g.seen.rate = u32(body, 44);
+        // a card with no agreed rate kept: the rate it holds now taken as the one agreed, at this first owner's read
+        if (g.seen.rate > 0 && g.seen.key && !(agreedOf(g.seen.key) > 0)) keepPeg(g.seen.key, {}, g.seen.rate);
+      }
     } else if (c[1] === 0x10) {
       if (body.length === 33) {
         if (g.seen.key !== hex(body)) g.seen.setUpBefore = g.setUp.includes(hex(body));
@@ -166,7 +176,7 @@ function makeGate(now) {
     } else if (c[1] === 0x33) {
       // the holder's numbers at a first set-up, pegged at those sats (CardsPegs)
       const v = c.slice(5, 5 + c[4]);
-      if (g.seen.key && [4, 8, 12, 13, 17, 18].includes(v.length)) keepPeg(g.seen.key, figuresOf(v));
+      if (g.seen.key && [4, 8, 12, 13, 17, 18].includes(v.length)) keepPeg(g.seen.key, figuresOf(v), rateOf(v) || 0);
     } else if (c[1] === 0x51 && c[2] === 0) {
       if (g.seen.key) { g.setUp = g.setUp.filter((k) => k !== g.seen.key); g.pegs = g.pegs.filter((x) => x.card !== g.seen.key); }
     } else if (c[1] === 0x45) g.seen.granted = true;
@@ -202,6 +212,8 @@ function makeGate(now) {
       if (i >= 0) {
         // a bitcoin card's figures the keeper set, pegged at the sats signed now
         if (m.label === 'set-limit' && g.seen.unit === 0 && g.approvals[i].a.numbers && g.approvals[i].a.cents === false) keepPeg(key, g.approvals[i].a.numbers);
+        // a rate the yes named, written: the rate agreed
+        if (m.label === 'set-limit' && g.approvals[i].a.rate != null && rateOf(value) === g.approvals[i].a.rate) keepPeg(key, {}, g.approvals[i].a.rate);
         g.approvals.splice(i, 1);
         if (m.label === 'set-limit') g.lifts = g.lifts.filter((x) => x.card !== key);
         yes = true;

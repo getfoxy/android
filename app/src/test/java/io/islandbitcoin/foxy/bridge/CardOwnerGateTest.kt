@@ -274,6 +274,10 @@ class CardOwnerGateTest {
         gate.sessionBegan()
         sawKey()
         sawInfo(1000, 200, 50)
+        // the card says 97,000 to its owner; with none agreed on file, that is taken as the rate agreed at this first owner's read,
+        // so 98,000 is within half and twice of both (iOS d7a00a41)
+        assertEquals(97_000L, gate.seen.rate)
+        assertEquals("the rate agreed, taken at the first owner's read", 97_000L, gate.rateAgreed(key))
         // a dollar card: the yes's numbers are in the card's own unit, which its record says in this tap
         sawRecord(1)
         assertTrue("the rate, unasked", gate.allows(limit(1000, 200, 50, 98_000)))
@@ -766,7 +770,8 @@ class CardOwnerGateTest {
         sawRecord(0)
         sawInfo(1000, 200, 50)
         assertTrue(gate.allows(limit(1000, 700, 50, 97_000)))
-        assertEquals(listOf(CardOwner.Peg(key, 1000, 700, 50)), gate.keptPegs())
+        // with the rate the card said at the first owner's read that found none kept (iOS d7a00a41)
+        assertEquals(listOf(CardOwner.Peg(key, 1000, 700, 50, 97_000)), gate.keptPegs())
         // a reset this phone signed: the card's set-up and peg go (a let-go of change, P1 = 1, keeps them)
         gate.saw(byteArrayOf(0xB0.toByte(), 0x43, 0x00, 0x00), ok)
         assertTrue(gate.setUpBefore(key))
@@ -797,6 +802,47 @@ class CardOwnerGateTest {
             u32(1000) + u32(200) + u32(50) + byteArrayOf(30) + u32(104_000))))
         // a refresh, for the card held that has an owner
         assertTrue(gate.allows(CardOwner.SignRequest(key, CardOwner.Label.REFRESH, ByteArray(16) { 7 }, ByteArray(80) { 0x11 })))
+        gate.sessionEnded()
+    }
+
+    /**
+     * iOS d7a00a41, the rate agreed (CardPegs.keep(card:rate:)): the rate written at a card's set-up (SET_LIMIT_PIN with a
+     * rate), the rate a keeper's yes named once it is signed, and, for a card kept with none, the rate it says at the first
+     * owner's read. A rate written with nobody asked is then held within half and twice of it as well as of the card's own,
+     * so a walk of honest-looking steps stops at twice the agreed rate; a reset this phone signed drops it.
+     */
+    @Test
+    fun aRateWrittenUnaskedIsHeldNearTheRateAgreed() {
+        gate.sessionBegan()
+        sawKey()
+        // the holder's numbers and rate at a first set-up: 17 bytes, the rate 97,000
+        val setUp = u32(1000) + u32(200) + u32(50) + byteArrayOf(7) + u32(97_000)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x33, 0x00, 0x00, setUp.size.toByte()) + setUp, ok)
+        assertEquals("the rate written at its set-up, kept as the one agreed", 97_000L, gate.rateAgreed(key))
+        gate.sessionEnded()
+        // a later visit: the card holds 194,000 (twice), and a rate of 291,000 is near that but three times the agreed
+        gate.sessionBegan()
+        sawKey()
+        sawRecord(1)
+        sawInfo(1000, 200, 50, rate = 194_000)
+        assertEquals("a rate already agreed is not replaced at a read", 97_000L, gate.rateAgreed(key))
+        assertFalse("three times the agreed rate", gate.allows(limit(1000, 200, 50, 291_000)))
+        assertTrue("twice the agreed rate, and the card's own", gate.allows(limit(1000, 200, 50, 194_000)))
+        gate.sessionEnded()
+        // the keeper's yes to a rate: once signed, that rate is the one agreed
+        given(mapOf("label" to "set-limit", "rate" to 291_000.0))
+        gate.sessionBegan()
+        sawKey()
+        sawRecord(1)
+        sawInfo(1000, 200, 50, rate = 194_000)
+        assertTrue("the rate the keeper said yes to", gate.allows(limit(1000, 200, 50, 291_000)))
+        assertEquals(291_000L, gate.rateAgreed(key))
+        gate.sessionEnded()
+        // a reset this phone signed lets the agreed rate go with the peg
+        gate.sessionBegan()
+        sawKey()
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x51, 0x00, 0x00), ok)
+        assertEquals(0L, gate.rateAgreed(key))
         gate.sessionEnded()
     }
 }

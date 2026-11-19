@@ -64,13 +64,18 @@ class PageHooksTest {
             "hooks.gone = { cardTaps.pageGone() }",
             "hooks.readerOff = { cardIntake.readerOff() }",
             "SplashCover(uncovered = { cardTaps.coverChanged(up = false) })",
-            "cardIntake.tap(CardTapIntake.replayed(restored, i.flags))",
+            "cardIntake.tap(CardTapIntake.replayed(restored, i.flags), CardTapRoute.tagOf(tag))",
+            // the rotating tag's check (iOS d7a00a41): the page's list of cards, and their c read by name
+            "cardTaps.ownedKeys = { done ->",
+            "page.read(CardTapDelivery.KEYS_CALL) { done(CardTapDelivery.keysEvaluated(it)) }",
+            "CardSecrets.forTag(services::cardSecretStore, keys,",
+            "page.read(cardTaps.pageCall) { done(it == \"true\") }",
         )) {
             assertTrue("MainActivity: $wire", wire in main)
         }
         // no timer on the page's answer (iOS has none): a slow page taken for a no would be asked again and act twice
         val ask = main.substringAfter("private fun askPageAboutCardTap").substringBefore("\n    }")
-        assertTrue("the question to the page", "CardAddress.PAGE_CALL" in ask)
+        assertTrue("the question to the page: the plain call or a rotating tag's route (CardTag)", "cardTaps.pageCall" in ask)
         for (timer in listOf("postDelayed", "postAtTime", "wait(")) assertTrue("no $timer on the answer", timer !in ask)
     }
 }

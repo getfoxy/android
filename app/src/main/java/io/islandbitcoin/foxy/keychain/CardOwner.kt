@@ -702,8 +702,14 @@ object CardOwner {
      * A bitcoin card's figures as the keeper set them, in the sats they were at the moment the keeper chose them: a
      * later write of the same dollars at another price signs with nobody asked while each figure stays within half and
      * twice of these sats ([repegged]). Null is a figure not pegged.
+     *
+     * `rate`: the card's rate (sats to the dollar) the keeper last agreed to, on a card of either unit: the one written
+     * at its set-up, or one a yes named (the rate alone, or with figures), or, for a card kept before this was, the rate
+     * it said at the first owner's read that found none here. A rate written with nobody asked is held within half and
+     * twice of it as well as of the card's own ([rateAgreed]), so that a price that drifts the same way at each visit
+     * cannot walk it. Null, or 0, is none kept yet.
      */
-    class Peg(val card: ByteArray, val day: Long? = null, val tap: Long? = null, val noPin: Long? = null) {
+    class Peg(val card: ByteArray, val day: Long? = null, val tap: Long? = null, val noPin: Long? = null, val rate: Long? = null) {
         val figures: Map<Figure, Long>
             get() = buildMap {
                 day?.let { put(Figure.DAY, it) }
@@ -713,11 +719,28 @@ object CardOwner {
 
         /** This peg with `figures` set over what it held. */
         fun with(figures: Map<Figure, Long>): Peg =
-            Peg(card, figures[Figure.DAY] ?: day, figures[Figure.TAP] ?: tap, figures[Figure.NO_PIN] ?: noPin)
+            Peg(card, figures[Figure.DAY] ?: day, figures[Figure.TAP] ?: tap, figures[Figure.NO_PIN] ?: noPin, rate)
 
-        override fun equals(other: Any?): Boolean = other is Peg && card.contentEquals(other.card) && day == other.day && tap == other.tap && noPin == other.noPin
-        override fun hashCode(): Int = listOf(card.contentHashCode(), day, tap, noPin).hashCode()
-        override fun toString(): String = "Peg($figures)"
+        /** This peg with `rate` as the rate agreed (0 is none, and is not kept). */
+        fun withRate(rate: Long): Peg = if (rate > 0) Peg(card, day, tap, noPin, rate) else this
+
+        override fun equals(other: Any?): Boolean = other is Peg && card.contentEquals(other.card) && day == other.day && tap == other.tap &&
+            noPin == other.noPin && rate == other.rate
+        override fun hashCode(): Int = listOf(card.contentHashCode(), day, tap, noPin, rate).hashCode()
+        override fun toString(): String = "Peg($figures${rate?.let { ", rate $it" } ?: ""})"
+    }
+
+    /**
+     * Whether a limit's rate is one the keeper agreed to for this card holds it near: none carried, the card's own as it
+     * said it in this tap (which moves nothing), none agreed and kept for the card (or 0), or one within half and twice
+     * of the agreed rate ([Peg.rate], [rateNear]). iOS d7a00a41 `CardOwner.rateAgreed`.
+     */
+    fun rateAgreed(request: SignRequest, seen: Seen, pegs: List<Peg>): Boolean {
+        val rate = rateOf(request.value) ?: return true
+        if (seen.rate == rate) return true
+        val agreed = pegs.firstOrNull { it.card.contentEquals(request.key) }?.rate
+        if (agreed == null || agreed <= 0) return true
+        return rateNear(rate, agreed)
     }
 
     /** The most cards a peg is kept for ([keepPeg]). */
@@ -746,7 +769,9 @@ object CardOwner {
      *  - a limit (Cashu Card 2.3, 17 or 18 bytes) whose figures are the card's own, said in this tap, or figures the
      *    keeper set in dollars re-pegged at today's price within half and twice of the sats they were set at
      *    ([repegged]); whose rollover budget and no-PIN switch are the card's own; and whose rate is within half and
-     *    twice of the rate the card said in this tap (a card that said none is not given its first this way);
+     *    twice of the rate the card said in this tap and of the rate the keeper last agreed to ([rateAgreed]: the rate
+     *    follows the phone's price, and cannot be walked away from that one); a card that said none is not given its
+     *    first this way;
      *  - REFRESH, for the card held, which said in this tap that it has an owner: a block header is the time;
      *  - a limit written in the tap that sets a card up, the card having said in it that it had no owner, and its
      *    key being one this phone has never seen take an owner ([Seen.setUpBefore]);
@@ -756,7 +781,8 @@ object CardOwner {
     fun signsUnasked(request: SignRequest, seen: Seen, pegs: List<Peg> = emptyList()): Boolean = when (request.label) {
         Label.SET_LIMIT -> when {
             seen.unowned && !seen.setUpBefore -> true
-            rateOf(request.value) == null || !rateKept(request, seen) || !settingsKept(request, seen) -> false
+            rateOf(request.value) == null || !rateKept(request, seen) || !rateAgreed(request, seen, pegs) ||
+                !settingsKept(request, seen) -> false
             else -> repegged(request, seen, pegs)
         }
         Label.REFRESH -> seen.owned && seen.key?.contentEquals(request.key) == true

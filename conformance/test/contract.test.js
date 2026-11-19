@@ -136,7 +136,8 @@ test('every push the contract names is defined by the shipped page', () => {
   // Pushes the app puts on the wallet at boot rather than the wallet declaring them
   // (build/app/06-wallet-boot-and-restore.js), each with the assignment index.html ships.
   const SET_BY_APP = {
-    _cardTapped: /W\._cardTapped = \(\) => this\.cardTapped\(\);/,
+    _cardTapped: /W\._cardTapped = \(kind, key\) => this\.cardTapped\(kind, key\);/,
+    _cardTagKeys: /W\._cardTagKeys = \(\) => this\.cardTagKeys\(\);/,
     _arrived: /W\._arrived = \(kind, code\) => this\.arrived\(kind, code\);/,
   };
   for (const e of CONTRACT.filter((x) => (x.kind === 'push' || x.kind === 'read') && atPin(x))) {

@@ -97,6 +97,47 @@ class CardSecrets(
             return out
         }
 
+        /** The c a card holds now: the newest kept for it, as 32 bytes; null for none or for a list that will not read. */
+        fun newestC(text: String): ByteArray? {
+            val entry = decode(text)?.lastOrNull() ?: return null
+            return io.islandbitcoin.foxy.flashcard.RotatingTag.hexBytes(entry.c)?.takeIf { it.size == 32 }
+        }
+
+        /** What [forTag] found: the cards with their c, in the order listed, and whether one may have gone unchecked. */
+        class TagCards(val owned: List<Pair<String, ByteArray>>, val unsure: Boolean)
+
+        /**
+         * The rotating tag's check (flashcard/RotatingTag.kt, iOS d7a00a41 `CardSecrets.forTag`): the newest c kept for each of
+         * `cards`, the cards MY CARDS lists as this phone's now, newest seen first, as the page names them. Only the first
+         * `most` are looked at, each read BY NAME (one sealed file a card, its own and no other): no directory is listed and
+         * the seed is never touched. Keys of cards reset, handed on or taken off the list are not in `cards`, so they take
+         * no place however many of their lists are kept for take-backs.
+         *
+         * `unsure` says a card may have gone unchecked: more than `most` were listed, or one of those tried has no c kept (a
+         * phone restored from its words, which reads c again from the card), or its list did not read. A tag that matches
+         * none of `owned` is then not taken for somebody else's card. Nothing is logged. The caller lets the bytes go.
+         */
+        fun forTag(store: (card: String) -> TextStore, cards: List<String>, most: Int): TagCards {
+            var unsure = cards.size > most
+            val owned = ArrayList<Pair<String, ByteArray>>()
+            val tried = HashSet<String>()
+            for (one in cards.take(maxOf(0, most))) {
+                val card = pointHex(one) ?: continue
+                if (!tried.add(card)) continue
+                val c = try {
+                    (store(card).read() as? TextStore.Read.Found)?.let { newestC(it.text) }
+                } catch (e: Exception) {
+                    null
+                }
+                if (c == null) {
+                    unsure = true
+                    continue
+                }
+                owned.add(card to c)
+            }
+            return TagCards(owned, unsure)
+        }
+
         /** Sorted keys, as iOS writes it (`.sortedKeys`). */
         fun encode(list: List<Entry>): String = "[" + list.joinToString(",") { "{\"c\":\"${it.c}\",\"refundKey\":\"${it.refundKey}\"}" } + "]"
 

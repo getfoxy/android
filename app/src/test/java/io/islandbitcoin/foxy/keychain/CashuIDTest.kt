@@ -186,6 +186,49 @@ class CashuIDTest {
         throwsFailure { CashuID.anyKey(nostr, byteArrayOf(1, 2, 3)) }
     }
 
+    /**
+     * The phone's two refusals are words the pinned page reads (its `cidTake`: "not locked to this … ID|not a payment to
+     * this … ID", then the payment is dropped rather than tried again for ever). Held to the page in core/web, whatever
+     * the ID is called there: Android said "Foxy ID" up to b1bde18, which the page's test never matched.
+     */
+    @Test
+    fun theRefusalsAreTheWordsThePageReads() {
+        val page = java.io.File(io.islandbitcoin.foxy.TestSupport.core, "web/foxy-wallet.js").readText()
+        val found = Regex("""if \(/(not locked to this [^/]*)/i\.test\(why\)\)""").find(page)
+        assertNotNull("the page's test for the phone's no", found)
+        val pageRule = Regex(found!!.groupValues[1], RegexOption.IGNORE_CASE)
+        assertTrue(SeedActions.NOT_LOCKED, pageRule.containsMatchIn(SeedActions.NOT_LOCKED))
+        assertTrue(SeedActions.NOT_A_PAYMENT, pageRule.containsMatchIn(SeedActions.NOT_A_PAYMENT))
+    }
+
+    /**
+     * The keeper's 2026-11-19 rename: an ID is shown as `ecashid1…` and was `foxyid1…` up to Build 27. Both spellings of
+     * one ID carry the same body (base64url, no padding), so they are one contact when the decoded bodies are compared,
+     * and the body holds the ID's own keys and its binding signature.
+     */
+    @Test
+    fun anIdsTwoPrefixesCarryOneBody() {
+        fun body(text: String): ByteArray {
+            val rest = when {
+                text.startsWith("ecashid1") -> text.removePrefix("ecashid1")
+                text.startsWith("foxyid1") -> text.removePrefix("foxyid1")
+                else -> error("not an ID: ${text.take(10)}")
+            }
+            assertTrue(rest.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '-' || it == '_' })
+            return java.util.Base64.getUrlDecoder().decode(rest)
+        }
+        for (v in several) {
+            val old = v.s("text")
+            val new = v.s("textEcash")
+            assertTrue(old.startsWith("foxyid1") && new.startsWith("ecashid1"))
+            val a = body(old)
+            assertArrayEquals("one contact: the same body under both prefixes", a, body(new))
+            assertEquals(v.s("id"), h(a.copyOfRange(1, 34)))
+            assertEquals(v.s("nostr"), h(a.copyOfRange(34, 66)))
+            assertEquals(v.s("sig"), h(a.copyOfRange(66, 130)))
+        }
+    }
+
     /** ID k at m/129373'/20'/0'/0'/k' and m/129373'/20'/1'/0'/k': index 0 is the one ID of every build before, byte for byte. */
     @Test
     fun severalIdsAtTheirOwnPaths() {
@@ -239,7 +282,7 @@ class CashuIDTest {
         // the actions with an index, and none past the last
         val env = env()
         assertNotNull(SeedActions.cashuIdSign(listOf(piece), 7, env).text)
-        assertEquals("That ecash is not locked to this Foxy ID.", SeedActions.cashuIdSign(listOf(piece), 0, env).error)
+        assertEquals("That ecash is not locked to this Cashu ID.", SeedActions.cashuIdSign(listOf(piece), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSign(listOf(piece), CashuID.INDEX_LIMIT, env).error)
         val k = several[3]
         assertEquals(
@@ -337,7 +380,7 @@ class CashuIDTest {
         val reply = SeedActions.cashuIdSignUnblinded(listOf(bare), 0, env)
         assertNotNull(reply.text)
         assertFalse(reply.text!!.contains(v.s("d")))
-        assertEquals("That ecash is not locked to this Foxy ID.", SeedActions.cashuIdSignUnblinded(listOf(secret(v.s("L"), v.s("refundBlinded"))), 0, env).error)
+        assertEquals("That ecash is not locked to this Cashu ID.", SeedActions.cashuIdSignUnblinded(listOf(secret(v.s("L"), v.s("refundBlinded"))), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSignUnblinded(listOf("[\"HTLC\",{\"nonce\":\"00\",\"data\":\"$id\"}]"), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSignUnblinded(emptyList(), 0, env).error)
     }
@@ -358,7 +401,7 @@ class CashuIDTest {
         for (reply in listOf(pub.text!!, signed.text!!, tag.text!!, base.text!!)) {
             for (secret in listOf(v.s("d"), q, v.s("k"), v.s("r0"), v.s("pay"), v.s("recoverySecret"))) assertFalse(reply.contains(secret))
         }
-        assertEquals("That ecash is not locked to this Foxy ID.",
+        assertEquals("That ecash is not locked to this Cashu ID.",
             SeedActions.cashuIdSign(listOf(CashuID.Piece(secret(v.s("id"), v.s("refund")), b(v.s("E")))), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSign(listOf(CashuID.Piece(piece.secret, byteArrayOf(1, 2, 3))), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSign(emptyList(), 0, env).error)

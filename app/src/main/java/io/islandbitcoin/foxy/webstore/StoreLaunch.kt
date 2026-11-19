@@ -153,16 +153,24 @@ class StoreLaunch(
                 return "a START EMPTY mark that could not be read was removed"
             }
             return try {
-                val said = makeEmpty(folder, opener, stage, o["tag"] as? String, o["job"] as? String, null, unlocked)
+                val onchain = (o[MARK_ONCHAIN] as? String)?.let { it to ((o[MARK_ONCHAIN_GIVEN] as? String) ?: OnchainCarry.given(listOf(it))) }
+                val said = makeEmpty(folder, opener, stage, o["tag"] as? String, o["job"] as? String, null, unlocked, onchain)
                 "START EMPTY cut short is finished: a new empty file at stage $stage" + (if (said.isEmpty()) "" else "; " + said.joinToString("; "))
             } catch (e: Exception) {
                 "START EMPTY cut short could not be finished yet (${e.message}); tried again next launch"
             }
         }
 
-        /** START EMPTY's steps after its mark: the file set aside unless it is this job's new one, a new file given its stage, tag, job, then the mark removed. */
+        /** In START EMPTY's mark: the on-chain address records its new file is given, and the meta naming them (iOS ca561957). */
+        const val MARK_ONCHAIN = "onchain"
+        const val MARK_ONCHAIN_GIVEN = "onchainGiven"
+
+        /**
+         * START EMPTY's steps after its mark: the file set aside unless it is this job's new one, a new file given its
+         * stage, tag, job and the on-chain address records (`onchain`: the value and the meta naming it), then the mark removed.
+         */
         private fun makeEmpty(folder: File, opener: StoreDisk.Opener, stage: Int, tag: String?, job: String?, stopAfter: Int?,
-                              unlocked: () -> Boolean = { true }): List<String> {
+                              unlocked: () -> Boolean = { true }, onchain: Pair<String, String>? = null): List<String> {
             val said = ArrayList<String>()
             val mark = File(folder, STARTING_EMPTY_NAME)
             if (NativeStore.exists(folder)) {
@@ -188,12 +196,19 @@ class StoreLaunch(
             val s = (NativeStore.open(folder, opener, unlocked) as? NativeStore.Opened.Good)?.store ?: throw NativeStore.BadFile("a new file could not be made")
             try {
                 if (stopAfter == 2) return said
-                val meta = HashMap<String, String?>()
+                val meta = HashMap<String, String>()
                 meta["reached"] = stage.toString()
                 meta["startedEmpty"] = "1"
                 if (job != null) meta[STARTED_EMPTY_JOB_KEY] = job
                 if (tag != null) meta["seedTag"] = tag
-                s.setMeta(meta)
+                if (onchain != null) {
+                    // the records and the meta naming them in the one transaction that gives the file its stage
+                    meta[OnchainCarry.META_KEY] = onchain.second
+                    s.put(listOf(NativeStore.Change(OnchainCarry.KEY, onchain.first)), meta)
+                    said.add("the on-chain address records kept")
+                } else {
+                    s.setMeta(meta)
+                }
                 s.addReport(StoreReport.json(mapOf("at" to now(), "said" to "started empty at stage $stage", "steps" to said)))
                 mark.delete()
             } finally {
@@ -203,6 +218,20 @@ class StoreLaunch(
         }
 
         private fun now(): Long = System.currentTimeMillis() / 1000
+
+        /** The on-chain address records the file there holds, where it opens good; none otherwise. On the open thread. */
+        private fun fileOnchain(folder: File, opener: StoreDisk.Opener): List<String> {
+            if (!NativeStore.exists(folder)) return emptyList()
+            val o = try { NativeStore.open(folder, opener) { true } } catch (_: Exception) { return emptyList() }
+            val st = (o as? NativeStore.Opened.Good)?.store ?: return emptyList()
+            return try {
+                st.readAll().filter { it.first == OnchainCarry.KEY }.map { it.second }
+            } catch (_: Exception) {
+                emptyList()
+            } finally {
+                st.close()
+            }
+        }
     }
 
     var log: (String) -> Unit = {}
@@ -280,6 +309,9 @@ class StoreLaunch(
 
     /** Why this launch stopped, or why its session was stopped. */
     var stopKind: String? = null; private set
+    /** The old store's on-chain address records as this launch read them: START EMPTY's new file is given them. */
+    private var oldOnchain: List<String> = emptyList()
+
     /** Set by a stop for a damaged store or a changed seed: the stage START EMPTY makes its new file at. */
     var startEmptyStage: Int? = null; private set
 
@@ -573,6 +605,8 @@ class StoreLaunch(
         if (r != null) notes.remove(EXPORT_STREAK_KEY)
         else log("the old store could not be read (${answer.exceptionOrNull()?.message ?: "no answer"}); the file is the wallet, and the launch goes on without it")
         val (old, items) = if (r != null) OldStore.exported(r) else StoreStages.Old() to emptyList()
+        // the old store's on-chain address records, for a START EMPTY this launch may lead to (iOS ca561957)
+        oldOnchain = items.filter { it.first == OnchainCarry.KEY }.map { it.second }
         val state = o?.state ?: StoreStages.FileState.MISSING
         var streak = notes.int(STREAK_KEY)
         if (state == StoreStages.FileState.UNREADABLE) { streak += 1; notes.put(STREAK_KEY, streak) }
@@ -1036,15 +1070,26 @@ class StoreLaunch(
         val job = UUID.randomUUID().toString()
         notes.remove(PENDING_TAG_KEY)
         closeForSession()
+        val fromOld = oldOnchain
+        val seedChanged = stopKind == "seedChanged"
         val (ok, said) = onOpen {
             try {
+                /* The on-chain address records go into the new file, as into any new file: an address can be paid at any
+                 * time, and its key is in its record alone (iOS ca561957). The old store's, as this launch read them, and
+                 * (Android) the file's own where it still opens, for the addresses made since the bring-in live only there.
+                 * After a changed seed, their counter ranges are left out: another seed reserved them. They are in the
+                 * mark too, so a START EMPTY cut short is finished with them. */
+                val values = fromOld + fileOnchain(folder, opener)
+                val carried = OnchainCarry.carry(if (seedChanged) OnchainCarry.withoutRanges(values) else values)
+                val onchain = carried?.let { it.first to OnchainCarry.given(listOf(it.first)) }
                 val o = LinkedHashMap<String, Any?>()
                 o["stage"] = stage; o["job"] = job
                 if (tag != null) o["tag"] = tag
+                if (onchain != null) { o[MARK_ONCHAIN] = onchain.first; o[MARK_ONCHAIN_GIVEN] = onchain.second }
                 NativeStore.writeForced(StoreReport.json(o).toByteArray(Charsets.UTF_8), File(folder, STARTING_EMPTY_NAME))
                 NativeStore.syncFolder(folder)
                 if (stopAfter == 0) return@onOpen false to emptyList<String>()
-                val said = makeEmpty(folder, opener, stage, tag, job, stopAfter)
+                val said = makeEmpty(folder, opener, stage, tag, job, stopAfter, onchain = onchain)
                 (stopAfter == null) to said
             } catch (e: Exception) {
                 false to listOf(e.message ?: e.toString())

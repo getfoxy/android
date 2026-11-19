@@ -56,7 +56,7 @@
  */
 const crypto = require('crypto');
 /* Android's conformance suite: this file is getfoxy/iOS tests/flashcard-card.js at the commit in core/PIN
- * (ca41d6c9, Build 27: the Cashu Card of 2.3), byte for byte but for this one change: p256Verify, which iOS takes from
+ * (ca41d6c9, Build 27: the Cashu Card of 2.3; unchanged at d7a00a41), byte for byte but for this one change: p256Verify, which iOS takes from
  * its tests/harness.js, is that function copied here (harness.js:1279-1286), so the model needs nothing else of iOS's
  * harness. lib/card-host.js puts it behind the fake host's card session, which carries the page's commands to it
  * through the gate Android has (flashcard/CardGate.kt). The model stays iOS's: refreshed with the pin, never edited

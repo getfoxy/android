@@ -23,7 +23,6 @@ import io.islandbitcoin.foxy.network.Route
 import io.islandbitcoin.foxy.tor.Tor
 import io.islandbitcoin.foxy.tor.TorTransport
 import io.islandbitcoin.foxy.debug.Log
-import io.islandbitcoin.foxy.flashcard.CardAddress
 import io.islandbitcoin.foxy.flashcard.CardTapDelivery
 import io.islandbitcoin.foxy.flashcard.CardTapIntake
 import io.islandbitcoin.foxy.flashcard.CardTapRoute
@@ -189,6 +188,18 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         webHost.hooks.gone = { cardTaps.pageGone() }
         webHost.hooks.readerOff = { cardIntake.readerOff() }
         cardTaps.tell = ::askPageAboutCardTap
+        /* For a rotating tag's check (RotatingTag), only when a tagged address arrives: the page says which cards MY CARDS lists
+         * as this phone's now, newest seen first, and each one's c is read from its own sealed file by name
+         * (CardSecrets.forTag: no directory listed, the seed never touched), and let go when the check is done. */
+        cardTaps.ownedKeys = { done ->
+            val page = host
+            if (page == null) done(CardTapDelivery.OwnedKeys.NotYet)
+            else page.read(CardTapDelivery.KEYS_CALL) { done(CardTapDelivery.keysEvaluated(it)) }
+        }
+        cardTaps.ownedCards = { keys ->
+            val found = io.islandbitcoin.foxy.bridge.CardSecrets.forTag(services::cardSecretStore, keys, io.islandbitcoin.foxy.flashcard.RotatingTag.MOST_CARDS)
+            io.islandbitcoin.foxy.flashcard.RotatingTag.Mine(found.owned.map { io.islandbitcoin.foxy.flashcard.RotatingTag.Owned(it.first, it.second) }, found.unsure)
+        }
         webHost.create()
         cover = addCover(container)
         main.postDelayed({ cover?.down() }, SPLASH_BACKSTOP_MS)
@@ -348,12 +359,14 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     private fun receiveCard(intent: Intent?, restored: Boolean) {
         val i = intent ?: return
         if (!i.getBooleanExtra(CardTapRoute.EXTRA, false)) return
+        val tag = i.getStringExtra(CardTapRoute.TAG_EXTRA)
         i.removeExtra(CardTapRoute.EXTRA)
-        cardIntake.tap(CardTapIntake.replayed(restored, i.flags))
+        i.removeExtra(CardTapRoute.TAG_EXTRA)
+        cardIntake.tap(CardTapIntake.replayed(restored, i.flags), CardTapRoute.tagOf(tag))
     }
 
     /**
-     * The question CardTapDelivery asks the page (CardAddress.PAGE_CALL): true only
+     * The question CardTapDelivery asks the page (its pageCall: CardAddress.PAGE_CALL, or a rotating tag's route): true only
      * for the page's own `true`; no page, or a page without the call yet, is a no,
      * and it is asked again. No timer on the answer, as on iOS: a page slow to
      * answer is still thinking, and asking it again would queue a second
@@ -362,7 +375,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
      */
     private fun askPageAboutCardTap(done: (Boolean) -> Unit) {
         val page = host ?: return done(false)
-        page.read(CardAddress.PAGE_CALL) { done(it == "true") }
+        page.read(cardTaps.pageCall) { done(it == "true") }
     }
 
     /**
@@ -408,6 +421,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         putAway = null
         main.removeCallbacksAndMessages(null)
         cardTaps.tell = null
+        cardTaps.ownedKeys = null
         if (alive?.get() === this) alive = null
         host?.destroy()
         host = null

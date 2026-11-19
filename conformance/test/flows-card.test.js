@@ -238,7 +238,7 @@ test('the card tap (_cardTapped, P3): answered true, kept while the gate is up, 
     await s.until(() => s.host.asked.get('cardBegin') > 0, 10000, 'the kept tap to open the card sheet once the gate has gone');
     const lines = cardTapLines(s);
     assert.ok(lines.some((l) => /ignored, one is already waiting/.test(l)), 'the second tap was the same one');
-    assert.ok(lines.some((l) => /opening the card screen from home, after \d+ s kept/.test(l)), 'acted on from home: ' + lines.join(' | '));
+    assert.ok(lines.some((l) => /acting on it from home, after \d+ s kept/.test(l)), 'acted on from home: ' + lines.join(' | '));
   });
   // P3 sends it (ENG-668); a host of an earlier phase may not
   const p2 = await boot({ seed: true, tor: 'up', phase: 'P2' });

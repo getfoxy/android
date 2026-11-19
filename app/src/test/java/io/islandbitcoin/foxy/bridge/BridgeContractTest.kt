@@ -55,6 +55,9 @@ class BridgeContractTest {
             // (cashuIdShop is gone: neither the pinned page nor iOS's table at the pin has it)
             "tillKeyMake", "tillKeyDrop", "tillInboxOpen", "tillInboxClose",
         )
+
+        /** iOS d7a00a41's two new actions, the beta reports: no Android build is a beta, so each is answered by its stub. */
+        val D7A0_LATER = setOf("betaStep", "betaReports")
     }
 
     private val host = FakeHost()
@@ -135,11 +138,11 @@ class BridgeContractTest {
         assertEquals("the delivery bridge's are exactly the onion's and Nostr's", DeliveryBridge.ACTIONS, setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "nostrSend"))
         assertEquals(
             setOf("captured", "seedProtection", "tapPayStart", "pasteStart", "pasteStop", "torRebuild", "httpsPost") + BUILD_26_BUILT_STAGE_3 +
-                FOXY_ID + BUILD_26_LATER + "orbotRefresh" + "orbotAccess",
+                FOXY_ID + BUILD_26_LATER + D7A0_LATER + "orbotRefresh" + "orbotAccess",
             stubs,
         )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)
-        assertEquals(setOf("orbotRefresh", "orbotAccess") + BUILD_26_LATER, laterStubs)
+        assertEquals(setOf("orbotRefresh", "orbotAccess") + BUILD_26_LATER + D7A0_LATER, laterStubs)
         // the keeper's yes is built (stage 3); its stub, for a P1 or P2 host only, still declines, so no card flow that asks one goes on unasked there
         assertEquals("Nothing was changed on the card.", ContractStubs.p1.getValue("cardOwnerApprove").error)
         assertEquals(null, ContractStubs.p1.getValue("cardOwnerApprove").text)
@@ -299,7 +302,7 @@ class BridgeContractTest {
     @Test
     fun eachLaterStubAnswersTheContractsTextOrErrorExactly() {
         val stubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }
-        assertEquals(2 + BUILD_26_LATER.size, stubs.size)
+        assertEquals(2 + BUILD_26_LATER.size + D7A0_LATER.size, stubs.size)
         for ((n, e) in stubs.withIndex()) {
             val name = e["name"] as String
             @Suppress("UNCHECKED_CAST")

@@ -216,7 +216,15 @@ class CardOwnerGate(
                 if (CardOwner.unownedSeen(body)) seen.unowned = true
                 if (CardOwner.ownedSeen(body)) seen.owned = true
                 // the rate the card said to its owner in this tap, which a rate written with nobody asked is held near
-                CardOwner.rateSeen(body, seen.granted)?.let { seen.rate = it }
+                CardOwner.rateSeen(body, seen.granted)?.let { rate ->
+                    seen.rate = rate
+                    // a card this phone kept no agreed rate for (one set up before it was kept): the rate it holds now is taken as the one
+                    // agreed, at this first owner's read, so that every later rate written unasked is held near it (CardOwner.rateAgreed)
+                    val key = seen.key
+                    if (rate > 0 && key != null && rateAgreed(key) == 0L && !keepRate(key, rate)) {
+                        Log.line("[foxy] card: the rate it holds could not be kept on the phone as the one agreed")
+                    }
+                }
             }
             0x10 -> if (body.size == 33) {
                 // whether this key has taken an owner before, as it stood when the card first gave it in this tap
@@ -242,6 +250,11 @@ class CardOwnerGate(
                     val value = command.copyOfRange(5, minOf(command.size, 5 + length))
                     if (value.size in CardOwner.LIMIT_SIZES && !keepPeg(key, CardOwner.figures(value))) {
                         Log.line("[foxy] card: the holder's numbers could not be pegged on the phone")
+                    }
+                    // and the rate written with them, the rate agreed at its set-up (CardOwner.rateAgreed)
+                    val rate = CardOwner.rateOf(value)
+                    if (rate != null && rate > 0 && !keepRate(key, rate)) {
+                        Log.line("[foxy] card: the rate written at its set-up could not be kept on the phone")
                     }
                 }
             }
@@ -323,6 +336,14 @@ class CardOwnerGate(
                     Log.line("[foxy] card: set-limit not signed: the sats the keeper's figures were set at could not be kept on the phone")
                     return false
                 }
+                // a rate the keeper's yes named, written: the rate agreed for the card, which a rate written unasked is held near (CardOwner.rateAgreed)
+                val shown = yes.rate
+                if (request.label == CardOwner.Label.SET_LIMIT && shown != null && CardOwner.rateOf(request.value) == shown &&
+                    !keepRate(request.key, shown)
+                ) {
+                    Log.line("[foxy] card: set-limit not signed: the rate the keeper agreed to could not be kept on the phone")
+                    return false
+                }
                 approvals.removeAt(i)
                 Log.line("[foxy] card: ${request.label.raw} signed against the keeper's yes before the tap")
             } else if (request.label == CardOwner.Label.SET_CARD && CardOwner.useMove(keptMoves(), request, seen) != null) {
@@ -374,6 +395,19 @@ class CardOwnerGate(
         if (!kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap)))) return false
         return keptPegs().any { it == peg }
     }
+
+    /** Whether the card's peg now holds `rate` as the rate the keeper agreed to (CardOwner.rateAgreed): written, and read back. A rate of 0 keeps nothing (CardPegs.keep(card:rate:)). */
+    private fun keepRate(card: ByteArray, rate: Long): Boolean {
+        if (rate <= 0) return false
+        val list = keptPegs()
+        val peg = (list.firstOrNull { it.card.contentEquals(card) } ?: CardOwner.Peg(card)).withRate(rate)
+        if (!kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap)))) return false
+        return keptPegs().any { it == peg }
+    }
+
+    /** The rate agreed for the card, 0 for none kept (CardPegs.rate). */
+    @Synchronized
+    fun rateAgreed(card: ByteArray): Long = keptPegs().firstOrNull { it.card.contentEquals(card) }?.rate ?: 0L
 
     /** Whether no peg is kept for the card any more (CardPegs.drop). */
     private fun dropPeg(card: ByteArray): Boolean {
@@ -485,6 +519,7 @@ class CardOwnerGate(
             p.day?.let { put("day", it) }
             p.tap?.let { put("tap", it) }
             p.noPin?.let { put("noPin", it) }
+            p.rate?.let { put("rate", it) }
         }
 
         fun pegOf(m: Map<*, *>): CardOwner.Peg? {
@@ -492,7 +527,9 @@ class CardOwnerGate(
             val day = if (m.containsKey("day")) whole(m["day"]) ?: return null else null
             val tap = if (m.containsKey("tap")) whole(m["tap"]) ?: return null else null
             val noPin = if (m.containsKey("noPin")) whole(m["noPin"]) ?: return null else null
-            return CardOwner.Peg(card, day, tap, noPin)
+            // a peg kept before it held a rate reads with none
+            val rate = if (m.containsKey("rate")) whole(m["rate"]) ?: return null else null
+            return CardOwner.Peg(card, day, tap, noPin, rate)
         }
 
         fun liftMap(l: CardOwner.Lift): Map<String, Any?> = buildMap {

@@ -47,7 +47,7 @@ node 24.14.0, npm 11.9.0, Go 1.27.1), in the mode the script column names.
 | `Web/qrcode.js` | `qrcode-generator@2.0.4` `dist/qrcode.js` | `tools/vendor/verify-qrcode.sh` | **byte-identical** `79ec86f8…791c` to the npm file and to `js/dist/qrcode.js` at tag `js2.0.4` |
 | React in `index.html` | `react@18.3.1` `umd/react.production.min.js` | `tools/vendor/verify-react.sh --rebuild` | **byte-identical** `d949f1c3…c4dd` to the npm file and to React's release build of its signed tag `v18.3.1` |
 | ReactDOM in `index.html` | `react-dom@18.3.1` `umd/react-dom.production.min.js` | `tools/vendor/verify-react.sh --rebuild` | **byte-identical** `35f4f974…6f0d` to the npm file and to React's release build of its signed tag `v18.3.1` |
-| Tor's `tor.xcframework` (`Vendor/TorPod`) | Tor 0.4.9.12, OpenSSL 3.6.4, libevent 2.1.13, xz 5.8.4, **built here** by `tools/build-tor.sh` from commit-pinned, signature-checked tags | `tools/vendor/verify-tor.sh` (`--rebuild`) | sources verified; a rebuild compared with `Vendor/Tor.sha256` |
+| Tor's `tor.xcframework` (`Vendor/TorPod`) | Tor 0.4.9.17, OpenSSL 3.6.5, libevent 2.1.13, xz 5.8.4, **built here** by `tools/build-tor.sh` from commit-pinned, signature-checked tags | `tools/vendor/verify-tor.sh` (`--rebuild`) | sources verified; a rebuild compared with `Vendor/Tor.sha256` |
 | `IPtProxy.xcframework` | built here from pinned commits | `tools/vendor/verify-iptproxy.sh` | two builds **byte-identical** to each other and to `Vendor/IPtProxy.sha256` |
 | `Vendor/secp256k1` (libsecp256k1, native) | v0.8.0, compiled into the app; `Vendor/README.md` has the pins | `tools/vendor/verify-secp256k1.sh` | the tag and commit ids, the tag's signature, and every file against the tag's tree |
 

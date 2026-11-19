@@ -223,4 +223,68 @@ class StoreNativeOnlyTest {
         assertFalse(StoreStages.oldPrint(a) == StoreStages.oldPrint(listOf("a" to "1", "b" to "x\uD801")))
         assertFalse(StoreStages.oldPrint(listOf("ab" to "c")) == StoreStages.oldPrint(listOf("a" to "bc")))
     }
+
+    /**
+     * The gap the 2026-11-18 catch-up named (iOS ca561957): START EMPTY's new file keeps the on-chain address records,
+     * whose keys are in them alone. After a changed seed, from the old store and from the file's own (the addresses made
+     * since the bring-in), each record once, without the counter ranges another seed reserved; after a file that was the
+     * wallet went missing, from the old store; and a START EMPTY cut short is finished with them.
+     */
+    @Test
+    fun startEmptyKeepsTheOnchainAddressRecords() {
+        val oldRecord = "{\"quote\":\"q1\",\"mint\":\"https://mint.example.com\",\"privkey\":\"k1\",\"address\":\"bc1qold\",\"issued\":0,\"outputs\":[1,5],\"outputsMint\":\"https://mint.example.com\"}"
+        val newRecord = "{\"quote\":\"q2\",\"mint\":\"https://mint.example.com/\",\"privkey\":\"k2\",\"address\":\"bc1qnew\",\"issued\":0}"
+        val old = FakeOldStore(*(wallet().ls.toList() + (OnchainCarry.KEY to "[$oldRecord]")).toTypedArray())
+        launch(old)
+        // the page made a new address after the bring-in: in the file alone
+        file { it.put(listOf(NativeStore.Change(OnchainCarry.KEY, "[$oldRecord,$newRecord]"))) }
+        seedNow = TAG_B
+        val (l, o) = launch(old)
+        assertEquals(StoreLaunch.stopWords("seedChanged"), (o as StoreLaunch.Outcome.Stop).words)
+        assertEquals("START EMPTY", l.stopButton)
+        assertTrue(l.startEmpty())
+        val kept = file { it.readAll().toMap() }
+        val records = OnchainCarry.recordTexts(kept[OnchainCarry.KEY]!!)!!
+        assertEquals("each record once, the old store's and the file's own", 2, records.size)
+        assertTrue(records.any { it.contains("bc1qold") } && records.any { it.contains("bc1qnew") })
+        assertFalse("another seed's counter ranges are left out", kept[OnchainCarry.KEY]!!.contains("outputs"))
+        assertTrue("and every key kept", records.any { it.contains("\"k1\"") } && records.any { it.contains("\"k2\"") })
+        assertEquals("nothing else: the new file is empty", setOf(OnchainCarry.KEY), kept.keys)
+        assertEquals(OnchainCarry.given(listOf(kept[OnchainCarry.KEY]!!)), file { it.meta(OnchainCarry.META_KEY) })
+        assertEquals("3", file { it.meta("reached") })
+    }
+
+    @Test
+    fun aStartEmptyCutShortIsFinishedWithTheOnchainRecords() {
+        val record = "{\"quote\":\"q1\",\"mint\":\"https://mint.example.com\",\"privkey\":\"k1\",\"outputs\":[1,5]}"
+        val old = FakeOldStore(*(wallet().ls.toList() + (OnchainCarry.KEY to "[$record]")).toTypedArray())
+        launch(old)
+        current?.closeForSession()
+        StoreLaunch.settleOpens()
+        assertTrue(NativeStore.file(folder).delete())
+        File(folder, NativeStore.FILE_NAME + "-wal").delete()
+        val (l, o) = launch(old)
+        assertEquals(StoreLaunch.stopWords("damaged"), (o as StoreLaunch.Outcome.Stop).words)
+        // killed right after the mark: the next launch finishes it, with the records the mark holds
+        assertFalse(l.startEmpty(stopAfter = 0))
+        val (_, again) = launch(old)
+        assertTrue(again is StoreLaunch.Outcome.Load)
+        val kept = file { it.readAll().toMap() }
+        assertEquals("the old store's record, its ranges kept (the seed did not change)", "[$record]", kept[OnchainCarry.KEY])
+        assertEquals(setOf(OnchainCarry.KEY), kept.keys)
+    }
+
+    @Test
+    fun theCarryJoinsCopiesOfOneRecord() {
+        val a = "{\"quote\":\"q\",\"mint\":\"https://m.example\",\"privkey\":\"k\",\"issued\":0}"
+        val b = "{\"quote\":\"q\",\"mint\":\"https://m.example/\",\"privkey\":\"k\",\"issued\":21}"
+        val c = "{\"quote\":\"q\",\"mint\":\"https://m.example\",\"privkey\":\"other\"}"
+        assertEquals("one list comes as it is", "[$a]" to 1, OnchainCarry.carry(listOf("[$a]")))
+        assertEquals("a null in it is nothing of a record", "[$a]" to 1, OnchainCarry.carry(listOf("[$a, null]")))
+        assertEquals("the copy that says the most was issued, once", "[$b,$c]" to 2, OnchainCarry.carry(listOf("[$a]", "[$b,$c]")))
+        assertEquals("[$b,$c]" to 2, OnchainCarry.carry(listOf("[$b]", "[$a,$c]")))
+        assertNull(OnchainCarry.carry(listOf("[]", "not json", "[null]")))
+        assertEquals(listOf("[{\"quote\":\"q\"}]"), OnchainCarry.withoutRanges(listOf("[{\"outputs\":[1],\"quote\":\"q\"}]")))
+        assertEquals(OnchainCarry.given(listOf("[$a]")), OnchainCarry.given(listOf("[" + a.replace("\"issued\":0", "\"issued\":0,\"checked\":5") + "]")))
+    }
 }

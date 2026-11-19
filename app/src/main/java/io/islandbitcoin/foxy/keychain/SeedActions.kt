@@ -454,8 +454,8 @@ object SeedActions {
     // MARK: The Foxy ID (CashuID, NativeSeedBridge.swift's ID actions)
 
     /** What the page is told when a secret is not locked to this ID's blinding (iOS's words). */
-    const val NOT_LOCKED = "That ecash is not locked to this Foxy ID."
-    const val NOT_A_PAYMENT = "That is not a payment to this Foxy ID."
+    const val NOT_LOCKED = "That ecash is not locked to this Cashu ID."
+    const val NOT_A_PAYMENT = "That is not a payment to this Cashu ID."
 
     /** cashuIdSign's request, checked (SeedBridge.cashuIdSignCheck): the pieces, and which ID they were paid to. */
     class CashuIdSignRequest(val pieces: List<CashuID.Piece>, val index: Long = 0)

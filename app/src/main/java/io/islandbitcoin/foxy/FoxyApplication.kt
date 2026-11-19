@@ -16,7 +16,8 @@ class FoxyApplication : Application() {
         DebugConsole.install()
         FieldLog.begin(
             noBackupFilesDir,
-            "[foxy] Foxy ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) on Android ${Build.VERSION.RELEASE}",
+            FieldLog.banner(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.DEBUG, Build.VERSION.RELEASE),
+            testing = BuildConfig.DEBUG,
         )
         services = FoxyServices(this)
         // the one notification channel, made with the process (P3)

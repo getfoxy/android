@@ -198,10 +198,12 @@ object StoreStages {
      *  - no file, the hint saying none was ever the wallet: a new file, the old store brought in whole (`bringIn`),
      *    unless the old store still holds words an older install kept in the page (stop `oldWords`: a bring-in would
      *    leave them behind);
-     *  - no file where one was the wallet (hint 2 or more), or a damaged one at reached 2 or 3: the stop (`damaged`, START
-     *    EMPTY its one button), never a bring-in over a wallet that moved on;
-     *  - a copy from a build before (reached 0 or 1, good or damaged): set aside, and a new file brought in from the old
-     *    store, which was the wallet's truth then;
+     *  - no file where one was the wallet (hint 2 or more), a damaged one at reached 2 or 3 or whose stage cannot be read,
+     *    or a good one that says less than the hint (reached 0 or 1, hint 2 or 3): the stop (`damaged`, START EMPTY its
+     *    one button), never a bring-in over a wallet that moved on;
+     *  - a copy from a build before (a good one at reached 0 or 1 with no hint of 2 or more; a damaged one whose stage is
+     *    read as 0 or 1 with no hint at all): set aside, and a new file brought in from the old store, which was the
+     *    wallet's truth then;
      *  - a good file at reached 2 or 3: the wallet, held to its seed tag (`seedChanged`, `seedUnknown` as in the staged
      *    rule), and stopped (`twoWallets`) when the old store was written after it was brought in ([Found.oldChanged]:
      *    an older build ran on this phone since); reached 2 is given 3.
@@ -219,13 +221,19 @@ object StoreStages {
                 f.old.legacyWords -> Plan(open = "stop", stop = "oldWords")
                 else -> bringIn
             }
+            /* iOS StoreStages.swift `decide` (red team N2, 2026-11-19): a damaged copy is set aside only when its stage is READ,
+             * is 0 or 1, and no hint stands beside it; a damaged file whose stage cannot be read is the wallet's own (stop). */
             FileState.BAD -> {
-                val reached = f.reached ?: hint
-                if (reached <= 1 && hint < 2 && !f.old.legacyWords) bringIn.copy(setAside = true) else Plan(open = "stop", stop = "damaged")
+                val reached = f.reached
+                if (reached != null && reached <= 1 && f.hint == null && !f.old.legacyWords) bringIn.copy(setAside = true)
+                else Plan(open = "stop", stop = "damaged")
             }
             else -> {
                 val reached = f.reached ?: 0
                 when {
+                    /* a good file that says less than the hint (emptied, replaced, cut back by a restore, another app's file
+                     * under the store's name) is not a new phone's: taken as damaged at the hint's stage, the stop (iOS) */
+                    reached < 2 && hint >= 2 -> Plan(open = "stop", stop = "damaged")
                     reached <= 1 && hint < 2 && f.old.legacyWords -> Plan(open = "stop", stop = "oldWords")
                     reached <= 1 && hint < 2 -> bringIn.copy(setAside = true)
                     f.seedTag == "unknown" -> Plan(open = "stop", stop = "seedUnknown")

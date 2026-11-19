@@ -514,4 +514,74 @@ class CardOwnerLimitsTest {
         assertTrue(reset.message, reset.askOwner && reset.message.endsWith(CardOwner.LIFT_WORDS))
         assertFalse(q(mapOf("label" to "reset", "value" to "")).message.contains(CardOwner.LIFT_WORDS))
     }
+
+    /**
+     * A rate written with nobody asked is held within half and twice of the rate the keeper last agreed to (`Peg.rate`) as well
+     * as of the card's own: a price that drifts one way at each visit moves the card's rate at most to half or twice of the
+     * agreed one, and no further, however many visits. A peg kept before it held a rate holds nothing on the rate.
+     * iOS d7a00a41 NUT13Tests.testARateWrittenUnaskedIsNearTheRateAgreed.
+     */
+    @Test
+    fun aRateWrittenUnaskedIsNearTheRateAgreed() {
+        val own = v(u32(0), u32(500), u32(200))
+        val seen = CardOwner.Seen(key = key, unit = 0x01, limits = mapOf(Figure.DAY to 0L, Figure.TAP to 500L, Figure.NO_PIN to 200L), budget = 7)
+        val agreed = listOf(CardOwner.Peg(key).withRate(1000))
+        // the card at 1,900 after one honest step: 3,610 is near the card's own, and more than twice the agreed 1,000
+        seen.rate = 1900
+        assertTrue("with no agreed rate, the card's own alone holds it", CardOwner.signsUnasked(request(v(own, seven, u32(3610))), seen))
+        assertFalse("past twice the agreed rate: not unasked", CardOwner.signsUnasked(request(v(own, seven, u32(3610))), seen, agreed))
+        assertTrue("twice the agreed rate", CardOwner.signsUnasked(request(v(own, seven, u32(2000))), seen, agreed))
+        assertTrue("the card's own", CardOwner.signsUnasked(request(v(own, seven, u32(1900))), seen, agreed))
+        seen.rate = 1000
+        assertTrue("half the agreed rate", CardOwner.signsUnasked(request(v(own, seven, u32(500))), seen, agreed))
+        assertFalse("under half", CardOwner.signsUnasked(request(v(own, seven, u32(499))), seen, agreed))
+        // another card's agreed rate holds nothing here; a peg of 0 is none
+        val others = listOf(CardOwner.Peg(bytes("02" + "11".repeat(32))).withRate(1000))
+        seen.rate = 1900
+        assertTrue(CardOwner.signsUnasked(request(v(own, seven, u32(3610))), seen, others))
+        assertNull(CardOwner.Peg(key).withRate(0).rate)
+        assertTrue("a limit that carries no rate", CardOwner.rateAgreed(request(own), seen, agreed))
+        val far = seen.copy().also { it.rate = 5000 }
+        assertTrue("the card's own rate written again moves nothing", CardOwner.rateAgreed(request(v(own, seven, u32(5000))), far, agreed))
+        assertFalse("any other far from the agreed one", CardOwner.rateAgreed(request(v(own, seven, u32(4999))), far, agreed))
+        // a peg as an earlier version kept it (no rate) still reads, with none
+        val old = io.islandbitcoin.foxy.bridge.CardOwnerGate.pegOf(mapOf("card" to cardHex, "tap" to 5.0))!!
+        assertNull(old.rate)
+        assertEquals(5L, old.tap)
+        assertEquals(agreed[0], io.islandbitcoin.foxy.bridge.CardOwnerGate.pegOf(
+            io.islandbitcoin.foxy.bridge.Json.parse(io.islandbitcoin.foxy.bridge.Json.write(io.islandbitcoin.foxy.bridge.CardOwnerGate.pegMap(agreed[0]))) as Map<*, *>))
+        // a walk: each visit's rate 1.9 times the last, signed only while within both bands; it stops at twice the agreed rate
+        var rate = 1000L
+        seen.rate = rate
+        repeat(6) {
+            val next = (rate.toDouble() * 1.9).toLong()
+            if (CardOwner.signsUnasked(request(v(own, seven, u32(next))), seen, agreed)) {
+                rate = next
+                seen.rate = rate
+            }
+        }
+        assertEquals("one step of 1.9, then nothing further unasked", 1900L, rate)
+    }
+
+    /**
+     * The gate flows' step ATTACKS #184, as the rule sees it: a card agreed at 97,000 that took 194,000 earlier in the tap
+     * (twice, the most) is asked for 291,000 with nobody asked. Near what the card now holds, three times what was agreed:
+     * refused. Only an agreed rate of 145,500 or more would let it through.
+     * iOS d7a00a41 NUT13Tests.testTheRecordedWalkPastTwiceTheAgreedRateIsRefused.
+     */
+    @Test
+    fun theRecordedWalkPastTwiceTheAgreedRateIsRefused() {
+        val asked = CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, nonce, bytes("000003e8000000c80000003207000470b8"))
+        var seen = CardOwner.Seen(key = key, unit = 0x01, limits = mapOf(Figure.DAY to 1000L, Figure.TAP to 200L, Figure.NO_PIN to 50L),
+            budget = 7, rate = 97_000)
+        val agreed = listOf(CardOwner.Peg(key).withRate(97_000))
+        val twice = CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, nonce, bytes("000003e8000000c800000032070002f5d0"))
+        assertTrue("#183: 194,000, twice the agreed rate", CardOwner.signsUnasked(twice, seen, agreed))
+        seen = CardOwner.seenAfter(twice, seen)
+        assertEquals(194_000L, seen.rate)
+        assertTrue("291,000 is near the 194,000 the card now holds", CardOwner.rateKept(asked, seen))
+        assertFalse("#184: three times the agreed rate", CardOwner.signsUnasked(asked, seen, agreed))
+        assertTrue("what a leftover agreed rate of 250,000 let through in the replay",
+            CardOwner.signsUnasked(asked, seen, listOf(CardOwner.Peg(key).withRate(250_000))))
+    }
 }

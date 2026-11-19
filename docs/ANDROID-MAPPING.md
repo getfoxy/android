@@ -265,6 +265,20 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
 | `armAfter`, `pausedAfterNo`: every card question | `SeedBridge.cardOwnerApprove` | ported |
 | `StoreLaunch.swift` native-only, the old store read from its files, leftovers checked with mints | `webstore/StoreLaunch.kt` `afterCheckNative`, `StoreStages.decideNativeOnly` | Android's own: the WebView's store is read in the check page and brought in whole (see "Differences") |
 
+## iOS d7a00a41 (one commit on Build 27)
+
+| iOS | Android | State |
+|---|---|---|
+| the page: card set-up secret check, no-PIN change tap, exact payments, another mint's card load, block header floor, OBP design, menu rings, till cashier code with another key | `core/web` at d7a00a41 | carried byte for byte; conformance 101/101 |
+| `CardOwner.rateAgreed`, `Peg.rate`, `CardPegs.keep(card:rate:)` (set-up's rate, a yes's rate, the first owner's read) | `keychain/CardOwner.kt`, `bridge/CardOwnerGate.kt` | ported (`CardOwnerLimitsTest`, `CardOwnerGateTest`, `CardRateWalkTest`); closes the Android red team's N1 |
+| `CardTag.swift`, `CardTapDelivery` routes, `CardSecrets.forTag` | `flashcard/RotatingTag.kt` (the NFC `CardTag` interface already had the name), `CardTapDelivery`, `CardTapRoute.TAG_EXTRA`, `CardSecrets.forTag` | ported (`RotatingTagTest`, `CardSecretsTest`); no first-run arrival on Android |
+| `FieldLog.keepInTesting`, the banner's build kind and date, "page hash" kept | `debug/FieldLog.kt` | ported; Tor's circuit-line folding not ported (Android writes no such lines) |
+| `BetaReports` (`betaStep`, `betaReports`) | the contract's LATER stubs ("dropped", not a beta) | not ported: no Android build is a beta |
+| `SeedVault.describe` for three more keychain statuses | none | iOS keychain codes only |
+| Tor 0.4.9.17 | tor-android 0.4.9.17 (b1bde18) | done before this |
+| `StoreStages.decide`'s damaged rules | `StoreStages.decideNativeOnly` | the red team's N2: a damaged file whose stage cannot be read, and a good one under the hint, stop as on iOS |
+| START EMPTY keeps the on-chain address records (ca561957) | `webstore/OnchainCarry.kt`, `StoreLaunch.startEmpty` | ported, and the file's own records carried too (Android's file is the only place addresses made after the bring-in live) |
+
 ## Decisions still open for the architect
 
 1. **Per-job Tor circuits from OkHttp.** iOS passes the circuit label as the
@@ -342,7 +356,7 @@ closed on Android by construction, not by a later fix:
    is the JS core's, and it is **already fixed at 5581c96** (and still at 8df0bb1): `payLnurl`
    refuses an invoice whose amount is not exactly the one asked, to the
    millisat, and one whose description hash does not match the metadata
-   (`Web/foxy-wallet.js:36864-36889`; iOS REVIEW.md row 64, `tests/run.js`).
+   (`Web/foxy-wallet.js:37328-37353`; iOS REVIEW.md row 64, `tests/run.js`).
    Android ships that code byte for byte (`tools/verify-core.sh`).
 3. **A failed Tor check left traffic flowing.** Android: there is no page-side
    switch to forget; `Route.available` is false unless Tor is running or the
@@ -351,8 +365,8 @@ closed on Android by construction, not by a later fix:
    falls back to direct. Conformance proves the page asks for nothing that
    needs a route while Tor is connecting or failed (`flows-p1-p2.test.js`).
 4. **Background pollers and the NUT-17 socket were not gated.** At 5581c96 (and 8df0bb1) the
-   page opens no socket (`Web/foxy-wallet.js:34837`) and its sweeps check
-   `routeOpen()` first (`Web/foxy-wallet.js:35144`); and native refuses every
+   page opens no socket (`Web/foxy-wallet.js:35301`) and its sweeps check
+   `routeOpen()` first (`Web/foxy-wallet.js:35608`); and native refuses every
    request without a route, shuts the door while the app is put away, and runs
    no background job. Android adds no `WorkManager`, alarm or foreground service.
 5. **Native price, chart and Tor-check requests had no tunnel precondition.**

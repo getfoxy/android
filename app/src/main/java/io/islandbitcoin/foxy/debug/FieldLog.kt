@@ -52,13 +52,50 @@ object FieldLog {
         "[foxy] a payment for a request",
         "[foxy] screen ", "[foxy] paste control",
         "[foxy] Foxy ",
+        // and which page ran: every test build says the same build number (iOS d7a00a41)
+        "[foxy] page hash",
     )
 
-    /** The first line of every report, and where the last-run diary lives. */
-    fun begin(directory: File, banner: String) {
+    /*
+     * More, in a test build only (a debug build; never a release): what a card held, which
+     * request went where and how long it took, and why the seed could not be read: what a
+     * tester's report about money rests on (iOS d7a00a41 `keepInTesting`, kept there in Debug
+     * and TestFlight builds). A card load or payment that went wrong is usually followed by a
+     * restart, and the buffer that held its lines went with it.
+     */
+    private val keepInTesting = listOf(
+        // the card's taps: matches "card:", "card tap:" and "card clock"
+        "[foxy] card",
+        // each request: where, how long, and the answer
+        "[foxy] net:",
+        // the seed and the keystore
+        "[foxy] keychain", "[foxy] seed:",
+    )
+
+    /** Whether this run is a test build (BuildConfig.DEBUG), whose card, request and seed lines are kept across a restart too. */
+    @Volatile internal var testing = false
+
+    private fun kept(text: String): Boolean =
+        keepPrefixes.any { text.contains(it) } || (testing && keepInTesting.any { text.contains(it) })
+
+    /**
+     * The first line of every report, and where the last-run diary lives. `testing`: a debug build, which keeps more
+     * across a restart ([keepInTesting]).
+     */
+    fun begin(directory: File, banner: String, testing: Boolean = false) {
         dir = directory
+        this.testing = testing
         takeLastRun()
         write(banner)
+    }
+
+    /**
+     * The banner: the version, the kind of build, the system and the date (a diary's times carry no date, and a kept
+     * run read the next day said 13:28 after 19:13; iOS d7a00a41).
+     */
+    fun banner(version: String, build: Int, debug: Boolean, android: String, day: java.util.Date = java.util.Date()): String {
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(day)
+        return "[foxy] Foxy $version ($build) ${if (debug) "Debug" else "Release"} on Android $android, $date"
     }
 
     private fun isBad(text: String): Boolean {
@@ -72,7 +109,7 @@ object FieldLog {
         synchronized(lock) {
             ring.addLast(line)
             while (ring.size > CAPACITY) ring.removeFirst()
-            if (keepPrefixes.any { text.contains(it) }) {
+            if (kept(text)) {
                 keep.addLast(line)
                 while (keep.size > KEEP_CAPACITY) keep.removeFirst()
                 saveSoon()
@@ -149,14 +186,15 @@ object FieldLog {
     fun json(onlyBad: Boolean = false): String =
         Json.write(lines(onlyBad).map { mapOf("at" to it.at, "text" to it.text, "bad" to it.bad) })
 
-    // Redaction: the shapes that carry money or a payee (a Foxy ID, the nprofile
+    // Redaction: the shapes that carry money or a payee (an Ecash ID, the nprofile
     // it is delivered to and a Lightning address among them, as LogRedaction.swift),
     // an onion address, a nostr key and long hex. Mint hosts and sat amounts stay.
     private val secrets: List<Pair<Regex, String>> = listOf(
         Regex("cashu[AB][A-Za-z0-9_=-]{20,}", RegexOption.IGNORE_CASE) to "cashu token",
         Regex("ln(bc|tb|bcrt)[0-9][a-z0-9]{30,}", RegexOption.IGNORE_CASE) to "lightning invoice",
         Regex("creq[A-Za-z0-9_=-]{20,}", RegexOption.IGNORE_CASE) to "payment request",
-        Regex("foxyid1[A-Za-z0-9_-]{20,}", RegexOption.IGNORE_CASE) to "foxy id",
+        // an Ecash ID in either spelling: `ecashid1…` (shown since the rename) and `foxyid1…` (Build 27 and before, still read)
+        Regex("(?:ecash|foxy)id1[A-Za-z0-9_-]{20,}", RegexOption.IGNORE_CASE) to "ecash id",
         Regex("\\bnprofile1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr profile",
         Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+") to "lightning address",
         Regex("\\b[a-z2-7]{55,56}\\.onion\\b", RegexOption.IGNORE_CASE) to "onion address",
@@ -180,6 +218,7 @@ object FieldLog {
             saveDue = false
         }
         dir = null
+        testing = false
         clock = System::currentTimeMillis
     }
 }

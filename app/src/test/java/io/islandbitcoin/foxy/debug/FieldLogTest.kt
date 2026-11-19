@@ -54,13 +54,17 @@ class FieldLogTest {
         assertFalse(FieldLog.json().contains("A1b2"))
     }
 
-    /** A Foxy ID names a person for as long as they keep it, and so does the nprofile it is delivered to, and a Lightning address (LogRedaction.swift). */
+    /** An Ecash ID (either prefix) names a person for as long as they keep it, and so does the nprofile it is delivered to, and a Lightning address (LogRedaction.swift). */
     @Test
-    fun aFoxyIdAndTheAddressesOfAPersonAreRedacted() {
+    fun anEcashIdAndTheAddressesOfAPersonAreRedacted() {
         val id = "foxyid1AgNlIzuO9oM0GjHpzSncvCYSxfTge7XbrS0ufWT-_AvYlmZtyOXIU-UVU9JX7nrzYmsmyeEdPbEa6ASNFPd48g26EPOPUFyYCy9xZzTbsvViIhV2HDzAJDNeGcYIGblEp2iMep1sFKXAuXUXqKl1GLigDLYZscBObqRIv-AtDSG9YJyYCL4"
         val profile = "nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gpp4mhxue69uhhytnc9e3k7mgpz4mhxue69uhkg6nzv9ejuumpv34kytnrdaksjlyr9p"
         val address = "satoshi@pay.example.com"
-        assertEquals("shown <foxy id, ${id.length} chars, not logged>.", FieldLog.redact("shown $id."))
+        assertEquals("shown <ecash id, ${id.length} chars, not logged>.", FieldLog.redact("shown $id."))
+        // the same ID under its new prefix (ecashid1, the keeper's 2026-11-19 rename), and either in any case
+        val renamed = "ecashid1" + id.removePrefix("foxyid1")
+        assertEquals("shown <ecash id, ${renamed.length} chars, not logged>.", FieldLog.redact("shown $renamed."))
+        assertEquals("<ecash id, ${renamed.length} chars, not logged>", FieldLog.redact(renamed.uppercase()))
         assertEquals("to <nostr profile, ${profile.length} chars, not logged>", FieldLog.redact("to $profile"))
         assertEquals("tip <lightning address, ${address.length} chars, not logged>", FieldLog.redact("tip $address"))
     }
@@ -118,5 +122,29 @@ class FieldLogTest {
         assertFalse(file.readText().contains("last run · last run"))
         FieldLog.clear()
         assertFalse("cleared from the LOGS screen, the diary goes too", file.exists())
+    }
+
+    /** iOS d7a00a41: a test build keeps a card tap's lines, the requests and the seed's across a restart; a release keeps none of them. */
+    @Test
+    fun aTestBuildKeepsTheCardsLinesAcrossARestart() {
+        val lines = listOf("[foxy] card: set-limit signed unasked", "[foxy] card tap: told the page", "[foxy] net: POST mint.example · 120 ms · 200",
+            "[foxy] seed: the key would not start", "[foxy] page hash 55c09b5a")
+        for (testing in listOf(true, false)) {
+            FieldLog.resetForTests()
+            File(dir, FieldLog.LAST_RUN_FILE).delete()
+            FieldLog.begin(dir, FieldLog.banner("0.1.0", 1, testing, "16"), testing)
+            lines.forEach { FieldLog.write(it) }
+            FieldLog.saveForNextRun()
+            val saved = File(dir, FieldLog.LAST_RUN_FILE).readText()
+            for (line in lines.dropLast(1)) assertEquals("$testing: $line", testing, saved.contains(line))
+            assertTrue("which page ran, in every build", saved.contains("[foxy] page hash"))
+            assertTrue("the kind of build", saved.contains(if (testing) " Debug on Android 16, " else " Release on Android 16, "))
+        }
+    }
+
+    @Test
+    fun theBannerCarriesTheDate() {
+        val day = java.util.GregorianCalendar(2026, 10, 19, 12, 0).time
+        assertEquals("[foxy] Foxy 1.2 (27) Debug on Android 16, 2026-11-19", FieldLog.banner("1.2", 27, true, "16", day))
     }
 }

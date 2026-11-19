@@ -91,7 +91,8 @@
       "id": "0365233b8ef683341a31e9cd29dcbc2612c5f4e07bb5dbad2d2e7d64fefc0bd896",
       "nostr": "666dc8e5c853e51553d257ee7af3626b26c9e11d3db11ae8048d14f778f20dba",
       "sig": "10f38f505c980b2f716734dbb2f5622215761c3cc024335e19c60819b944a7688c7a9d6c14a5c0b97517a8a97518b8a00cb619b1c04e6ea448bfe02d0d21bd60",
-      "text": "foxyid1AgNlIzuO9oM0GjHpzSncvCYSxfTge7XbrS0ufWT-_AvYlmZtyOXIU-UVU9JX7nrzYmsmyeEdPbEa6ASNFPd48g26EPOPUFyYCy9xZzTbsvViIhV2HDzAJDNeGcYIGblEp2iMep1sFKXAuXUXqKl1GLigDLYZscBObqRIv-AtDSG9YJyYCL4"
+      "text": "foxyid1AgNlIzuO9oM0GjHpzSncvCYSxfTge7XbrS0ufWT-_AvYlmZtyOXIU-UVU9JX7nrzYmsmyeEdPbEa6ASNFPd48g26EPOPUFyYCy9xZzTbsvViIhV2HDzAJDNeGcYIGblEp2iMep1sFKXAuXUXqKl1GLigDLYZscBObqRIv-AtDSG9YJyYCL4",
+      "textEcash": "ecashid1AgNlIzuO9oM0GjHpzSncvCYSxfTge7XbrS0ufWT-_AvYlmZtyOXIU-UVU9JX7nrzYmsmyeEdPbEa6ASNFPd48g26EPOPUFyYCy9xZzTbsvViIhV2HDzAJDNeGcYIGblEp2iMep1sFKXAuXUXqKl1GLigDLYZscBObqRIv-AtDSG9YJyYCL4"
     },
     {
       "index": 1,
@@ -100,7 +101,8 @@
       "id": "03cb947871981c28c395ec1cce0481ba981c7a6c0df53d97c8a1994358d83c5c14",
       "nostr": "4dbdcca0b41f7509877150a65dbbe85a6c49f792b1b2ab4a5ab39a0f57f176c1",
       "sig": "87b95ffb469cd3c249fa8136f63d4feeb01521e6a43080f4bebc7a2aaae61c28d3c3827d6d1f3dba59a68d06e07a32b6ebae755c2946a361dee7031ab094133b",
-      "text": "foxyid1AgPLlHhxmBwow5XsHM4EgbqYHHpsDfU9l8ihmUNY2DxcFE29zKC0H3UJh3FQpl276FpsSfeSsbKrSlqzmg9X8XbBh7lf-0ac08JJ-oE29j1P7rAVIeakMID0vrx6KqrmHCjTw4J9bR89ulmmjQbgejK26651XClGo2He5wMasJQTO9n2AKA"
+      "text": "foxyid1AgPLlHhxmBwow5XsHM4EgbqYHHpsDfU9l8ihmUNY2DxcFE29zKC0H3UJh3FQpl276FpsSfeSsbKrSlqzmg9X8XbBh7lf-0ac08JJ-oE29j1P7rAVIeakMID0vrx6KqrmHCjTw4J9bR89ulmmjQbgejK26651XClGo2He5wMasJQTO9n2AKA",
+      "textEcash": "ecashid1AgPLlHhxmBwow5XsHM4EgbqYHHpsDfU9l8ihmUNY2DxcFE29zKC0H3UJh3FQpl276FpsSfeSsbKrSlqzmg9X8XbBh7lf-0ac08JJ-oE29j1P7rAVIeakMID0vrx6KqrmHCjTw4J9bR89ulmmjQbgejK26651XClGo2He5wMasJQTO9n2AKA"
     },
     {
       "index": 7,
@@ -109,7 +111,8 @@
       "id": "02a0e5f74915d5d228767e7c781dacc3eecf9534e639eb314f152070b4b3a979da",
       "nostr": "78ebd4f10f554d9eefa73f6970cb92b1f77b9170ac19ce30c34c4c45a7a8fe2d",
       "sig": "01978be0b3c1413b542a3c8b3138400184ebf1a9b80e2467c72450206c96ed2b0777afe3e1c86d190bf6bc549430da88e9571347a9414702072a0e94568b6f37",
-      "text": "foxyid1AgKg5fdJFdXSKHZ-fHgdrMPuz5U05jnrMU8VIHC0s6l52njr1PEPVU2e76c_aXDLkrH3e5FwrBnOMMNMTEWnqP4tAZeL4LPBQTtUKjyLMThAAYTr8am4DiRnxyRQIGyW7SsHd6_j4chtGQv2vFSUMNqI6VcTR6lBRwIHKg6UVotvNxlRtRs"
+      "text": "foxyid1AgKg5fdJFdXSKHZ-fHgdrMPuz5U05jnrMU8VIHC0s6l52njr1PEPVU2e76c_aXDLkrH3e5FwrBnOMMNMTEWnqP4tAZeL4LPBQTtUKjyLMThAAYTr8am4DiRnxyRQIGyW7SsHd6_j4chtGQv2vFSUMNqI6VcTR6lBRwIHKg6UVotvNxlRtRs",
+      "textEcash": "ecashid1AgKg5fdJFdXSKHZ-fHgdrMPuz5U05jnrMU8VIHC0s6l52njr1PEPVU2e76c_aXDLkrH3e5FwrBnOMMNMTEWnqP4tAZeL4LPBQTtUKjyLMThAAYTr8am4DiRnxyRQIGyW7SsHd6_j4chtGQv2vFSUMNqI6VcTR6lBRwIHKg6UVotvNxlRtRs"
     },
     {
       "index": 1000,
@@ -118,7 +121,8 @@
       "id": "0320ff9a8ba315c0d85f3e672dc94e0f9bbf7ada244ae2bb733f7a9dfb48e77977",
       "nostr": "6cfe16798c34a05c42f1ed58ac712242a6d5cfc67d809cdabcfa498291cecacb",
       "sig": "6afb0df225dcfcd639b77f74199ffa4409e2e2074e81e75161310f58a0f0bdb1f8658145b9bf7b9aeb69d44197fb04baa861ed359a22a00dc7e565aa9e4f47d1",
-      "text": "foxyid1AgMg_5qLoxXA2F8-Zy3JTg-bv3raJEriu3M_ep37SOd5d2z-FnmMNKBcQvHtWKxxIkKm1c_GfYCc2rz6SYKRzsrLavsN8iXc_NY5t390GZ_6RAni4gdOgedRYTEPWKDwvbH4ZYFFub97mutp1EGX-wS6qGHtNZoioA3H5WWqnk9H0Z6v2aE"
+      "text": "foxyid1AgMg_5qLoxXA2F8-Zy3JTg-bv3raJEriu3M_ep37SOd5d2z-FnmMNKBcQvHtWKxxIkKm1c_GfYCc2rz6SYKRzsrLavsN8iXc_NY5t390GZ_6RAni4gdOgedRYTEPWKDwvbH4ZYFFub97mutp1EGX-wS6qGHtNZoioA3H5WWqnk9H0Z6v2aE",
+      "textEcash": "ecashid1AgMg_5qLoxXA2F8-Zy3JTg-bv3raJEriu3M_ep37SOd5d2z-FnmMNKBcQvHtWKxxIkKm1c_GfYCc2rz6SYKRzsrLavsN8iXc_NY5t390GZ_6RAni4gdOgedRYTEPWKDwvbH4ZYFFub97mutp1EGX-wS6qGHtNZoioA3H5WWqnk9H0Z6v2aE"
     },
     {
       "index": 2147483647,
@@ -127,7 +131,9 @@
       "id": "03d17dd549b8526adb7de6806dd5a3ede9a66cb6e14a3d67827ec874fbe0251f4c",
       "nostr": "5cd3a71ded2ca5f2f4c0b2d40dbfb9670d880fcd7d688d0c207b5b943847b63c",
       "sig": "2cebff82b48cbf6849b96129c35b849ed5254caba95e78c3bf895c9ca52a4228d796f206ad50e8956e19cd5dfbdc3d509fa0a8d10cc7f4346766ef4ccc936de3",
-      "text": "foxyid1AgPRfdVJuFJq233mgG3Vo-3ppmy24Uo9Z4J-yHT74CUfTFzTpx3tLKXy9MCy1A2_uWcNiA_NfWiNDCB7W5Q4R7Y8LOv_grSMv2hJuWEpw1uEntUlTKupXnjDv4lcnKUqQijXlvIGrVDolW4ZzV373D1Qn6Co0QzH9DRnZu9MzJNt4-hHCO8"
+      "text": "foxyid1AgPRfdVJuFJq233mgG3Vo-3ppmy24Uo9Z4J-yHT74CUfTFzTpx3tLKXy9MCy1A2_uWcNiA_NfWiNDCB7W5Q4R7Y8LOv_grSMv2hJuWEpw1uEntUlTKupXnjDv4lcnKUqQijXlvIGrVDolW4ZzV373D1Qn6Co0QzH9DRnZu9MzJNt4-hHCO8",
+      "textEcash": "ecashid1AgPRfdVJuFJq233mgG3Vo-3ppmy24Uo9Z4J-yHT74CUfTFzTpx3tLKXy9MCy1A2_uWcNiA_NfWiNDCB7W5Q4R7Y8LOv_grSMv2hJuWEpw1uEntUlTKupXnjDv4lcnKUqQijXlvIGrVDolW4ZzV373D1Qn6Co0QzH9DRnZu9MzJNt4-hHCO8"
     }
-  ]
+  ],
+  "aboutText": "several[].text is each ID as Build 27 and before wrote it (foxyid1 + base64url of the body), kept as an accepted-on-read vector; several[].textEcash is the same ID as the keeper's 2026-11-19 rename writes it (ecashid1 + the same body): one contact, the decoded body compared. Added on Android, not from an iOS commit."
 }

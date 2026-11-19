@@ -606,7 +606,7 @@ function makeHost(o) {
       if (!isPointHex(m.peer) || !isPointHex(m.e)) return NO('bad request');
       if (!state.seed) return NO('no seed');
       const x = secpShared(cid().d, m.peer.toLowerCase());
-      if (!x) return NO('That is not a payment to this Foxy ID.');
+      if (!x) return NO('That is not a payment to this Cashu ID.');
       return J({ tag: crypto.createHash('sha256').update(Buffer.concat([Buffer.from('foxy-cashu-id-from-v1'), x, Buffer.from(m.e, 'hex')])).digest('hex') });
     },
     cashuIdEphemeral: (m) => {
