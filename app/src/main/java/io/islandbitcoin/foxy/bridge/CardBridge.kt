@@ -52,23 +52,13 @@ class CardBridge(
     private var link: CardLink? = null
     private var selected = false
 
-    /**
-     * Whether the applet that answered the last SELECT, in this tap, is Foxy's own 1.x
-     * applet (CardGate.FOXY_APPLET). Only then are the card's answers handed to the
-     * owner key's rule ([CardOwnerGate.saw]): it reads 1.x answers, and 2.0's
-     * (CardGate.CASHU_APPLET) are laid out otherwise. While 2.0's is chosen the rule
-     * signs nothing ([CardOwnerGate.chose]).
-     */
-    private var foxys = false
-
     /** Nothing chosen: a new session, a card looked for again, a session ended. */
     private fun unchoose() {
         selected = false
-        foxys = false
     }
 
-    /** Whether an answer to `current` in tap `mine` is one the owner key's rule may read. */
-    private fun readable(current: CardLink, mine: Int) = link === current && tap == mine && foxys
+    /** Whether an answer to `current` in tap `mine` is one the owner key's rule may read: the card still in hand. */
+    private fun readable(current: CardLink, mine: Int) = link === current && tap == mine
 
     /**
      * Which card the session is talking to: one more each time a card is
@@ -168,14 +158,9 @@ class CardBridge(
                 if (answer == null) {
                     resolve(id, null, (why ?: CardLinkError.LOST).words)
                 } else {
-                    // chosen, or chosen again and refused: either way it is what the card last said,
-                    // so long as it is still the card in hand (no cardAgain since it was asked)
-                    if (choosing && link === current && tap == mine) {
-                        selected = CardGate.succeeded(answer)
-                        // which applet answered: the owner key's rule reads Foxy's 1.x applet's answers and no other's
-                        foxys = selected && CardGate.applet(apdu)?.contentEquals(CardGate.FOXY_APPLET) == true
-                        gate.chose(foxys)
-                    }
+                    // chosen, or chosen again and refused, or a card whose software this phone does not read: what the
+                    // card last said, so long as it is still the card in hand (no cardAgain since it was asked)
+                    if (choosing && link === current && tap == mine) selected = CardGate.chosen(answer)
                     // what the card said of its key, its limits and its record, for what the owner key signs unasked
                     if (readable(current, mine)) gate.saw(apdu, answer)
                     resolve(id, CardGate.hex(answer), null)
@@ -275,13 +260,17 @@ class CardBridge(
     }
 
     /**
-     * {text} or {error}: close the sheet, with a tick and a word, or with the
-     * reason in red. Also how the page takes down a sheet still waiting for a
-     * card.
+     * {outcome?, text} or {outcome?, error}: close the sheet, with a tick and a word, or with the
+     * "!" and a line that says what to do next. The tick is only where the page says the tap
+     * finished what it was for (CardGate.endMark, Build 27). Also how the page takes down a
+     * sheet still waiting for a card.
      */
     private fun end(id: String, body: Map<String, Any?>) {
-        val error = (body["error"] as? String)?.let { CardGate.line(it) }
-        val text = CardGate.line(body["text"] as? String)
+        val failed = body["error"] as? String
+        val said = CardGate.line(failed ?: (body["text"] as? String))
+        val bang = CardGate.endMark(body["outcome"] as? String, failed != null) == CardGate.EndMark.BANG
+        val error: String? = if (bang) said.ifEmpty { "See the screen." } else null
+        val text = if (bang) "" else said
         host.post {
             val current = link
             // the link tells the page it has ended while it is still the session in hand

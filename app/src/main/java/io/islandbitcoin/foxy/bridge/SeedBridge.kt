@@ -5,6 +5,7 @@ import io.islandbitcoin.foxy.keychain.BIP39
 import io.islandbitcoin.foxy.keychain.Bytes
 import io.islandbitcoin.foxy.keychain.CashuID
 import io.islandbitcoin.foxy.keychain.CardOwner
+import io.islandbitcoin.foxy.keychain.CardOwnerC
 import io.islandbitcoin.foxy.keychain.CounterRules
 import io.islandbitcoin.foxy.keychain.NUT13
 import io.islandbitcoin.foxy.keychain.P2PK
@@ -73,7 +74,7 @@ class SeedBridge(
          * in `nativeSeedActions`; served from P3 on. (The card's signed time,
          * `cardTime`, went with Build 26.)
          */
-        val CARD_ACTIONS = setOf("cardOwnerKey", "cardOwnerSign", "cardOwnerApprove")
+        val CARD_ACTIONS = setOf("cardOwnerKey", "cardOwnerSign", "cardOwnerApprove", "cardOwnerC")
 
         /**
          * The Foxy ID's keys and signatures (CashuID): seed actions, on the seed
@@ -88,11 +89,11 @@ class SeedBridge(
         /** Another card question is still up (NativeSeedBridge.swift `cardOwnerBusy`). */
         const val CARD_OWNER_BUSY = "Another change to a card is still waiting for an answer. Nothing was changed."
 
-        /** A card question asked in the dialog alone, refused for a while after a no (NativeSeedBridge.swift `cardOwnerPaused`). */
+        /** Any card question, refused for a while after a no (NativeSeedBridge.swift `cardOwnerPaused`, Build 27: every card question). */
         const val CARD_OWNER_PAUSED = "A change to a card was just turned down. Try again in a moment. Nothing was changed."
 
-        /** After a card question answered no (or not at all), one asked in the dialog alone is refused this long (`cardOwnerPause`). */
-        const val CARD_OWNER_PAUSE_MS = 10_000L
+        /** After a card question answered no (or not at all), every card question is refused this long (`cardOwnerPause`). */
+        const val CARD_OWNER_PAUSE_MS = CardOwner.PAUSE_MS
 
         const val BUSY_SCREEN = "a seed screen is already open"
         const val PAUSED = "try again in a moment"
@@ -436,6 +437,7 @@ class SeedBridge(
             "cardOwnerKey" -> run(id, cardOwnerKeyCheck(body)) { key, env -> SeedActions.cardOwnerKey(key, env) }
             "cardOwnerSign" -> cardOwnerSign(id, body)
             "cardOwnerApprove" -> cardOwnerApprove(id, body)
+            "cardOwnerC" -> cardOwnerC(id, body)
             "cashuIdPublic" -> run(id, cashuIdPublicCheck(body)) { index, env -> SeedActions.cashuIdPublic(env, index) }
             "cashuIdSign" -> run(id, cashuIdSignCheck(body)) { r, env -> SeedActions.cashuIdSign(r.pieces, r.index, env) }
             "cashuIdSignUnblinded" -> run(id, cashuIdSignUnblindedCheck(body)) { r, env -> SeedActions.cashuIdSignUnblinded(r.secrets, r.index, env) }
@@ -516,13 +518,36 @@ class SeedBridge(
     }
 
     /**
+     * {key, pinKey, pinSig} → {"envelope", "check"}, or {key, c} → {"n"}: the card's c from the words (CardOwnerC.kt),
+     * only for the card held, as it gave its key in this tap (GET_KEY): s is sealed to that card's own PIN key, whose
+     * signature by the card key [CardOwnerC.cRequest] checks, so s is never sealed to a key the page chose. {key, n} →
+     * {"c"}: the c of an n, with no card (a phone restored from the words). s is never answered. Refused with "bad
+     * request" before the seed is read (NativeSeedBridge.swift `handleCardOwnerC`, Build 27).
+     */
+    private fun cardOwnerC(id: String, body: Map<String, Any?>) {
+        val request = CardOwnerC.cRequest(body) ?: return resolve(id, null, "bad request")
+        val decide = Runnable {
+            if (request.needsCard && cardGate.seen.key?.contentEquals(request.card) != true) {
+                Log.line("[foxy] card: its c not worked out: it is not for the card held, as it gave its key in this tap")
+                resolve(id, null, "bad request")
+            } else {
+                onSeedQueue(id) { SeedActions.cardOwnerC(request, it) }
+            }
+        }
+        // on the main thread, where the card's answers are carried (CardBridge)
+        val h = host
+        if (h == null) decide.run() else h.post(decide)
+    }
+
+    /**
      * {label, …} → {"approved": true}, or [CardOwner.DECLINED]: the keeper's yes to one
      * owner's command, asked at the screen where it begins and before the card session
      * (CardOwner.approval for what each label names). The phone's own dialog, its words
      * built from what the approval holds (CardOwner.question); then, for set-owner,
      * set-card, change-pin and reset, the screen lock asked fresh (a prompt of its own,
-     * never the seed's key already opened); set-limit asks the dialog alone, and so is not
-     * asked for 10 seconds after any card question was answered no. One question
+     * never the seed's key already opened); set-limit asks the dialog alone. Every card question's
+     * yes takes no tap for a moment after it is up, and none is asked for 10 seconds after any card
+     * question was answered no (CardOwner.armAfter, pausedAfterNo; iOS Build 27). One question
      * at a time, and no answer in 50 seconds is a no. A yes lasts for the next card session
      * or 90 seconds, whichever ends first; a move (`keep`) is kept on the phone for its
      * card until the card takes the record it signs.
@@ -538,8 +563,8 @@ class SeedBridge(
                 Log.line("[foxy] card: a question refused; another is still waiting for an answer")
                 return@post resolve(id, null, CARD_OWNER_BUSY)
             }
-            // one asked in the dialog alone, just after a card question was answered no: a page cannot put it straight back up
-            if (!question.askOwner && cardOwnerPause.refuses(cardGate.now())) {
+            // any card question, just after one was answered no: a page cannot put it straight back up
+            if (CardOwner.pausedAfterNo(question) && cardOwnerPause.refuses(cardGate.now())) {
                 Log.line("[foxy] card: a question refused; a change to a card was just turned down")
                 return@post resolve(id, null, CARD_OWNER_PAUSED)
             }
@@ -562,7 +587,7 @@ class SeedBridge(
                 }
             }
             // its yes takes no tap until the dialog has been up a moment (Prompt.armAfterMs)
-            val prompt = Prompt(question.title, question.message, "Cancel", question.yes, destructive = true, armAfterMs = Prompt.ARM_AFTER_MS)
+            val prompt = Prompt(question.title, question.message, "Cancel", question.yes, destructive = true, armAfterMs = CardOwner.armAfter(question))
             val cancel = h.ask(prompt) { yes ->
                 // a late tap after the 50 seconds counts for nothing
                 if (!answered.compareAndSet(false, true)) return@ask

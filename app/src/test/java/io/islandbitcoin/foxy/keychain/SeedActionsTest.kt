@@ -435,6 +435,7 @@ class SeedActionsTest {
         CardOwner.Label.SET_OWNER -> "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"
         CardOwner.Label.SET_CARD -> "01" + refundKey() + "04" + "33".repeat(64) + "03" + "6d6d6d"
         CardOwner.Label.LOAD, CardOwner.Label.RESET -> ""
+        CardOwner.Label.REFRESH -> "11".repeat(80)
     }
 
     private fun sampleRequest(label: CardOwner.Label, key: String? = null) =
@@ -459,10 +460,10 @@ class SeedActionsTest {
         return obj["sig"] as String?
     }
 
-    /** Whether `sig` is the owner key's signature over "FoxyCard/" + label ‖ nonce ‖ value. */
+    /** Whether `sig` is the owner key's signature over "CashuCard/" + label ‖ nonce ‖ value. */
     private fun verifies(sig: String?, pub: String?, label: String, nonce: String, value: String): Boolean {
         if (sig == null || pub == null) return false
-        return P256.verify(bytes(pub), "FoxyCard/$label".toByteArray(Charsets.UTF_8) + bytes(nonce) + bytes(value), bytes(sig))
+        return P256.verify(bytes(pub), "CashuCard/$label".toByteArray(Charsets.UTF_8) + bytes(nonce) + bytes(value), bytes(sig))
     }
 
     /** The public key is Node's, for the two phrases the stub vault can hold, and moves nothing. */
@@ -557,7 +558,7 @@ class SeedActionsTest {
                 checked++
             }
         }
-        assertEquals(12, checked)
+        assertEquals("two seeds of words, seven labels each (Build 27: refresh)", 14, checked)
     }
 
     /**

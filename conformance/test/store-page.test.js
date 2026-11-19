@@ -122,10 +122,14 @@ test('the export says words only for the words themselves, never for the record 
   assert.deepEqual(words.items, [pile], 'the words are never returned');
 });
 
-test("the old store's scripts are iOS's, word for word", { skip: !IOS && 'no FOXY_IOS_REF' }, () => {
-  const swift = execFileSync('git', ['-C', IOS, 'show', pin().commit + ':Foxy/WebStore/WebStore.swift'], { encoding: 'utf8' });
+/* Build 27: iOS reads an older version's store from its database files and runs no script in a page; Android's WebView
+ * keeps its store where nothing but a page of the wallet's origin can read it, so the launch's bring-in still reads it
+ * with the export script, as iOS last had it (a935dcbb, the commit before the file alone). */
+const EXPORT_PIN = 'a935dcbb6e2b8fc93639dd4522b212c6d7fbdb02';
+test("the old store's export script is iOS's last, word for word", { skip: !IOS && 'no FOXY_IOS_REF' }, () => {
+  const swift = execFileSync('git', ['-C', IOS, 'show', EXPORT_PIN + ':Foxy/WebStore/WebStore.swift'], { encoding: 'utf8' });
   const norm = (t) => t.trim().split('\n').map((l) => l.trim()).join('\n');
-  for (const [kotlin, ios] of [['EXPORT', 'exportScript'], ['OFFER', 'offerScript'], ['REFOLLOW', 'refollowScript'], ['CLEAR', 'clearScript']]) {
+  for (const [kotlin, ios] of [['EXPORT', 'exportScript']]) {
     const m = new RegExp('static let ' + ios + ' = """([\\s\\S]*?)"""').exec(swift);
     assert.ok(m, ios + ' is in WebStore.swift');
     assert.equal(norm(oldStoreScript(kotlin)), norm(m[1]), kotlin);

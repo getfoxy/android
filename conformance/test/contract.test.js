@@ -102,6 +102,8 @@ test('the page asks for nothing the contract does not list', () => {
   const actions = new Set(CONTRACT.filter((e) => e.kind === 'action').map((e) => e.name));
   // what the page names but refuses itself, never posting it (bridgeSeed's WORD_ACTIONS)
   const refusedByPage = new Set(['seedRead', 'seedWrite', 'seedDelete', 'seedSecrets']);
+  // `{ action: 'main', ms }` in foxy-store.js is the slowest step's label in its status, not a message (Build 27)
+  refusedByPage.add('main');
   const missing = [...asked.keys()].filter((a) => !actions.has(a) && !refusedByPage.has(a));
   assert.deepEqual(missing, [], 'posted by the page and not in contract.json');
   assert.ok(asked.size > 50, 'the page scan found ' + asked.size + ' actions');

@@ -99,7 +99,7 @@ class CardBridgeTest {
         val r = replies().single()
         assertNull(r.third)
         val sig = parsed(r.second)["sig"] as String
-        assertTrue(P256.verify(pub, "FoxyCard/load".toByteArray(Charsets.UTF_8) + Bytes.fromHex(nonce)!!, Bytes.fromHex(sig)!!))
+        assertTrue(P256.verify(pub, "CashuCard/load".toByteArray(Charsets.UTF_8) + Bytes.fromHex(nonce)!!, Bytes.fromHex(sig)!!))
         // Build 26: every other label signs only against the keeper's yes, in a session, for the card that gave its key in it
         // (this test pinned ENG-666's rule, which signed them all unasked; CardOwnerApproveTest signs them with the yes)
         for ((label, value) in listOf("change-pin" to "31323334", "set-limit" to "000186a0", "reset" to "")) {

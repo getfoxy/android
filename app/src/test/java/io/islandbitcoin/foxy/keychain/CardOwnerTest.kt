@@ -102,7 +102,7 @@ class CardOwnerTest {
         val first = seedOf(cases[0])
         assertEquals("5eb00bbddcf06908", first.hex().take(16))
         assertEquals(secp256k1G, cases[0]["cardKey"])
-        assertEquals("7857475d975c2a11f98b0e05512092a107ce8c9ee3d48ec3518e7407a30fa6b9", cases[0]["scalar"])
+        assertEquals("a0bf57528b24713988d0da28e3031fb838086d9a6b7aa7e379e744004d6df85a", cases[0]["scalar"])
     }
 
     @Test
@@ -173,11 +173,11 @@ class CardOwnerTest {
     @Test
     fun theHashedMessageHasACounterOnlyAfterTheFirstTry() {
         val key = bytes(secp256k1G)
-        val head = "466f7879436172642f6f776e6572" + "00" + secp256k1G // "FoxyCard/owner", 00, the key
+        val head = "4361736875436172642f6f776e6572" + "00" + secp256k1G // "CashuCard/owner", 00, the key
         assertEquals(head, Bytes.hex(CardOwner.hashInput(key, 0)))
         assertEquals(head + "01", Bytes.hex(CardOwner.hashInput(key, 1)))
         assertEquals(head + "ff", Bytes.hex(CardOwner.hashInput(key, 255)))
-        assertArrayEquals("FoxyCard/owner".toByteArray(Charsets.UTF_8), CardOwner.TAG)
+        assertArrayEquals("CashuCard/owner".toByteArray(Charsets.UTF_8), CardOwner.TAG)
     }
 
     @Test
@@ -196,17 +196,17 @@ class CardOwnerTest {
 
     // MARK: What the owner key may sign
 
-    /** The six names, and nothing the card also signs or verifies: LOCK_CARD and the time are not here. */
+    /** The seven names (Build 27: refresh), and nothing the card also signs or verifies: LOCK_CARD and the tag are not here. */
     @Test
-    fun theLabelsAreSixAndNoNameStartsAnother() {
+    fun theLabelsAreSevenAndNoNameStartsAnother() {
         val names = CardOwner.Label.entries.map { it.raw }
-        assertEquals(listOf("change-pin", "set-limit", "set-owner", "set-card", "load", "reset"), names)
-        assertEquals(6, names.size)
+        assertEquals(listOf("change-pin", "set-limit", "set-owner", "set-card", "load", "reset", "refresh"), names)
+        assertEquals(7, names.size)
         for (a in names) {
             for (b in names) if (a != b) assertFalse("$a starts with $b, so a signature could name either", a.startsWith(b))
             // what is signed never begins as a lock, a time or the card's own proof does
             val signed = CardOwner.message(CardOwner.Label.of(a)!!, bytes(nonceText), ByteArray(0))
-            for (other in listOf("FoxyCard/lock", "FoxyCard/time", "FoxyCard/auth", "FoxyCard/tag")) {
+            for (other in listOf("CashuCard/lock", "CashuCard/time", "CashuCard/auth", "CashuCard/tag")) {
                 val o = other.toByteArray(Charsets.UTF_8)
                 assertFalse("$a signs as $other", signed.size >= o.size && signed.copyOf(o.size).contentEquals(o))
             }
@@ -236,34 +236,44 @@ class CardOwnerTest {
             byteArrayOf(0x31, 0x32, 0x33, 0x20), byteArrayOf(0x31, 0x32, 0x33, 0x00), byteArrayOf(0x61, 0x62, 0x63, 0x64),
             byteArrayOf(0x31, 0x32, 0x33, 0xB1.toByte()))
         for (bad in badPins) assertFalse(Bytes.hex(bad), pin.accepts(bad))
-        // set-limit: exactly 4, 8, 12 or 16 bytes (16: the rate as well, card software 1.23; Build 26)
+        // set-limit (Cashu Card 2.3): 4, 8, 12, 13 (the rollover budget, 1 to 30), 17 (the rate) or 18 (the no-PIN window's switch, 0 or 1)
         val limit = CardOwner.Label.SET_LIMIT
         assertTrue(limit.accepts(ByteArray(4)))
         assertTrue(limit.accepts(ByteArray(4) { -1 }))
         assertTrue(limit.accepts(byteArrayOf(0, 0, 0, 0, 0, 0, 0x13, 0x88.toByte())))
         assertTrue(limit.accepts(byteArrayOf(0, 0, 0, 0, 0, 0, 0x13, 0x88.toByte(), 0, 0, 0x27, 0x10)))
-        assertTrue(limit.accepts(ByteArray(16) { 1 }))
-        for (n in listOf(0, 1, 3, 5, 6, 7, 9, 10, 11, 13, 15, 17, 20)) assertFalse("$n bytes", limit.accepts(ByteArray(n) { 1 }))
-        // set-owner: 65 bytes, 04 first
+        for (budget in listOf(1, 7, 30)) assertTrue("budget $budget", limit.accepts(ByteArray(12) + byteArrayOf(budget.toByte())))
+        for (budget in listOf(0, 31, 0xFF)) assertFalse("budget $budget", limit.accepts(ByteArray(12) + byteArrayOf(budget.toByte())))
+        assertTrue(limit.accepts(ByteArray(17) { 1 }))
+        assertTrue(limit.accepts(ByteArray(17) { 1 } + byteArrayOf(0)))
+        assertTrue(limit.accepts(ByteArray(17) { 1 } + byteArrayOf(1)))
+        assertFalse("a window's switch of 2", limit.accepts(ByteArray(17) { 1 } + byteArrayOf(2)))
+        for (n in listOf(0, 1, 3, 5, 6, 7, 9, 10, 11, 14, 15, 16, 19, 20)) assertFalse("$n bytes", limit.accepts(ByteArray(n) { 1 }))
+        // set-owner: the key, 65 bytes, 04 first, and after it an anchor header (80), and the next owner's c check (16): 65, 145, 81 or 161
         val owner = CardOwner.Label.SET_OWNER
         val key = byteArrayOf(0x04) + ByteArray(64) { 0x55 }
-        assertTrue(owner.accepts(key))
+        for (tail in listOf(0, 80, 16, 96)) assertTrue("the key and $tail", owner.accepts(key + ByteArray(tail) { 0x11 }))
         for (first in listOf(0x00, 0x02, 0x03, 0x05, 0xFF)) {
             assertFalse("starts $first", owner.accepts(byteArrayOf(first.toByte()) + key.copyOfRange(1, 65)))
         }
         assertFalse(owner.accepts(key.copyOf(64)))
         assertFalse(owner.accepts(key + byteArrayOf(0x55)))
+        assertFalse(owner.accepts(key + ByteArray(79)))
         assertFalse(owner.accepts(ByteArray(0)))
-        // set-card: 100 + L bytes for a mint of L, 1 to 80, the time key starting 04 or all zeros
+        // refresh (Build 27): a block header, or the header and 01
+        val refresh = CardOwner.Label.REFRESH
+        assertTrue(refresh.accepts(ByteArray(80) { 0x11 }))
+        assertTrue(refresh.accepts(ByteArray(80) { 0x11 } + byteArrayOf(1)))
+        for (bad in listOf(ByteArray(0), ByteArray(79), ByteArray(80) + byteArrayOf(0), ByteArray(80) + byteArrayOf(2), ByteArray(82))) assertFalse("${bad.size}", refresh.accepts(bad))
+        // set-card: 100 + L bytes for a mint of L, 1 to 77, the 65 bytes the card does not read starting 04 or all zeros
         val card = CardOwner.Label.SET_CARD
-        for (length in listOf(1, 2, 24, 79, 80)) assertTrue("mint of $length", card.accepts(record(length = length)))
-        for (length in listOf(1, 24, 80)) assertTrue("no time key, mint of $length", card.accepts(record(noTimeKey = true, length = length)))
+        for (length in listOf(1, 2, 24, 76, 77)) assertTrue("mint of $length", card.accepts(record(length = length)))
+        for (length in listOf(1, 24, 77)) assertTrue("no time key, mint of $length", card.accepts(record(noTimeKey = true, length = length)))
         for (at in listOf(0, 1, 30, 63, 64)) {
             assertFalse("zeros but for byte $at of the time key", card.accepts(record(noTimeKey = true, spoilTimeKey = at, length = 5)))
         }
-        assertEquals(CardOwner.MOST_VALUE_BYTES, record(length = 80).size)
         assertFalse("no mint", card.accepts(record(length = 0)))
-        assertFalse("a mint past 80 bytes", card.accepts(record(length = 81)))
+        for (length in listOf(78, 79, 80, 81)) assertFalse("a mint of $length bytes", card.accepts(record(length = length)))
         assertFalse(card.accepts(record(length = 255)))
         assertFalse("says 5 and carries 4", card.accepts(record(length = 5, carried = 4)))
         assertFalse("says 5 and carries 6", card.accepts(record(length = 5, carried = 6)))
@@ -293,6 +303,8 @@ class CardOwnerTest {
         for (n in 0..7) assertTrue("reset: opening $n", reset.accepts(byteArrayOf(n.toByte())))
         for (n in listOf(8, 0x7F, 0x80, 0xFF)) assertFalse("reset: opening $n", reset.accepts(byteArrayOf(n.toByte())))
         for (n in 2..3) assertFalse("reset: $n bytes", reset.accepts(ByteArray(n)))
+        assertTrue("reset: the anchor header of an owner's reset of an empty card", reset.accepts(ByteArray(80) { 0x11 }))
+        for (n in listOf(79, 81)) assertFalse("reset: $n bytes", reset.accepts(ByteArray(n)))
     }
 
     /** A body as the bridge hands it over: what was asked, and the action and id besides; a null leaves the field out. */
@@ -324,7 +336,7 @@ class CardOwnerTest {
         assertArrayEquals(byteArrayOf(0, 1, 0x86.toByte(), 0xA0.toByte()), upper.value)
         assertArrayEquals(bytes(secp256k1G), upper.key)
         // a label that is not one of the six, however near: LOCK_CARD, SET_TAG and the time in particular
-        val labels: List<Any> = listOf("lock", "time", "auth", "tag", "FoxyCard/lock", "FoxyCard/time", "FoxyCard/load", "FoxyCard/change-pin", "", " ",
+        val labels: List<Any> = listOf("lock", "time", "auth", "tag", "CashuCard/lock", "CashuCard/time", "CashuCard/load", "CashuCard/change-pin", "FoxyCard/load", "", " ",
             "Load", "LOAD", "Change-Pin", "change-pin ", " load", "load\n", "load\u0000", "change_pin", "changePin", "setLimit",
             "set-allowance", "set-", "set", "change-pin,load", 5.0, true, listOf("load"), mapOf("label" to "load"))
         for (label in labels) {
@@ -398,7 +410,7 @@ class CardOwnerTest {
                 // the message is the one Node signed
                 val message = CardOwner.message(request!!.label, request.nonce, request.value)
                 assertEquals(s["label"], s["message"], Bytes.hex(message))
-                assertArrayEquals(("FoxyCard/" + request.label.raw).toByteArray(Charsets.UTF_8) + request.nonce + request.value, message)
+                assertArrayEquals(("CashuCard/" + request.label.raw).toByteArray(Charsets.UTF_8) + request.nonce + request.value, message)
                 // Node's signature verifies here ...
                 assertTrue("Node's ${s["label"]}", P256.verify(pub, message, bytes(s.getValue("sig"))))
                 // ... and ours verifies against the public key Node gave, and against nothing near it
@@ -409,7 +421,7 @@ class CardOwnerTest {
                 checked++
             }
         }
-        assertEquals("three seeds, each signing every label: six since the card could be reset", 18, checked)
+        assertEquals("three seeds, each signing every label: seven since a card's clock is refreshed", 21, checked)
     }
 
     /**
@@ -421,20 +433,20 @@ class CardOwnerTest {
     @Test
     fun theMessageThePhoneSignsIsTheOneTheCardVerified() {
         @Suppress("UNCHECKED_CAST")
-        val card = TestSupport.fixture("card-owner-proofs.json") as Map<String, Any?>
+        val card = TestSupport.fixture("cashucard-owner-proofs.json") as Map<String, Any?>
         assertEquals("P-256 (secp256r1)", card["curve"])
         assertEquals("ECDSA, SHA-256, DER", card["signature"])
         val owner = bytes(card["ownerKey"] as String)
         assertNotNull("the card's owner key is a point on P-256", P256.decode(owner))
         @Suppress("UNCHECKED_CAST")
         val proofs = card["proofs"] as List<Map<String, String>>
-        assertEquals(9, proofs.size)
+        assertEquals(20, proofs.size)
         val refused = ArrayList<String>()
         var verified = 0
         for (p in proofs) {
             val full = p.getValue("label")
-            assertTrue(full, full.startsWith("FoxyCard/"))
-            val name = full.removePrefix("FoxyCard/")
+            assertTrue(full, full.startsWith("CashuCard/"))
+            val name = full.removePrefix("CashuCard/")
             val request = CardOwner.signRequest(sign(name, p["value"], nonce = p["nonce"]))
             if (request == null) {
                 refused.add(name)
@@ -443,11 +455,11 @@ class CardOwnerTest {
             val message = CardOwner.message(request.label, request.nonce, request.value)
             assertArrayEquals(full.toByteArray(Charsets.UTF_8) + bytes(p.getValue("nonce")) + bytes(p.getValue("value")), message)
             assertTrue("the card's $full proof verifies over the phone's message", P256.verify(owner, message, bytes(p.getValue("signature"))))
-            assertFalse("and not over another label's", P256.verify(owner, ("FoxyCard/x" + name).toByteArray() + request.nonce + request.value,
+            assertFalse("and not over another label's", P256.verify(owner, ("CashuCard/x" + name).toByteArray() + request.nonce + request.value,
                 bytes(p.getValue("signature"))))
             verified++
         }
         assertEquals("the labels the phone never signs", listOf("lock", "tag"), refused)
-        assertEquals("change-pin, set-limit twice (4 and 12 bytes), load, set-card with no time key, set-owner, reset", 7, verified)
+        assertEquals("every other proof of the Cashu Card's vectors", 18, verified)
     }
 }

@@ -1129,20 +1129,22 @@ Use test ecash only.
 Run on an emulator on 2026-11-11 (the results are under the steps). Not run
 on a phone: no Android phone was at hand. The JVM tests (`StoreGateTest`,
 `StoreLinkTest`, `StoreBridgeTest`, `StorePageTest`, `StoreHostTest`,
-`StoreStopTest`, `StoreSeedHooksTest`, `StoreAsleepTest` and stage A's) and
-`conformance/test/store-page.test.js` hold the rules. The pinned page asks
-for the store and this build keeps it asleep (`StoreHost.WAKES`), so steps 2
-to 10 need a debug build with `WAKES` set true, built for this test only and
-never shipped. Use test ecash only, and `adb logcat --pid=$(adb shell
+`StoreStopTest`, `StoreSeedHooksTest`, `StoreAwakeTest`, `StoreNativeOnlyTest` and
+stage A's) and `conformance/test/store-page.test.js`, `store-native.test.js` hold the
+rules. From Build 27 the store is awake and native-only: step 1 below is now the
+upgrade from Build 26 (the bring-in), and the steps after it run on the shipped
+build. Nothing of this has run on a phone or an emulator since Build 27. Use test ecash only, and `adb logcat --pid=$(adb shell
 pidof io.islandbitcoin.getfoxy)` beside it.
 
-1. **Asleep with the pinned page.** The build from this branch with the pinned
-   page, installed over the Build 26 build holding test ecash: launch, check the
-   balance is the one before, send and take back, put it away and bring it
-   back. No `[foxy] store:` line in logcat, one load of the page only, one
-   `[bundle] resource failed to load: SCRIPT …/.store.js` warning, and no
-   `FoxyStore` folder, `foxy.store.seedtag` or `shared_prefs/foxy.store.xml`
-   under the app's data (`adb shell run-as io.islandbitcoin.getfoxy ls -R`).
+1. **The bring-in (Build 27).** The build from this branch, installed over the
+   Build 26 build holding test ecash: launch; logcat says `launch (native only):
+   file missing … the old store brought in (N keys)` and `reached 3`; the balance
+   is the one before; send and take back; put it away and bring it back; force
+   stop and open again: the balance holds, and logcat says the file is opened
+   with nothing brought in. `run-as … ls -R` shows `FoxyStore/wallet.sqlite` and
+   `FoxyStore/hint` (3). The WebView's own store is left exactly as Build 26 left
+   it. Then install Build 26 again, spend there, and install this build again:
+   the launch stops with the "Another version of Foxy used this phone" words.
 2. **The first launch.** With a page that asks, on a phone holding a wallet
    from the pinned page: `[foxy] store: launch: build 1, file missing, plan
    mode 1`, then `L4: first copy made`. The wallet is the same. `run-as … ls

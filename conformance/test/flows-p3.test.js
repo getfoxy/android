@@ -66,11 +66,11 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
     await s.settle(800);
   });
   const p3 = CONTRACT.filter((e) => e.kind === 'action' && e.phase === 'P3').map((e) => e.name);
-  assert.equal(p3.length, 59);
+  assert.equal(p3.length, 62);
   // The page asks a card's owner key only inside a card session, which
   // opens with cardBegin: they are asked of a P3 host, as the page's card code asks them, by
   // the ENG-666 flows, and the session itself by the ENG-667 flows (both flows-card.test.js).
-  const inACardSession = ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove', 'cardBegin', 'cardSend', 'cardSendMany', 'cardSay', 'cardAgain', 'cardEnd'];
+  const inACardSession = ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove', 'cardOwnerC', 'cardSecretKeep', 'cardSecretRead', 'cardBegin', 'cardSend', 'cardSendMany', 'cardSay', 'cardAgain', 'cardEnd'];
   // And tap to pay's receiving side only over a link a payer has made, on a phone with
   // Bluetooth: asked of a P3 host by the ENG-670 flows (IN_A_TAP_LINK, flows-tap-ble.test.js).
   // And tap to pay's paying side only from a listen on a funded wallet, and over the link it makes:
@@ -100,10 +100,10 @@ test('P3: APPROVE on the first-install Bluetooth screen closes it, answered "uns
   const s = await flow({ seed: true, tor: 'up', phase: 'P3' }, async (s) => {
     const d = s.window.document, w = s.window;
     const approve = await toBluetoothScreen(s);
-    assert.equal(w.localStorage.getItem('foxy.bt.asked'), null, 'nothing written before a button is pressed');
+    assert.equal(w.FoxyStore.getItem('foxy.bt.asked'), null, 'nothing written before a button is pressed');
     approve.click();
     await s.until(() => !d.getElementById('ftg-bt'), 10000, 'the Bluetooth screen to close after APPROVE');
-    assert.equal(w.localStorage.getItem('foxy.bt.asked'), 'approved, iOS said unsupported', 'the page wrote down the answer it was pushed');
+    assert.equal(w.FoxyStore.getItem('foxy.bt.asked'), 'approved, iOS said unsupported', 'the page wrote down the answer it was pushed');
     assert.equal(w.__foxyBluetoothAnswer, null, 'the screen let go of its global as it left');
     // and the launch goes on to the wallet, with no gate screen left over it
     await s.until(() => s.W.connected === true && !w.FoxyGate.visible(), 30000, 'the wallet, with the gate gone');
@@ -127,7 +127,7 @@ test('the Bluetooth screen: a reply with no __foxyBluetoothAnswer push leaves it
     approve.click();
     await s.settle(500);
     assert.ok(d.getElementById('ftg-bt'), 'and a second APPROVE does not close it');
-    assert.equal(w.localStorage.getItem('foxy.bt.asked'), null, 'nothing was written down');
+    assert.equal(w.FoxyStore.getItem('foxy.bt.asked'), null, 'nothing was written down');
   });
   assert.equal(s.host.asked.get('bluetoothAsk'), 1, 'the second APPROVE returned early on `asking`');
   assert.equal(s.host.pushes.includes('__foxyBluetoothAnswer'), false);
@@ -139,7 +139,7 @@ test('the Bluetooth screen: REJECT closes it with no native call', async () => {
     await toBluetoothScreen(s);
     d.getElementById('ftg-bt-no').click();
     await s.until(() => !d.getElementById('ftg-bt'), 10000, 'the Bluetooth screen to close after REJECT');
-    assert.match(s.window.localStorage.getItem('foxy.bt.asked'), /^rejected/);
+    assert.match(s.window.FoxyStore.getItem('foxy.bt.asked'), /^rejected/);
   });
   assert.equal(s.host.asked.get('bluetoothAsk') || 0, 0);
 });
@@ -152,7 +152,7 @@ for (const state of ['allowed', 'off', 'denied']) {
       const d = s.window.document;
       (await toBluetoothScreen(s)).click();
       await s.until(() => !d.getElementById('ftg-bt'), 10000, 'the Bluetooth screen to close after APPROVE');
-      assert.equal(s.window.localStorage.getItem('foxy.bt.asked'), 'approved, iOS said ' + state);
+      assert.equal(s.window.FoxyStore.getItem('foxy.bt.asked'), 'approved, iOS said ' + state);
     });
     assert.deepEqual(s.host.answered.filter((a) => a[0] === 'bluetoothAsk'), [['bluetoothAsk', state, null]]);
     assert.deepEqual(s.host.pushes.filter((p) => p === '__foxyBluetoothAnswer'), ['__foxyBluetoothAnswer']);

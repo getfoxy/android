@@ -15,7 +15,7 @@ dialog, to continue without Tor for the session.
 
 | Path | What |
 |---|---|
-| `core/web/` | the iOS app's `Web/` directory, unmodified, at the commit in `core/PIN` (getfoxy/iOS `a935dcb`, after Build 26; the Kotlin app was written against Build 15, and what it does not do yet is LATER below; the page asks for the native store, which this build keeps asleep) |
+| `core/web/` | the iOS app's `Web/` directory, unmodified, at the commit in `core/PIN` (getfoxy/iOS `ca41d6c`, Build 27; what the Kotlin app does not do yet is LATER below; the page runs on the native store alone, which this build wakes) |
 | `core/PIN`, `core/SHA256SUMS`, `core/UPSTREAM-LICENSE` | where it came from, the sha256 of every file (in the iOS page-hash order, so `sha256(SHA256SUMS)` is the hash the app's menu shows), and the upstream licence |
 | `tools/sync-core.sh <commit> [repo]` | re-import `core/web` from an iOS commit and regenerate the pins |
 | `tools/verify-core.sh [--against <ios-clone>]` | fail if any file in `core/web` differs from `SHA256SUMS`, is missing, extra or a link |

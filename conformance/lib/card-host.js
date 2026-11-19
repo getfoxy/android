@@ -5,10 +5,9 @@
  * `_card` push, by the rules of bridge/CardBridge.kt and flashcard/CardGate.kt
  * (FoxyBridge+Flashcard.swift and CardGate.swift at the pin): one session at a
  * time; the page's line cut to one printable line of 120; every command read
- * by the gate before it is carried (an applet chosen by its whole name first,
- * 2.0's CASHUCARD or, until the v0.1.3 re-pin, Foxy 1.x's FOXYCARD; then only
- * the 32 instructions under class B0, SET_TAG not among them: CardGate.swift's
- * 32 at Build 26, 53 among them, which 2.0 also sends); the
+ * by the gate before it is carried (the Cashu Card's applet chosen by its whole
+ * name first, and only a card that answers 02 03 or later is chosen; then only
+ * the 36 instructions under class B0: CardGate.swift's at Build 27); the
  * applet chosen again after a card comes back; progress pushed only from the
  * session in hand, before the reply it goes with; and the link's words for
  * each way a session ends.
@@ -20,14 +19,16 @@
  * the card away, as getfoxy/card's simulator does (`ctl pull N`).
  */
 
-/* flashcard/CardGate.kt: CASHU_APPLET (card protocol 2.0) and FOXY_APPLET (1.x, the pinned page's CARD_AID, out at the v0.1.3 re-pin) */
+/* flashcard/CardGate.kt: CASHU_APPLET, the Cashu Card's, alone (Build 27) */
 const CASHU_APPLET = 'f043415348554341524401';
-const FOXY_APPLET = 'f0464f58594341524401';
-const APPLETS = [CASHU_APPLET, FOXY_APPLET];
+const APPLETS = [CASHU_APPLET];
 const APPLET_CLASS = 0xb0;
-const INSTRUCTIONS = new Set([0x01, 0x10, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x20, 0x22, 0x23, 0x24, 0x25, 0x26,
-  0x30, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x51, 0x53]);
-/* cardSendMany (Build 26, CardGate.batch): at most this many, every one a LOAD (30) */
+const LEAST_MINOR = 0x03;
+const INSTRUCTIONS = new Set([0x01, 0x10, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27,
+  0x30, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x51, 0x53]);
+/* cardEnd's outcomes that end the sheet with the tick (CardGate.END_MARKS); every other is the "!" */
+const CHECK_OUTCOMES = new Set(['done', 'released']);
+/* cardSendMany (CardGate.batch): at most this many, every one a LOAD (30) or KEYSET_KEYS (38) with P1 = 1 */
 const BATCH_MOST = 16;
 const LONGEST = 4 + 1 + 255 + 1;
 const SCANNING = 'Reading the card';
@@ -61,6 +62,8 @@ function read(b) {
 
 const allows = (b, selected) => { const c = read(b); return c === 'select' || (c !== null && selected); };
 const succeeded = (answer) => /9000$/i.test(answer);
+/* CardGate.chosen: 02, a minor of LEAST_MINOR or more, 9000 */
+const chosen = (answer) => { const b = Buffer.from(String(answer), 'hex'); return b.length === 4 && b[0] === 2 && b[1] >= LEAST_MINOR && b[2] === 0x90 && b[3] === 0; };
 
 /* CardGate.line: control and format characters and line breaks out, then 120 characters as a person counts them */
 function line(text) {
@@ -118,7 +121,7 @@ function cardAnswers(host) {
     host.cardCarried.push(b.toString('hex'));
     return Promise.resolve(s.card.send(b.toString('hex'))).then((answer) => {
       const a = String(answer).toLowerCase();
-      if (choosing && session === s) s.selected = succeeded(a);
+      if (choosing && session === s) s.selected = chosen(a);
       if (session === s) gate().saw(b.toString('hex'), a);
       return [a, null];
     }, () => {
@@ -138,7 +141,7 @@ function cardAnswers(host) {
     if (!s || !s.card || s.gone) return [null, WORDS.lost];
     const list = raw.filter((x) => typeof x === 'string').map(bytes);
     if (!s.selected || !raw.length || raw.length > BATCH_MOST || list.length !== raw.length
-      || !list.every((b) => b && read(b) === 0x30 && allows(b, s.selected))) return [null, NOT_FOXYS];
+      || !list.every((b) => b && (read(b) === 0x30 || (read(b) === 0x38 && b[2] === 0x01)) && allows(b, s.selected))) return [null, NOT_FOXYS];
     const answers = [];
     const next = (i) => {
       if (i >= list.length) return Promise.resolve([answers.join(','), null]);
@@ -188,9 +191,13 @@ function cardAnswers(host) {
   const cardEnd = (m) => {
     const s = session;
     if (s) {
-      const error = typeof m.error === 'string' ? line(m.error) : null;
-      progress(s, 'end', error || line(m.text));
-      host.cardSheet.push(error ? 'error: ' + error : 'done: ' + line(m.text));
+      // the tick only where the page says the tap finished what it was for (CardGate.endMark, Build 27)
+      const failed = typeof m.error === 'string';
+      const said = line(failed ? m.error : m.text);
+      const bang = (typeof m.outcome === 'string' && m.outcome) ? !CHECK_OUTCOMES.has(m.outcome) : failed;
+      const error = bang ? (said || 'See the screen.') : null;
+      progress(s, 'end', error || said);
+      host.cardSheet.push(error ? 'error: ' + error : 'done: ' + said);
     }
     session = null;
     gate().end();
@@ -200,4 +207,4 @@ function cardAnswers(host) {
   return { cardBegin, cardSend, cardSendMany, cardSay, cardAgain, cardEnd };
 }
 
-module.exports = { cardAnswers, read, allows, line, bytes, INSTRUCTIONS, BATCH_MOST, APPLETS, CASHU_APPLET, FOXY_APPLET, WORDS, NOT_A_COMMAND, NOT_FOXYS, SCANNING };
+module.exports = { cardAnswers, read, allows, chosen, line, bytes, INSTRUCTIONS, BATCH_MOST, APPLETS, CASHU_APPLET, CHECK_OUTCOMES, WORDS, NOT_A_COMMAND, NOT_FOXYS, SCANNING };

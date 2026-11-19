@@ -670,7 +670,9 @@ class WebHost(
             deliveryEnvironment = services.delivery({ r -> main.post(r) }) { ms, r -> main.postDelayed(r, ms) },
             cardKept = services.cardKept,
             // a card yes's 90 seconds count on while the phone sleeps (CardOwnerGate)
-            cardClock = { SystemClock.elapsedRealtime() })
+            cardClock = { SystemClock.elapsedRealtime() },
+            // a card's secrets c, sealed beside nothing else (CardSecrets)
+            cardSecretStore = services::cardSecretStore)
         bridge = b
         // a page made again keeps the store's gate (the store outlives the WebView), and a stopped session's refusal
         b.store = storeLink
@@ -766,6 +768,8 @@ class WebHost(
         newProcess,
         StoreStages.BUILD,
         BuildConfig.VERSION_NAME,
+        // the file alone from the first launch, the old store brought in once (iOS Build 27)
+        nativeOnly = StoreStages.NATIVE_ONLY,
     )
 
     /** What StoreHost is given of the WebView. */

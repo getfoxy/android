@@ -81,7 +81,7 @@ test('P3 (ENG-667): a card is set up, loaded, read and paid from through the car
   const s = await flow({ seed: true, tor: 'up', phase: 'P3', storage, p2pk: true }, async (s) => {
     const W = s.W;
     await fundedWallet(s, 3000);
-    const card = makeCard({ window: s.window, format: 4 });
+    const card = makeCard({ window: s.window });
     s.host.state.card = card;
     const tap = (fn) => W.cardSession('Tap behind the phone.', fn);
     // set up: an owner (this phone's key for it), a PIN, the record of this mint
@@ -140,7 +140,7 @@ test('P3 (ENG-667): the card that leaves part way is looked for again by the sam
   const s = await flow({ seed: true, tor: 'up', phase: 'P3', storage, p2pk: true }, async (s) => {
     const W = s.W;
     await fundedWallet(s, 1000);
-    const card = makeCard({ window: s.window, format: 4 });
+    const card = makeCard({ window: s.window });
     s.host.state.card = card;
     await W.cardSession('Tap behind the phone.', (link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
     // the page's own retry: its fn fails with the card gone, `opts.again` gives the line, and the sheet looks again

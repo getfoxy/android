@@ -26,9 +26,9 @@
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:427@\"covered\"",
-      "Foxy/Bridge/FoxyBridge.swift:639-644@handleCovered",
-      "Foxy/FoxyWebView.swift:384@FoxyBridge.pageCovered",
-      "Foxy/FoxyWebView.swift:391@+ 8"
+      "Foxy/Bridge/FoxyBridge.swift:644-649@handleCovered",
+      "Foxy/FoxyWebView.swift:376@FoxyBridge.pageCovered",
+      "Foxy/FoxyWebView.swift:383@+ 8"
     ]
   },
   {
@@ -58,7 +58,7 @@
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:424@\"log\"",
-      "Foxy/Bridge/FoxyBridge.swift:659-662@handleLog",
+      "Foxy/Bridge/FoxyBridge.swift:664-667@handleLog",
       "Foxy/Debug/FieldLog.swift:233@LogRedaction.redact",
       "Foxy/Debug/LogRedaction.swift:53-71@secrets"
     ]
@@ -90,11 +90,11 @@
     },
     "behaviour": "The ERRORS (bad=true) and LOGS screens: native and page lines, redacted, newest last.",
     "pageRef": [
-      "Web/foxy-wallet.js:46130@'fieldLog'"
+      "Web/foxy-wallet.js:48276@'fieldLog'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:425@\"fieldLog\"",
-      "Foxy/Bridge/FoxyBridge.swift:667-669@handleFieldLog",
+      "Foxy/Bridge/FoxyBridge.swift:672-674@handleFieldLog",
       "Foxy/Debug/FieldLog.swift:218-225@json"
     ]
   },
@@ -120,11 +120,11 @@
     },
     "behaviour": "Forgets every FieldLog line.",
     "pageRef": [
-      "Web/foxy-wallet.js:46136@'fieldLogClear'"
+      "Web/foxy-wallet.js:48282@'fieldLogClear'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:426@\"fieldLogClear\"",
-      "Foxy/Bridge/FoxyBridge.swift:671-675@handleFieldLogClear"
+      "Foxy/Bridge/FoxyBridge.swift:676-680@handleFieldLogClear"
     ]
   },
   {
@@ -152,7 +152,7 @@
     "pageRef": [],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:475@\"isDebug\"",
-      "Foxy/Bridge/FoxyBridge.swift:1110-1116@handleIsDebug"
+      "Foxy/Bridge/FoxyBridge.swift:1115-1121@handleIsDebug"
     ]
   },
   {
@@ -178,12 +178,12 @@
     },
     "behaviour": "Hold the screen lit while a screen is looked at rather than touched (an invoice held up, the gate). Released by native whenever the app leaves the foreground.",
     "pageRef": [
-      "Web/foxy-wallet.js:43047@'awake'"
+      "Web/foxy-wallet.js:45197@'awake'"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:533@\"awake\"",
-      "Foxy/Bridge/FoxyBridge.swift:616-627@handleAwake",
-      "Foxy/Bridge/FoxyBridge.swift:632-636@letScreenSleep"
+      "Foxy/Bridge/FoxyBridge.swift:538@\"awake\"",
+      "Foxy/Bridge/FoxyBridge.swift:621-632@handleAwake",
+      "Foxy/Bridge/FoxyBridge.swift:637-641@letScreenSleep"
     ]
   },
   {
@@ -214,11 +214,11 @@
     },
     "behaviour": "Whether the screen is being recorded or mirrored right now, for a page that starts while it already is; changes are pushed with _captured.",
     "pageRef": [
-      "Web/foxy-wallet.js:46944@'captured'"
+      "Web/foxy-wallet.js:49090@'captured'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:468@\"captured\"",
-      "Foxy/Bridge/FoxyBridge.swift:963-965@handleCaptured"
+      "Foxy/Bridge/FoxyBridge.swift:968-970@handleCaptured"
     ]
   },
   {
@@ -259,11 +259,11 @@
     },
     "behaviour": "Reads the route snapshot (Route.snapshot). The same object is pushed with _privacy on every change.",
     "pageRef": [
-      "Web/foxy-wallet.js:30124@'privacy'"
+      "Web/foxy-wallet.js:32243@'privacy'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:467@\"privacy\"",
-      "Foxy/Bridge/FoxyBridge.swift:957-959@handlePrivacy",
+      "Foxy/Bridge/FoxyBridge.swift:962-964@handlePrivacy",
       "Foxy/Network/Route.swift:621-654@snapshot"
     ]
   },
@@ -305,11 +305,11 @@
     },
     "behaviour": "RETRY / RESTART TOR: a full Tor restart (TorService.restart), answered with the snapshot.",
     "pageRef": [
-      "Web/foxy-wallet.js:30130@'torRetry'"
+      "Web/foxy-wallet.js:32249@'torRetry'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:469@\"torRetry\"",
-      "Foxy/Bridge/FoxyBridge.swift:970-975@handleTorRetry"
+      "Foxy/Bridge/FoxyBridge.swift:975-980@handleTorRetry"
     ]
   },
   {
@@ -352,11 +352,11 @@
     "behaviour": "CONTINUE WITHOUT TOR. on=true asks a native alert (\"Continue without Tor?\") that no script can answer, and is ignored while Tor is running; on=false clears it with no question. Session only; Tor connecting clears it. Pushes _privacy and answers the snapshot.",
     "timing": "The page waits up to 600 s for an on=true answer (a person is reading an alert).",
     "pageRef": [
-      "Web/foxy-wallet.js:30147@'unprotected'"
+      "Web/foxy-wallet.js:32266@'unprotected'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:472@\"unprotected\"",
-      "Foxy/Bridge/FoxyBridge.swift:997-1021@handleUnprotected",
+      "Foxy/Bridge/FoxyBridge.swift:1002-1026@handleUnprotected",
       "Foxy/Bridge/FoxyBridge.swift:317-329@confirmUnprotected",
       "Foxy/Network/Route.swift:42-45@unprotected"
     ]
@@ -390,11 +390,11 @@
     },
     "behaviour": "Poll Orbot now instead of on its 15 s timer; answers OrbotLink.name.",
     "pageRef": [
-      "Web/foxy-wallet.js:30139@'orbotRefresh'"
+      "Web/foxy-wallet.js:32258@'orbotRefresh'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:466@\"orbotRefresh\"",
-      "Foxy/Bridge/FoxyBridge.swift:949-953@handleOrbotRefresh",
+      "Foxy/Bridge/FoxyBridge.swift:954-958@handleOrbotRefresh",
       "Foxy/Network/OrbotLink.swift:93-99@name"
     ]
   },
@@ -426,11 +426,11 @@
     },
     "behaviour": "Opens Orbot's own permission flow for a key with bypass.",
     "pageRef": [
-      "Web/foxy-wallet.js:30143@'orbotAccess'"
+      "Web/foxy-wallet.js:32262@'orbotAccess'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:465@\"orbotAccess\"",
-      "Foxy/Bridge/FoxyBridge.swift:936-940@handleOrbotAccess"
+      "Foxy/Bridge/FoxyBridge.swift:941-945@handleOrbotAccess"
     ]
   },
   {
@@ -474,11 +474,11 @@
     "behaviour": "The page has asked again on another circuit `silent` times in a row since Foxy came back from the background, each left unanswered (any mint answering puts its count back to none). First stage (TorReturn.Rebuild): at three, and only after a return, Tor is asked once for new circuits (SIGNAL NEWNYM on the control link it has; no restart, its network stays on), at most once per return and not within 60 s of the last: \"rebuilding\"; fewer is \"counted\". Second stage (TorReturn.Restart), once the first has gone on this return: three more unanswered within 20 s with no host at all answering anything since the return, and Tor's network is switched off and on, every connection closed and made again, at most once per return, never within 5 minutes of the last, and never while a swap or restore is out: \"restarting\". Every other answer says why not, in the words listed. The page turns the shield's ring while Tor is at it (`torRebuilding`, `torRestarting`). `silent` clamped to 0..1000. Android (P3): NetBridge torRebuild → Tor.silentAskings → TorMachine.silentAskings on the main looper, with tor/TorReturn.kt's Rebuild and Restart ported from TorReturn.swift: the count armed only by a return from parked (TorMachine.resumed), SIGNAL NEWNYM on tor-android's one jtorctl control link (4 s, 250 = taken; a NO from Tor still uses up this return's asking, as on iOS), the second stage on the machine's own nudge (DisableNetwork 1 then 0), a host answering being any Route answer with an HTTP status (Route.onHostAnswered), money out being NetBridge.moneyInFlight. `silent` read as iOS's `as? Int`: a whole number, clamped to 0..1000, anything else 0. No Tor at all: \"no control link\".",
     "timing": "The page waits 5 s and treats no answer as no news.",
     "pageRef": [
-      "Web/foxy-wallet.js:1283@'torRebuild'"
+      "Web/foxy-wallet.js:1306@'torRebuild'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:471@\"torRebuild\"",
-      "Foxy/Bridge/FoxyBridge.swift:985-992@handleTorRebuild",
+      "Foxy/Bridge/FoxyBridge.swift:990-997@handleTorRebuild",
       "Foxy/Tor/TorService.swift:1997-2020@silentAskings",
       "Foxy/Tor/TorService.swift:1958-1972@private static let rebuild",
       "Foxy/Tor/TorService.swift:1977-1982@private static let restartRule",
@@ -528,20 +528,20 @@
     "behaviour": "Every mint, LNURL / lightning-address and block-explorer request the page makes (cashu-ts customRequest, nativeRequest). In order: url parses; Route.urlProblem (https, or http to .onion; no localhost, IP literal, single label, .local family; .onion needs Tor); method GET or POST only; Route.available or the refusal; HostApprovals (an unknown host is asked about in a native alert first); then sent on the Tor circuit labelled `circuit` (16-64 lowercase hex, else a fresh one). Only content-type and accept headers are passed; generic Tor-Browser User-Agent. Plain http to an .onion goes through Tor SOCKS by hand (GET only). Answer capped at 4 MB. Redirects re-checked and never to another host. NSURLErrorBadURL retried once after 0.4 s. Since Build 26: an .onion refused only because Tor was not up at that moment, while Tor is on its way back (a control link being reconnected), waits up to 10 s for Tor and is checked once more (TorReturn.onionWhenTorIsBack), rather than failing at once. `warm` (the page's spare circuit being opened, `warmSpare`) asks native to keep that connection for up to 30 s for the job that takes the circuit (Route.start `warm`). `requestId` is a test mint's mark, sent as a header only when the page made one for that host and a debug build was launched naming the host too (NetDiary.applyMark, `__foxyRequestIdHosts`); every other request carries no such field. Each request is one line of the connection diary (method, host, path, circuit, milliseconds, outcome), in every build. Android: the two fields are taken and ignored until LATER (no warm connection, no mark); the onion wait is LATER.",
     "timing": "The page waits 65 s. A swap/melt/mint/restore POST is counted in moneyInFlight so backgrounding waits up to 20 s for it.",
     "pageRef": [
-      "Web/foxy-wallet.js:46502@'mintRequest'"
+      "Web/foxy-wallet.js:48648@'mintRequest'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:473@\"mintRequest\"",
-      "Foxy/Bridge/FoxyBridge.swift:1028-1089@handleMintRequest",
-      "Foxy/Bridge/FoxyBridge.swift:1095-1098@mintMethod",
-      "Foxy/Bridge/FoxyBridge.swift:1624-1721@sendMintRequest",
-      "Foxy/Bridge/FoxyBridge.swift:1736-1786@sendMintRequest",
-      "Foxy/Bridge/FoxyBridge.swift:1805-1810@movesMoney",
+      "Foxy/Bridge/FoxyBridge.swift:1033-1094@handleMintRequest",
+      "Foxy/Bridge/FoxyBridge.swift:1100-1103@mintMethod",
+      "Foxy/Bridge/FoxyBridge.swift:1629-1726@sendMintRequest",
+      "Foxy/Bridge/FoxyBridge.swift:1741-1791@sendMintRequest",
+      "Foxy/Bridge/FoxyBridge.swift:1810-1815@movesMoney",
       "Foxy/Network/Route.swift:444-450@urlProblem",
       "Foxy/Network/Route.swift:409-431@hostProblem",
       "Foxy/Network/Route.swift:16-26@label",
       "Foxy/Tor/TorReturn.swift:441-458@onionWhenTorIsBack",
-      "Foxy/Bridge/FoxyBridge.swift:1677-1689@requestId",
+      "Foxy/Bridge/FoxyBridge.swift:1682-1694@requestId",
       "Foxy/Network/Route.swift:264@warmFor",
       "Foxy/Debug/NetDiary.swift:176@applyMark"
     ]
@@ -577,12 +577,12 @@
     "behaviour": "BTC/USD from six operators in order (mempool onion, Kraken, Bitstamp, blockchain.info, Gemini, Coinbase), two at a time, first usable answer wins; agree=true needs two within 2% (a payment typed in dollars). 4 s per source direct, 20 s on a bridge, 10/25 s for the onion; whole walk 12/30 s (25/45 s with agree).",
     "timing": "Page waits 14 s (34 s bridged; 29/49 s with agree).",
     "pageRef": [
-      "Web/foxy-wallet.js:30778@'price'"
+      "Web/foxy-wallet.js:32897@'price'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:428@\"price\"",
-      "Foxy/Bridge/FoxyBridge.swift:700-789@handlePrice",
-      "Foxy/Bridge/FoxyBridge.swift:692@mempoolOnion"
+      "Foxy/Bridge/FoxyBridge.swift:705-794@handlePrice",
+      "Foxy/Bridge/FoxyBridge.swift:697@mempoolOnion"
     ]
   },
   {
@@ -617,12 +617,12 @@
     "behaviour": "Chart history from Kraken OHLC, interval chosen from the fixed set so the range fits 720 candles. g clamped to 60..86400 s, span to 3600 s..4 years.",
     "timing": "Page waits 16 s; native times the request out at 12 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:30858@'candles'"
+      "Web/foxy-wallet.js:32977@'candles'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:429@\"candles\"",
-      "Foxy/Bridge/FoxyBridge.swift:795-847@handleCandles",
-      "Foxy/Bridge/FoxyBridge.swift:814@OHLC"
+      "Foxy/Bridge/FoxyBridge.swift:800-852@handleCandles",
+      "Foxy/Bridge/FoxyBridge.swift:819@OHLC"
     ]
   },
   {
@@ -653,11 +653,11 @@
     },
     "behaviour": "Once, the first time a version with host approvals runs: the mints and contact domains the wallet already used are carried over as approved (each approves only itself). Later calls change nothing.",
     "pageRef": [
-      "Web/foxy-wallet.js:47587@'hostsKnown'"
+      "Web/foxy-wallet.js:49733@'hostsKnown'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:474@\"hostsKnown\"",
-      "Foxy/Bridge/FoxyBridge.swift:1102-1105@handleHostsKnown",
+      "Foxy/Bridge/FoxyBridge.swift:1107-1110@handleHostsKnown",
       "Foxy/Network/Route.swift:902@carryOver"
     ]
   },
@@ -698,7 +698,7 @@
     "behaviour": "A payment posted to the https address a payment request names (NUT-18 `post` with an https target). Through the route as a mint is reached (Route.start): Tor's SOCKS session on a circuit of its own, so the page's server and the mint never share one, the bland headers, no cookies, no cache. https only, at most 2048 characters, with no user, password or fragment, never an .onion (\"x.onion.\" too: an onion is onionPost's): else \"That is not an https address.\"; and the checks every mint address meets (no LAN name, no IP literal, no localhost: \"That is not an address Foxy will pay to.\"). Body non-empty and at most 256 kB, sent as application/json. `timeout` in ms, clamped to 3..60 s (60 s when none). Never redirected: a 3xx is the answer itself (\"301\\n…\"), which the page treats as not taken; an answer from another place than the one asked is \"redirected N\". A timeout or a lost connection is \"The payment may have reached them; Foxy is checking.\" (the token's claim watch decides); any other failure is \"Their address could not be reached over Tor.\". No route, or Foxy being put away: Route's refusal. iOS honours the person's choice of the open connection here as for a mint. Android (P3): NetBridge httpsPost, Tor only: refused with Route's refusal when Tor is not up, even with CONTINUE WITHOUT TOR on (RouteRequest.torOnly, so the route never picks the open connection for it), as onionPost and nostrSend; sent once, with no retry even of a failed SOCKS handshake (RouteRequest.followRedirects false, MintCircuit.label(null)); a failure before any byte left (Tor's handshake), an unknown host, a TLS failure or a cancel is \"could not be reached\", a timeout or a connection lost after the handshake \"may have reached them\". The address is read as iOS's URL(string:) would keep it: written \"https://\" exactly, no space or control character.",
     "timing": "The page waits the post's 60 s and a little more. The post's own time is the page's `timeout`, 3 to 60 s, the whole exchange.",
     "pageRef": [
-      "Web/foxy-wallet.js:12825@'httpsPost'"
+      "Web/foxy-wallet.js:12864@'httpsPost'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:493@\"httpsPost\"",
@@ -735,8 +735,8 @@
     },
     "behaviour": "Whether a seed is saved. quiet=true answers from presence alone (no biometric prompt); without it the seed is read (may prompt). \"passcode\": false only on a phone with no device credential. Finding a seed closes the seedMigrate window.",
     "pageRef": [
-      "Web/foxy-wallet.js:4047@'seedStatus'",
-      "Web/foxy-wallet.js:40541@'seedStatus'"
+      "Web/foxy-wallet.js:4074@'seedStatus'",
+      "Web/foxy-wallet.js:42689@'seedStatus'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:436@\"seedStatus\"",
@@ -774,7 +774,7 @@
     },
     "behaviour": "Twelve words made natively (128 bits from the platform CSPRNG, the bundled wordlist used only if its SHA-256 is pinned) and saved; never replaces a saved seed; counters left from a gone seed are moved aside first. One seed change at a time.",
     "pageRef": [
-      "Web/foxy-wallet.js:4054@'seedCreate'"
+      "Web/foxy-wallet.js:4081@'seedCreate'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:437@\"seedCreate\"",
@@ -816,7 +816,7 @@
     },
     "behaviour": "The one-time move of words a pre-keychain page still holds (localStorage foxy.seed.v1). Only a valid BIP-39 phrase (<=1000 bytes, or <=24 words), written only inside the one-time window and only where no seed is saved; otherwise same/different, changing nothing. Never answers words. Since Build 26 a write asks first, as seedAdopt does: the phone's own alert (\"Save this wallet's seed?\", Save or Cancel), then Face ID or the passcode with a context of its own. A compare asks nothing. A no is \"Nothing was changed.\" and leaves the window open, so an older install's words can still be moved at the next launch. Android: SeedBridge writes with no question today (LATER: the same alert and BiometricPrompt as seedAdopt).",
     "pageRef": [
-      "Web/foxy-wallet.js:4149@'seedMigrate'"
+      "Web/foxy-wallet.js:4176@'seedMigrate'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:438@\"seedMigrate\"",
@@ -856,7 +856,7 @@
     },
     "behaviour": "Once per install: the page's old NUT-13 counters ({keysetId: next}) raised into the native file (max of each). At most 256 keysets.",
     "pageRef": [
-      "Web/foxy-wallet.js:4247@'countersImport'"
+      "Web/foxy-wallet.js:4274@'countersImport'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:439@\"countersImport\"",
@@ -899,9 +899,9 @@
     },
     "behaviour": "Reserve `count` (0..1000) counters for a 00/01 keyset and answer their NUT-13 secrets and blinding factors (hex). The range is written to the counter file BEFORE the secrets are answered. count=0 is a peek: answers start=next with empty lists and needs no seed.",
     "pageRef": [
-      "Web/foxy-wallet.js:4604@'counterReserve'",
-      "Web/foxy-wallet.js:4613@'counterReserve'",
-      "Web/foxy-wallet.js:4692@'counterReserve'"
+      "Web/foxy-wallet.js:4631@'counterReserve'",
+      "Web/foxy-wallet.js:4640@'counterReserve'",
+      "Web/foxy-wallet.js:4719@'counterReserve'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:440@\"counterReserve\"",
@@ -947,7 +947,7 @@
     },
     "behaviour": "Reserve an explicit range: refused if it starts below next (already issued) or more than 100 past it.",
     "pageRef": [
-      "Web/foxy-wallet.js:4613@'counterReserveAt'"
+      "Web/foxy-wallet.js:4640@'counterReserveAt'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:441@\"counterReserveAt\"",
@@ -985,8 +985,8 @@
     },
     "behaviour": "Move a counter up, never down; at most 100 past next, or to the end of a range restoreSecrets served this session.",
     "pageRef": [
-      "Web/foxy-wallet.js:4607@'counterAdvance'",
-      "Web/foxy-wallet.js:4656@'counterAdvance'"
+      "Web/foxy-wallet.js:4634@'counterAdvance'",
+      "Web/foxy-wallet.js:4683@'counterAdvance'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:442@\"counterAdvance\"",
@@ -1018,7 +1018,7 @@
     },
     "behaviour": "Reads every keyset's next counter; moves nothing; needs no seed.",
     "pageRef": [
-      "Web/foxy-wallet.js:4637@'counterSnapshot'"
+      "Web/foxy-wallet.js:4664@'counterSnapshot'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:443@\"counterSnapshot\"",
@@ -1062,9 +1062,9 @@
     },
     "behaviour": "Secrets for a restore scan, moving no counter: for the saved seed only ranges ending at most 1000 past next; for a typed-words candidate (seedEnter) contiguously from 0 up to 20000. Notes the furthest range served (counterAdvance may reach it; seedAdopt raises counters to 1000 short of it).",
     "pageRef": [
-      "Web/foxy-wallet.js:4306@'restoreSecrets'",
-      "Web/foxy-wallet.js:4802@'restoreSecrets'",
-      "Web/foxy-wallet.js:4803@'restoreSecrets'"
+      "Web/foxy-wallet.js:4333@'restoreSecrets'",
+      "Web/foxy-wallet.js:4837@'restoreSecrets'",
+      "Web/foxy-wallet.js:4838@'restoreSecrets'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:444@\"restoreSecrets\"",
@@ -1104,7 +1104,7 @@
     },
     "behaviour": "Reserve 0..64 lock-key indexes on NUT-13's P2PK path m/129373'/10'/0'/0'/i (last level normal) and answer their compressed PUBLIC keys; the index is written first. count=0 is a peek.",
     "pageRef": [
-      "Web/foxy-wallet.js:9923@'p2pkReserve'"
+      "Web/foxy-wallet.js:9962@'p2pkReserve'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:447@\"p2pkReserve\"",
@@ -1145,9 +1145,9 @@
     },
     "behaviour": "Public keys only, 1..300 at a time, no index past 20000; moves nothing but notes the scan's reach (which p2pkKey may then answer).",
     "pageRef": [
-      "Web/foxy-wallet.js:9896@'p2pkPubkeys'",
-      "Web/foxy-wallet.js:12259@'p2pkPubkeys'",
-      "Web/foxy-wallet.js:28198@'p2pkPubkeys'"
+      "Web/foxy-wallet.js:9935@'p2pkPubkeys'",
+      "Web/foxy-wallet.js:12298@'p2pkPubkeys'",
+      "Web/foxy-wallet.js:30292@'p2pkPubkeys'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:448@\"p2pkPubkeys\"",
@@ -1187,9 +1187,9 @@
     },
     "behaviour": "One lock key's private half, only within 1000 of the last index reserved or inside a range this session's scan served. The chain code is never answered.",
     "pageRef": [
-      "Web/foxy-wallet.js:10023@'p2pkKey'",
-      "Web/foxy-wallet.js:12272@'p2pkKey'",
-      "Web/foxy-wallet.js:44474@'p2pkKey'"
+      "Web/foxy-wallet.js:10062@'p2pkKey'",
+      "Web/foxy-wallet.js:12311@'p2pkKey'",
+      "Web/foxy-wallet.js:46550@'p2pkKey'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:449@\"p2pkKey\"",
@@ -1232,11 +1232,11 @@
     "behaviour": "Native screen showing the words (behind biometric/device credential), with the verify quiz when verify=true. Answers only whether the quiz was finished, whether delete was asked, whether the words were revealed. One seed screen at a time; none within 10 s of a cancelled read. A cancelled/closed screen answers {\"verified\": false}.",
     "timing": "Page waits 30 min (PERSON_MS).",
     "pageRef": [
-      "Web/foxy-wallet.js:37332@'seedShow'"
+      "Web/foxy-wallet.js:39480@'seedShow'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:458@\"seedShow\"",
-      "Foxy/Bridge/NativeSeedBridge.swift:769-822@handleSeedShow"
+      "Foxy/Bridge/NativeSeedBridge.swift:821-874@handleSeedShow"
     ]
   },
   {
@@ -1271,11 +1271,11 @@
     "behaviour": "Native screen where the person types words to restore. Answers a random 128-bit candidate id, never the words. Two candidates at most, dropped on unlock-forget, page reload or background.",
     "timing": "Page waits 30 min.",
     "pageRef": [
-      "Web/foxy-wallet.js:37348@'seedEnter'"
+      "Web/foxy-wallet.js:39496@'seedEnter'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:459@\"seedEnter\"",
-      "Foxy/Bridge/NativeSeedBridge.swift:825-862@handleSeedEnter"
+      "Foxy/Bridge/NativeSeedBridge.swift:877-914@handleSeedEnter"
     ]
   },
   {
@@ -1310,11 +1310,11 @@
     "behaviour": "Replace the saved seed with a candidate: native alert \"Replace this wallet's seed?\" (gives up after 120 s as no), then device credential; counters set aside and raised to 1000 short of the furthest range served.",
     "timing": "Page waits 30 min.",
     "pageRef": [
-      "Web/foxy-wallet.js:4718@'seedAdopt'"
+      "Web/foxy-wallet.js:4745@'seedAdopt'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:460@\"seedAdopt\"",
-      "Foxy/Bridge/NativeSeedBridge.swift:870-893@handleSeedAdopt",
+      "Foxy/Bridge/NativeSeedBridge.swift:922-945@handleSeedAdopt",
       "Foxy/Bridge/FoxyBridge.swift:263-285@confirmSeedChangeAndWait"
     ]
   },
@@ -1345,11 +1345,11 @@
     },
     "behaviour": "Forget a candidate id.",
     "pageRef": [
-      "Web/foxy-wallet.js:37368@'seedCandidateForget'"
+      "Web/foxy-wallet.js:39516@'seedCandidateForget'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:461@\"seedCandidateForget\"",
-      "Foxy/Bridge/NativeSeedBridge.swift:914-922@handleSeedCandidateForget"
+      "Foxy/Bridge/NativeSeedBridge.swift:966-974@handleSeedCandidateForget"
     ]
   },
   {
@@ -1381,13 +1381,13 @@
     "behaviour": "Native alert \"Delete this wallet's seed?\", then device credential; the seed is checked gone before counters move, and a new seed is always made.",
     "timing": "Page waits 30 min.",
     "pageRef": [
-      "Web/foxy-wallet.js:29710@'seedWipe'",
-      "Web/foxy-wallet.js:46417@'seedWipe'"
+      "Web/foxy-wallet.js:31829@'seedWipe'",
+      "Web/foxy-wallet.js:48563@'seedWipe'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:462@\"seedWipe\"",
-      "Foxy/Bridge/NativeSeedBridge.swift:933-952@handleSeedWipe",
-      "Foxy/Keychain/SeedActions.swift:765-780@wipe"
+      "Foxy/Bridge/NativeSeedBridge.swift:985-1004@handleSeedWipe",
+      "Foxy/Keychain/SeedActions.swift:789-804@wipe"
     ]
   },
   {
@@ -1420,7 +1420,7 @@
     },
     "behaviour": "Which protection the person chose: \"device\" (behind biometric/credential) or \"none\".",
     "pageRef": [
-      "Web/foxy-wallet.js:46391@'seedProtection'"
+      "Web/foxy-wallet.js:48537@'seedProtection'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:463@\"seedProtection\"",
@@ -1457,12 +1457,12 @@
     "behaviour": "Move the seed between the two protections. Taking protection off reads the seed from behind it first; written and read back where it is going before the old copy is deleted.",
     "timing": "Page waits 30 min.",
     "pageRef": [
-      "Web/foxy-wallet.js:46398@'seedProtect'"
+      "Web/foxy-wallet.js:48544@'seedProtect'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:464@\"seedProtect\"",
       "Foxy/Bridge/NativeSeedBridge.swift:324-327@handleSeedProtect",
-      "Foxy/Keychain/SeedActions.swift:757-763@setProtection"
+      "Foxy/Keychain/SeedActions.swift:781-787@setProtection"
     ]
   },
   {
@@ -1489,13 +1489,13 @@
     },
     "behaviour": "Full-screen camera scanner. The prompt is shown only if it is one of native's fixed prompts (\"Scan an ecash token\", \"Scan the mint address\"), else blank.",
     "pageRef": [
-      "Web/foxy-wallet.js:42981@action: 'scan'"
+      "Web/foxy-wallet.js:45131@action: 'scan'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:423@\"scan\"",
-      "Foxy/Bridge/FoxyBridge.swift:647-649@handleScan",
-      "Foxy/Bridge/FoxyBridge.swift:1234@scannerPrompts",
-      "Foxy/Bridge/FoxyBridge.swift:1213-1226@presentScanner"
+      "Foxy/Bridge/FoxyBridge.swift:652-654@handleScan",
+      "Foxy/Bridge/FoxyBridge.swift:1239@scannerPrompts",
+      "Foxy/Bridge/FoxyBridge.swift:1218-1231@presentScanner"
     ]
   },
   {
@@ -1528,11 +1528,11 @@
     },
     "behaviour": "Live camera laid over the page at a rectangle (CSS px) the page measured: finite, larger than 40x40, inside the web view. Each decoded code is pushed with _liveScan; a refusal is also pushed with _previewRefused.",
     "pageRef": [
-      "Web/foxy-wallet.js:46966@action: 'previewStart'"
+      "Web/foxy-wallet.js:49112@action: 'previewStart'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:476@\"previewStart\"",
-      "Foxy/Bridge/FoxyBridge.swift:1255-1297@startPreview"
+      "Foxy/Bridge/FoxyBridge.swift:1260-1302@startPreview"
     ]
   },
   {
@@ -1557,11 +1557,11 @@
     },
     "behaviour": "Stops the live preview.",
     "pageRef": [
-      "Web/foxy-wallet.js:46976@action: 'previewStop'"
+      "Web/foxy-wallet.js:49122@action: 'previewStop'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:477@\"previewStop\"",
-      "Foxy/Bridge/FoxyBridge.swift:1118-1121@handlePreviewStop"
+      "Foxy/Bridge/FoxyBridge.swift:1123-1126@handlePreviewStop"
     ]
   },
   {
@@ -1598,12 +1598,12 @@
     },
     "behaviour": "iOS: a near-invisible UIPasteControl over the page's PASTE button (paste with no system prompt). Rect must be >30x20, <=90% width, <=50% height, inside the view, below its top third. The pasted text (never a seed phrase) is pushed with _pasted. Since Build 26 the control goes only over one of the page's own paste buttons, asked of the page in a script world its own scripts cannot touch (PasteAffordance); anywhere else is \"That is not a place a paste button goes.\", and a control already at that place that is no longer over a paste button is taken down.",
     "pageRef": [
-      "Web/foxy-wallet.js:47006@action: 'pasteStart'"
+      "Web/foxy-wallet.js:49152@action: 'pasteStart'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:478@\"pasteStart\"",
-      "Foxy/Bridge/FoxyBridge.swift:1319-1415@startPasteControl",
-      "Foxy/Bridge/FoxyBridge.swift:1353@PasteAffordance.check",
+      "Foxy/Bridge/FoxyBridge.swift:1324-1420@startPasteControl",
+      "Foxy/Bridge/FoxyBridge.swift:1358@PasteAffordance.check",
       "Foxy/Bridge/PasteHost.swift:198@static func check"
     ]
   },
@@ -1634,11 +1634,11 @@
     },
     "behaviour": "Removes the paste control (kept a moment longer, not taking touches, while a paste prompt is up).",
     "pageRef": [
-      "Web/foxy-wallet.js:47016@action: 'pasteStop'"
+      "Web/foxy-wallet.js:49162@action: 'pasteStop'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:479@\"pasteStop\"",
-      "Foxy/Bridge/FoxyBridge.swift:1128-1161@handlePasteStop"
+      "Foxy/Bridge/FoxyBridge.swift:1133-1166@handlePasteStop"
     ]
   },
   {
@@ -1662,12 +1662,12 @@
     "behaviour": "Reads the clipboard, text only; a seed phrase reads as empty (SeedPasteboard.forPage).",
     "timing": "Page gives up after 4 s with \"\".",
     "pageRef": [
-      "Web/foxy-wallet.js:46873@action: 'clipboard'"
+      "Web/foxy-wallet.js:49019@action: 'clipboard'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:430@\"clipboard\"",
-      "Foxy/Bridge/FoxyBridge.swift:849-851@handleClipboard",
-      "Foxy/Bridge/FoxyBridge.swift:1588-1599@readClipboard"
+      "Foxy/Bridge/FoxyBridge.swift:854-856@handleClipboard",
+      "Foxy/Bridge/FoxyBridge.swift:1593-1604@readClipboard"
     ]
   },
   {
@@ -1700,7 +1700,7 @@
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:431@\"copy\"",
-      "Foxy/Bridge/FoxyBridge.swift:859-882@handleCopy"
+      "Foxy/Bridge/FoxyBridge.swift:864-887@handleCopy"
     ]
   },
   {
@@ -1729,12 +1729,12 @@
     },
     "behaviour": "System share sheet with plain text only (no URL item, no link preview fetched).",
     "pageRef": [
-      "Web/foxy-wallet.js:46898@action: 'share'"
+      "Web/foxy-wallet.js:49044@action: 'share'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:483@\"share\"",
-      "Foxy/Bridge/FoxyBridge.swift:1163-1165@handleShare",
-      "Foxy/Bridge/FoxyBridge.swift:1511-1539@presentShare"
+      "Foxy/Bridge/FoxyBridge.swift:1168-1170@handleShare",
+      "Foxy/Bridge/FoxyBridge.swift:1516-1544@presentShare"
     ]
   },
   {
@@ -1773,12 +1773,12 @@
     "behaviour": "A text kept outside Foxy as a file the person puts where they choose: the unclaimed tokens a full store lists before anything is cleared, which can be the only copy of money. Never the pasteboard (it reaches the person's other devices and never expires). iOS writes it to a file of its own in a folder of its own under the app's temporary folder (\"Foxy <label> <yyyy-mm-dd>.txt\", the label cut to letters, digits and spaces), protected while the phone is locked, offers it in the share sheet with Copy, Assign to Contact, Print, Add to Reading List and Save to Photos left out, and deletes it when the sheet closes, whatever was chosen; a file left by a sheet that never closed is removed at the next export. Empty or whitespace text is \"Nothing to save.\"; at most 16 Mi characters. \"saved\" or \"cancelled\" as the sheet closes. Logged by its length alone. Android (P3): PlatformBridge exportText with bridge/TextExport.kt (the same checks: blank is \"Nothing to save.\", at most 16 Mi characters counted in code points, which is never fewer than iOS's count; the same file name, \"Foxy <label> <yyyy-mm-dd>.txt\", UTC, the label cut to letters, marks, numbers and spaces, \"export\" when none is left), in iOS's order of refusals (nothing to show it on, nothing to save, something else open). Instead of a share sheet Android shows the system's own save screen (the storage access framework, ACTION_CREATE_DOCUMENT, text/plain): the person picks the folder and the name, and only then is the text written, UTF-8, into that one document, off the main thread; no temporary file, no permission, never the clipboard. \"saved\" once it is written, \"cancelled\" when no document was made, \"The file could not be written.\" when the write fails (the half document deleted where the provider allows). Logged by its length alone.",
     "timing": "The page waits ten minutes for the person to choose.",
     "pageRef": [
-      "Web/foxy-wallet.js:46238@'exportText'"
+      "Web/foxy-wallet.js:48384@'exportText'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:485@\"exportText\"",
-      "Foxy/Bridge/FoxyBridge.swift:1167-1169@handleExportText",
-      "Foxy/Bridge/FoxyBridge.swift:1546-1579@presentTextExport",
+      "Foxy/Bridge/FoxyBridge.swift:1172-1174@handleExportText",
+      "Foxy/Bridge/FoxyBridge.swift:1551-1584@presentTextExport",
       "Foxy/Bridge/TextExport.swift:20-43@maxCharacters",
       "Foxy/Bridge/TextExport.swift:39-43@static func check",
       "Foxy/Bridge/TextExport.swift:47-55@static func fileName"
@@ -1810,12 +1810,12 @@
     },
     "behaviour": "A local notification. kind is \"sent\" or \"received\"; the words are native's (\"Payment sent\"/\"Payment received\", titled \"Foxy\"), no amount. At most one every 3 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:46955@action: 'notify'"
+      "Web/foxy-wallet.js:49101@action: 'notify'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:480@\"notify\"",
-      "Foxy/Bridge/FoxyBridge.swift:1432-1483@notify",
-      "Foxy/Bridge/FoxyBridge.swift:1425@lastNotifyAt"
+      "Foxy/Bridge/FoxyBridge.swift:1437-1488@notify",
+      "Foxy/Bridge/FoxyBridge.swift:1430@lastNotifyAt"
     ]
   },
   {
@@ -1853,13 +1853,13 @@
     },
     "behaviour": "The one reminder Foxy makes for itself, on the phone and sent by nobody: a local notification fifteen days after Foxy was last in front, so a payment waiting at the relays is not missed. `{cancel: true}` turns it off (\"ok\"). `{days: 15}` turns it on, and only 15, exactly (15.5, \"15\" are \"unknown reminder\"); with `ask` false iOS's permission question is never shown, and \"needs\" says it is still to be asked; otherwise the question is asked if it never was. \"ok\" when it is on, \"refused\" when notifications are refused. From then on every coming to the front and every going away replaces the pending notification with one fifteen days out (Reminder.refresh). The words are the phone's (\"You have not opened Foxy in 15 days. A payment may be waiting for you.\"); the page supplies no text. Asked only while a Foxy ID is in use.",
     "pageRef": [
-      "Web/foxy-wallet.js:29231@'reminder'",
-      "Web/foxy-wallet.js:29238@'reminder'",
-      "Web/foxy-wallet.js:29249@'reminder'"
+      "Web/foxy-wallet.js:31325@'reminder'",
+      "Web/foxy-wallet.js:31332@'reminder'",
+      "Web/foxy-wallet.js:31343@'reminder'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:482@\"reminder\"",
-      "Foxy/Bridge/FoxyBridge.swift:1488-1503@handleReminder",
+      "Foxy/Bridge/FoxyBridge.swift:1493-1508@handleReminder",
       "Foxy/Bridge/Reminder.swift:61-65@static func parse",
       "Foxy/Bridge/Reminder.swift:81-102@static func turnOn",
       "Foxy/Bridge/Reminder.swift:111-121@static func refresh"
@@ -1892,13 +1892,13 @@
     "behaviour": "Biometric (or device credential when passcode=true, the screen lock only) for the PIN lock. The reason shown is one of native's (\"Unlock Foxy\", \"Leave POS mode\"); anything else shows \"Unlock Foxy\". A yes is remembered so the following seed read does not ask again. iOS since Build 26: while this question is up, a seed read on the seed queue waits for its answer (up to 60 s) rather than asking Face ID a second time (SeedVault.awaitLockAnswer).",
     "timing": "Page treats no answer in 60 s as \"no\".",
     "pageRef": [
-      "Web/foxy-wallet.js:46713@action: 'biometric'"
+      "Web/foxy-wallet.js:48859@action: 'biometric'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:432@\"biometric\"",
-      "Foxy/Bridge/FoxyBridge.swift:903-924@handleBiometric",
-      "Foxy/Bridge/FoxyBridge.swift:928@biometricReasons",
-      "Foxy/Bridge/FoxyBridge.swift:916@lockPromptBegan"
+      "Foxy/Bridge/FoxyBridge.swift:908-929@handleBiometric",
+      "Foxy/Bridge/FoxyBridge.swift:933@biometricReasons",
+      "Foxy/Bridge/FoxyBridge.swift:921@lockPromptBegan"
     ]
   },
   {
@@ -1926,11 +1926,11 @@
     },
     "behaviour": "Opens this app's own system settings page and no other URL (a camera or Bluetooth permission refused once).",
     "pageRef": [
-      "Web/foxy-wallet.js:46886@'openSettings'"
+      "Web/foxy-wallet.js:49032@'openSettings'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:486@\"openSettings\"",
-      "Foxy/Bridge/FoxyBridge.swift:1175-1185@handleOpenSettings"
+      "Foxy/Bridge/FoxyBridge.swift:1180-1190@handleOpenSettings"
     ]
   },
   {
@@ -1959,12 +1959,12 @@
     },
     "behaviour": "Opens one of five fixed sites by name in the system browser, outside Foxy and outside Tor: the GET DOLLARS screen's four (cashapp, strike, river, flash) and, since Build 26, foxycard (https://getfoxy.io/cashucard, the card's learn-more page). The page never supplies a URL.",
     "pageRef": [
-      "Web/foxy-wallet.js:46892@'openCompany'"
+      "Web/foxy-wallet.js:49038@'openCompany'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:487@\"openCompany\"",
-      "Foxy/Bridge/FoxyBridge.swift:1200-1211@handleOpenCompany",
-      "Foxy/Bridge/FoxyBridge.swift:1192-1198@companySites"
+      "Foxy/Bridge/FoxyBridge.swift:1205-1216@handleOpenCompany",
+      "Foxy/Bridge/FoxyBridge.swift:1197-1203@companySites"
     ]
   },
   {
@@ -1989,7 +1989,7 @@
       "build/app/26d-tap.js:1395@haptic: 'pulse'"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:548-558@haptic",
+      "Foxy/Bridge/FoxyBridge.swift:553-563@haptic",
       "Foxy/Bridge/FoxyBridge.swift:369-412@fireHaptic"
     ]
   },
@@ -2014,7 +2014,7 @@
       "build/app/05-device-shell.js:153@FoxyStore.post(payload)"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:548-558@guard let action"
+      "Foxy/Bridge/FoxyBridge.swift:553-563@guard let action"
     ]
   },
   {
@@ -2045,7 +2045,7 @@
     },
     "behaviour": "An ephemeral v3 onion address (key made and discarded by Tor) forwarding to a 127.0.0.1 listener, plus a Nostr nprofile listening on the fallback relays over Tor (three since Build 26: relay.damus.io, relay.primal.net, relay.minibits.cash), for the payment request on screen. A spare is kept warm. Android (ENG-672): DeliveryBridge.inboxOpen, a port of handleInboxOpen: the open inbox, else the warm spare handed over (and another started), else a new OnionInbox (network/OnionInbox.kt) on a 127.0.0.1 listener with ADD_ONION NEW:ED25519-V3 Flags=DiscardPK,Detach Port=80,127.0.0.1:<port> through tor-android's control link (TorMachine.addOnion; null unless Tor is up). Android (ENG-677): the same request is also paid to a Nostr key made for it alone (nostr/NostrInbox.kt, a port of NostrInbox.swift and openNostrInbox): the key listening on the four fallback relays over Tor, each a WebSocket on its own circuit (network/RouteSocket.kt) asking [\"REQ\",<sub>,{kinds:[1059],#p:[key],since: now - 2 days - 1 h,limit:64}]; the answer is {\"onion\",\"nostr\"} with the nprofile naming the key and those relays, the open key kept while a relay listens, a fresh one otherwise, and {\"onion\"} alone when no relay would listen (as an iPhone answers). A gift wrap from a relay is opened and checked as NIP-59 asks (the wrap's and the seal's signatures over recomputed ids, the rumor's author the seal's) and each wrap taken once. While Foxy is put away no address is made and the answer is \"No onion address: Tor is not ready.\" iOS since Build 26: the onion inbox keeps at most 32 connections, gives a connection 5 s to send its request line, and lets the oldest one with no request go when every place is taken (InboxPlaces); Android keeps its own limit (LATER: the same places).",
     "pageRef": [
-      "Web/foxy-wallet.js:41031@'inboxOpen'"
+      "Web/foxy-wallet.js:43179@'inboxOpen'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:489@\"inboxOpen\"",
@@ -2084,13 +2084,13 @@
     },
     "behaviour": "End the address (after `hold` seconds, 0..180, if a payment may be on its way) and the Nostr inbox. Android (ENG-672): DeliveryBridge.inboxClose: hold clamped to 0..180 s (a number only), the retiring inbox closed (DEL_ONION) when the hold ends, then the warm spare restarted. Putting Foxy away closes every inbox (the one on screen, the spare and the retiring ones) and drops their answers before Tor parks, as closeInboxForBackground; the bridge going with its page (WebHost.destroy) does the same. Android (ENG-677): the request's Nostr key and its sockets end with it, whatever the hold (handleInboxClose), and with Foxy put away; no key is made while it is. iOS since Build 26: putting Foxy away also closes the till's inboxes and the Foxy ID's (closeInboxForBackground), which the page opens again on its wake.",
     "pageRef": [
-      "Web/foxy-wallet.js:41049@'inboxClose'"
+      "Web/foxy-wallet.js:43197@'inboxClose'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:490@\"inboxClose\"",
       "Foxy/Bridge/FoxyBridge+Delivery.swift:212-234@handleInboxClose",
       "Foxy/Bridge/FoxyBridge+Delivery.swift:157-187@closeInboxForBackground",
-      "Foxy/FoxyWebView.swift:1501@closeInboxForBackground",
+      "Foxy/FoxyWebView.swift:1414@closeInboxForBackground",
       "Foxy/Tor/TorService.swift:2198-2203@DEL_ONION",
       "Foxy/Bridge/FoxyBridge+Delivery.swift:228-230@nostrInbox?.close()",
       "Foxy/Nostr/NostrInbox.swift:584-599@func close",
@@ -2124,7 +2124,7 @@
     },
     "behaviour": "Answer a payment that arrived (_requestPaid): status 200, 409 or 422 only, 300 characters of text. Android (ENG-670, ENG-672): one table of the answers owed, by key, the onion's and the tap's (InboxAnswers, as FoxyBridge.swift's inboxAnswers with tapAnswerKeys); a key nothing is waiting on is \"No payment is waiting on that answer.\" The answer's JSON is {\"ok\":true} for 200, else {\"error\":<text>} written as Apple's JSONSerialization writes it (the slash escaped), the text cut at 300 characters as a person counts them. An onion payment's key is 32 lowercase hex, kept 110 s, and the inbox writes iOS's answer byte for byte (HTTP/1.1 <status> <reason>, Content-Length, Connection: close, Content-Type: application/json when there is a body); its keys go when Foxy is put away. A tap's (_requestPaid(.., \"tap\")) is kept across Foxy being put away and dropped 30 s after it was pushed, and its status and the JSON's reason become the M6 the payer reads (status 200 with no reason; any other status clamped to 422). A payment over Nostr (_requestPaid(body, \"\"), ENG-677) has no key in the table: its answer is that nothing is waiting, as on iOS.",
     "pageRef": [
-      "Web/foxy-wallet.js:41441@'inboxAnswer'"
+      "Web/foxy-wallet.js:43589@'inboxAnswer'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:491@\"inboxAnswer\"",
@@ -2163,7 +2163,7 @@
     },
     "behaviour": "POST a payment to another phone's onion: http:// v3 .onion only, no user/query/fragment, through Tor SOCKS, never the open connection; body <=256 kB, answer cut at 64 kB. timeout in ms, clamped to 3..120 s. Android (ENG-672): DeliveryBridge.onionPost and network/OnionPost.kt: the URL is read by hand (http only as written, a v3 onion host, no user, query or fragment, the path as encoded and printable ASCII, a port that fits), SOCKS5 through Socks5SocketFactory with the circuit label as the login and the onion by name (ATYP 3), then iOS's request byte for byte (POST <path> HTTP/1.1, Host, Content-Type: application/json, Content-Length, Connection: close) and one answer read to the close, cut at 64 kB. Tor only: refused with Route's refusal when Tor is not up, even with CONTINUE WITHOUT TOR on, and (Android) while Route's door is shut as Foxy is put away.",
     "pageRef": [
-      "Web/foxy-wallet.js:12773@'onionPost'"
+      "Web/foxy-wallet.js:12812@'onionPost'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:492@\"onionPost\"",
@@ -2200,7 +2200,7 @@
     },
     "behaviour": "NIP-17/59 gift-wrap the payment for the nprofile in a request and publish to at most five wss relays it names (fallback since Build 26: damus, primal, minibits; nos.lol is gone, its host could not be reached through Tor's exits), each over Tor on its own circuit; never the open connection. Android (ENG-677): DeliveryBridge.nostrSend and nostr/NostrDelivery.kt, a port of handleNostrSend and NostrDelivery.swift: target a non-empty string, body non-empty and at most 32767 UTF-8 bytes (half NIP-44's 65535); the nprofile read by hand (bech32, NIP-19 TLVs), the relays wss only, each once, at most five, the fallbacks when it names none; the payment wrapped as iOS wraps it (nostr/NostrEvent.kt: a kind 14 rumor with the real time, a kind 13 seal and a kind 1059 wrap each signed by a key made for this payment, both backdated up to two days, NIP-44 v2 with ChaCha20 per RFC 8439, HMAC-SHA256 and HKDF in nostr/NostrCrypto.kt, BIP-340 by libsecp256k1 through secp256k1-kmp; the official NIP-44 vectors replayed byte for byte); [\"EVENT\",<wrap>] sent down a WebSocket per relay (network/RouteSocket.kt: OkHttp on the Tor client, a fresh circuit label per relay, the relay's name handed to Tor, never the open connection, not while Route's door is shut), the relay's OK read (a duplicate: refusal counts as taken), 25 s each. The answer is how many relays took it; none is \"No relay took the payment: <why>\" with the first relay's reason (Foxy is not connected to Tor. when no socket would open). iOS since Build 26 answers at the first relay that takes the payment (so the count is usually 1), or once every relay has refused or timed out, and a refusal's reason is NostrInbox.whyNot's words. Android: the fallbacks are the same three since this re-pin; it still waits for every relay before it answers (LATER).",
     "pageRef": [
-      "Web/foxy-wallet.js:12856@'nostrSend'"
+      "Web/foxy-wallet.js:12895@'nostrSend'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:494@\"nostrSend\"",
@@ -2243,7 +2243,7 @@
     },
     "behaviour": "Advertise the invoice/payment request on screen over BLE (service UUID only). Payment, quote and stage events come back as _requestPaid(.., \"tap\"), _tapQuote, _tap. Android (ENG-670, bridge/TapBridge.kt, tap/TapReceiver.kt): a non-empty payload iOS would refuse (TapProtocol.isPayload) is refused with its words and nothing else. Otherwise \"ok\", and a receiver held since the last tapReceiveStop takes the payload and early flag and stays on the air; one that has handed its offer to a payer is refused \"That payment is still going through. A moment.\" while a payment or change is crossing, keeps that payer's offer and answers \"ok\" while the payer holds it, and is otherwise retired for a new one. A new receiver (a fresh random service UUID) reports its radio after the reply, as iOS's peripheral manager does: _tap receive stage unsupported (no adapter, or one that cannot advertise), denied (BLUETOOTH_ADVERTISE/CONNECT refused; asked by the system's own question if never answered), off, or, once armed, the GATT server up and searching when the advertisement is on the air. The GATT service is iOS's: out (notify), in (write with response), near left and near right (notify), UUIDs SHA-256(label ‖ service)[0..16], a CCCD on each notify door, no encryption or bonding, every read refused; long (prepared) writes are queued per central and taken on the execute; notifications go one at a time, at most MTU - 3 bytes. The advertisement is the service UUID and nothing else: connectable, no name, no TX power, no manufacturer data. Nothing advertises while Foxy is not in front: the activity stopping takes the receiver off the air (and lets it go unless a payment is crossing), and its start puts a new one on the air with what the page last offered. The page asks this by itself on every receive screen (auto-arm); an \"Unknown action\" reply put UNKNOWN ACTION: TAPRECEIVESTART in the TAP card and was retried every 1.2 s while the screen was up (ENG-656). iOS since Build 26: a batch of writes is taken only when every write in it is the holder's, on the input characteristic; a payer whose words never reached the page gives its place back and the phone goes on the air again; and the near threshold is -35 dBm (it was -33). Android keeps -33 dBm until it is tuned on two phones (LATER).",
     "pageRef": [
-      "Web/foxy-wallet.js:43063@'tapReceiveStart'"
+      "Web/foxy-wallet.js:45213@'tapReceiveStart'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:506@\"tapReceiveStart\"",
@@ -2277,7 +2277,7 @@
     },
     "behaviour": "Stop advertising. Android (ENG-670): the receiver is stopped and let go, unless a payment or change is crossing, when it is held (off the air) until that is answered or the result wait (25 s) and 2 s more have passed; \"ok\" either way.",
     "pageRef": [
-      "Web/foxy-wallet.js:43066@'tapReceiveStop'"
+      "Web/foxy-wallet.js:45216@'tapReceiveStop'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:507@\"tapReceiveStop\"",
@@ -2322,8 +2322,8 @@
     "behaviour": "Search for a receiver close enough to be touching and answer its offer plus the four-digit code both phones show; now=true only nudges a search already running and answers \"ok\". Android (ENG-671): the payer listens (TapPayer: a BLE scan with no hardware filter (ENG-679: the all-zero service filter matched nothing on the Pixel), then iOS's rules for a Foxy advert, the near verdict, the quiet link, the near doors) and answers {payload, code} once the nearest receiver's offer is in. A radio that is off, refused or missing is pushed as _tap({side:\"pay\",stage}) and the call is not answered, so the page has nothing to re-ask (ENG-658); it is answered \"Started again.\" by the next tapPayStart and \"Stopped.\" by tapPayStop or the page going. now=true answers \"ok\" at once. Nothing scans while Foxy is put away. The p1 stub is for P1 and P2 hosts only.",
     "timing": "Page waits 30 min for a payer to touch.",
     "pageRef": [
-      "Web/foxy-wallet.js:43082@'tapPayStart'",
-      "Web/foxy-wallet.js:43086@'tapPayStart'"
+      "Web/foxy-wallet.js:45232@'tapPayStart'",
+      "Web/foxy-wallet.js:45236@'tapPayStart'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:508@\"tapPayStart\"",
@@ -2360,7 +2360,7 @@
     },
     "behaviour": "The payment, over the link this tap already holds, <=64 KB. Android (ENG-671): \"There is nothing to hand over.\" for an empty body; \"That phone is no longer connected.\" with no listen or no held link; otherwise the receiver's M6 text as it sealed it, or, when the link went first, why (the TapPayerLink.Handover.Lost words).",
     "pageRef": [
-      "Web/foxy-wallet.js:43125@'tapSend'"
+      "Web/foxy-wallet.js:45275@'tapSend'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:517@\"tapSend\"",
@@ -2394,7 +2394,7 @@
     },
     "behaviour": "Change token back to the payer over the same link; resolves when the payer says it kept it (7 s), or late via _tapChangeKeptLate. Android (ENG-670): \"There is no change to send.\" for an empty body, \"That phone is no longer connected.\" with no receiver or no link (nothing sealed), \"The payer's phone did not say it kept the change.\" after 7 s, and a later \"kept\" as _tapChangeKeptLate.",
     "pageRef": [
-      "Web/foxy-wallet.js:43180@'tapChange'"
+      "Web/foxy-wallet.js:45330@'tapChange'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:509@\"tapChange\"",
@@ -2426,7 +2426,7 @@
     },
     "behaviour": "The payer's page saying it wrote the change down (M8). Android (ENG-671): \"ok\" and M8 sent when kept is true (nothing is sent for false: the receiver's own 7 s wait answers it); \"No change is waiting to be kept.\" when no _tapChange is waiting.",
     "pageRef": [
-      "Web/foxy-wallet.js:43279@'tapChangeKept'"
+      "Web/foxy-wallet.js:45429@'tapChangeKept'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:510@\"tapChangeKept\"",
@@ -2456,7 +2456,7 @@
     },
     "behaviour": "The receiver is asking its person about an offline payment (M9). Android (ENG-670): \"ok\" when M9 went to the payer (the result wait becomes 90 s), \"no link\" when there is none.",
     "pageRef": [
-      "Web/foxy-wallet.js:43192@'tapAsking'"
+      "Web/foxy-wallet.js:45342@'tapAsking'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:511@\"tapAsking\"",
@@ -2485,7 +2485,7 @@
     },
     "behaviour": "This payment owes change: keep the link. Android (ENG-670): \"ok\" always; a linked receiver is held (busy) until the payer says it kept the change or goes.",
     "pageRef": [
-      "Web/foxy-wallet.js:43268@'tapChangeDue'"
+      "Web/foxy-wallet.js:45418@'tapChangeDue'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:512@\"tapChangeDue\"",
@@ -2517,7 +2517,7 @@
     },
     "behaviour": "Payer's price quote (M10). Android (ENG-671): \"ok\" when M10 was sealed and sent over the held link, else \"That phone is no longer connected.\"",
     "pageRef": [
-      "Web/foxy-wallet.js:43201@'tapQuote'"
+      "Web/foxy-wallet.js:45351@'tapQuote'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:513@\"tapQuote\"",
@@ -2549,7 +2549,7 @@
     },
     "behaviour": "Receiver agreeing the price (M11). Android (ENG-670): \"ok\" when M11 was sealed and sent to the payer, else \"That phone is no longer connected.\"",
     "pageRef": [
-      "Web/foxy-wallet.js:43206@'tapTerms'"
+      "Web/foxy-wallet.js:45356@'tapTerms'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:514@\"tapTerms\"",
@@ -2578,7 +2578,7 @@
     },
     "behaviour": "Stop searching/connecting; a waiting tapPayStart is answered with the error \"Stopped.\". Android (ENG-671): \"ok\" always; the listen and its link let go (a word still going out goes first).",
     "pageRef": [
-      "Web/foxy-wallet.js:43388@'tapPayStop'"
+      "Web/foxy-wallet.js:45538@'tapPayStop'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:515@\"tapPayStop\"",
@@ -2641,13 +2641,13 @@
     },
     "behaviour": "While set, a shake is pushed as _tap({side:\"receive\",stage:\"shake\"}). Android (ENG-670): the accelerometer is listened to only while set and Foxy is in front; two jolts of 1.6 g or more within 0.6 s are a shake, then 1.2 s of quiet (tap/Motion.kt ShakeDetector). Idempotent, \"ok\". Since Build 26 a shake while it is not set is pushed as `_shaken()`, and the page asks whether to copy the logs (LATER on Android).",
     "pageRef": [
-      "Web/foxy-wallet.js:43054@'shakeStart'"
+      "Web/foxy-wallet.js:45204@'shakeStart'"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:531@\"shakeStart\"",
+      "Foxy/Bridge/FoxyBridge.swift:536@\"shakeStart\"",
       "Foxy/Bridge/FoxyBridge+Tap.swift:279-285@handleShakeStart",
       "Foxy/Bridge/FoxyBridge+Tap.swift:313-322@shaken",
-      "Foxy/FoxyWebView.swift:73-76@motionEnded"
+      "Foxy/FoxyWebView.swift:65-68@motionEnded"
     ]
   },
   {
@@ -2672,10 +2672,10 @@
     },
     "behaviour": "Clears the shake flag. Android (ENG-670): and lets the accelerometer go. Idempotent, \"ok\".",
     "pageRef": [
-      "Web/foxy-wallet.js:43054@'shakeStop'"
+      "Web/foxy-wallet.js:45204@'shakeStop'"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:532@\"shakeStop\"",
+      "Foxy/Bridge/FoxyBridge.swift:537@\"shakeStop\"",
       "Foxy/Bridge/FoxyBridge+Tap.swift:287-293@handleShakeStop"
     ]
   },
@@ -2705,11 +2705,11 @@
     "behaviour": "Open the NFC session with one printable line (<=120 chars) of the page's text; answers when a card is there. One session at a time. Android (ENG-667): bridge/CardBridge.kt over a flashcard/CardLink: on a phone with NFC, reader mode (NfcAdapter.enableReaderMode, NFC-A/B, the NDEF check skipped) with Foxy's own card sheet over the page (Android has no system one: \"Ready to Scan\", the line, Cancel), on the resumed activity only; in a debug build with no NFC (the emulator), or started with the FoxyCardSim extra, the getfoxy/card simulator over loopback (SimCardLink, ports 47431-47434). The sheet waits 60 s for a card (\"the session timed out\"); Cancel or Back is \"the session was cancelled\"; no NFC adapter, or NFC switched off, is \"NFC is not available on this phone\". With no line from the page the sheet says \"Hold the card to the back of the phone\" (iOS: the top). Foxy put away while the sheet waits ends it \"Foxy was put away\" (the begin answered \"the session was cancelled\"); with a card in hand the card is lost. iOS since Build 26: each session counts as one for the keeper's yeses (cardOwnerApprove): yeses given since the last session are bound to this one, and what the last card said is forgotten; Android the same since stage 3 (CardOwnerGate.sessionBegan, and sessionEnded when the session ends for any reason, the page's own cardEnd, the sheet gone, Foxy put away, the page gone, or a new session over an old one). A sheet ended by iOS for a reason that is not the person's own (Foxy put away while it waits, a system interruption) answers \"the session was interrupted\" (CardLinkError.interrupted) where it used to answer \"the session was cancelled\"; Android still answers \"the session was cancelled\" there (LATER: the fifth word in CardLink.kt).",
     "timing": "Page waits 63 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:45565@'cardBegin'"
+      "Web/foxy-wallet.js:47711@'cardBegin'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:519@\"cardBegin\"",
-      "Foxy/Bridge/FoxyBridge+Flashcard.swift:25-66@handleCardBegin",
+      "Foxy/Bridge/FoxyBridge+Flashcard.swift:43-84@handleCardBegin",
       "Foxy/Flashcard/CardLink.swift:26-47@enum CardLinkError",
       "Foxy/Flashcard/CardLink.swift:183-188@wentAway",
       "Foxy/Flashcard/CardLink.swift:294-296@static let wait",
@@ -2741,14 +2741,14 @@
     },
     "behaviour": "One APDU (hex) and its answer. Only SELECT of a card applet by its whole AID, then only the applet's instructions (CLA B0). iOS at Build 26: Foxy's own applet (F0 46 4F 58 59 43 41 52 44 01) and its 32 instructions (CardGate.instructions): 01, 10, 11, 13-1A, 20, 22-26, 30-34, 36, 37, 40-45, 51, 53. Since Build 15: 35 (SET_TIME, cards of 1.14 and before) is gone; 33 (the holder's limits under the PIN, on a card with no owner, card software 1.21) and 53 (the card's own change loaded, 1.21, and under another key with the PIN, 1.22) came in. iOS also keeps what the card itself said in this tap (its key, its limits, its record: cardSaw), which is what the owner key will sign unasked (cardOwnerSign). Android (ENG-682) also carries card protocol 2.0, the one Flash and Foxy share (lnflash/cashu-javacard DECISIONS.md D19, D25): the SELECT of F0 43 41 53 48 55 43 41 52 44 01 (CASHUCARD), never its package's name alone (which reaches the opener on a chip), and REFRESH, also 53: under CASHUCARD 53 is the owner's proof over a block header, under FOXYCARD it is the card's change loaded; the gate passes the byte either way and the applet chosen decides what it means. 1A (GET_DLEQ, card software 1.20) reads back the mint's NUT-12 proof a card keeps with an unspent piece, two places per command; 30 with P1 = 1 (LOAD_PROOF) writes a piece with its proof, 96 more bytes of data (e, s, r), still a short APDU. 12 and 50, which the applet has, stay out. Never logged: one carries the PIN. Android (ENG-667): flashcard/CardGate.kt is CardGate.swift's 32 byte for byte (since this re-pin), and the CASHUCARD applet besides (CardGateTest also holds it to the page's CARD_INS, and tries every class, instruction and P1/P2). SET_TAG (52, card software 1.19) is not carried, as CardGate.swift does not carry it, though the card's FOXY-CARD-SPEC.md section 7 says a phone's gate should. Android keeps what the card said as iOS does since stage 3 of the Build 26 catch-up (CardOwnerGate.saw, from the session in hand only, before the page hears the answer).",
     "pageRef": [
-      "Web/foxy-wallet.js:45460@'cardSend'"
+      "Web/foxy-wallet.js:47611@'cardSend'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:520@\"cardSend\"",
-      "Foxy/Bridge/FoxyBridge+Flashcard.swift:71-102@handleCardSend",
-      "Foxy/Flashcard/CardGate.swift:23-50@0x1A",
-      "Foxy/Flashcard/CardGate.swift:31@static let instructions",
-      "Foxy/Bridge/NativeSeedBridge.swift:705-739@func cardSaw"
+      "Foxy/Bridge/FoxyBridge+Flashcard.swift:89-120@handleCardSend",
+      "Foxy/Flashcard/CardGate.swift:30-67@0x1A",
+      "Foxy/Flashcard/CardGate.swift:44@static let instructions",
+      "Foxy/Bridge/NativeSeedBridge.swift:731-792@func cardSaw"
     ]
   },
   {
@@ -2774,11 +2774,11 @@
     },
     "behaviour": "Change the line on the NFC sheet. Android (ENG-667): the line on Foxy's card sheet (CardGate.line: one printable line, 120 characters), and a `_card` say push; \"ok\" with or without a session.",
     "pageRef": [
-      "Web/foxy-wallet.js:45484@'cardSay'"
+      "Web/foxy-wallet.js:47635@'cardSay'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:522@\"cardSay\"",
-      "Foxy/Bridge/FoxyBridge+Flashcard.swift:197-203@handleCardSay"
+      "Foxy/Bridge/FoxyBridge+Flashcard.swift:215-221@handleCardSay"
     ]
   },
   {
@@ -2806,11 +2806,11 @@
     },
     "behaviour": "The card left part way: look for it again; the applet must be selected again. Android (ENG-667): reader mode is turned off and on again, so a card still in the field is found afresh (iOS: restartPolling), with a new 60 s wait; the sheet shows the page's line (\"Hold the card here again\" with none). No session: \"the session was cancelled\". iOS since Build 26: what the last card said (its key, limits and record) is forgotten, since the card found again may be another.",
     "pageRef": [
-      "Web/foxy-wallet.js:45502@'cardAgain'"
+      "Web/foxy-wallet.js:47653@'cardAgain'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:523@\"cardAgain\"",
-      "Foxy/Bridge/FoxyBridge+Flashcard.swift:162-181@handleCardAgain",
+      "Foxy/Bridge/FoxyBridge+Flashcard.swift:180-199@handleCardAgain",
       "Foxy/Flashcard/CardLink.swift:112@func again"
     ]
   },
@@ -2825,7 +2825,8 @@
         "action": "string",
         "id": "string",
         "text": "string?",
-        "error": "string?"
+        "error": "string?",
+        "outcome": "string?"
       }
     },
     "reply": {
@@ -2836,15 +2837,16 @@
       ],
       "errors": []
     },
-    "behaviour": "Close the sheet with a word or a reason. Android (ENG-667): a tick and the word (1.2 s), or the reason in red (2.4 s), then the sheet goes; reader mode off and the card let go. A sheet still waiting for a card is answered \"the session was cancelled\". \"ok\" with or without a session. iOS since Build 26: the session's yeses (cardOwnerApprove) end with it.",
+    "behaviour": "Close the sheet with a word or a reason. Android (ENG-667): a tick and the word (1.2 s), or the reason in red (2.4 s), then the sheet goes; reader mode off and the card let go. A sheet still waiting for a card is answered \"the session was cancelled\". \"ok\" with or without a session. iOS since Build 26: the session's yeses (cardOwnerApprove) end with it. Build 27: the page names how the tap ended (`outcome`); the sheet ends with the tick only for `done` and `released`, and for no outcome with no error; every other outcome, one the table does not know included, is the reason in red with the page's line, or \"See the screen.\" (CardGate.endMark).",
     "pageRef": [
-      "Web/foxy-wallet.js:45438@'cardEnd'",
-      "Web/foxy-wallet.js:45494@'cardEnd'",
-      "Web/foxy-wallet.js:45533@'cardEnd'"
+      "Web/foxy-wallet.js:47586@'cardEnd'",
+      "Web/foxy-wallet.js:47645@'cardEnd'",
+      "Web/foxy-wallet.js:47679@'cardEnd'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:524@\"cardEnd\"",
-      "Foxy/Bridge/FoxyBridge+Flashcard.swift:208-222@handleCardEnd"
+      "Foxy/Bridge/FoxyBridge+Flashcard.swift:226-244@handleCardEnd",
+      "Foxy/Flashcard/CardGate.swift:240@endMark"
     ]
   },
   {
@@ -2876,14 +2878,14 @@
     },
     "behaviour": "The P-256 owner PUBLIC key (04||X||Y hex) derived from the seed for one card (its 33-byte compressed key, hex). Android (ENG-666): SeedBridge.cardOwnerKey on the seed executor, refused \"bad request\" before the seed is read for anything but a 66-hex compressed key; the same key, byte for byte, as an iPhone restored from the same words (app/src/test CardOwnerTest, the iOS tests/fixtures/card-owner-vectors.json). P-256 through the platform's JCA only.",
     "pageRef": [
-      "Web/foxy-wallet.js:14530@'cardOwnerKey'"
+      "Web/foxy-wallet.js:14735@'cardOwnerKey'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:527@\"cardOwnerKey\"",
       "Foxy/Bridge/NativeSeedBridge.swift:512-517@handleCardOwnerKey",
       "Foxy/Keychain/SeedActions.swift:609-619@cardOwnerKey",
       "Foxy/Bridge/NativeSeedBridge.swift:213-216@cardOwnerKeyCheck",
-      "Foxy/Keychain/NUT13.swift:1018-1036@publicKey(seed"
+      "Foxy/Keychain/NUT13.swift:1273-1291@publicKey(seed"
     ]
   },
   {
@@ -2920,21 +2922,21 @@
     },
     "behaviour": "ECDSA P-256 DER signature over \"FoxyCard/\"+label, nonce, value for one of six labels (change-pin, set-limit, set-owner, set-card, load, reset), each with its value shape: change-pin 4 to 8 ASCII digits; set-limit 4, 8, 12 or 16 bytes (the 16: the rate, sats per dollar, for a card of software 1.23); set-owner 65 bytes starting 04, and since Build 26 a point on P-256; set-card the record (unit, refund key, time key or zeros, mint length and mint), and since Build 26 optionally the card's three-letter design after a mint of 77 bytes at most; load nothing; reset nothing, or one byte 0 to 7 (the let-go of one opening of change, card software 1.22). `refundIndex` (set-card only): the lock-key index this phone took the record's refund key at. iOS since Build 26: load signs as before; every other label signs only against the keeper's yes given before the tap (cardOwnerApprove), which it uses up, or by the rules that change nothing the keeper chose (a rate before a top-up with the card's own figures, a record at the card's own mint and unit; limits lifted and put back for a yes that named a lift), and only for the card that gave its key in this tap; anything else is \"Nothing was changed on the card.\". A set-card is signed only when its refund key is the lock key this seed derives at `refundIndex`. Android (ENG-666): SeedBridge.cardOwnerSign on the seed executor; the six labels and their value shapes are CardOwner.Label (the Build 26 shapes since this re-pin), anything else is \"bad request\" before the seed is read, and `refundIndex` is read as iOS reads it (a whole number 0 to 2^31 - 1, set-card only; anything else \"bad request\"). Since stage 3 of the Build 26 catch-up Android holds every label but load to iOS's rule (bridge/CardOwnerGate.kt `allows`, on the main thread after the card's answers it carried): a set-owner that is no point on P-256 is \"bad request\" before anything else; then a lift against a lift's yes, what signs unasked, a lift put back, the keeper's yes (used up), a move kept for the card, in iOS's order, and only for the card that gave its key in this session; anything else \"Nothing was changed on the card.\". SeedActions.cardOwnerSign declines a set-card with no `refundIndex` or whose refund key is not this seed's lock key there (P2PK). Signatures verify against the key cardOwnerKey answers, as iOS's do.",
     "pageRef": [
-      "Web/foxy-wallet.js:14564@'cardOwnerSign'"
+      "Web/foxy-wallet.js:14769@'cardOwnerSign'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:528@\"cardOwnerSign\"",
-      "Foxy/Bridge/NativeSeedBridge.swift:540-610@handleCardOwnerSign",
+      "Foxy/Bridge/NativeSeedBridge.swift:557-636@handleCardOwnerSign",
       "Foxy/Keychain/SeedActions.swift:642-663@cardOwnerSign",
       "Foxy/Bridge/NativeSeedBridge.swift:222-225@cardOwnerSignCheck",
-      "Foxy/Keychain/NUT13.swift:974-992@signRequest",
-      "Foxy/Keychain/NUT13.swift:1039-1048@signature(for",
-      "Foxy/Bridge/NativeSeedBridge.swift:560-610@cardOwnerAllows",
-      "Foxy/Keychain/NUT13.swift:416-438@func accepts",
-      "Foxy/Keychain/NUT13.swift:515@declined",
-      "Foxy/Keychain/NUT13.swift:835-849@signsUnasked",
-      "Foxy/Keychain/NUT13.swift:774-802@static func matches",
-      "Foxy/Keychain/NUT13.swift:463-465@isOwnerKey"
+      "Foxy/Keychain/NUT13.swift:1229-1247@signRequest",
+      "Foxy/Keychain/NUT13.swift:1294-1303@signature(for",
+      "Foxy/Bridge/NativeSeedBridge.swift:577-636@cardOwnerAllows",
+      "Foxy/Keychain/NUT13.swift:421-449@func accepts",
+      "Foxy/Keychain/NUT13.swift:538@declined",
+      "Foxy/Keychain/NUT13.swift:1039-1055@signsUnasked",
+      "Foxy/Keychain/NUT13.swift:894-949@static func matches",
+      "Foxy/Keychain/NUT13.swift:475-478@isOwnerKey"
     ]
   },
   {
@@ -2965,16 +2967,16 @@
         "Unknown action: cardSendMany"
       ]
     },
-    "behaviour": "Several commands for the card sent back to back with no trip to the page between them: a card's load is many commands of one size. One to 16 of them (CardGate.batchMost), every one a string, every one LOAD (30) to Foxy's own applet once it has been chosen, and each one cardSend would carry (CardGate.batch, CardGate.allows); anything else is refused with nothing sent. Answers stop after the first that is not 9000; a card that leaves after the first answer ends the list with `lost`, and before it is the link's words. What the card said is kept as cardSend keeps it (cardSaw). Android (P3): CardBridge.sendMany with CardGate.batch/batchAnswer (flashcard/CardGate.kt, BATCH_MOST 16): the same gate on every command (each a LOAD to the chosen applet, each one CardGate.allows), refused whole with nothing sent otherwise; sent one after another on the session's link with no trip to the page, stopping after the first answer that is not 9000; a card lost after the first answer ends the list with `lost`, before it the link's words; every answer from the session in hand handed to the owner key's rule (CardOwnerGate.saw) before the page hears it.",
+    "behaviour": "Several commands for the card sent back to back with no trip to the page between them: a card's load is many commands of one size. One to 16 of them (CardGate.batchMost), every one a string, every one LOAD (30), or KEYSET_KEYS (38) with P1 = 1 (Build 27: a keyset's keys taught six to a command), to the Cashu Card's applet once it has been chosen, and each one cardSend would carry (CardGate.batch, CardGate.allows); anything else is refused with nothing sent. Answers stop after the first that is not 9000; a card that leaves after the first answer ends the list with `lost`, and before it is the link's words. What the card said is kept as cardSend keeps it (cardSaw). Android (P3): CardBridge.sendMany with CardGate.batch/batchAnswer (flashcard/CardGate.kt, BATCH_MOST 16): the same gate on every command (each a LOAD to the chosen applet, each one CardGate.allows), refused whole with nothing sent otherwise; sent one after another on the session's link with no trip to the page, stopping after the first answer that is not 9000; a card lost after the first answer ends the list with `lost`, before it the link's words; every answer from the session in hand handed to the owner key's rule (CardOwnerGate.saw) before the page hears it.",
     "timing": "The page waits 15 s and 2 s more for each command.",
     "pageRef": [
-      "Web/foxy-wallet.js:45470@'cardSendMany'"
+      "Web/foxy-wallet.js:47621@'cardSendMany'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:521@\"cardSendMany\"",
-      "Foxy/Bridge/FoxyBridge+Flashcard.swift:109-156@handleCardSendMany",
-      "Foxy/Flashcard/CardGate.swift:134-154@batchMost",
-      "Foxy/Flashcard/CardGate.swift:152-154@batchAnswer"
+      "Foxy/Bridge/FoxyBridge+Flashcard.swift:127-174@handleCardSendMany",
+      "Foxy/Flashcard/CardGate.swift:160-182@batchMost",
+      "Foxy/Flashcard/CardGate.swift:180-182@batchAnswer"
     ]
   },
   {
@@ -3000,7 +3002,10 @@
         "figures": "string[]?",
         "off": "string[]?",
         "lift": "boolean?",
-        "card": "string?"
+        "card": "string?",
+        "numbers": "object?",
+        "unit": "string?",
+        "rate": "integer?"
       }
     },
     "reply": {
@@ -3018,24 +3023,152 @@
         "A change to a card was just turned down. Try again in a moment. Nothing was changed."
       ]
     },
-    "behaviour": "The keeper's yes to one owner's command, asked at the screen where it begins and before any card is held up (an alert during a tap sits under the card sheet, and Face ID there can end the session). The shape each label's approval takes, and nothing else (CardOwner.approval): change-pin, reset and set-owner the exact `value` (hex) the card will be given (set-owner a point on P-256; reset nothing or the opening's number); set-card a `mint` (1 to 80 printable ASCII) and `units` (\"sat\", \"usd\"; either where none are named) and `keep` (a move written at a later tap, kept in the Keychain for its `card` until the card takes the record; needs `card`); set-limit the `figures` the keeper set (\"day\", \"tap\", \"noPin\") and `off`, those of them set to no limit (each one of the figures, once; a figure set and not in `off` is never signed as 0, and one in it only as 0), or with `lift` alone (and no `off`) the lift a withdrawal needs; `lift` (reset, set-card, set-limit) covers the card's limits lifted for money coming off and put back after; `card` the card's key where the page knows it, and then no other card. load is never asked (\"bad request\"). The phone's own alert, its words built from the approval; then for set-owner, set-card, change-pin and reset Face ID or the passcode with a fresh context, so neither a seed already unlocked nor the seconds after an unlock stand in for the keeper; set-limit asks the alert alone, and so is refused for 10 s after any card question was answered no or not at all (the paused words). One question at a time (another is the busy words); no answer in 50 s is a no. A yes lasts for the next card session or 90 s, whichever ends first; at most four are kept. A no is \"Nothing was changed on the card.\". Android (P3): SeedBridge.cardOwnerApprove, CardOwner.approval/split/question (keychain/CardOwner.kt) and bridge/CardOwnerGate.kt, ported rule for rule: the same shapes (a key present with JSON null is refused, as iOS refuses NSNull); the question in a native dialog (PromptQueue, the yes button destructive, as iOS's), its words iOS's own; then for set-owner, set-card, change-pin and reset the screen lock asked fresh by its own prompt (DeviceAuth.ownerApproves: BiometricPrompt with the device credential, never the seed's key already opened), on a thread of its own; a phone with no screen lock asks the dialog alone, as iOS with no passcode. One question at a time; 50 s with no answer is a no and the dialog is taken down so a late tap counts for nothing. The dialog's yes takes no tap for its first 600 ms, and neither button takes a touch that came through another window (`filterTouchesWhenObscured`); Back or a tap outside is a no. A yes is kept as iOS keeps it (CardOwner.split; at most four; the next session or 90 s, a lift's for its whole session), the 90 s counted on `SystemClock.elapsedRealtime()`, which keeps counting while the phone sleeps as iOS's wall time does; a yes is for the page that asked: the page starting to load again (a reload keeps the bridge) drops every yes, and a dialog answered after it gives none. A move with `keep` is kept in a file in noBackupFilesDir (foxy.card.moves.json) until the card answers 9000 to the record it signs; a lift's figures likewise (foxy.card.lifts.json) until the card is seen holding them again. Each is written and read back before it counts: a move that cannot be kept answers \"Nothing was changed on the card.\", and a lift whose figures cannot be kept is not signed. The owner key never leaves native code (S31).",
+    "behaviour": "The keeper's yes to one owner's command, asked at the screen where it begins and before any card is held up (an alert during a tap sits under the card sheet, and Face ID there can end the session). The shape each label's approval takes, and nothing else (CardOwner.approval): change-pin, reset and set-owner the exact `value` (hex) the card will be given (set-owner a point on P-256; reset nothing or the opening's number); set-card a `mint` (1 to 80 printable ASCII) and `units` (\"sat\", \"usd\"; either where none are named) and `keep` (a move written at a later tap, kept in the Keychain for its `card` until the card takes the record; needs `card`); set-limit the `figures` the keeper set (\"day\", \"tap\", \"noPin\") and `off`, those of them set to no limit (each one of the figures, once; a figure set and not in `off` is never signed as 0, and one in it only as 0), or with `lift` alone (and no `off`) the lift a withdrawal needs; `lift` (reset, set-card, set-limit) covers the card's limits lifted for money coming off and put back after; `card` the card's key where the page knows it, and then no other card. load is never asked (\"bad request\"). The phone's own alert, its words built from the approval; then for set-owner, set-card, change-pin and reset Face ID or the passcode with a fresh context, so neither a seed already unlocked nor the seconds after an unlock stand in for the keeper; set-limit asks the alert alone, and so is refused for 10 s after any card question was answered no or not at all (the paused words). One question at a time (another is the busy words); no answer in 50 s is a no. A yes lasts for the next card session or 90 s, whichever ends first; at most four are kept. A no is \"Nothing was changed on the card.\". Android (P3): SeedBridge.cardOwnerApprove, CardOwner.approval/split/question (keychain/CardOwner.kt) and bridge/CardOwnerGate.kt, ported rule for rule: the same shapes (a key present with JSON null is refused, as iOS refuses NSNull); the question in a native dialog (PromptQueue, the yes button destructive, as iOS's), its words iOS's own; then for set-owner, set-card, change-pin and reset the screen lock asked fresh by its own prompt (DeviceAuth.ownerApproves: BiometricPrompt with the device credential, never the seed's key already opened), on a thread of its own; a phone with no screen lock asks the dialog alone, as iOS with no passcode. One question at a time; 50 s with no answer is a no and the dialog is taken down so a late tap counts for nothing. The dialog's yes takes no tap for its first 600 ms, and neither button takes a touch that came through another window (`filterTouchesWhenObscured`); Back or a tap outside is a no. A yes is kept as iOS keeps it (CardOwner.split; at most four; the next session or 90 s, a lift's for its whole session), the 90 s counted on `SystemClock.elapsedRealtime()`, which keeps counting while the phone sleeps as iOS's wall time does; a yes is for the page that asked: the page starting to load again (a reload keeps the bridge) drops every yes, and a dialog answered after it gives none. A move with `keep` is kept in a file in noBackupFilesDir (foxy.card.moves.json) until the card answers 9000 to the record it signs; a lift's figures likewise (foxy.card.lifts.json) until the card is seen holding them again. Each is written and read back before it counts: a move that cannot be kept answers \"Nothing was changed on the card.\", and a lift whose figures cannot be kept is not signed. The owner key never leaves native code (S31). Build 27: set-limit's figures come with `numbers` (the number each is set to, as the card holds it, 0 exactly where named in `off`) and `unit` (\"usd\": cents, \"sat\": sats), both required with figures, and the value signed must carry each at that number; an optional `rate` (whole sats per dollar above 0) is the rate the keeper was shown, and with no figures it is the yes to that rate alone (\"Change this card's Bitcoin price?\"). The dialog says each figure's amount. Every card question's yes takes no tap for 0.6 s, and every card question is refused for 10 s after any was answered no. refresh is never asked.",
     "timing": "The page waits 60 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:14628@'cardOwnerApprove'"
+      "Web/foxy-wallet.js:14859@'cardOwnerApprove'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:529@\"cardOwnerApprove\"",
-      "Foxy/Bridge/NativeSeedBridge.swift:627-675@handleCardOwnerApprove",
-      "Foxy/Keychain/NUT13.swift:524-598@static func approval",
-      "Foxy/Bridge/NativeSeedBridge.swift:743-744@cardOwnerBusy",
-      "Foxy/Bridge/NativeSeedBridge.swift:680-684@dropSpentCardApprovals",
-      "Foxy/Bridge/NativeSeedBridge.swift:687-693@cardSessionBegan",
-      "Foxy/Bridge/NativeSeedBridge.swift:743@cardOwnerAnswerWait",
-      "Foxy/Bridge/NativeSeedBridge.swift:961-994@enum CardMoves",
-      "Foxy/Bridge/NativeSeedBridge.swift:997-1040@enum CardLifts",
-      "Foxy/Keychain/NUT13.swift:518@approvalLife",
-      "Foxy/Keychain/NUT13.swift:595-603@static func split",
-      "Foxy/Keychain/NUT13.swift:863-928@static func question"
+      "Foxy/Bridge/NativeSeedBridge.swift:653-701@handleCardOwnerApprove",
+      "Foxy/Keychain/NUT13.swift:549-652@static func approval",
+      "Foxy/Bridge/NativeSeedBridge.swift:796-797@cardOwnerBusy",
+      "Foxy/Bridge/NativeSeedBridge.swift:706-710@dropSpentCardApprovals",
+      "Foxy/Bridge/NativeSeedBridge.swift:713-719@cardSessionBegan",
+      "Foxy/Bridge/NativeSeedBridge.swift:796@cardOwnerAnswerWait",
+      "Foxy/Bridge/NativeSeedBridge.swift:1013-1046@enum CardMoves",
+      "Foxy/Bridge/NativeSeedBridge.swift:1049-1092@enum CardLifts",
+      "Foxy/Keychain/NUT13.swift:541@approvalLife",
+      "Foxy/Keychain/NUT13.swift:649-657@static func split",
+      "Foxy/Keychain/NUT13.swift:1069-1155@static func question"
+    ]
+  },
+  {
+    "direction": "page->native",
+    "kind": "action",
+    "name": "cardOwnerC",
+    "domain": "card",
+    "phase": "P3",
+    "payloadSchema": {
+      "fields": {
+        "action": "string",
+        "id": "string",
+        "key": "string",
+        "pinKey": "string?",
+        "pinSig": "string?",
+        "c": "string?",
+        "n": "integer?"
+      }
+    },
+    "reply": {
+      "via": "FoxyWallet._scanResult(id, text, error)",
+      "format": "json",
+      "note": "{envelope, check} for {key, pinKey, pinSig}; {n} for {key, c} (0 where no n from 1 to 256 gives that c); {c} for {key, n}",
+      "errors": [
+        "bad request",
+        "no seed",
+        "the seed could not be read"
+      ],
+      "json": {
+        "fields": {
+          "envelope": "string?",
+          "check": "string?",
+          "n": "integer?",
+          "c": "string?"
+        }
+      }
+    },
+    "behaviour": "A Cashu Card 2.3's c from the owner's words (Build 27): s = HMAC-SHA256(seed, \"CashuCard/c\" || 00 || the card's key) never leaves native code. Three shapes and nothing else: {key, pinKey, pinSig} seals s to the card's PIN key (an envelope of 113 bytes, a fresh one-message key each time) and answers the sixteen bytes a claim ends with, only after the card key's BIP-340 signature over SHA-256(\"CashuCard/pinkey\" || pinKey) is checked; {key, c} answers which n from 1 to 256 that c is (0 for none); {key, n} answers c = SHA-256(\"CashuCard/c\" || s || n) with no card (a phone restored from the words). The first two only for the card held, as it gave its key (GET_KEY) in this tap; anything else is \"bad request\" before the seed is read. No counter moves. Android (P3): SeedBridge.cardOwnerC on the main thread, then SeedActions.cardOwnerC on the seed executor (keychain/CardOwnerC.kt), held to the card program's own vector (fixtures/cashucard-owner-c.json, CardOwnerCTest).",
+    "timing": "The page waits CARD_OWNER_C_MS.",
+    "pageRef": [
+      "Web/foxy-wallet.js:15349@'cardOwnerC'",
+      "Web/foxy-wallet.js:15657@'cardOwnerC'",
+      "Web/foxy-wallet.js:15664@'cardOwnerC'"
+    ],
+    "iosRef": [
+      "Foxy/Bridge/FoxyBridge.swift:531@\"cardOwnerC\"",
+      "Foxy/Bridge/NativeSeedBridge.swift:523@handleCardOwnerC",
+      "Foxy/Keychain/SeedActions.swift:669@cardOwnerC",
+      "Foxy/Keychain/CardOwnerC.swift:113@cRequest",
+      "Foxy/Keychain/CardOwnerC.swift:63@envelope"
+    ]
+  },
+  {
+    "direction": "page->native",
+    "kind": "action",
+    "name": "cardSecretKeep",
+    "domain": "card",
+    "phase": "P3",
+    "payloadSchema": {
+      "fields": {
+        "action": "string",
+        "id": "string",
+        "key": "string",
+        "refundKey": "string",
+        "c": "string"
+      }
+    },
+    "reply": {
+      "via": "FoxyWallet._scanResult(id, text, error)",
+      "format": "json",
+      "json": {
+        "fields": {
+          "kept": "boolean"
+        }
+      },
+      "errors": [
+        "bad request",
+        "the keychain did not answer",
+        "the card's secrets could not be read",
+        "too many secrets kept for that card",
+        "the keychain did not keep it"
+      ]
+    },
+    "behaviour": "A card's secret c (which works out its keys of each date: keys per load) kept beside the ones kept for that card before, the newest last, one already kept moved to the end, 64 at the most (one more is refused). key and refundKey are compressed points in lowercase hex (refundKey may be \"\"), c 64 lowercase hex and not all zeros. Never in the page's store. Android (P3): bridge/CardSecrets.kt, one request at a time on its own thread, one file per card in noBackupFilesDir sealed with a Keystore key of its own (foxy.card.secrets.v1), written and read back before it is kept.",
+    "pageRef": [
+      "Web/foxy-wallet.js:15267@'cardSecretKeep'"
+    ],
+    "iosRef": [
+      "Foxy/Bridge/FoxyBridge.swift:533@\"cardSecretKeep\"",
+      "Foxy/Bridge/FoxyBridge+Flashcard.swift:25@handleCardSecretKeep",
+      "Foxy/Keychain/CardSecrets.swift:127@keepReply"
+    ]
+  },
+  {
+    "direction": "page->native",
+    "kind": "action",
+    "name": "cardSecretRead",
+    "domain": "card",
+    "phase": "P3",
+    "payloadSchema": {
+      "fields": {
+        "action": "string",
+        "id": "string",
+        "key": "string"
+      }
+    },
+    "reply": {
+      "via": "FoxyWallet._scanResult(id, text, error)",
+      "format": "json",
+      "json": {
+        "fields": {
+          "secrets": "array"
+        }
+      },
+      "errors": [
+        "bad request",
+        "the keychain did not answer",
+        "the card's secrets could not be read"
+      ]
+    },
+    "behaviour": "The secrets kept for that card, {\"secrets\": [{\"c\", \"refundKey\"}]}, the newest last; [] for none. A store that does not answer, or a list that does not read, is refused, and the page then learns the card's keys from the card. Android (P3): bridge/CardSecrets.kt.",
+    "pageRef": [
+      "Web/foxy-wallet.js:15237@'cardSecretRead'"
+    ],
+    "iosRef": [
+      "Foxy/Bridge/FoxyBridge.swift:534@\"cardSecretRead\"",
+      "Foxy/Bridge/FoxyBridge+Flashcard.swift:33@handleCardSecretRead",
+      "Foxy/Keychain/CardSecrets.swift:138@readReply"
     ]
   },
   {
@@ -3077,7 +3210,7 @@
     },
     "behaviour": "The Foxy ID's public half, from the seed at its own paths: `id` the ID public key (33 bytes compressed, hex), `nostr` the delivery key's x-only public key (32), `sig` the ID key's BIP-340 signature binding the two (SHA-256 of \"foxy-cashu-id-bind-v1\", the ID and the delivery key), and `recovery` the recovery key's x-only public key (32, m/129373'/20'/3'/0'/0'). No counter moves; nothing private is answered. A seed action (nativeSeedActions). `index` (whole, below 2^31, 0 when absent) names which of the phone's IDs: ID k at m/129373'/20'/0'/0'/k' and m/129373'/20'/1'/0'/k', index 0 the one ID of every build before. Android (Foxy ID): SeedBridge on the seed executor, keychain/CashuID.kt, every vector of the iOS app's cashu-id-vectors.json held (CashuIDTest).",
     "pageRef": [
-      "Web/foxy-wallet.js:26248@'cashuIdPublic'"
+      "Web/foxy-wallet.js:28342@'cashuIdPublic'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:452@\"cashuIdPublic\"",
@@ -3125,7 +3258,7 @@
     },
     "behaviour": "{pieces: [{secret, e}]}: 1 to 100 pieces, each a NUT-10 P2PK secret of at most 1,024 characters that does not ask for SIG_ALL, with the E it carried (`p2pk_e`, 66 hex, a point). Answers each piece's one-time key's signature, for secrets whose lock key is this ID blinded by that piece's E (NUT-28) and nothing else. The key itself is never answered: with an e of its own choosing a page could take the ID key out of it. `index`: the ID the pieces were paid to (0 when absent). Android (Foxy ID): SeedBridge.cashuIdSignCheck, then CashuID.sign on the seed executor; one piece not locked to the ID's blinding by its own E refuses the whole request.",
     "pageRef": [
-      "Web/foxy-wallet.js:26962@'cashuIdSign'"
+      "Web/foxy-wallet.js:29056@'cashuIdSign'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:453@\"cashuIdSign\"",
@@ -3172,7 +3305,7 @@
     },
     "behaviour": "{secrets}: 1 to 100 NUT-10 P2PK secrets locked to the ID as it is (not blinded), none asking for SIG_ALL. The ID key's own signatures, for the one delivery paid to it unblinded that the receiver said TAKE IT ANYWAY to; logged every time it signs. No key is answered. `index` as cashuIdSign's. Android (Foxy ID): CashuID.signUnblinded on the seed executor, logged each time it signs.",
     "pageRef": [
-      "Web/foxy-wallet.js:27620@'cashuIdSignUnblinded'"
+      "Web/foxy-wallet.js:29714@'cashuIdSignUnblinded'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:457@\"cashuIdSignUnblinded\"",
@@ -3218,8 +3351,8 @@
     },
     "behaviour": "{peer, e}: two points (66 hex), the other wallet's ID and the E the tag is bound to. Answers SHA-256(\"foxy-cashu-id-from-v1\" ‖ x(d·peer) ‖ E): the payer's name on a delivery, proved, the same on both sides. `index`: which of this phone's IDs makes the tag (0 when absent). Android (Foxy ID): CashuID.tag on the seed executor.",
     "pageRef": [
-      "Web/foxy-wallet.js:26617@'cashuIdTag'",
-      "Web/foxy-wallet.js:28432@'cashuIdTag'"
+      "Web/foxy-wallet.js:28711@'cashuIdTag'",
+      "Web/foxy-wallet.js:30526@'cashuIdTag'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:454@\"cashuIdTag\"",
@@ -3265,8 +3398,8 @@
     },
     "behaviour": "{to, index, locktime}: the receiver's ID as a point (`to`, not `id`, which names the request), the payment's index below 2^32 and its locktime in whole seconds. Answers `base`, HMAC-SHA256 keyed by the paying key over the receiver's ID, the index and the locktime: what one payment's throwaway keys come from (the page makes piece j's key from it). The paying key itself is never answered. Android (Foxy ID): CashuID.payBase on the seed executor.",
     "pageRef": [
-      "Web/foxy-wallet.js:28202@'cashuIdEphemeral'",
-      "Web/foxy-wallet.js:28400@'cashuIdEphemeral'"
+      "Web/foxy-wallet.js:30296@'cashuIdEphemeral'",
+      "Web/foxy-wallet.js:30494@'cashuIdEphemeral'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:455@\"cashuIdEphemeral\"",
@@ -3313,7 +3446,7 @@
     "behaviour": "Listen for payments to this Foxy ID (NIP-17 over NIP-59 on the delivery key the seed derives). A payer wraps each payment not to the delivery key Q but to one of the sixteen keys Q moves to on the UTC day it posts, and a second copy to one of the next day's. `days`: whole UTC day numbers from 32 days ago to today, each once (today alone when none are); the relays are always asked in the same number of REQs of 48 keys covering the window three days each, the days not asked filled with keys made for the REQ, so neither a REQ's size nor their count says how long the phone was away; one relay picked at random, page by page back to the window's start. Q itself is never asked for. `any`: the ANY WALLET requests' ids (8 hex each, at most 960), whose keys are asked a random 3 to 30 s later in REQs of their own at every relay; once every relay has ended or failed them, `_cashuIdAnyHeard(ids)`. Each delivery reaches the page as `_cashuIdArrived(body)`. Answers \"1\" once the relay has answered every REQ of the day keys to its end, \"0\" when none would or the listen was ended first. A second open closes the first; Foxy put away closes it. The private half is read on the seed queue and never reaches the page. Several IDs: `ids` [[index, oldest day], …] names every ID the listen asks (the IDs that can wait first) and they are listened on together, in REQs packed three (index, day) pairs each, a power of two of them a three-day group, at most 16 open at once on the one socket; each delivery reaches the page as `_cashuIdArrived(body, index)`, and each ID whose REQs have all ended is handed back as `_cashuIdHeard(day, \"0,3,7\")` (pushed guarded: the pinned page has no such member, and ignores the index). With no `ids`, `days` names ID 0's days, as above. Android (Foxy ID): CashuIdBridge (a port of FoxyBridge+CashuID.swift) and nostr/IdInbox.kt, every socket a WebSocket over Tor on its own circuit (RouteSocket); the keys are read on the seed executor; closed when Foxy is put away and when the page goes.",
     "timing": "The page waits 120 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:27827@'cashuIdInboxOpen'"
+      "Web/foxy-wallet.js:29921@'cashuIdInboxOpen'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:501@\"cashuIdInboxOpen\"",
@@ -3359,7 +3492,7 @@
     "behaviour": "The same on the recovery key (m/129373'/20'/3'/0'/0'): the copies this phone sends itself of its own payments to contacts, read back only after its words were restored, each reaching the page as `_cashuIdCopy(body)`. `since` in unix seconds, inside the last 32 days, else 32 days back. \"1\" when a relay is listening, \"0\" when none would. Closed by cashuIdInboxClose and by Foxy being put away. Android (Foxy ID): CashuIdBridge, an IdInbox of the one key at every relay, paged back to `since`.",
     "timing": "The page waits 70 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:27846@'cashuIdCopiesOpen'"
+      "Web/foxy-wallet.js:29940@'cashuIdCopiesOpen'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:504@\"cashuIdCopiesOpen\"",
@@ -3395,7 +3528,7 @@
     "behaviour": "Stop listening on both of the ID's keys (the delivery key and the recovery key), the ANY WALLET listen with them; an open still waiting is answered \"0\". The keys are the seed's; nothing is thrown away. Android (Foxy ID): CashuIdBridge.close, which Foxy being put away and the page going call too.",
     "timing": "The page waits 5 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:27804@'cashuIdInboxClose'"
+      "Web/foxy-wallet.js:29898@'cashuIdInboxClose'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:502@\"cashuIdInboxClose\"",
@@ -3434,7 +3567,7 @@
     "behaviour": "The message's own `id` is the cashier code's id, 16 lowercase hex (the page's `tillAsk` posts {action, id: passId}, and the answer comes back to that id), checked before it goes near the Keychain so it can name no other item. A Nostr key made for that code alone and kept in the Keychain (this device only) as \"till.nostr.<id>\" for the code's three days and the week after it, answered as an nprofile naming its key and the inbox relays. A key already kept for the id is answered again, never replaced (a page that asks twice may already have shown the first); a Keychain that does not answer is not taken for \"no key\".",
     "timing": "The page waits 20 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:24625@'tillKeyMake'"
+      "Web/foxy-wallet.js:26708@'tillKeyMake'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:496@\"tillKeyMake\"",
@@ -3473,7 +3606,7 @@
     "behaviour": "The message's `id` is the cashier code's id. The code is over: its inbox closes and its key is deleted, so whatever the relays still hold for it is unreadable from here on.",
     "timing": "The page waits 10 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:24367@'tillKeyDrop'"
+      "Web/foxy-wallet.js:26450@'tillKeyDrop'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:497@\"tillKeyDrop\"",
@@ -3510,7 +3643,7 @@
     "behaviour": "Listen on the keys of up to eight cashier codes (`ids`, each 16 lowercase hex, once; an id with no key kept is skipped), each payment a cashier's phone gift-wrapped to one reaching the page as `_tillArrived(id, body)`. The set before is closed first, so a page that calls this on every connect and wake never has two sockets per relay on one key. `since` in unix seconds, inside the last 12 days (a code's three days, its week after, NIP-59's two of backdating), else 5 days back. Answers once each has opened or failed. Foxy put away closes them; the page opens them again on its wake.",
     "timing": "The page waits 20 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:25831@'tillInboxOpen'"
+      "Web/foxy-wallet.js:27925@'tillInboxOpen'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:498@\"tillInboxOpen\"",
@@ -3546,7 +3679,7 @@
     "behaviour": "Stop listening on every code; an open still waiting is told how many are open, none. The keys stay: the codes are still live.",
     "timing": "The page waits 5 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:45632@'tillInboxClose'"
+      "Web/foxy-wallet.js:47778@'tillInboxClose'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:499@\"tillInboxClose\"",
@@ -3575,11 +3708,11 @@
     "behaviour": "The one reply path for every action with an id. Exactly one of text/error is non-null. Each argument is a JSON string literal (JSONSerialization of [value], brackets dropped), so a scanned string cannot break out. An id the page no longer waits for is ignored by the page.",
     "timing": "Async, on the main thread. Late replies after the page's own timeout are dropped by the page.",
     "pageRef": [
-      "Web/foxy-wallet.js:42992@_scanResult"
+      "Web/foxy-wallet.js:45142@_scanResult"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:1788-1794@_scanResult",
-      "Foxy/Bridge/FoxyBridge.swift:1813-1819@literal"
+      "Foxy/Bridge/FoxyBridge.swift:1793-1799@_scanResult",
+      "Foxy/Bridge/FoxyBridge.swift:1818-1824@literal"
     ]
   },
   {
@@ -3610,7 +3743,7 @@
     },
     "behaviour": "Route snapshot on every Tor, Orbot or network change (and once at start without Tor). The page whitelists these fields.",
     "pageRef": [
-      "Web/foxy-wallet.js:29926@_privacy"
+      "Web/foxy-wallet.js:32045@_privacy"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:184-187@_privacy",
@@ -3636,11 +3769,11 @@
     },
     "behaviour": "Screen recording/mirroring started or stopped: the page hides the seed and secrets while it lasts.",
     "pageRef": [
-      "Web/foxy-wallet.js:46914@_captured"
+      "Web/foxy-wallet.js:49060@_captured"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:169-172@_captured",
-      "Foxy/FoxyWebView.swift:1427-1429@captureChanged"
+      "Foxy/FoxyWebView.swift:1340-1342@captureChanged"
     ]
   },
   {
@@ -3660,11 +3793,11 @@
     },
     "behaviour": "A screenshot was taken (cannot be stopped on iOS).",
     "pageRef": [
-      "Web/foxy-wallet.js:46921@_screenshot"
+      "Web/foxy-wallet.js:49067@_screenshot"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:175-177@_screenshot",
-      "Foxy/FoxyWebView.swift:1431-1433@screenshotTaken"
+      "Foxy/FoxyWebView.swift:1344-1346@screenshotTaken"
     ]
   },
   {
@@ -3686,10 +3819,10 @@
     },
     "behaviour": "previewStart was refused (as well as its error reply).",
     "pageRef": [
-      "Web/foxy-wallet.js:46982@_previewRefused"
+      "Web/foxy-wallet.js:49128@_previewRefused"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:1263@_previewRefused"
+      "Foxy/Bridge/FoxyBridge.swift:1268@_previewRefused"
     ]
   },
   {
@@ -3711,10 +3844,10 @@
     },
     "behaviour": "A code the live preview decoded.",
     "pageRef": [
-      "Web/foxy-wallet.js:46988@_liveScan"
+      "Web/foxy-wallet.js:49134@_liveScan"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:1291@_liveScan"
+      "Foxy/Bridge/FoxyBridge.swift:1296@_liveScan"
     ]
   },
   {
@@ -3736,10 +3869,10 @@
     },
     "behaviour": "Text pasted through the paste control; a seed phrase arrives as \"\".",
     "pageRef": [
-      "Web/foxy-wallet.js:47021@_pasted"
+      "Web/foxy-wallet.js:49167@_pasted"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:1403@_pasted"
+      "Foxy/Bridge/FoxyBridge.swift:1408@_pasted"
     ]
   },
   {
@@ -3761,11 +3894,11 @@
     },
     "behaviour": "The app went to the background: the page starts its small-change top-up. Native then polls _tidying and Route.out every 0.25 s and keeps Tor up for up to 20 s while money moves, 3 s for other requests, then shuts the door.",
     "pageRef": [
-      "Web/foxy-wallet.js:46336@_putAway"
+      "Web/foxy-wallet.js:48482@_putAway"
     ],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:1609@_putAway",
-      "Foxy/FoxyWebView.swift:1465-1611@appEnteredBackground",
+      "Foxy/FoxyWebView.swift:1522@_putAway",
+      "Foxy/FoxyWebView.swift:1378-1524@appEnteredBackground",
       "Foxy/Network/Route.swift:224-230@leaving"
     ]
   },
@@ -3786,10 +3919,10 @@
     },
     "behaviour": "Read by native (evaluateJavaScript with a result) while putting away: true while the change top-up is waiting or with the mint.",
     "pageRef": [
-      "Web/foxy-wallet.js:46352@_tidying"
+      "Web/foxy-wallet.js:48498@_tidying"
     ],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:1575@_tidying"
+      "Foxy/FoxyWebView.swift:1488@_tidying"
     ]
   },
   {
@@ -3811,12 +3944,12 @@
     },
     "behaviour": "Back from the background after `away` whole seconds (0 for focus loss without backgrounding). Sent after Tor is told (torResumed) and __foxyUptime is pushed. iOS since Build 26: Tor is told whether the time away is known (a run launched in the background is not, the first time it comes to the front: TorReturn.leftKnown), and the fifteen-day reminder is moved fifteen days on (Reminder.refresh) on every coming to the front and every going away.",
     "pageRef": [
-      "Web/foxy-wallet.js:47035@_resumed"
+      "Web/foxy-wallet.js:49181@_resumed"
     ],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:1672@_resumed",
-      "Foxy/FoxyWebView.swift:1613-1677@appBecameActive",
-      "Foxy/FoxyWebView.swift:1615@Reminder.refresh",
+      "Foxy/FoxyWebView.swift:1585@_resumed",
+      "Foxy/FoxyWebView.swift:1526-1590@appBecameActive",
+      "Foxy/FoxyWebView.swift:1528@Reminder.refresh",
       "Foxy/Tor/TorReturn.swift:182@leftKnown"
     ]
   },
@@ -3840,10 +3973,10 @@
     },
     "behaviour": "Monotonic device uptime, for the PIN back-off clock (22-screen-lock.js). Pushed on didFinish and on every return. Android: SystemClock.elapsedRealtime()/1000.",
     "pageRef": [
-      "Web/foxy-wallet.js:46774@__foxyUptime"
+      "Web/foxy-wallet.js:48920@__foxyUptime"
     ],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:1696@__foxyUptime"
+      "Foxy/FoxyWebView.swift:1609@__foxyUptime"
     ]
   },
   {
@@ -3866,10 +3999,10 @@
     "behaviour": "DEBUG BUILDS ONLY: foxy://receive?amt=50&unit=sat&rail=cashu rebuilt from a whitelist (home, receive, send, token, nfc, split) into the page's own hash. foxy://card (since getfoxy/iOS 9832f7d) sets no hash and takes no parameters: it is a card tap said by hand, delivered as a card's own address is (CardTapDelivery.received: `_cardTapped`, or on a first run `_arrived('card', '')`). Release registers no scheme and has no handler; the page reads the hash only where FOXY_DEBUG is set. Android (web/DeepLink.kt): foxy://card is recognised and handed to MainActivity's CardTapDelivery, as a card's own address is (ENG-668); nothing of the link reaches the page. The card's https address is not a deep link (see `_cardTapped`).",
     "pageRef": [],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:896-936@receiveDeepLink",
-      "Foxy/FoxyWebView.swift:949@location.hash",
-      "Foxy/FoxyWebView.swift:901@\"card\"",
-      "Foxy/FoxyWebView.swift:911@CardTapDelivery.shared.received"
+      "Foxy/FoxyWebView.swift:809-849@receiveDeepLink",
+      "Foxy/FoxyWebView.swift:862@location.hash",
+      "Foxy/FoxyWebView.swift:814@\"card\"",
+      "Foxy/FoxyWebView.swift:824@CardTapDelivery.shared.received"
     ]
   },
   {
@@ -3893,7 +4026,7 @@
     },
     "behaviour": "A payment arrived for the request on screen (onion inbox, Nostr inbox with answerId \"\", or a tap with \"tap\"). The page redeems it and answers with inboxAnswer. Android: pushed with a fresh 32-hex answer key for a payment posted to an onion inbox (DeliveryBridge, ENG-672), and as `_requestPaid(body, key, \"tap\")` the moment a tap payment has crossed the link (TapBridge, ENG-670). And with answerId \"\" for a payment that came over Nostr (DeliveryBridge.nostrPaymentArrived, ENG-677): nobody waits on its answer, so no key is put in InboxAnswers and the page's inboxAnswer(\"\") is told \"No payment is waiting on that answer.\"",
     "pageRef": [
-      "Web/foxy-wallet.js:41412@_requestPaid"
+      "Web/foxy-wallet.js:43560@_requestPaid"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+Delivery.swift:104@_requestPaid",
@@ -3921,7 +4054,7 @@
     },
     "behaviour": "M10 arrived on the receiver. Android (ENG-670): pushed with the payer's text as it opened.",
     "pageRef": [
-      "Web/foxy-wallet.js:43212@_tapQuote"
+      "Web/foxy-wallet.js:45362@_tapQuote"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+Tap.swift:130@_tapQuote"
@@ -3946,7 +4079,7 @@
     },
     "behaviour": "Change arrived on the payer; it answers with tapChangeKept. Android (ENG-671): pushed with the token as it opened, for the listen that made the link; the answer is tapChangeKept.",
     "pageRef": [
-      "Web/foxy-wallet.js:43283@_tapChange"
+      "Web/foxy-wallet.js:45433@_tapChange"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+Tap.swift:194@_tapChange"
@@ -3971,7 +4104,7 @@
     },
     "behaviour": "M11 arrived on the payer. Android (ENG-671): pushed with the receiver's text as it opened.",
     "pageRef": [
-      "Web/foxy-wallet.js:43251@_tapTerms"
+      "Web/foxy-wallet.js:45401@_tapTerms"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+Tap.swift:200@_tapTerms"
@@ -4021,12 +4154,12 @@
     },
     "behaviour": "Device turned portrait/upside-down (the receive screen turns itself for the payer across the table). Android (ENG-670): OrientationEventListener while Foxy is in front (the activity stays portrait): pushed each time the phone comes to portrait (false) or upside down (true), within 30° of each; face up, face down and landscape leave it as it was (tap/Motion.kt TurnDetector).",
     "pageRef": [
-      "Web/foxy-wallet.js:43402@_turned"
+      "Web/foxy-wallet.js:45552@_turned"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+Tap.swift:303-307@_turned",
-      "Foxy/FoxyWebView.swift:70@turned",
-      "Foxy/FoxyWebView.swift:66-71@deviceTurned"
+      "Foxy/FoxyWebView.swift:62@turned",
+      "Foxy/FoxyWebView.swift:58-63@deviceTurned"
     ]
   },
   {
@@ -4046,7 +4179,7 @@
     },
     "behaviour": "The payer said it kept the change after tapChange had already answered. Android (ENG-670): pushed once, for a \"kept\" that comes after tapChange's 7 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:43152@_tapChangeKeptLate"
+      "Web/foxy-wallet.js:45302@_tapChangeKeptLate"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+Tap.swift:384@_tapChangeKeptLate"
@@ -4075,7 +4208,7 @@
     },
     "behaviour": "Tap progress. side receive|pay; stage one of searching, far, connecting, linked, sending, receiving, code, asking, gone, shake, nearby, version, off, denied, unsupported, paused. paused (iOS a935dcbb, both sides): three handshakes in a row ended with a key given and no code shown on this screen, so the side is off the air (the receiver until TAP is pressed again, the payer for the rest of its listen); the page says the other phone was let go. code only for four digits (stage code), edge left|right only with nearby, pct 0-100 only with sending or receiving. Android (ENG-670): the receive side, as iOS's TapReceiver says it: off/denied/unsupported for the radio, searching when on the air, nearby (edge) and far for payers on the near doors, connecting at a payer's first word, code with the four digits, receiving (pct) for a large payment, gone, version, and shake while shake to TAP is armed. A phone with no Bluetooth LE peripheral says {side:\"receive\",stage:\"unsupported\"} once per receiver, after the reply to the tapReceiveStart that made it (ENG-656). The pay side (ENG-671), as iOS's TapPayer says it: off/denied/unsupported for the radio (the listen goes on), nearby (edge: this screen's) and far for a receiver near enough to be told about, connecting when the verdict picks one, gone then searching when that link comes to nothing, linked with the offer, sending (pct) for a large payment, asking while a person decides (M9), and version.",
     "pageRef": [
-      "Web/foxy-wallet.js:43420@_tap"
+      "Web/foxy-wallet.js:45570@_tap"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+Tap.swift:491-502@_tap",
@@ -4102,10 +4235,10 @@
     },
     "behaviour": "NFC session progress: stage connected|say|end|lost. Android (ENG-667): pushed by CardBridge through CardGate.progressScript (the text cut to a line and quoted as JSON, `<` `>` `&` and every control escaped) only while the link is the session in hand: connected (\"Reading the card\") when a card answers, say on cardSay, end when the page closes it, lost when the card leaves mid-command, the wait runs out, the sheet is cancelled or Foxy is put away with a card in hand.",
     "pageRef": [
-      "Web/foxy-wallet.js:45411@_card"
+      "Web/foxy-wallet.js:47559@_card"
     ],
     "iosRef": [
-      "Foxy/Flashcard/CardGate.swift:173-179@_card"
+      "Foxy/Flashcard/CardGate.swift:201-207@_card"
     ]
   },
   {
@@ -4128,7 +4261,7 @@
     "pageRef": [
       "Web/index.html:400@W._cardTapped = () => this.cardTapped();",
       "build/app/06-wallet-boot-and-restore.js:204@_cardTapped",
-      "build/app/26f-flashcard.js:391@cardTapped()"
+      "build/app/26f-flashcard.js:393@cardTapped()"
     ],
     "iosRef": [
       "Foxy/Flashcard/CardAddress.swift:64@_cardTapped",
@@ -4137,10 +4270,10 @@
       "Foxy/Flashcard/CardTapDelivery.swift:141-144@since = now()",
       "Foxy/Flashcard/CardTapDelivery.swift:155-157@loaded = false",
       "Foxy/Flashcard/CardTapDelivery.swift:214-234@attempt",
-      "Foxy/FoxyWebView.swift:355-358@CardAddress.pageCall",
-      "Foxy/FoxyWebView.swift:1676@cameBack",
-      "Foxy/FoxyWebView.swift:1940@CardTapDelivery.shared.pageGone",
-      "Foxy/FoxyWebView.swift:2048@pageLoaded"
+      "Foxy/FoxyWebView.swift:347-350@CardAddress.pageCall",
+      "Foxy/FoxyWebView.swift:1589@cameBack",
+      "Foxy/FoxyWebView.swift:1839@CardTapDelivery.shared.pageGone",
+      "Foxy/FoxyWebView.swift:1943@pageLoaded"
     ]
   },
   {
@@ -4168,7 +4301,7 @@
     "iosRef": [
       "Foxy/Flashcard/CardTapDelivery.swift:44-66@pageCall",
       "Foxy/Flashcard/CardTapDelivery.swift:181-211@attemptArrival",
-      "Foxy/FoxyWebView.swift:361@askArrival"
+      "Foxy/FoxyWebView.swift:353@askArrival"
     ]
   },
   {
@@ -4189,8 +4322,8 @@
     "behaviour": "WebRTC STUN is UDP no request block sees; it is removed before any page script so it cannot leak the IP.",
     "pageRef": [],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:168-171@noWebRTC",
-      "Foxy/FoxyWebView.swift:854-862@noWebRTC"
+      "Foxy/FoxyWebView.swift:160-163@noWebRTC",
+      "Foxy/FoxyWebView.swift:767-775@noWebRTC"
     ]
   },
   {
@@ -4211,7 +4344,7 @@
     "behaviour": "Look Up / Translate / Search Web would hand selected text to services on the open network.",
     "pageRef": [],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:176-186@-webkit-touch-callout"
+      "Foxy/FoxyWebView.swift:168-178@-webkit-touch-callout"
     ]
   },
   {
@@ -4234,7 +4367,7 @@
     "behaviour": "The phone's 12/24-hour setting (Android: DateFormat.is24HourFormat).",
     "pageRef": [],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:194@__foxyClock24"
+      "Foxy/FoxyWebView.swift:186@__foxyClock24"
     ]
   },
   {
@@ -4257,7 +4390,7 @@
     "behaviour": "Debug build marker read synchronously by the page.",
     "pageRef": [],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:203@FOXY_DEBUG"
+      "Foxy/FoxyWebView.swift:195@FOXY_DEBUG"
     ]
   },
   {
@@ -4282,7 +4415,7 @@
       "Web/foxy-tor-gate.js:1868@FOXY_SHOW_WARNING"
     ],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:234@FOXY_SHOW_WARNING"
+      "Foxy/FoxyWebView.swift:226@FOXY_SHOW_WARNING"
     ]
   },
   {
@@ -4303,7 +4436,7 @@
     "behaviour": "Release builds silence the page console except console.error. Note: mirrorConsole() still forwards log/warn/error to the `log` action in every build.",
     "pageRef": [],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:246-259@console.log = noop"
+      "Foxy/FoxyWebView.swift:238-251@console.log = noop"
     ]
   },
   {
@@ -4323,7 +4456,7 @@
     "target": "window.FoxyWallet && window.FoxyWallet._shaken && window.FoxyWallet._shaken()",
     "behaviour": "The phone was shaken anywhere but the receive screen that armed shake to TAP (shakeStart): the page asks whether to copy the logs (`onShaken`). Asked, never done on the shake alone.",
     "pageRef": [
-      "Web/foxy-wallet.js:43413@_shaken"
+      "Web/foxy-wallet.js:45563@_shaken"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+Tap.swift:313-322@_shaken"
@@ -4348,10 +4481,10 @@
     "target": "window.__foxyRequestIdHosts = [\"host\", …] (debug builds launched with -FoxyRequestIdHosts only)",
     "behaviour": "The test mint hosts whose requests may carry a request mark (mintRequest `requestId`); the phone keeps the same list and a request must be on both. A Release build never reads the argument, so never sets it.",
     "pageRef": [
-      "Web/foxy-wallet.js:29692@__foxyRequestIdHosts"
+      "Web/foxy-wallet.js:31811@__foxyRequestIdHosts"
     ],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:206-219@__foxyRequestIdHosts"
+      "Foxy/FoxyWebView.swift:198-211@__foxyRequestIdHosts"
     ]
   },
   {
@@ -4373,10 +4506,10 @@
     "target": "window.__foxyFirstDepth = N (debug builds launched with -FoxyFirstDepth N only, 1 to 8)",
     "behaviour": "How deep a card's first load is cut, for a phone test of the five seconds a tap may take; read once, and only where FOXY_DEBUG is set (`cardFirstDepthNow`). A Release build never reads the argument.",
     "pageRef": [
-      "Web/foxy-wallet.js:16260@__foxyFirstDepth"
+      "Web/foxy-wallet.js:17295@__foxyFirstDepth"
     ],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:221-230@__foxyFirstDepth"
+      "Foxy/FoxyWebView.swift:213-222@__foxyFirstDepth"
     ]
   },
   {
@@ -4399,8 +4532,8 @@
     "behaviour": "sha256 of the staged page manifest (= sha256(core/SHA256SUMS)); the drawer shows its first 12 characters so a person can compare with the reviewed commit.",
     "pageRef": [],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:475-478@__foxyPageHash",
-      "Foxy/FoxyWebView.swift:1316-1338@manifestHash"
+      "Foxy/FoxyWebView.swift:468-471@__foxyPageHash",
+      "Foxy/FoxyWebView.swift:1229-1251@manifestHash"
     ]
   },
   {
@@ -4425,7 +4558,7 @@
       "Web/index.html:400@window.__foxyKeyboard = (h) =>"
     ],
     "iosRef": [
-      "Foxy/FoxyWebView.swift:1435-1444@__foxyKeyboard"
+      "Foxy/FoxyWebView.swift:1348-1357@__foxyKeyboard"
     ]
   },
   {
@@ -4448,7 +4581,7 @@
     "target": "window.FoxyWallet._tillArrived(pass, body)",
     "behaviour": "One payment from a cashier's phone, read from a code's inbox (tillInboxOpen): `pass` the code's id and `body` the payment as sent (NUT-18's {id, mint, unit, proofs, memo}). Nobody waits on the answer, as with any payment over Nostr; the page resolves \"taken\", \"kept\", \"seen\" or \"refused\" and takes each proof once (a till's window holds payments already taken every time it opens).",
     "pageRef": [
-      "Web/foxy-wallet.js:45639@_tillArrived"
+      "Web/foxy-wallet.js:47785@_tillArrived"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+Till.swift:241-245@_tillArrived"
@@ -4474,7 +4607,7 @@
     "target": "window.FoxyWallet._cashuIdArrived(body[, index])",
     "behaviour": "One delivery to this Foxy ID (cashuIdInboxOpen). Nobody to answer; the page decides whether it takes it: \"taken\", \"kept\", \"waiting\", \"away\", \"there\", \"back\", \"seen\", \"held\" or \"refused\", never a rejection. Pushed with the index of the ID whose key the wrap opened with; a page that takes one argument ignores it. Android (Foxy ID): CashuIdBridge, guarded as iOS pushes it.",
     "pageRef": [
-      "Web/foxy-wallet.js:45802@_cashuIdArrived"
+      "Web/foxy-wallet.js:47948@_cashuIdArrived"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+CashuID.swift:311-315@_cashuIdArrived"
@@ -4499,7 +4632,7 @@
     "target": "window.FoxyWallet._cashuIdCopy(body)",
     "behaviour": "One of this phone's own copies of a payment it made, read back on the recovery key after a restore (cashuIdCopiesOpen). The page believes it only where this seed made it: \"rebuilt\", \"seen\", \"collected\" or \"refused\". Android (Foxy ID): CashuIdBridge, guarded as iOS pushes it.",
     "pageRef": [
-      "Web/foxy-wallet.js:45813@_cashuIdCopy"
+      "Web/foxy-wallet.js:47959@_cashuIdCopy"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+CashuID.swift:319-323@_cashuIdCopy"
@@ -4524,7 +4657,7 @@
     "target": "window.FoxyWallet._cashuIdAnyHeard(ids)",
     "behaviour": "The ANY WALLET requests (8-hex ids, comma-separated) whose REQs every relay has answered to their end, or failed: the page marks them asked today, so the next asking is by their schedule. Only now: a listen put away before this asks them again. Android (Foxy ID): CashuIdBridge, once the ANY WALLET inbox has ended or failed at every relay it opened.",
     "pageRef": [
-      "Web/foxy-wallet.js:45818@_cashuIdAnyHeard"
+      "Web/foxy-wallet.js:47964@_cashuIdAnyHeard"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+CashuID.swift:165-169@_cashuIdAnyHeard"
@@ -4554,11 +4687,11 @@
     "behaviour": "One batch of the page's writes for the native store: ops is [[key, value or null], ...] in the order the page made them, gen the page load's number and seq the batch's, from 1. Taken only as the next batch of the current page (an older page's is ignored, one out of order breaks the store for that page), checked for shape on the main thread, then committed on the store's own thread as one transaction (webstore/StoreLink, StoreWriter). Free and never held behind a gated action. Served only while the store is awake for a page that asks for .store.js; the pinned page never posts it, and with no store it is dropped unanswered.",
     "timing": "At the end of each run of the page's script, or at once before a gated action is posted, so the cut falls exactly at the send.",
     "pageRef": [
-      "Web/foxy-store.js:191@action: 'storePut'"
+      "Web/foxy-store.js:185@action: 'storePut'"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:535@\"storePut\"",
-      "Foxy/Bridge/FoxyBridge+Store.swift:21@handleStorePut"
+      "Foxy/Bridge/FoxyBridge.swift:540@\"storePut\"",
+      "Foxy/Bridge/FoxyBridge+Store.swift:20@handleStorePut"
     ]
   },
   {
@@ -4581,10 +4714,10 @@
     },
     "behaviour": "Every batch of page gen up to seq is on disk (cumulative). The page releases what waited for it (settled()). Native runs the gated actions held for those batches.",
     "pageRef": [
-      "Web/foxy-store.js:453@_durable"
+      "Web/foxy-store.js:348@_durable"
     ],
     "iosRef": [
-      "Foxy/WebStore/StoreGate.swift:430@FoxyStore._durable"
+      "Foxy/WebStore/StoreGate.swift:369@FoxyStore._durable"
     ]
   },
   {
@@ -4607,10 +4740,10 @@
     },
     "behaviour": "Modes 2 and 3: a commit cannot land (no room, an error that may pass, 10 s with no commit), or one has landed again. While stalled every gated action is refused before sending. The same word is left on window.__foxyStoreStall.",
     "pageRef": [
-      "Web/foxy-store.js:454@_stalled"
+      "Web/foxy-store.js:349@_stalled"
     ],
     "iosRef": [
-      "Foxy/WebStore/StoreGate.swift:446@FoxyStore._stalled"
+      "Foxy/WebStore/StoreGate.swift:385@FoxyStore._stalled"
     ]
   },
   {
@@ -4633,10 +4766,10 @@
     },
     "behaviour": "Modes 2 and 3: the store takes no more batches of this page (a batch out of order or past a ceiling, a damaged file); every gated action is refused and the page is loaded again from the file. Mode 1: the copy to the file stopped for this session, and the wallet runs on as before.",
     "pageRef": [
-      "Web/foxy-store.js:455@_down"
+      "Web/foxy-store.js:350@_down"
     ],
     "iosRef": [
-      "Foxy/WebStore/StoreGate.swift:482@FoxyStore._down"
+      "Foxy/WebStore/StoreGate.swift:413@FoxyStore._down"
     ]
   },
   {
@@ -4657,12 +4790,12 @@
         "line": "string"
       }
     },
-    "behaviour": "A row of the launch's report (JSON text with no value and no whole key name), for the storage line: mode 1's comparison lands after the page loaded.",
+    "behaviour": "A row of the launch's report (JSON text with no value and no whole key name). The page still takes it, but from Build 27 (the file alone) iOS pushes none, and neither does Android: no launch step lands after the page has loaded.",
     "pageRef": [
-      "Web/foxy-store.js:452@_report"
+      "Web/foxy-store.js:347@_report"
     ],
     "iosRef": [
-      "Foxy/WebStore/StoreLaunch.swift:1097@FoxyStore._report"
+      "Web/foxy-store.js:347@_report"
     ]
   },
   {
@@ -4685,10 +4818,10 @@
     },
     "behaviour": "A document-start script added before each load of the page while the store is awake: the mode (1, 2 or 3) and the load's gen. Absent, the page object is plain localStorage.",
     "pageRef": [
-      "Web/foxy-store.js:94@__foxyStoreMode"
+      "Web/foxy-store.js:74@__foxyStoreMode"
     ],
     "iosRef": [
-      "Foxy/WebStore/StoreStages.swift:767@window.__foxyStoreMode="
+      "Foxy/WebStore/StoreStages.swift:271@window.__foxyStoreMode="
     ]
   },
   {
@@ -4716,10 +4849,10 @@
     },
     "behaviour": "The body of .store.js, served once per load from memory (pure ASCII, every other code unit escaped). data, the rows of the file, only in modes 2 and 3; a second request in one load, or one with no store, is refused.",
     "pageRef": [
-      "Web/foxy-store.js:95@__foxyStore"
+      "Web/foxy-store.js:75@__foxyStore"
     ],
     "iosRef": [
-      "Foxy/WebStore/StoreStages.swift:742@window.__foxyStore="
+      "Foxy/WebStore/StoreStages.swift:246@window.__foxyStore="
     ]
   },
   {
@@ -4742,10 +4875,10 @@
     },
     "behaviour": "The stall word of _stalled, left on the window for a page whose store object has not run yet.",
     "pageRef": [
-      "Web/foxy-store.js:163@__foxyStoreStall"
+      "Web/foxy-store.js:160@__foxyStoreStall"
     ],
     "iosRef": [
-      "Foxy/WebStore/StoreGate.swift:446@window.__foxyStoreStall"
+      "Foxy/WebStore/StoreGate.swift:385@window.__foxyStoreStall"
     ]
   }
 ]

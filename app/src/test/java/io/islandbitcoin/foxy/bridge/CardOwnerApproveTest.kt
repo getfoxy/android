@@ -115,8 +115,8 @@ class CardOwnerApproveTest {
         ask("cardBegin", mapOf("text" to "Hold the card"))
         val card = cards.last()
         card.connect()
-        card.answer = { byteArrayOf(0x01, 0x19, 0x90.toByte(), 0x00) }
-        ask("cardSend", mapOf("apdu" to "00a404000af0464f5859434152440100"))
+        card.answer = { byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
         card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
         ask("cardSend", mapOf("apdu" to "b010000000"))
         if (day != null) {
@@ -139,30 +139,32 @@ class CardOwnerApproveTest {
         val text = answer.first ?: return false
         @Suppress("UNCHECKED_CAST")
         val sig = (Json.parse(text) as Map<String, Any?>)["sig"] as String
-        return P256.verify(pub, "FoxyCard/$label".toByteArray() + Bytes.fromHex(nonce)!! + Bytes.fromHex(value)!!, Bytes.fromHex(sig)!!)
+        return P256.verify(pub, "CashuCard/$label".toByteArray() + Bytes.fromHex(nonce)!! + Bytes.fromHex(value)!!, Bytes.fromHex(sig)!!)
     }
 
     @Test
     fun theDoorIsServedInP3AndAnswersAsTheContractSays() {
         assertTrue("cardOwnerApprove" in FoxyBridge.P3_ACTIONS)
         assertTrue("cardOwnerApprove" in bridge.handlers)
-        val id = ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("day")))
+        val id = ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("day"), "numbers" to mapOf("day" to 5000), "unit" to "sat"))
         assertEquals(approved, reply(id))
     }
 
     @Test
     fun theQuestionIsThePhonesOwnInIOSsWordsAndTheScreenLockFollowsForTheFourThatAskIt() {
-        ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("tap"), "card" to cardKey))
+        ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 500), "unit" to "usd", "card" to cardKey))
         val limit = host.prompts.single()
         assertEquals("Change this card's limits?", limit.title)
+        // Build 27: each figure with the number it is set to
         assertEquals(
-            "The card whose key begins 79be667e. Its limit on one payment changes to what was just set. The card pays that much without this phone.",
+            "The card whose key begins 79be667e. Its limit on one payment changes to $5. The card pays that much without this phone.",
             limit.message,
         )
         assertEquals("Change", limit.yes)
         assertEquals("Cancel", limit.no)
         assertTrue("the yes is the dangerous choice, as iOS's", limit.destructive)
         assertTrue("a limit asks the dialog alone", host.ownerReasons.isEmpty())
+        now += SeedBridge.CARD_OWNER_PAUSE_MS
         val reasons = mapOf(
             mapOf("label" to "change-pin", "value" to "31323334") to "Change a card's PIN",
             mapOf("label" to "reset", "value" to "") to "Reset a card",
@@ -187,6 +189,9 @@ class CardOwnerApproveTest {
         assertTrue("the screen lock is not asked after a no", host.ownerReasons.isEmpty())
         host.promptAnswer = true
         host.ownerApproves = false
+        // every card question waits out the pause after a no (Build 27)
+        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", mapOf("label" to "change-pin", "value" to "31323334"))))
+        now += SeedBridge.CARD_OWNER_PAUSE_MS
         val lock = ask("cardOwnerApprove", mapOf("label" to "change-pin", "value" to "31323334"))
         assertEquals(declined, reply(lock))
         session()
@@ -210,7 +215,7 @@ class CardOwnerApproveTest {
         host.promptAnswer = null
         val first = ask("cardOwnerApprove", mapOf("label" to "reset", "value" to ""))
         assertNull("still up", reply(first))
-        val second = ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("day")))
+        val second = ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("day"), "numbers" to mapOf("day" to 5000), "unit" to "sat"))
         assertEquals(null to SeedBridge.CARD_OWNER_BUSY, reply(second))
         assertEquals(1, host.prompts.size)
         // the 50 seconds run out
@@ -222,90 +227,7 @@ class CardOwnerApproveTest {
         // and the next question may be asked, once the pause after a no is over
         host.promptAnswer = true
         now += SeedBridge.CARD_OWNER_PAUSE_MS
-        assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("day")))))
-    }
-
-    /**
-     * A card question asked in the dialog alone (a limit, a lift alone) is not asked for ten seconds after any card question
-     * was answered no, or not at all; those that ask the screen lock after the yes are asked as before
-     * (BridgeTests testAQuestionInTheAlertAloneWaitsAndIsNotRepeatedAfterANo, iOS a935dcbb).
-     */
-    @Test
-    fun aQuestionInTheDialogAloneIsNotRepeatedForAMomentAfterANo() {
-        assertEquals(10_000L, SeedBridge.CARD_OWNER_PAUSE_MS)
-        assertEquals(
-            "A change to a card was just turned down. Try again in a moment. Nothing was changed.",
-            SeedBridge.CARD_OWNER_PAUSED,
-        )
-        val limit = mapOf("label" to "set-limit", "figures" to listOf("tap"))
-        val lift = mapOf("label" to "set-limit", "lift" to true)
-        val pin = mapOf("label" to "change-pin", "value" to "31323334")
-        assertEquals(approved, reply(ask("cardOwnerApprove", limit)))
-        // a no: from here a question in the dialog alone waits ten seconds
-        host.promptAnswer = false
-        assertEquals(declined, reply(ask("cardOwnerApprove", limit)))
-        host.promptAnswer = true
-        val asked = host.prompts.size
-        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", limit)))
-        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", lift)))
-        assertEquals("nothing was put up", asked, host.prompts.size)
-        assertEquals("the screen lock after the yes is its own pause", approved, reply(ask("cardOwnerApprove", pin)))
-        now += SeedBridge.CARD_OWNER_PAUSE_MS - 1
-        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", limit)))
-        now += 1
-        assertEquals(approved, reply(ask("cardOwnerApprove", limit)))
-        // a no to the screen lock is a no too
-        host.ownerApproves = false
-        assertEquals(declined, reply(ask("cardOwnerApprove", pin)))
-        host.ownerApproves = true
-        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", limit)))
-        now += SeedBridge.CARD_OWNER_PAUSE_MS
-        // and one never answered (the 50 seconds) as well
-        host.promptAnswer = null
-        val late = ask("cardOwnerApprove", limit)
-        host.later.last().second.run()
-        assertEquals(declined, reply(late))
-        host.promptAnswer = true
-        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", lift)))
-        // a yes that was given starts no pause
-        now += SeedBridge.CARD_OWNER_PAUSE_MS
-        assertEquals(approved, reply(ask("cardOwnerApprove", limit)))
-        assertEquals(approved, reply(ask("cardOwnerApprove", limit)))
-    }
-
-    /** A set-limit that takes a figure off (`off`) is asked in words that say "no limit", and signs only a 0 there. */
-    @Test
-    fun aLimitTakenOffIsSaidAsNoLimitAndSignsOnlyAZeroThere() {
-        val id = ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("tap"), "off" to listOf("tap"), "card" to cardKey))
-        assertEquals(approved, reply(id))
-        assertEquals(
-            "The card whose key begins 79be667e. Its limit on one payment is taken off: no limit, so the card pays any amount there without this phone.",
-            host.prompts.last().message,
-        )
-        // the card says its limits: 1000 a day, 200 on one payment, 50 without a PIN
-        fun limits(card: Card) {
-            val info = ByteArray(51)
-            info[0] = 1
-            info[1] = 23
-            info[6] = 15
-            info[16] = 1
-            byteArrayOf(0, 0, 0x03, 0xe8.toByte()).copyInto(info, 12)
-            byteArrayOf(0, 0, 0, 0xc8.toByte()).copyInto(info, 30)
-            byteArrayOf(0, 0, 0, 0x32).copyInto(info, 34)
-            card.answer = { info + byteArrayOf(0x90.toByte(), 0x00) }
-            ask("cardSend", mapOf("apdu" to "b001030000"))
-        }
-        limits(session())
-        val some = "000003e8" + "000001f4" + "00000032" + "00017b08"
-        val none = "000003e8" + "00000000" + "00000032" + "00017b08"
-        assertEquals("a limit where none was chosen", declined, sign("set-limit", some))
-        assertTrue("no limit, as chosen", verifies(sign("set-limit", none), "set-limit", none))
-        // and a yes to a limit is no yes to none
-        ask("cardEnd")
-        assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("tap"), "card" to cardKey))))
-        limits(session())
-        assertEquals(declined, sign("set-limit", none))
-        assertTrue(verifies(sign("set-limit", some), "set-limit", some))
+        assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("day"), "numbers" to mapOf("day" to 5000), "unit" to "sat"))))
     }
 
     @Test
@@ -355,8 +277,8 @@ class CardOwnerApproveTest {
         ask("cardOwnerApprove", mapOf("label" to "reset", "value" to ""))
         ask("cardBegin", mapOf("text" to "Hold the card"))
         cards.last().connect()
-        cards.last().answer = { byteArrayOf(0x01, 0x19, 0x90.toByte(), 0x00) }
-        ask("cardSend", mapOf("apdu" to "00a404000af0464f5859434152440100"))
+        cards.last().answer = { byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
         assertEquals("no key said in this session", declined, sign("reset", ""))
         cards.last().answer = { byteArrayOf(0x03) + ByteArray(32) { 0x22 } + byteArrayOf(0x90.toByte(), 0x00) }
         ask("cardSend", mapOf("apdu" to "b010000000"))
@@ -367,25 +289,11 @@ class CardOwnerApproveTest {
         ask("cardAgain", mapOf("text" to "Again"))
         cards.last().connect()
         assertEquals(declined, sign("reset", ""))
-        cards.last().answer = { byteArrayOf(0x01, 0x19, 0x90.toByte(), 0x00) }
-        ask("cardSend", mapOf("apdu" to "00a404000af0464f5859434152440100"))
+        cards.last().answer = { byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
         cards.last().answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
         ask("cardSend", mapOf("apdu" to "b010000000"))
         assertTrue(verifies(sign("reset", ""), "reset", ""))
-    }
-
-    @Test
-    fun aWithdrawalsLiftIsSignedAndPutBackThroughTheBridge() {
-        assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "set-limit", "lift" to true, "card" to cardKey))))
-        assertEquals("Lift this card's limit?", host.prompts.single().title)
-        session(day = 1000)
-        val lift = "00000000" + "00000000" + "00000000" + "00017ae8"
-        // the card said no limit on one payment or allowance (0): a lift is the day's to 0, the rest as the card said
-        assertTrue(verifies(sign("set-limit", lift), "set-limit", lift))
-        assertTrue("what it was is kept on the phone", kept.files.containsKey(CardKept.LIFTS))
-        val back = "000003e8" + "00000000" + "00000000" + "00017ae8"
-        assertEquals("not other figures", declined, sign("set-limit", "000007d0" + "00000000" + "00000000" + "00017ae8"))
-        assertTrue(verifies(sign("set-limit", back), "set-limit", back))
     }
 
     @Test
@@ -474,8 +382,9 @@ class CardOwnerApproveTest {
 
     @Test
     fun aCardQuestionsYesTakesNoTapAtOnce() {
-        ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("day")))
-        assertEquals(Prompt.ARM_AFTER_MS, host.prompts.single().armAfterMs)
+        ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("day"), "numbers" to mapOf("day" to 5000), "unit" to "sat"))
+        assertEquals(CardOwner.ARM_MS, host.prompts.single().armAfterMs)
+        assertEquals(Prompt.ARM_AFTER_MS, CardOwner.ARM_MS)
         assertEquals(600L, Prompt.ARM_AFTER_MS)
         // the dialog's own words are unchanged by it
         assertEquals("Change this card's limits?", host.prompts.single().title)
@@ -500,40 +409,13 @@ class CardOwnerApproveTest {
     }
 
     @Test
-    fun theAnswersOfProtocolTwosAppletAreNotReadAndSignNothing() {
-        ask("cardOwnerApprove", mapOf("label" to "reset", "value" to "", "card" to cardKey))
-        ask("cardBegin", mapOf("text" to "Hold the card"))
-        val card = cards.last()
-        card.connect()
-        card.answer = { byteArrayOf(0x90.toByte(), 0x00) }
-        // CASHUCARD chosen: F0 "CASHUCARD" 01
-        ask("cardSend", mapOf("apdu" to "00a404000b" + CardGate.hex(CardGate.CASHU_APPLET) + "00"))
-        card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
-        ask("cardSend", mapOf("apdu" to "b010000000"))
-        // an answer laid out as a 1.x card's with no owner (byte 16 = 0) would sign any limit unasked, were it read
-        val unowned = ByteArray(51).also { it[0] = 1; it[1] = 23; it[6] = 15 }
-        card.answer = { unowned + byteArrayOf(0x90.toByte(), 0x00) }
-        ask("cardSend", mapOf("apdu" to "b001030000"))
-        assertEquals("no limit signed unasked", declined, sign("set-limit", "000003e8" + "00000000" + "00000000" + "00017ae8"))
-        assertEquals("nor against the keeper's yes", declined, sign("reset", ""))
-        assertTrue("a load signs as it always has", verifies(sign("load", ""), "load", ""))
-        // Foxy's 1.x applet chosen in the same tap: its answers are read, and the yes is good
-        card.answer = { byteArrayOf(0x01, 0x19, 0x90.toByte(), 0x00) }
-        ask("cardSend", mapOf("apdu" to "00a404000af0464f5859434152440100"))
-        assertEquals("the key 2.0's applet said was never read", declined, sign("reset", ""))
-        card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
-        ask("cardSend", mapOf("apdu" to "b010000000"))
-        assertTrue(verifies(sign("reset", ""), "reset", ""))
-    }
-
-    @Test
     fun answersFromBeforeACardAgainAreNotRead() {
         ask("cardOwnerApprove", mapOf("label" to "reset", "value" to "", "card" to cardKey))
         ask("cardBegin", mapOf("text" to "Hold the card"))
         val card = cards.last()
         card.connect()
-        card.answer = { byteArrayOf(0x01, 0x19, 0x90.toByte(), 0x00) }
-        ask("cardSend", mapOf("apdu" to "00a404000af0464f5859434152440100"))
+        card.answer = { byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
         // the card's key is asked for, and its answer comes only after the page looked for a card again
         card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
         card.hold = true
@@ -542,11 +424,169 @@ class CardOwnerApproveTest {
         card.connect()
         card.hold = false
         card.held.single()()
-        card.answer = { byteArrayOf(0x01, 0x19, 0x90.toByte(), 0x00) }
-        ask("cardSend", mapOf("apdu" to "00a404000af0464f5859434152440100"))
+        card.answer = { byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
         assertEquals("the key came after the look moved on: not this card's", declined, sign("reset", ""))
         card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
         ask("cardSend", mapOf("apdu" to "b010000000"))
         assertTrue("said again in this look, it is", verifies(sign("reset", ""), "reset", ""))
+    }
+
+    /**
+     * Every card question, a limit, a lift, a PIN, a new owner, a record, a reset and a let-go of change alike, is refused for ten
+     * seconds after any card question was answered no, or not at all (BridgeTests testEveryCardQuestionWaitsAndIsNotRepeatedAfterANo,
+     * iOS Build 27).
+     */
+    @Test
+    fun everyCardQuestionIsNotRepeatedForAMomentAfterANo() {
+        assertEquals(10_000L, SeedBridge.CARD_OWNER_PAUSE_MS)
+        assertEquals("A change to a card was just turned down. Try again in a moment. Nothing was changed.", SeedBridge.CARD_OWNER_PAUSED)
+        val asked = listOf(
+            mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 500), "unit" to "usd"),
+            mapOf("label" to "set-limit", "lift" to true),
+            mapOf("label" to "set-limit", "rate" to 2000),
+            mapOf("label" to "change-pin", "value" to "31323334"),
+            mapOf("label" to "set-owner", "value" to "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"),
+            mapOf("label" to "set-card", "mint" to "https://mint.example.com"),
+            mapOf("label" to "reset", "value" to ""),
+            mapOf("label" to "reset", "value" to "03"),
+        )
+        for (body in asked) assertEquals("$body", approved, reply(ask("cardOwnerApprove", body)))
+        host.promptAnswer = false
+        assertEquals(declined, reply(ask("cardOwnerApprove", asked[0])))
+        host.promptAnswer = true
+        val before = host.prompts.size
+        for (body in asked) assertEquals("$body", null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", body)))
+        assertEquals("nothing was put up", before, host.prompts.size)
+        now += SeedBridge.CARD_OWNER_PAUSE_MS - 1
+        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", asked[3])))
+        now += 1
+        for (body in asked) assertEquals("$body", approved, reply(ask("cardOwnerApprove", body)))
+        // a no to the screen lock is a no too, and one never answered as well
+        host.ownerApproves = false
+        assertEquals(declined, reply(ask("cardOwnerApprove", asked[3])))
+        host.ownerApproves = true
+        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", asked[0])))
+        now += SeedBridge.CARD_OWNER_PAUSE_MS
+        host.promptAnswer = null
+        val late = ask("cardOwnerApprove", asked[0])
+        host.later.last().second.run()
+        assertEquals(declined, reply(late))
+        host.promptAnswer = true
+        assertEquals(null to SeedBridge.CARD_OWNER_PAUSED, reply(ask("cardOwnerApprove", asked[6])))
+    }
+
+    /** What a card of 2.3 says to its owner in a tap, as the page reads it: the grant (6200), its limits and rate, its record (dollars). */
+    private fun ownerSaid(card: Card, day: Long, tap: Long, noPin: Long, rate: Long = 97_000, unit: Int = 1) {
+        card.answer = { byteArrayOf(0x62, 0x00) }
+        ask("cardSend", mapOf("apdu" to "b045000003300100"))
+        val info = ByteArray(59)
+        info[0] = 2
+        info[1] = 3
+        info[6] = 0xFF.toByte()
+        info[16] = 1
+        for ((at, n) in listOf(12 to day, 30 to tap, 34 to noPin, 44 to rate)) {
+            byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte()).copyInto(info, at)
+        }
+        card.answer = { info + byteArrayOf(0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "b001040000"))
+        val mint = "https://mint.example.com".toByteArray()
+        val record = ByteArray(106).also { it[2] = unit.toByte(); it[105] = mint.size.toByte() }
+        card.answer = { record + mint + byteArrayOf(0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "b016000000"))
+    }
+
+    /** A set-limit that takes a figure off (`off`) is asked in words that say "no limit", and signs only a 0 there (Build 27: and only the number shown). */
+    @Test
+    fun aLimitTakenOffIsSaidAsNoLimitAndSignsOnlyAZeroThere() {
+        val id = ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 0), "unit" to "usd", "off" to listOf("tap"), "card" to cardKey))
+        assertEquals(approved, reply(id))
+        assertEquals(
+            "The card whose key begins 79be667e. Its limit on one payment is taken off: no limit, so the card pays any amount there without this phone.",
+            host.prompts.last().message,
+        )
+        ownerSaid(session(), 1000, 200, 50)
+        val some = "000003e8" + "000001f4" + "00000032" + "07" + "00017b08"
+        val none = "000003e8" + "00000000" + "00000032" + "07" + "00017b08"
+        assertEquals("a limit where none was chosen", declined, sign("set-limit", some))
+        assertTrue("no limit, as chosen", verifies(sign("set-limit", none), "set-limit", none))
+        // and a yes to a limit is no yes to none, nor to another number
+        ask("cardEnd")
+        assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 500), "unit" to "usd", "card" to cardKey))))
+        ownerSaid(session(), 1000, 200, 50)
+        assertEquals(declined, sign("set-limit", none))
+        assertEquals("another number than the one shown", declined, sign("set-limit", "000003e8" + "000001f5" + "00000032" + "07" + "00017b08"))
+        assertTrue(verifies(sign("set-limit", some), "set-limit", some))
+    }
+
+    /** A withdrawal's lift, signed and put back as the card said it, through the bridge (a card that said no rate: the short form). */
+    @Test
+    fun aWithdrawalsLiftIsSignedAndPutBackThroughTheBridge() {
+        assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "set-limit", "lift" to true, "card" to cardKey))))
+        assertEquals("Lift this card's limit?", host.prompts.single().title)
+        session(day = 1000)
+        val lift = "00000000" + "00000000" + "00000000"
+        assertTrue(verifies(sign("set-limit", lift), "set-limit", lift))
+        assertTrue("what it was is kept on the phone", kept.files.containsKey(CardKept.LIFTS))
+        val back = "000003e8" + "00000000" + "00000000"
+        assertEquals("not other figures", declined, sign("set-limit", "000007d0" + "00000000" + "00000000"))
+        assertEquals("nor with a rate the card never said", declined, sign("set-limit", back + "07" + "00017b08"))
+        assertTrue(verifies(sign("set-limit", back), "set-limit", back))
+    }
+
+    /**
+     * Build 27: a card is chosen only when it answers 02 03 or later; one that answers anything else is carried nothing more, so
+     * nothing it would say reaches the owner key's rule. A card of 2.3 is read, its owner's grant included (6200).
+     */
+    @Test
+    fun aCardThatIsNotOf23IsCarriedNothingAndSignsNothing() {
+        ask("cardOwnerApprove", mapOf("label" to "reset", "value" to "", "card" to cardKey))
+        ask("cardBegin", mapOf("text" to "Hold the card"))
+        val card = cards.last()
+        card.connect()
+        card.answer = { byteArrayOf(0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "00a404000b" + CardGate.hex(CardGate.CASHU_APPLET) + "00"))
+        card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
+        assertEquals(null to CardBridge.NOT_FOXYS, reply(ask("cardSend", mapOf("apdu" to "b010000000"))))
+        assertEquals("no key read: nothing signed", declined, sign("reset", ""))
+        assertTrue("a load signs as it always has", verifies(sign("load", ""), "load", ""))
+        card.answer = { byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
+        card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "b010000000"))
+        assertTrue(verifies(sign("reset", ""), "reset", ""))
+    }
+
+    /** Build 27: REFRESH signs unasked for the card held that said it has an owner, and for no other. */
+    @Test
+    fun aRefreshSignsForTheCardHeldThatHasAnOwner() {
+        val header = "11".repeat(80)
+        session()
+        assertEquals("the card said nothing of its owner", declined, sign("refresh", header))
+        ownerSaid(cards.last(), 1000, 200, 50)
+        assertTrue(verifies(sign("refresh", header), "refresh", header))
+        assertTrue(verifies(sign("refresh", header + "01"), "refresh", header + "01"))
+        assertEquals(null to "bad request", sign("refresh", "11".repeat(79)))
+        assertEquals(null to "bad request", reply(ask("cardOwnerApprove", mapOf("label" to "refresh", "value" to header))))
+    }
+
+    /**
+     * Build 27, cardOwnerC: the envelope and the check of a c only for the card held, as it gave its key in this tap
+     * (NativeSeedBridge.swift `handleCardOwnerC`), refused "bad request" before the seed is read; the c of an n with no card.
+     */
+    @Test
+    fun aCardsCIsWorkedOutOnlyForTheCardHeldButTheCOfAnNNeedsNone() {
+        val c1 = Bytes.hex(io.islandbitcoin.foxy.keychain.CardOwnerC.ownerC(io.islandbitcoin.foxy.keychain.CardOwnerC.ownerS(NUT13.seed(words), Bytes.fromHex(cardKey)!!), 1))
+        assertEquals("no card held", null to "bad request", reply(ask("cardOwnerC", mapOf("key" to cardKey, "c" to c1))))
+        assertEquals(0, reads)
+        assertEquals("""{"c":"$c1"}""" to null, reply(ask("cardOwnerC", mapOf("key" to cardKey, "n" to 1))))
+        session()
+        assertEquals("""{"n":1}""" to null, reply(ask("cardOwnerC", mapOf("key" to cardKey, "c" to c1))))
+        val other = "03" + "11".repeat(32)
+        val readsBefore = reads
+        assertEquals("another card than the one held", null to "bad request", reply(ask("cardOwnerC", mapOf("key" to other, "c" to c1))))
+        assertEquals(readsBefore, reads)
+        assertEquals("a PIN key the card did not sign", null to "bad request",
+            reply(ask("cardOwnerC", mapOf("key" to cardKey, "pinKey" to other, "pinSig" to "00".repeat(64)))))
     }
 }

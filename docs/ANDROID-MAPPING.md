@@ -152,7 +152,7 @@ and against a P3 host.
 | `Foxy/Bridge/PasteHost.swift` `PasteAffordance` | the paste control placed only over one of the page's own paste buttons, asked in an isolated script world | `web/PasteButton.kt` keeps iOS's Build 15 rectangle checks |
 | `Foxy/Nostr/NostrDelivery.swift` | answers at the first relay that takes a payment | the three fallbacks are Android's too since this re-pin; it still waits for every relay |
 | `Foxy/Network/OnionInbox.swift` `InboxPlaces` | 32 connections at most, 5 s for a request line, the oldest silent one let go | Android's own limit |
-| `Foxy/WebStore/WebStore.swift`, `WebSchemeHandler.swift`; `FoxyWebView.swift` (`openStore`, `checkStore`) | the page served at `foxy-app://wallet/index.html` and its store checked before it runs | the origin move is not needed; the native store that came after it is built and wired in `webstore/`, asleep for the pinned page ("Storage" below) |
+| `Foxy/WebStore/WebStore.swift`, `WebSchemeHandler.swift`; `FoxyWebView.swift` (`openStore`, `checkStore`) | the page served at `foxy-app://wallet/index.html` and its store checked before it runs | the origin move is not needed; the native store that came after it is built and wired in `webstore/`, awake and native-only from Build 27 ("Storage" below) |
 | `Foxy/FoxyWebView.swift` `keyboardMoving` | how much of the page the keyboard covers (`__foxyKeyboard`), because iOS's web view is not resized for it | the activity is `adjustResize`; whether the page also needs the push is open |
 | `Foxy/FoxyWebView.swift` (`-FoxyRequestIdHosts`, `-FoxyFirstDepth`), `Foxy/Keychain/RetiredKeys.swift`, the install marker written before anything is removed | debug launch arguments; three keys of a dropped feature removed; a reinstall check that never removes a seed on a full disk | nothing: Android's debug builds have no such arguments, never had the dropped feature's keys, and need no install marker (the Keystore and app data go with the app) |
 | `Foxy/Network/OrbotLink.swift` | an Orbot key from the clipboard held until Orbot confirms it | LATER, as all of Orbot |
@@ -180,20 +180,26 @@ in `webstore/`: the file `noBackupFilesDir/FoxyStore/wallet.sqlite` on the
 platform's own SQLite, its three stages behind `StoreStages.BUILD` (1, as iOS
 ships), the launch's decisions, the gate on the bridge, and the stop screen.
 
-- **Asleep in this build.** The store wakes only for a page whose
-  `index.html` loads `.store.js` (`BuildConfig.PAGE_ASKS_STORE`, decided once
-  from the page that ships), and only in a build that wakes it
-  (`StoreHost.WAKES`). The pinned page asks; this build does not wake it, so
-  there is no check page, no `.store.js` (the asset loader answers it 404), no
-  thread, no file, no note and no new log line. The page's store object then
-  runs as plain localStorage, and the money stays in the WebView's localStorage
-  as on every earlier Android build (`StoreAsleepTest`;
-  `conformance/test/store-asleep.test.js`, which also starts the pinned page over
-  a wallet the Build 26 page funded). The store wakes with the native-only
-  design, a bring-in that checks each piece with the mint, once that has passed
-  on an iPhone: an Android phone cannot go back to an older build, so none is
-  moved before then. Even woken, this build's stage (`StoreStages.BUILD = 1`)
-  only copies: the WebView's store stays the truth.
+- **Awake and native-only from Build 27.** The page of ca41d6c9 cannot run
+  without its store: with the app's bridge and no store given, its store
+  object refuses to start. So this build wakes the store (`StoreHost.WAKES`)
+  for the page that asks (`BuildConfig.PAGE_ASKS_STORE`), and its launch is
+  native-only (`StoreStages.NATIVE_ONLY`, `StoreLaunch.afterCheckNative`,
+  `StoreStages.decideNativeOnly`): mode 3, the file the wallet's only store.
+  On the first launch the WebView's old store, read by the export script in
+  the check page, is brought into the new file whole, in the one write that
+  makes it the wallet (`reached` 3, `broughtFrom` its print), and is never
+  written again. iOS instead stops when an older version's store holds money and
+  checks leftovers with each mint; Android's keeper chose an automatic bring-in,
+  never a stop (2026-11-12). A launch that must bring the old store in and
+  cannot read it waits and, the third time, says it cannot open: never an empty
+  file over money. Words an older install kept in the page stop the bring-in.
+  An old store written after the bring-in, holding money, stops the launch
+  (`twoWallets`): an older build ran on the phone since. The staged rules
+  (`StoreStages.decide`, modes 1 and 2) are kept for their tests and run on no
+  launch (`StoreNativeOnlyTest`, `StoreAwakeTest`;
+  `conformance/test/store-native.test.js`, which also starts the pinned page over
+  the file the bring-in makes from a wallet the Build 26 page funded).
 - **The launch** (`webstore/StoreHost.kt`, iOS `FoxyWebView.swift` `openStore`).
   A blank check page is loaded first, at the wallet's own address (the one
   URL a WebView of Foxy's ever loads), answered from memory instead of the
@@ -246,6 +252,18 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
   for that mode folds the log into the file first, so nothing committed is
   lost, and ours then win. `SqliteDiskTest` asserts the three after open and
   after a reopen.
+
+## Build 27 (iOS ca41d6c9): the Cashu Card 2.3 and the file alone
+
+| iOS | Android | State |
+|---|---|---|
+| `CardOwner` in `NUT13.swift`: "CashuCard/owner", "CashuCard/" + label; refresh; set-limit's 13/17/18 bytes; set-owner with its anchor and c check; a yes's numbers, unit and rate; `held`, pegs, `rateKept`, `settingsKept` | `keychain/CardOwner.kt` | ported rule for rule; `CardOwnerLimitsTest`, `CardOwnerTest`, `CardOwnerApprovalTest` |
+| `CardOwnerC.swift`, `SeedActions.cardOwnerC`, `handleCardOwnerC` | `keychain/CardOwnerC.kt`, `SeedActions.cardOwnerC`, `SeedBridge.cardOwnerC` | ported; held to the card program's vector (`CardOwnerCTest`) |
+| `CardSecrets.swift` (keychain, this device only) | `bridge/CardSecrets.kt`, a sealed file per card in noBackupFilesDir under its own Keystore key | ported; the sealed file itself unproven off a phone |
+| `cardSaw`: 6200 grant, the rate, the owner, the budget and switch, SET_LIMIT_PIN pegs, a reset lets the set-up and peg go; `CardPegs` | `bridge/CardOwnerGate.kt` (`foxy.card.pegs.json`) | ported (`CardOwnerGateTest`) |
+| `CardGate.swift`: CASHUCARD alone, `chosen` (02 03 and later), 36 instructions, KEYSET_KEYS batches, `endMarks` | `flashcard/CardGate.kt`, `bridge/CardBridge.kt` | ported; the radio unproven |
+| `armAfter`, `pausedAfterNo`: every card question | `SeedBridge.cardOwnerApprove` | ported |
+| `StoreLaunch.swift` native-only, the old store read from its files, leftovers checked with mints | `webstore/StoreLaunch.kt` `afterCheckNative`, `StoreStages.decideNativeOnly` | Android's own: the WebView's store is read in the check page and brought in whole (see "Differences") |
 
 ## Decisions still open for the architect
 
@@ -324,7 +342,7 @@ closed on Android by construction, not by a later fix:
    is the JS core's, and it is **already fixed at 5581c96** (and still at 8df0bb1): `payLnurl`
    refuses an invoice whose amount is not exactly the one asked, to the
    millisat, and one whose description hash does not match the metadata
-   (`Web/foxy-wallet.js:34742-34767`; iOS REVIEW.md row 64, `tests/run.js`).
+   (`Web/foxy-wallet.js:36864-36889`; iOS REVIEW.md row 64, `tests/run.js`).
    Android ships that code byte for byte (`tools/verify-core.sh`).
 3. **A failed Tor check left traffic flowing.** Android: there is no page-side
    switch to forget; `Route.available` is false unless Tor is running or the
@@ -333,8 +351,8 @@ closed on Android by construction, not by a later fix:
    falls back to direct. Conformance proves the page asks for nothing that
    needs a route while Tor is connecting or failed (`flows-p1-p2.test.js`).
 4. **Background pollers and the NUT-17 socket were not gated.** At 5581c96 (and 8df0bb1) the
-   page opens no socket (`Web/foxy-wallet.js:32718`) and its sweeps check
-   `routeOpen()` first (`Web/foxy-wallet.js:33025`); and native refuses every
+   page opens no socket (`Web/foxy-wallet.js:34837`) and its sweeps check
+   `routeOpen()` first (`Web/foxy-wallet.js:35144`); and native refuses every
    request without a route, shuts the door while the app is put away, and runs
    no background job. Android adds no `WorkManager`, alarm or foreground service.
 5. **Native price, chart and Tor-check requests had no tunnel precondition.**

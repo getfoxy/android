@@ -1,7 +1,7 @@
 # Test fixtures from the iOS app
 
 Copied unchanged from getfoxy/iOS at `5581c963dd29b28ebec547473ada532873d49a77`,
-`tests/fixtures/`; the same bytes at `a935dcbb6e2b8fc93639dd4522b212c6d7fbdb02`,
+`tests/fixtures/`; the same bytes at `ca41d6c9d25e306dc553a4861b3e0c4d5cd17fc8`,
 the commit in `core/PIN` (and at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806` and
 `e35eacf7f9941f9a00b611d0a580d08d6defb426` before it), except where a row names its own commit:
 
@@ -9,9 +9,9 @@ the commit in `core/PIN` (and at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806` and
 |---|---|---|
 | `nut13-vectors.json` | the NUT-13 spec's vectors (cashubtc/nuts tests/13-tests.md) | by hand from the spec |
 | `nut13-cross.json` | the bundled cashu-ts's own secrets and blinding factors for random mnemonics, both keyset versions, counters at the edges | `tools/gen-nut13-cross.js` |
-| `card-owner-vectors.json` (sha256 `26f196d4…7a0e99fd`, copied at `8df0bb19992cceda44d04e947bce211e1415975e`) | a Foxy card's owner key for three seeds and cards (scalar, public key), a signature by it for each of the six labels, and the reduction mod P-256's n at its edges, all worked out with Node's own crypto | `tools/gen-card-owner-vectors.js` |
+| `card-owner-vectors.json` (sha256 `597b0256…0034923cb22`, copied at `ca41d6c9d25e306dc553a4861b3e0c4d5cd17fc8`) | a Cashu Card's owner key for three seeds and cards (scalar, public key, under "CashuCard/owner"), a signature by it for each of the seven labels, and the reduction mod P-256's n at its edges, all worked out with Node's own crypto | `tools/gen-card-owner-vectors.js` |
 | `animated-qr.json` (sha256 `2e281d15…fe752c9`) | animated QR frames (UR `ur:bytes`, fountain-coded) for six tokens, the fragments 289 mixed frames hold, and two CRC-32s, all made by `@gandlaf21/bc-ur` 1.1.12, the library cashu.me draws its animated codes with | `tests/fixtures/animated-qr-generate.js` |
-| `card-gate-flows.json` (sha256 `8796f238…cbe73dd04`, copied at `a935dcbb6e2b8fc93639dd4522b212c6d7fbdb02`) | the page's own card taps, step by step: every yes the page asked for (`cardOwnerApprove`), every card session, the card's answers the owner key's rule reads (its key, its limits, its record, the owner's grant) and every owner's signature asked, with whether iOS's rule signs it; fourteen flows (WITHDRAW, RENEW, SWAP, RESET, TRANSFER and the rest, and ATTACKS) | the node suites run with `FOXY_GATE_RECORD` (`tests/flashcard-gate.js`), the rule's model in `tests/harness.js` (`cardGate`) held to the Swift by `FoxyTests/CardGateReplayTests.swift` |
+| `card-gate-flows.json` (sha256 `62938f04…0dec52bd8f`, copied at `ca41d6c9d25e306dc553a4861b3e0c4d5cd17fc8`) | the page's own card taps (a Cashu Card of 2.3 since Build 27), step by step: every yes the page asked for (`cardOwnerApprove`), every card session, the card's answers the owner key's rule reads (its key, its limits, its record, the owner's grant) and every owner's signature asked, with whether iOS's rule signs it; fourteen flows (WITHDRAW, RENEW, SWAP, RESET, TRANSFER and the rest, and ATTACKS) | the node suites run with `FOXY_GATE_RECORD` (`tests/flashcard-gate.js`), the rule's model in `tests/harness.js` (`cardGate`) held to the Swift by `FoxyTests/CardGateReplayTests.swift` |
 | `nip44.vectors.json` (sha256 `269ed0f6…3ce25040`, copied at `8df0bb19992cceda44d04e947bce211e1415975e`) | the NIP-44 reference vectors (paulmillr/nip44 `nip44.vectors.json`, the file and hash NIP-44 itself names): conversation keys, message keys, padding, encrypt/decrypt and the long messages, valid and invalid | paulmillr/nip44's own file, unchanged (its sha256 is the one NIP-44 names) |
 
 `cashu-id-vectors.json` comes from the iOS tree with the Foxy ID build
@@ -23,7 +23,13 @@ several IDs' keys and strings, a one-time key both ways, the payer's tag, a
 payment's base, and the drop and ANY WALLET keys. `CashuIDTest` holds the
 Kotlin to every one, as `FoxyTests/CashuIDTests.swift` does.
 
-One file from the card's own repository, getfoxy/card at
+Two more from the iOS tree at `ca41d6c9d25e306dc553a4861b3e0c4d5cd17fc8` (Build 27), copied unchanged:
+`cashucard-owner-c.json` (sha256 `ca365a3e…6e89d5`), the card program's own vector for the card's c from
+the owner's words (s, the envelope sealed to the PIN key, its check, c at n = 1), held by `CardOwnerCTest`; and
+`cashucard-owner-proofs.json` (sha256 `f91bb22a…59ac9`), the Cashu Card's twenty proofs its applet accepted, held by
+`CardOwnerTest`.
+
+One file from the card's own repository (Foxy's 1.x card, kept for its history; no test reads it since Build 27), getfoxy/card at
 `88840aaea8b2c55ac1b6588d82818dfd2326008e`, `spec/vectors/owner.json`, copied
 unchanged as `card-owner-proofs.json` (sha256 `bfbac2d9…9db099fc`): an owner
 key and nine proofs the card's applet accepted (written by

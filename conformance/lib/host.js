@@ -222,6 +222,7 @@ function makeHost(o) {
     tor_return: { armed: false, asked: false, lastAsked: 0, rebuiltAt: 0, heard: false, restarted: false, times: [], lastNudge: 0 },
     notifications: opts.notifications || 'notDetermined', reminderOn: false,
     exportAnswer: 'saved', cardYes: true,
+    cardSecrets: new Map(),
     tillKeys: new Map(), tillOpen: new Set(), cid: { open: false, copies: false, days: [], any: [] },
   };
   if (!['unsupported', 'allowed', 'off', 'denied'].includes(state.bluetooth)) throw new Error('unknown o.bluetooth: ' + state.bluetooth);
@@ -229,7 +230,9 @@ function makeHost(o) {
   const derive = (keysetId, counter, what) =>
     crypto.createHmac('sha256', SEED).update(keysetId + '|' + counter + '|' + what).digest('hex');
   const OWNER_SEED = CardOwner.seedOf(opts.ownerWords || 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
-  const pubOf = (i) => '02' + crypto.createHmac('sha256', SEED).update('p2pk|' + i).digest('hex');
+  /* a lock key and its private half (Build 27: real secp256k1 points, which a Cashu Card of 2.3 checks a record's refund key is) */
+  const privOf = (i) => crypto.createHmac('sha256', SEED).update('p2pk-priv|' + i).digest();
+  const pubOf = (i) => { const e = crypto.createECDH('secp256k1'); e.setPrivateKey(privOf(i)); return e.getPublicKey('hex', 'compressed'); };
 
   const host = {
     state,
@@ -336,7 +339,7 @@ function makeHost(o) {
       return J({ start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(start + i)) });
     },
     p2pkPubkeys: (m) => J({ start: m.start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(m.start + i)) }),
-    p2pkKey: (m) => J({ index: m.index, privkey: crypto.createHmac('sha256', SEED).update('p2pk-priv|' + m.index).digest('hex'), pubkey: pubOf(m.index) }),
+    p2pkKey: (m) => J({ index: m.index, privkey: privOf(m.index).toString('hex'), pubkey: pubOf(m.index) }),
     seedShow: () => J({ verified: true, delete: false, revealed: true }),
     seedEnter: () => { const c = crypto.randomBytes(16).toString('hex'); state.candidates.add(c); return J({ candidate: c }); },
     seedAdopt: (m) => (state.candidates.has(m.candidate) ? J({ adopted: true }) : NO('unknown candidate')),
@@ -530,6 +533,26 @@ function makeHost(o) {
      * the owner key and signatures from the seed's words, "bad request" for anything but
      * the six labels and their shapes, and the clock signed by the interim time key. */
     cardOwnerKey: (m) => CardOwner.ownerKey(m, state.seed ? OWNER_SEED : null),
+    /* Build 27 (NativeSeedBridge.swift `handleCardOwnerC`; Android: SeedBridge.cardOwnerC, CardOwnerC.kt): a card's c from the
+     * words, the envelope and its check only for the card held, as it gave its key in this tap. */
+    cardOwnerC: (m) => {
+      const key = CardOwner.cardKey(m.key);
+      if (key && m.n === undefined && host.cardGate.seen.key !== key.toString('hex')) return NO('bad request');
+      return CardOwner.ownerCAnswer(m, state.seed ? OWNER_SEED : null);
+    },
+    /* Build 27 (FoxyBridge+Flashcard.swift; Android: bridge/CardSecrets.kt): a card's secrets c, kept on the phone by card. */
+    cardSecretKeep: (m) => {
+      const pt = (v) => typeof v === 'string' && /^0[23][0-9a-f]{64}$/.test(v);
+      if (!pt(m.key) || !(m.refundKey === '' || pt(m.refundKey)) || typeof m.c !== 'string' || !/^[0-9a-f]{64}$/.test(m.c) || /^0+$/.test(m.c)) return NO('bad request');
+      const list = (state.cardSecrets.get(m.key) || []).filter((x) => x.c !== m.c).concat([{ c: m.c, refundKey: m.refundKey }]);
+      if (list.length > 64) return NO('too many secrets kept for that card');
+      state.cardSecrets.set(m.key, list);
+      return J({ kept: true });
+    },
+    cardSecretRead: (m) => {
+      if (typeof m.key !== 'string' || !/^0[23][0-9a-f]{64}$/.test(m.key)) return NO('bad request');
+      return J({ secrets: state.cardSecrets.get(m.key) || [] });
+    },
     /* Build 26 (NativeSeedBridge.swift `handleCardOwnerSign`, SeedActions.swift `cardOwnerSign`; Android since stage 3:
      * SeedBridge.cardOwnerSign, CardOwnerGate.kt): a load signs as it always has; a new owner that is no point on P-256
      * is a bad request; every other label signs only by the owner key's rule (lib/card-gate.js), and a record only
@@ -906,6 +929,34 @@ function makeHost(o) {
       return;
     }
     count(m.action);
+    // the native store's batch (webstore/StoreLink): written to the file, then FoxyStore._durable on a later turn; never
+    // answered. Served whatever the host's phase: from Build 27 the page cannot start without its store.
+    if (m.action === 'storePut') {
+      const p0 = check(entry.payloadSchema, m);
+      if (p0.length) violate('payload', 'storePut: ' + p0.join('; '));
+      if (!host.file) { violate('store', 'a batch posted with no store given'); return; }
+      if (m.gen !== (host.gen || 1)) { violate('store', 'a batch from page ' + m.gen); return; }
+      if (m.seq !== (host.storeSeq || 0) + 1) { violate('store', 'batch ' + m.seq + ' after ' + (host.storeSeq || 0)); return; }
+      host.storeSeq = m.seq;
+      for (const op of m.ops) {
+        if (!Array.isArray(op) || typeof op[0] !== 'string') { violate('store', 'an op that is not [key, value]'); continue; }
+        if (op[1] === null) host.file.delete(op[0]); else host.file.set(op[0], String(op[1]));
+      }
+      const gen = m.gen, seq = m.seq;
+      setTimeout(() => {
+        const w2 = host.window;
+        host.pushes.push('_durable');
+        if (w2 && w2.FoxyStore && typeof w2.FoxyStore._durable === 'function') w2.FoxyStore._durable(gen, seq);
+      }, 0);
+      return;
+    }
+    // the store's stamps on a gated message (w, wg, dl: foxy-store.js `post`), read and taken off by the gate before the
+    // handler sees the message (webstore/StoreLink): each a whole number, wg this page's gen
+    // (a free action is never stamped, and may carry a `w` of its own: pasteStart's width)
+    if ('wg' in m) {
+      if (!Number.isInteger(m.w) || m.wg !== (host.gen || 1) || !(m.dl === undefined || typeof m.dl === 'number')) violate('store', m.action + ': stamps ' + JSON.stringify([m.w, m.wg, m.dl]));
+      delete m.w; delete m.wg; delete m.dl;
+    }
     // 3. the payload
     const p = check(entry.payloadSchema, m);
     if (p.length) violate('payload', m.action + ': ' + p.join('; ') + ' — ' + JSON.stringify(m).slice(0, 200));

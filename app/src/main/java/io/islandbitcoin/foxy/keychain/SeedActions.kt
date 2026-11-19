@@ -383,8 +383,37 @@ object SeedActions {
     }
 
     /**
+     * cardOwnerC {key, pinKey, pinSig} → {"envelope", "check"}, {key, c} → {"n"}, or {key, n} → {"c"}: the card's c from
+     * these words (CardOwnerC.kt; SeedActions.swift `cardOwnerC`, Build 27). The first: s for the card, sealed to its PIN
+     * key (whose signature by the card key was checked before this), and the sixteen bytes a claim ends with; s itself
+     * is never answered. The second: which n from 1 the c the card gave back is, 0 where none. The third: the c of an n
+     * (a phone restored from the words). No counter moves and no window applies.
+     */
+    fun cardOwnerC(request: CardOwnerC.CRequest, env: SeedEnvironment): SeedReply {
+        if (!CardOwner.isCardKey(request.card)) return SeedReply.refuse("bad request")
+        return try {
+            val seed = readSavedSeed(env)
+            val s = CardOwnerC.ownerS(seed, request.card)
+            try {
+                when (request) {
+                    is CardOwnerC.CRequest.Seal -> {
+                        val envelope = CardOwnerC.envelope(s, request.pinKey)
+                        SeedReply.answer(json(mapOf("envelope" to Bytes.hex(envelope), "check" to Bytes.hex(CardOwnerC.cCheck(s)))))
+                    }
+                    is CardOwnerC.CRequest.Find -> SeedReply.answer(json(mapOf("n" to (CardOwnerC.cNumber(s, request.c) ?: 0L))))
+                    is CardOwnerC.CRequest.Derive -> SeedReply.answer(json(mapOf("c" to Bytes.hex(CardOwnerC.ownerC(s, request.n)))))
+                }
+            } finally {
+                Bytes.wipe(s)
+            }
+        } catch (e: Exception) {
+            SeedReply.refuse(problem(e))
+        }
+    }
+
+    /**
      * cardOwnerSign {key, label, nonce, value} → {"sig"}: the owner key's
-     * signature, DER as lowercase hex, over "FoxyCard/" and the label, the nonce
+     * signature, DER as lowercase hex, over "CashuCard/" and the label, the nonce
      * and the value. The label is one of six and the value has the shape that
      * label takes; anything else is refused before the seed is read, so the page
      * cannot have the key sign LOCK_CARD, a time, or anything else it invents.

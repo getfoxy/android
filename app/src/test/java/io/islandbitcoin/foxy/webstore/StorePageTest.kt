@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 /**
  * The bridge against the page that uses the store, by one transcript
  * (fixtures/store-page.json): the exact messages Web/foxy-store.js posts
- * through Android's shim, fed to FoxyBridge with the store awake in mode 2,
+ * through Android's shim, fed to FoxyBridge with the store awake in mode 3 (Build 27),
  * must give exactly the pushes the transcript holds, in order, and the file
  * must hold the writes, a lone surrogate as its code unit. The page's side of
  * the same transcript is conformance/test/store-page.test.js, which runs the
@@ -48,8 +48,8 @@ class StorePageTest {
 
     @Test
     fun whatThePageIsGivenIsByteForByteTheTranscripts() {
-        assertEquals(t["storeJs"], String(StoreScript.make(2, 1, false, emptyList(), given), Charsets.US_ASCII))
-        assertEquals(t["modeScript"], StoreHost.inPage(StoreScript.modeScript(2, 1)))
+        assertEquals(t["storeJs"], String(StoreScript.make(3, 1, false, emptyList(), given), Charsets.US_ASCII))
+        assertEquals(t["modeScript"], StoreHost.inPage(StoreScript.modeScript(3, 1)))
         assertEquals(t["stalled"], StoreLink.stalledScript(1, true))
         assertEquals(t["report"], StoreLink.reportScript(1, "{\"said\":\"stores agree\"}"))
         assertEquals(t["refusal"], StoreGate.REFUSAL)
@@ -69,7 +69,7 @@ class StorePageTest {
         val bridge = FoxyBridge(host, { env }, Executor { it.run() }, isDebug = false)
         val w = StoreWriter(store).also { it.callbacks = Executor { r -> mainThread.execute(r) } }
         try {
-            val link = onMain { StoreLink(StoreGate.Mode.TWO, w, { host.evaluated.add(it) }).also { bridge.store = it } }
+            val link = onMain { StoreLink(StoreGate.Mode.THREE, w, { host.evaluated.add(it) }).also { bridge.store = it } }
             assertEquals(1, onMain { link.newPage() })
             // the page's run of script lands as one group: the writer is held until every message is in
             val held = CountDownLatch(1)

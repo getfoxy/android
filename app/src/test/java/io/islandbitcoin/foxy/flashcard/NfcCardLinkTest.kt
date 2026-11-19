@@ -201,9 +201,9 @@ class NfcCardLinkTest {
         val tag = connected()
         tag.answer = { byteArrayOf(0x01, 0x14, 0x90.toByte(), 0x00) }
         var got: Pair<ByteArray?, CardLinkError?>? = null
-        link.send(CardGate.bytes("00a404000af0464f5859434152440100")!!) { a, w -> got = a to w }
+        link.send(CardGate.bytes("00a404000bf04341534855434152440100")!!) { a, w -> got = a to w }
         main.drain()
-        assertEquals(listOf("00a404000af0464f5859434152440100"), tag.heard)
+        assertEquals(listOf("00a404000bf04341534855434152440100"), tag.heard)
         assertEquals("01149000", CardGate.hex(got!!.first!!))
         assertNull(got!!.second)
     }

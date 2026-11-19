@@ -23,11 +23,10 @@ const pushesSeen = new Set();
 /* Actions no flow posts, each with the reason. Nothing else may be missing. */
 const NOT_EXERCISED = {
   isDebug: 'nothing in the page at the pinned commit asks it (it reads window.FOXY_DEBUG)',
+  seedMigrate: 'Build 27: the words an older install kept in the page (foxy.seed.v1) are never given to a page that runs on the native store (foxy-store.js NEVER_COPIED), and the bring-in stops on them (StoreLaunch "oldWords"); checked statically and by flows-p1-p2 (never asked)',
   counterReserveAt: 'a recovery path (reserving a range the mint said was already signed); checked statically',
   p2pkPubkeys: 'scanning for the index a token in hand is locked to; checked statically',
-  p2pkKey: 'opening ecash locked to this phone; checked statically',
   counterAdvance: 'a restore lifting a counter; checked statically',
-  storePut: 'the native store\'s batch, which only a page that asks for .store.js posts and the pinned page does not; held by the JVM tests against Web/foxy-store.js (StorePageTest)',
 };
 
 test('coverage: every action in the contract was posted by a flow, or is accounted for', (t) => {

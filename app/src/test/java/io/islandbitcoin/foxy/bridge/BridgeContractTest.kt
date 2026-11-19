@@ -108,7 +108,7 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        assertEquals(59, p3.size)
+        assertEquals(62, p3.size)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Foxy ID's doors are P3", p3.containsAll(FOXY_ID))
         assertEquals("the Foxy ID's keys are seed actions, its inboxes CashuIdBridge's", FOXY_ID, SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS)
@@ -195,7 +195,7 @@ class BridgeContractTest {
             "cardOwnerKey" to ""","key":"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"""",
             "cardOwnerSign" to ""","key":"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798","label":"load","nonce":"000102030405060708090a0b0c0d0e0f","value":""""",
             // the card session (ENG-667) on a host that has no card link: a phone that cannot read a card
-            "cardBegin" to ""","text":"Tap behind the phone."""", "cardSend" to ""","apdu":"00a404000af0464f5859434152440100"""",
+            "cardBegin" to ""","text":"Tap behind the phone."""", "cardSend" to ""","apdu":"00a404000bf04341534855434152440100"""",
             "cardSay" to ""","text":"Keep the card there"""", "cardAgain" to ""","text":"Hold the card here again"""",
             "cardEnd" to ""","text":"Done."""",
             // stage 3: the batch with no session; the keeper's yes to a limit (the dialog alone, answered yes); a file with nothing to show the screen on
@@ -220,6 +220,9 @@ class BridgeContractTest {
             "cashuIdSign" to ""","pieces":[{"secret":${Json.quote(LOCKED)},"e":"$POINT"}]""",
             "cashuIdSignUnblinded" to ""","secrets":[${Json.quote(LOCKED)}]""",
             "cashuIdInboxOpen" to ""","ids":[[0,20400]],"any":[]""", "cashuIdCopiesOpen" to ""","since":0""", "cashuIdInboxClose" to "",
+            // Build 27: a card's c from the words (no card held in this tap: "bad request"), and its secrets kept and read
+            "cardOwnerC" to ""","key":"$POINT","n":1""",
+            "cardSecretKeep" to ""","key":"$POINT","refundKey":"","c":"${"11".repeat(32)}"""", "cardSecretRead" to ""","key":"$POINT"""",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
         // and each again with what the page should not send, which must still be a listed answer

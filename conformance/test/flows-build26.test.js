@@ -132,7 +132,8 @@ test('the iOS table (Build 26): the keeper\'s yes before a card is held up, and 
     await fundedWallet(s, 3000);
     // the keeper's yes, in the shapes the screens ask it (cardApprove: 08a-flashcard.js)
     assert.equal(await W.cardApprove({ label: 'change-pin', pin: '1234' }), true);
-    assert.equal(await W.cardApprove({ label: 'set-limit', figures: ['day'] }), true);
+    // (Build 27: each figure with the number it is set to, in the card's unit)
+    assert.equal(await W.cardApprove({ label: 'set-limit', figures: ['day'], numbers: { day: 500 }, unit: 'sat' }), true);
     assert.equal(await W.cardApprove({ label: 'set-limit', lift: true }), true);
     assert.equal(await W.cardApprove({ label: 'reset', lift: true }), true);
     assert.equal(s.host.approvals.length, 4);
@@ -145,7 +146,7 @@ test('the iOS table (Build 26): the keeper\'s yes before a card is held up, and 
     s.host.state.cardYes = true;
     await assert.rejects(askAsPage(s, 'cardOwnerApprove', { label: 'load' }), /^Error: bad request$/, 'load is never asked');
     // a card set up and loaded: its LOADs go as batches (cardSendMany), and what was put on it is what it holds
-    const card = makeCard({ window: s.window, format: 4 });
+    const card = makeCard({ window: s.window });
     s.host.state.card = card;
     const tap = (fn) => W.cardSession('Tap behind the phone.', fn);
     await tap((link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
@@ -414,7 +415,7 @@ test('P3 (Android, stage 3): the keeper\'s yes before the tap, and every owner\'
   await flow({ seed: true, tor: 'up', phase: 'P3', storage: STORAGE, p2pk: true }, async (s) => {
     const W = s.W;
     await fundedWallet(s, 3000);
-    const card = makeCard({ window: s.window, format: 4 });
+    const card = makeCard({ window: s.window });
     s.host.state.card = card;
     const tap = (fn) => W.cardSession('Tap behind the phone.', fn);
     await tap((link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
@@ -450,7 +451,7 @@ test('P3 (Android, stage 3): the keeper\'s yes before the tap, and every owner\'
     // a daily limit: not without the keeper's yes for that figure, and then once
     const limitless = await tap((link) => W.cardSetLimit(link, { sats: 500, rateOk: true })).then(() => null, (e) => e);
     assert.ok(limitless, 'a limit nobody said yes to is not set');
-    assert.equal(await W.cardApprove({ label: 'set-limit', figures: ['day'] }), true);
+    assert.equal(await W.cardApprove({ label: 'set-limit', figures: ['day'], numbers: { day: 500 }, unit: 'sat' }), true);
     await tap((link) => W.cardSetLimit(link, { sats: 500, rateOk: true }));
     // WITHDRAW from the keeper's own card, which now has a limit to lift: with no yes, nothing comes off it
     const before = card.balance();

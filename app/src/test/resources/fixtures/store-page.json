@@ -1,9 +1,9 @@
 {
-  "about": "One page load of the page that uses the native store, in mode 2: what native gives it, what it posts, and what native pushes back. conformance/test/store-page.test.js runs Web/foxy-store.js against it; webstore/StorePageTest runs the bridge against it.",
+  "about": "One page load of the page that uses the native store, in mode 3 (Build 27: the file alone): what native gives it, what it posts, and what native pushes back. conformance/test/store-page.test.js runs Web/foxy-store.js against it; webstore/StorePageTest runs the bridge against it.",
   "now": 1700000000000,
-  "mode": 2,
+  "mode": 3,
   "gen": 1,
-  "modeScript": "if (window.top === window) window.__foxyStoreMode={\"mode\":2,\"gen\":1};",
+  "modeScript": "if (window.top === window) window.__foxyStoreMode={\"mode\":3,\"gen\":1};",
   "given": [
     [
       "foxy.a",
@@ -14,7 +14,7 @@
       "b\ud800"
     ]
   ],
-  "storeJs": "window.__foxyStore={\"mode\":2,\"gen\":1,\"cap\":4718592,\"offered\":false,\"stalled\":false,\"report\":[],\"data\":[[\"foxy.a\",\"1\"],[\"foxy.b\",\"b\\ud800\"]]};\n",
+  "storeJs": "window.__foxyStore={\"mode\":3,\"gen\":1,\"cap\":33554432,\"offered\":false,\"stalled\":false,\"report\":[],\"data\":[[\"foxy.a\",\"1\"],[\"foxy.b\",\"b\\ud800\"]]};\n",
   "pageScript": "FoxyStore.setItem('foxy.cashu.swaps', '[1]');\nFoxyStore.post({ action: 'mintRequest', id: 'm1', url: 'https://mint.example.com/v1/info', method: 'GET' }, { timeoutMs: 30000 });\nFoxyStore.post({ action: 'log', id: 'l1', text: 'sent' });\nFoxyStore.setItem('foxy.u', 'x\\ud800');",
   "posted": [
     "{\"action\":\"storePut\",\"id\":\"s1.1\",\"gen\":1,\"seq\":1,\"ops\":[[\"foxy.cashu.swaps\",\"[1]\"]]}",

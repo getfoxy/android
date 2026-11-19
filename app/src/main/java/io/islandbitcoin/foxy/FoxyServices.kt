@@ -46,6 +46,18 @@ class FoxyServices(context: Context) {
     /** A card's moves and lifts the keeper said yes to, kept between taps (the bridge's CardOwnerGate). */
     val cardKept = io.islandbitcoin.foxy.bridge.CardKept.Files(directory)
 
+    /** The Keystore key a card's secrets c are sealed with: their own alias, as the host approvals have theirs. */
+    private val cardSecretKeys by lazy { KeystoreSeedKeys(app, CARD_SECRETS_KEY) }
+
+    /**
+     * A card's secrets c (bridge/CardSecrets), one sealed file per card in `noBackupFilesDir`, named by the card's
+     * key: never backed up, gone with the app, as iOS keeps them in the keychain on this device only.
+     */
+    fun cardSecretStore(card: String): io.islandbitcoin.foxy.keychain.TextStore {
+        require(card.length == 66 && card.all { it in '0'..'9' || it in 'a'..'f' }) { "not a card's key" }
+        return SealedFile(directory.resolve("foxy-card-secret-$card.bin"), cardSecretKeys, io.islandbitcoin.foxy.bridge.CardSecrets.account(card))
+    }
+
     private val keyguard = app.getSystemService(KeyguardManager::class.java)
 
     /** The activity in front, which native dialogs are shown on; none, and every question is a no. */
@@ -212,5 +224,6 @@ class FoxyServices(context: Context) {
 
         /** The host approvals' Keystore key, apart from the seed's. */
         const val HOSTS_KEY = "foxy.hosts.v1"
+        const val CARD_SECRETS_KEY = "foxy.card.secrets.v1"
     }
 }

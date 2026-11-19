@@ -37,13 +37,16 @@ test('boot: a fresh install makes its seed on the phone', async () => {
   assert.equal(s.host.state.seed, true);
 });
 
-test('boot: words and counters left in page storage go to the phone once', async () => {
+test('boot: counters left in the page\'s store go to the phone once, and words an older install left there are never read', async () => {
+  /* Build 27: the page's store is the native file, and the words an old install kept in the page (foxy.seed.v1) are never
+   * given to the page or copied (Web/foxy-store.js NEVER_COPIED); the launch's bring-in refuses a store that holds them
+   * (webstore/StoreLaunch.kt). The counters the page kept still go to the phone. */
   const words = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
-  const s = await flow({ seed: false, tor: 'up', storage: { 'foxy.seed.v1': words, 'foxy.counter.v1': JSON.stringify({ '009a1f293253e41e': 7 }) } },
+  const s = await flow({ seed: true, tor: 'up', storage: { 'foxy.seed.v1': words, 'foxy.counter.v1': JSON.stringify({ '009a1f293253e41e': 7 }) } },
     async (s) => { await s.until(() => s.host.asked.get('countersImport') > 0, 30000, 'countersImport'); });
-  assert.ok(s.host.asked.get('seedMigrate') > 0, 'seedMigrate');
   assert.ok(s.host.asked.get('countersImport') > 0, 'countersImport');
-  assert.equal(s.host.asked.get('seedCreate') || 0, 0, 'migrated words, so no new seed');
+  assert.equal(s.host.asked.get('seedMigrate') || 0, 0, 'the words in the page\'s store are never read');
+  assert.equal(s.host.asked.get('seedCreate') || 0, 0, 'the phone has its seed');
 });
 
 test('route closed: Tor connecting then failing, the page asks no mint, price or chart', async () => {

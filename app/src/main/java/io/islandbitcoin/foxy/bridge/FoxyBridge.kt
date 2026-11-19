@@ -181,6 +181,13 @@ class FoxyBridge(
      * (WebHost). The JVM tests drive it.
      */
     cardClock: () -> Long = clock,
+    /**
+     * Where a card's secrets c are kept (CardSecrets), one list per card by its key: a sealed file in
+     * noBackupFilesDir on a phone (WebHost), memory in the JVM tests.
+     */
+    cardSecretStore: (card: String) -> io.islandbitcoin.foxy.keychain.TextStore = CardSecrets.memory(),
+    /** Where the card secrets' one request at a time runs: the seed executor, one thread, unless a test gives another. */
+    cardSecretExecutor: java.util.concurrent.Executor? = null,
 ) {
     companion object {
         /** The asset loader's origin, the only one the bridge answers. */
@@ -223,7 +230,8 @@ class FoxyBridge(
          */
         val P3_ACTIONS: Set<String> =
             SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + CardBridge.ACTIONS + TapBridge.ACTIONS +
-                DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS + SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS
+                DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS + SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS +
+                CardSecrets.ACTIONS
 
         /** Main frame, asset origin, nothing else (FoxyBridge.swift `answers`). */
         fun answers(isMainFrame: Boolean, origin: String?): Boolean = isMainFrame && origin == ORIGIN
@@ -256,6 +264,7 @@ class FoxyBridge(
     private val inboxAnswers = InboxAnswers(host, ::resolve)
     private val tap = TapBridge(host, ::resolve, inboxAnswers)
     private val cards = CardBridge(host, ::resolve, cardGate)
+    private val cardSecrets = CardSecrets(cardSecretStore, cardSecretExecutor ?: seedExecutor, ::resolve)
     private val delivery = DeliveryBridge(deliveryEnvironment, host, ::resolve, inboxAnswers)
     private val ids = CashuIdBridge(seedEnvironment, seedExecutor, host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
 
@@ -420,6 +429,10 @@ class FoxyBridge(
         // a card's session over the NFC link (FoxyBridge+Flashcard.swift:27-145), ENG-667
         for (action in CardBridge.ACTIONS) {
             put(action) { id, body -> cards.handle(action, id, body) }
+        }
+        // a card's secret c, kept beside its card (FoxyBridge+Flashcard.swift, Build 27)
+        for (action in CardSecrets.ACTIONS) {
+            put(action) { id, body -> cardSecrets.handle(action, id, body) }
         }
         // the onion inbox and post (ENG-672): FoxyBridge+Delivery.swift's onion half
         // (`inboxAnswer` is in both sets; either way it lands in the one registry, InboxAnswers)

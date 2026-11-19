@@ -9,9 +9,10 @@ import java.io.IOException
 
 /**
  * Where the moves and lifts the keeper said yes to are kept between taps, and the
- * cards this phone has seen take an owner (iOS keeps them in the Keychain, this
- * device only: `CardMoves`, `CardLifts`, `CardsSetUp` in NativeSeedBridge.swift).
- * On a phone, three small files in `noBackupFilesDir`, written whole or not at
+ * cards this phone has seen take an owner, and the sats a bitcoin card's dollar
+ * figures were set at (iOS keeps them in the Keychain, this device only: `CardMoves`,
+ * `CardLifts`, `CardsSetUp`, `CardPegs` in NativeSeedBridge.swift).
+ * On a phone, four small files in `noBackupFilesDir`, written whole or not at
  * all, gone with the app; the page cannot reach them.
  */
 interface CardKept {
@@ -25,7 +26,7 @@ interface CardKept {
 
     class Files(private val dir: File) : CardKept {
         private fun file(name: String): File {
-            require(name == MOVES || name == LIFTS || name == SETUP) { "not a card file" }
+            require(name == MOVES || name == LIFTS || name == SETUP || name == PEGS) { "not a card file" }
             return File(dir, "$name.json")
         }
 
@@ -78,15 +79,17 @@ interface CardKept {
         const val LIFTS = "foxy.card.lifts"
         /** The keys of the cards this phone has seen take an owner (SET_OWNER answered 9000), as hex, the newest last. */
         const val SETUP = "foxy.card.setup"
+        /** A bitcoin card's figures set in dollars, as sats at the moment they were chosen (CardOwner.Peg), by card (Build 27). */
+        const val PEGS = "foxy.card.pegs"
     }
 }
 
 /**
  * The keeper's yes as the phone holds it, and the owner key's rule for every
  * label but load: the port of NativeSeedBridge.swift's `cardOwnerAllows`,
- * `dropSpentCardApprovals`, `cardSessionBegan`/`Ended`, `cardSaw`, and the three
- * kept lists `CardMoves`, `CardLifts` and `CardsSetUp` (iOS Build 26, and a935dcbb's
- * cards already set up).
+ * `dropSpentCardApprovals`, `cardSessionBegan`/`Ended`, `cardSaw`, and the four
+ * kept lists `CardMoves`, `CardLifts`, `CardsSetUp` and `CardPegs` (iOS Build 27,
+ * ca41d6c9: a Cashu Card of 2.3).
  *
  * The yeses ([approvals]) are given before a card session (`cardOwnerApprove`)
  * and are for the next one to begin; each ends with that session, or after 90 s
@@ -124,15 +127,6 @@ class CardOwnerGate(
     var page = 0
         private set
 
-    /**
-     * The applet the card session chose is protocol 2.0's (CardGate.CASHU_APPLET):
-     * its answers are not read here ([saw] is never handed them, CardBridge), and the
-     * owner key signs nothing by this rule while it is the one chosen. The rule reads
-     * the answers of Foxy's own 1.x applet and no other.
-     */
-    var otherApplet = false
-        private set
-
     @Synchronized
     fun now(): Long = clock()
 
@@ -168,12 +162,6 @@ class CardOwnerGate(
         approvals.clear()
     }
 
-    /** The card session chose an applet: [otherApplet] is whether it was not Foxy's 1.x one. */
-    @Synchronized
-    fun chose(foxys: Boolean) {
-        otherApplet = !foxys
-    }
-
     /** Yeses past their 90 seconds, or bound to a session that has ended. */
     @Synchronized
     fun dropSpent(now: Long = clock()) {
@@ -188,7 +176,6 @@ class CardOwnerGate(
         session += 1
         sessionOpen = true
         seen = CardOwner.Seen()
-        otherApplet = false
         dropSpent()
         for (i in approvals.indices) if (approvals[i].second == null) approvals[i] = approvals[i].first to session
     }
@@ -198,7 +185,6 @@ class CardOwnerGate(
     fun sessionEnded() {
         sessionOpen = false
         seen = CardOwner.Seen()
-        otherApplet = false
         dropSpent()
     }
 
@@ -206,17 +192,19 @@ class CardOwnerGate(
     @Synchronized
     fun again() {
         seen = CardOwner.Seen()
-        otherApplet = false
     }
 
     /**
      * An answer the card gave in this session, kept where it says the card's limits,
-     * its key or its record (CardOwner.Seen). Only answers that end 9000.
+     * its key or its record (CardOwner.Seen). Only answers that end 9000, and the
+     * owner's grant on a card of 2.3, which answers 6200 (the grant given, nothing written).
      */
     @Synchronized
     fun saw(command: ByteArray, answer: ByteArray) {
         if (command.size < 4 || answer.size < 2) return
-        if (answer[answer.size - 2] != 0x90.toByte() || answer[answer.size - 1] != 0x00.toByte()) return
+        val grantGiven = (command[1].toInt() and 0xff) == 0x45 && answer.size == 2 &&
+            answer[0] == 0x62.toByte() && answer[1] == 0x00.toByte()
+        if (!grantGiven && (answer[answer.size - 2] != 0x90.toByte() || answer[answer.size - 1] != 0x00.toByte())) return
         val body = answer.copyOfRange(0, answer.size - 2)
         when (command[1].toInt() and 0xff) {
             0x01 -> {
@@ -226,6 +214,9 @@ class CardOwnerGate(
                     seen.key?.let { settleLift(it, limits) }
                 }
                 if (CardOwner.unownedSeen(body)) seen.unowned = true
+                if (CardOwner.ownedSeen(body)) seen.owned = true
+                // the rate the card said to its owner in this tap, which a rate written with nobody asked is held near
+                CardOwner.rateSeen(body, seen.granted)?.let { seen.rate = it }
             }
             0x10 -> if (body.size == 33) {
                 // whether this key has taken an owner before, as it stood when the card first gave it in this tap
@@ -237,8 +228,32 @@ class CardOwnerGate(
             0x16 -> CardOwner.recordSeen(body)?.let { (unit, mint) ->
                 seen.unit = unit
                 seen.mint = mint
+                // its rollover budget (00 is the default, 7) and its no-PIN window's switch, which a limit written unasked carries as they are
+                val budget = body[77].toInt() and 0xff
+                seen.budget = if (budget == 0) 7 else budget
+                seen.window = body[87].toInt() and 0xff
             }
-            // the owner's grant: from here the card says its limit on one payment
+            // the holder's numbers written at a card's first set-up (SET_LIMIT_PIN, under the PIN, before this phone claims it):
+            // the figures the keeper chose, pegged at those sats for the re-peg at a later price (CardOwner.repegged)
+            0x33 -> {
+                val key = seen.key
+                if (key != null && command.size >= 5) {
+                    val length = command[4].toInt() and 0xff
+                    val value = command.copyOfRange(5, minOf(command.size, 5 + length))
+                    if (value.size in CardOwner.LIMIT_SIZES && !keepPeg(key, CardOwner.figures(value))) {
+                        Log.line("[foxy] card: the holder's numbers could not be pegged on the phone")
+                    }
+                }
+            }
+            // a reset this phone signed (RESET_CARD P1 = 0): the card is nobody's, and what this phone kept for its key goes
+            0x51 -> {
+                val key = seen.key
+                if (command[2] == 0x00.toByte() && key != null) {
+                    if (!dropSetUp(key)) Log.line("[foxy] card: a card reset could not be let go on the phone")
+                    dropPeg(key)
+                }
+            }
+            // the owner's grant (6200 on a card of 2.3; 9000 in the flows recorded before it): from here the card says its limit on one payment
             0x45 -> seen.granted = true
             // a record the card took: a move kept for it is done with
             0x32 -> seen.moveSigned?.let {
@@ -259,10 +274,6 @@ class CardOwnerGate(
     fun allows(request: CardOwner.SignRequest): Boolean {
         if (request.label == CardOwner.Label.LOAD) return false
         dropSpent()
-        if (otherApplet) {
-            Log.line("[foxy] card: ${request.label.raw} not signed: the applet chosen is not Foxy's 1.x one")
-            return false
-        }
         // the card held gave its key in this tap (GET_KEY), and what is signed is for it
         val key = seen.key
         if (key == null || !key.contentEquals(request.key)) {
@@ -282,7 +293,7 @@ class CardOwnerGate(
                 return false
             }
             Log.line("[foxy] card: its limit lifted against the keeper's yes before the tap; what it was is kept until it is put back")
-        } else if (CardOwner.signsUnasked(request, seen)) {
+        } else if (CardOwner.signsUnasked(request, seen, if (request.label == CardOwner.Label.SET_LIMIT) keptPegs() else emptyList())) {
             // a card set up in this tap: its key is kept as one that has taken an owner, or nothing is signed for it
             if (request.label == CardOwner.Label.SET_LIMIT && seen.unowned && !keepSetUp(request.key)) {
                 Log.line("[foxy] card: set-limit not signed: the card being set up could not be noted on the phone")
@@ -293,12 +304,23 @@ class CardOwnerGate(
             // kept until the card is seen holding it (saw): one that never reached the card is asked again
             Log.line("[foxy] card: its limit put back as it was before it was lifted")
         } else {
-            val i = approvals.indexOfFirst { inSession(it) && !it.first.lift && CardOwner.matches(request, it.first, seen) }
+            val i = approvals.indexOfFirst { inSession(it) && !it.first.lift && CardOwner.matches(request, it.first, seen, lifts) }
             if (i >= 0) {
                 // limits the keeper has just chosen: a lift from before them is not put back over them,
-                // so one that cannot be dropped from the phone signs nothing (the yes is kept for a retry)
+                // so one that cannot be dropped from the phone signs nothing (the yes is kept for a retry).
+                // Every figure the keeper did not name was held to what it was before that lift (CardOwner.held).
                 if (request.label == CardOwner.Label.SET_LIMIT && !dropLift(request.key)) {
                     Log.line("[foxy] card: set-limit not signed: a lift kept for the card could not be dropped")
+                    return false
+                }
+                // a bitcoin card's figures the keeper set: pegged at the sats signed now, which a re-peg at a later
+                // price is held near (CardOwner.repegged); not on a dollar card, whose figures never move
+                val yes = approvals[i].first
+                val numbers = yes.numbers
+                if (request.label == CardOwner.Label.SET_LIMIT && seen.unit == 0x00 && numbers != null && yes.cents == false &&
+                    !keepPeg(request.key, numbers)
+                ) {
+                    Log.line("[foxy] card: set-limit not signed: the sats the keeper's figures were set at could not be kept on the phone")
                     return false
                 }
                 approvals.removeAt(i)
@@ -331,6 +353,34 @@ class CardOwnerGate(
             null
         } ?: return emptyList()
         return list.mapNotNull { (it as? String)?.let { h -> CardOwner.key(h) } }
+    }
+
+    /** Whether the card's key is no longer kept (a reset this phone signed: the card may be set up again under its key). */
+    private fun dropSetUp(card: ByteArray): Boolean {
+        val list = keptSetUp()
+        if (list.none { it.contentEquals(card) }) return true
+        if (!kept.write(CardKept.SETUP, Json.write(list.filter { !it.contentEquals(card) }.map { Bytes.hex(it) }))) return false
+        return keptSetUp().none { it.contentEquals(card) }
+    }
+
+    /** The pegs kept (CardPegs.kept). */
+    @Synchronized
+    fun keptPegs(): List<CardOwner.Peg> = readList(CardKept.PEGS, ::pegOf)
+
+    /** Whether the card's peg now holds `figures` over what it held: written, and read back (CardPegs.keep). */
+    private fun keepPeg(card: ByteArray, figures: Map<CardOwner.Figure, Long>): Boolean {
+        val list = keptPegs()
+        val peg = (list.firstOrNull { it.card.contentEquals(card) } ?: CardOwner.Peg(card)).with(figures)
+        if (!kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap)))) return false
+        return keptPegs().any { it == peg }
+    }
+
+    /** Whether no peg is kept for the card any more (CardPegs.drop). */
+    private fun dropPeg(card: ByteArray): Boolean {
+        val list = keptPegs()
+        if (list.none { it.card.contentEquals(card) }) return true
+        val rest = list.filter { !it.card.contentEquals(card) }
+        return kept.write(CardKept.PEGS, if (rest.isEmpty()) null else Json.write(rest.map(::pegMap))) && keptPegs().none { it.card.contentEquals(card) }
     }
 
     /** Whether the card's key is kept as one that has taken an owner: written, and read back (CardsSetUp.keep). */
@@ -428,6 +478,21 @@ class CardOwnerGate(
                 (m["figures"] as? List<*>)?.mapNotNull { (it as? String)?.let { f -> CardOwner.Figure.of(f) } },
                 card, m["keep"] == true, (m["at"] as? Double)?.toLong() ?: 0L, m["lift"] == true,
             )
+        }
+
+        fun pegMap(p: CardOwner.Peg): Map<String, Any?> = buildMap {
+            put("card", Bytes.hex(p.card))
+            p.day?.let { put("day", it) }
+            p.tap?.let { put("tap", it) }
+            p.noPin?.let { put("noPin", it) }
+        }
+
+        fun pegOf(m: Map<*, *>): CardOwner.Peg? {
+            val card = bytesOf(m["card"])?.takeIf { CardOwner.isCardKey(it) } ?: return null
+            val day = if (m.containsKey("day")) whole(m["day"]) ?: return null else null
+            val tap = if (m.containsKey("tap")) whole(m["tap"]) ?: return null else null
+            val noPin = if (m.containsKey("noPin")) whole(m["noPin"]) ?: return null else null
+            return CardOwner.Peg(card, day, tap, noPin)
         }
 
         fun liftMap(l: CardOwner.Lift): Map<String, Any?> = buildMap {

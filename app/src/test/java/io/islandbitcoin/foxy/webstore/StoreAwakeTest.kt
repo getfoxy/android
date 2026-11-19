@@ -9,37 +9,32 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The hard fixed point. The pinned page (iOS a935dcbb) asks for the store: its
- * shell loads `.store.js` and `foxy-store.js`, and the build says so
- * (BuildConfig.PAGE_ASKS_STORE). This build still keeps the whole store asleep
- * (StoreHost.WAKES): no StoreHost, no check page, no `.store.js`, no thread,
- * no file, no seed note. The page's store object then runs as plain
- * localStorage, exactly (Web/foxy-store.js, mode 1 with no store given), so
- * the money stays where the earlier Android builds keep it, in the WebView's
- * localStorage. The store wakes with the native-only port, after the iPhone
- * test; and should a build wake it before that, it can only copy (BUILD = 1).
+ * The hard fixed point, Build 27. The pinned page (iOS ca41d6c9) asks for the store and cannot run without it: with the
+ * app's bridge and no store given, its store object refuses to start (Web/foxy-store.js), so this build wakes the store
+ * (StoreHost.WAKES) for a page that asks (BuildConfig.PAGE_ASKS_STORE), and its launch is native-only
+ * (StoreStages.NATIVE_ONLY): mode 3, the file the wallet's only store, the WebView's old store brought in once.
  */
-class StoreAsleepTest {
+class StoreAwakeTest {
     private val index = File(TestSupport.core, "web/index.html")
 
     @Test
-    fun thePinnedPageAsksForTheStoreAndThisBuildKeepsItAsleep() {
+    fun thePinnedPageAsksForTheStoreAndThisBuildWakesIt() {
         assertTrue("core/web/index.html loads .store.js", StoreHost.asks(index.readBytes()))
         assertEquals(StoreHost.asks(index.readBytes()), BuildConfig.PAGE_ASKS_STORE)
-        assertFalse("this build wakes no store", StoreHost.WAKES)
-        assertFalse(StoreHost.wakes(BuildConfig.PAGE_ASKS_STORE))
-        assertFalse(StoreHost.wakes(true))
-        // and what would wake it later only copies: the WebView's store stays the truth (mode 1)
-        assertEquals(1, StoreStages.BUILD)
-        // one script of the page posts a batch, its store object, and only while native gave it a store
+        assertTrue("this build wakes the store", StoreHost.WAKES)
+        assertTrue(StoreHost.wakes(BuildConfig.PAGE_ASKS_STORE))
+        assertFalse("never for a page that does not ask", StoreHost.wakes(false))
+        assertTrue("and its launch is native-only", StoreStages.NATIVE_ONLY)
+        // one script of the page posts a batch, its store object
         val posting = File(TestSupport.core, "web").listFiles()!!
             .filter { (it.name.endsWith(".js") || it.name.endsWith(".html")) && it.readText().contains("'storePut'") }
             .map { it.name }
         assertEquals(listOf("foxy-store.js"), posting)
+        // the page knows two modes: none at all (a browser, a test), and the file alone; with the app's bridge it needs the file
         val store = File(TestSupport.core, "web/foxy-store.js").readText()
-        assertTrue(store.contains("var copying = wired && mode === 1 && !!(given && given.gen === gen && given.mode === 1);"))
-        assertTrue(store.contains("function batching() { return copying || mode !== 1; }"))
-        assertTrue(store.contains("var wired = !!(boot && gen > 0);"))
+        assertTrue(store.contains("var wired = !!(boot && boot.mode === 3 && gen > 0);"))
+        assertTrue(store.contains("if (!wired && (boot || handler())) {"))
+        assertTrue("the mode script the app gives is mode 3", StoreScript.modeScript(3, 1).contains("\"mode\":3"))
     }
 
     @Test

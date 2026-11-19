@@ -17,8 +17,15 @@ package io.islandbitcoin.foxy.webstore
  */
 object StoreStages {
 
-    /** The one line the later builds change. */
+    /** The one line the later builds change (the staged move; a native-only launch, [decideNativeOnly], reads none of it). */
     const val BUILD = 1
+
+    /**
+     * Whether this build's launch is native-only (iOS Build 27): the file is the wallet's only store from the first
+     * launch, made by bringing every key of the WebView's old store into it in one write, and the old store is never
+     * written again. The page of iOS ca41d6c9 knows no other: with the app's bridge and no store it refuses to start.
+     */
+    const val NATIVE_ONLY = true
     /** The last stage any build of this one knows. A file or a hint past it was written by a newer build. */
     const val LAST_STAGE = 3
 
@@ -99,6 +106,11 @@ object StoreStages {
         val fileMoney: Boolean = false,
         /** The wallet was erased (ERASE) since the last comparison: a file left holding money is not kept. */
         val erased: Boolean = false,
+        /**
+         * Native-only: the old store, read now, is not the store the file was brought in from (its print differs from
+         * the file's `broughtFrom`) and holds money: an older build wrote it since.
+         */
+        val oldChanged: Boolean = false,
     )
 
     data class Plan(
@@ -138,6 +150,13 @@ object StoreStages {
          * aside, kept and said, and a new file is filled from the old store. It is never corrected to empty.
          */
         val keptMoney: Boolean = false,
+        /**
+         * Native-only: the new file is filled with every key the old store holds, in the one write that gives it
+         * reached 3 (the bring-in). The old store is not written.
+         */
+        val bringIn: Boolean = false,
+        /** Native-only: a good file at reached 2 (a test build's) is given reached 3, and nothing else changes. */
+        val commitReached: Int? = null,
     )
 
     fun mode(reached: Int): Int = if (reached >= 3) 3 else if (reached == 2) 2 else 1
@@ -170,6 +189,66 @@ object StoreStages {
     /** Whether rows hold money or history: a pile, the log, or words, with a value that is not empty. */
     fun holdsMoney(rows: List<Pair<String, String>>): Boolean =
         rows.any { OldStore.isMoney(it.first) && it.second !in OldStore.EMPTY_VALUES }
+
+    /**
+     * Every launch decision of a native-only build (iOS Build 27's file alone, with Android's bring-in). Mode 3 or
+     * nothing: there is no session without the file, since the page refuses to start without its store.
+     *  - a file that cannot be read now: wait, and after [UNREADABLE_BEFORE_MESSAGE] launches in a row the message;
+     *  - a file or hint a newer build wrote: the stop, nothing changed;
+     *  - no file, the hint saying none was ever the wallet: a new file, the old store brought in whole (`bringIn`),
+     *    unless the old store still holds words an older install kept in the page (stop `oldWords`: a bring-in would
+     *    leave them behind);
+     *  - no file where one was the wallet (hint 2 or more), or a damaged one at reached 2 or 3: the stop (`damaged`, START
+     *    EMPTY its one button), never a bring-in over a wallet that moved on;
+     *  - a copy from a build before (reached 0 or 1, good or damaged): set aside, and a new file brought in from the old
+     *    store, which was the wallet's truth then;
+     *  - a good file at reached 2 or 3: the wallet, held to its seed tag (`seedChanged`, `seedUnknown` as in the staged
+     *    rule), and stopped (`twoWallets`) when the old store was written after it was brought in ([Found.oldChanged]:
+     *    an older build ran on this phone since); reached 2 is given 3.
+     */
+    fun decideNativeOnly(f: Found): Plan {
+        if (f.file == FileState.UNREADABLE) {
+            return Plan(open = if (f.unreadableStreak >= UNREADABLE_BEFORE_MESSAGE) "cannotOpen" else "wait")
+        }
+        if ((f.reached ?: 0) > LAST_STAGE || (f.hint ?: 0) > LAST_STAGE) return Plan(open = "stop", stop = "newer")
+        val hint = f.hint ?: 0
+        val bringIn = Plan(newFile = true, bringIn = true, mode = 3, check = "none")
+        return when (f.file) {
+            FileState.MISSING -> when {
+                hint >= 2 -> Plan(open = "stop", stop = "damaged")
+                f.old.legacyWords -> Plan(open = "stop", stop = "oldWords")
+                else -> bringIn
+            }
+            FileState.BAD -> {
+                val reached = f.reached ?: hint
+                if (reached <= 1 && hint < 2 && !f.old.legacyWords) bringIn.copy(setAside = true) else Plan(open = "stop", stop = "damaged")
+            }
+            else -> {
+                val reached = f.reached ?: 0
+                when {
+                    reached <= 1 && hint < 2 && f.old.legacyWords -> Plan(open = "stop", stop = "oldWords")
+                    reached <= 1 && hint < 2 -> bringIn.copy(setAside = true)
+                    f.seedTag == "unknown" -> Plan(open = "stop", stop = "seedUnknown")
+                    f.seedTag == "different" -> Plan(open = "stop", stop = "seedChanged")
+                    f.oldChanged -> Plan(open = "stop", stop = "twoWallets")
+                    else -> Plan(mode = 3, check = "none", commitReached = if (reached < 3) 3 else null)
+                }
+            }
+        }
+    }
+
+    /**
+     * The print of an old store as it was brought in: SHA-256 over every key and value, sorted, each followed by a zero
+     * code unit. A later launch that reads another print knows an older build wrote the old store since.
+     */
+    fun oldPrint(items: List<Pair<String, String>>): String {
+        val d = java.security.MessageDigest.getInstance("SHA-256")
+        for ((k, v) in items.sortedWith(compareBy({ it.first }, { it.second }))) {
+            // code unit by code unit, so a lone surrogate counts as itself
+            for (c in k + "\u0000" + v + "\u0000") { d.update((c.code shr 8).toByte()); d.update(c.code.toByte()) }
+        }
+        return d.digest().joinToString("") { "%02x".format(it) }
+    }
 
     /** Every launch decision. */
     fun decide(found: Found): Plan {

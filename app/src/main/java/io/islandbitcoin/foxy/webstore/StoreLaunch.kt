@@ -46,6 +46,11 @@ class StoreLaunch(
     val build: Int = StoreStages.BUILD,
     /** The app's version, for the report rows. */
     private val buildName: String = "?",
+    /**
+     * A native-only launch (StoreStages.NATIVE_ONLY, iOS Build 27): mode 3 or no page, the old store brought in once
+     * and never written ([afterCheckNative]). The app's launches are; false runs the staged move, kept for its tests.
+     */
+    val nativeOnly: Boolean = false,
 ) {
     /** Small values kept across launches (SharedPreferences in the app). */
     interface Notes {
@@ -89,6 +94,9 @@ class StoreLaunch(
         /** Beside the file: START EMPTY begun, removed when the new file is whole. */
         const val STARTING_EMPTY_NAME = "starting-empty"
         const val STARTED_EMPTY_JOB_KEY = "startedEmptyJob"
+        /** In the file: the print of the old store it was brought in from (StoreStages.oldPrint), and how many keys came. */
+        const val BROUGHT_FROM_KEY = "broughtFrom"
+        const val BROUGHT_IN_KEY = "broughtIn"
         /** In the file before the hand-over is confirmed: the tag of the last seed read since the offer. */
         const val READ_SINCE_OFFER_KEY = "seedReadSinceOffer"
         /**
@@ -128,6 +136,7 @@ class StoreLaunch(
             "seedChanged" -> "The wallet's words on this phone are not the ones its store was made with.\n\nBoth are kept exactly as they are. Nothing was sent. Restore with your words, or ask for help."
             "seedUnknown" -> "Foxy must check that the wallet's words on this phone are the ones its store was made with.\n\nNothing was sent. Tap CHECK and approve, as when you pay."
             "cannotOpen" -> "Foxy could not open its stored wallet.\n\nNothing was changed or removed. Close Foxy and open it again."
+            "oldWords" -> "This phone still holds wallet words from an older version of Foxy, in the store that version kept.\n\nNothing was moved, sent or changed. Install the previous version and open it once, so it moves the words to the phone, then install this one again."
             "newer" -> "A newer version of Foxy used this phone, and this version cannot read its store.\n\nNothing was sent or changed. Install the newest Foxy to open this wallet."
             else -> "Foxy could not read its store on this phone. Restore with your words.\n\nNothing was sent, and the damaged store is kept on the phone."
         }
@@ -330,7 +339,8 @@ class StoreLaunch(
         var done = waitFor(openDeadlineMs)
         if (!done) {
             val gaveUp = synchronized(box) {
-                val may = !box.done && box.hintRead && (box.hint ?: 0) < 2
+                // a native-only launch never goes on without the file: the page cannot run without it
+                val may = !nativeOnly && !box.done && box.hintRead && (box.hint ?: 0) < 2
                 if (may) box.given = true
                 may
             }
@@ -373,6 +383,7 @@ class StoreLaunch(
     /** After L1, with a page of the wallet's origin ready to run the old store's scripts. */
     fun afterCheck(old: OldStore): Outcome {
         if (opened == null) begin()
+        if (nativeOnly) return afterCheckNative(old)
         val answer = old.run(OldStore.EXPORT, OldStore.arguments())
         val r = answer.getOrNull()
         if (r == null) {
@@ -537,6 +548,141 @@ class StoreLaunch(
             made = true
         }
         return act(p, oldStore, items, old, made)
+    }
+
+    // The native-only launch (iOS Build 27's file alone, with Android's bring-in)
+
+    /**
+     * After L1, native-only. The old store is read (the export, in the check page) because a new file is filled from it,
+     * and because a good file is held to it: the old store written after it was brought in is an older build's money.
+     * A launch that must bring the old store in and cannot read it waits, and after three in a row says it cannot open:
+     * a new empty file is never made over money the old store may hold. A good file at reached 2 or 3 goes on without it.
+     */
+    private fun afterCheckNative(oldStore: OldStore): Outcome {
+        val answer = oldStore.run(OldStore.EXPORT, OldStore.arguments())
+        val r = answer.getOrNull()
+        val o = opened
+        val fileIsWallet = o is Opened.Good && facts.reached >= 2
+        if (r == null && !fileIsWallet && o !is Opened.Unreadable) {
+            val n = notes.int(EXPORT_STREAK_KEY) + 1
+            notes.put(EXPORT_STREAK_KEY, n)
+            log("THE OLD STORE COULD NOT BE READ (${answer.exceptionOrNull()?.message ?: "no answer"}), $n launch(es) in a row; it is brought in before anything else, so the page is not started")
+            closeForSession()
+            return if (n >= StoreStages.UNREADABLE_BEFORE_MESSAGE) Outcome.Stop(stopWords("cannotOpen")) else Outcome.Wait
+        }
+        if (r != null) notes.remove(EXPORT_STREAK_KEY)
+        else log("the old store could not be read (${answer.exceptionOrNull()?.message ?: "no answer"}); the file is the wallet, and the launch goes on without it")
+        val (old, items) = if (r != null) OldStore.exported(r) else StoreStages.Old() to emptyList()
+        val state = o?.state ?: StoreStages.FileState.MISSING
+        var streak = notes.int(STREAK_KEY)
+        if (state == StoreStages.FileState.UNREADABLE) { streak += 1; notes.put(STREAK_KEY, streak) }
+        else if (streak != 0) notes.remove(STREAK_KEY)
+        var reached: Int? = null
+        var fileTag: String? = null
+        when (o) {
+            is Opened.Good -> { reached = facts.reached; fileTag = facts.seedTag }
+            is Opened.Bad -> reached = o.reached
+            else -> {}
+        }
+        // a tag this build gave the file that the file refused: written now, when the note vouches for the seed on the phone
+        val s0 = store
+        val pending = notes.string(PENDING_TAG_KEY)
+        if (o is Opened.Good && s0 != null && !pending.isNullOrEmpty() && pending != fileTag && seed.known() == pending) {
+            try {
+                s0.setMeta(mapOf("seedTag" to pending, "seedReadOther" to null))
+                fileTag = pending
+                facts.seedTag = pending
+                facts.seedReadOther = null
+                notes.remove(PENDING_TAG_KEY)
+            } catch (e: Exception) {
+                log("the seed's tag the file had refused could not be written yet (${e.message})")
+            }
+        }
+        var seedTag = seed.against(fileTag)
+        val other = facts.seedReadOther
+        if (seedTag == "none" && !other.isNullOrEmpty() && other != fileTag && o is Opened.Good) seedTag = "unknown"
+        seedSaid = seedTag
+        // the old store written since it was brought in, holding money: an older build ran on this phone since
+        val brought = (o as? Opened.Good)?.let { store?.meta(BROUGHT_FROM_KEY) }
+        val oldChanged = r != null && fileIsWallet && brought != null && old.money && StoreStages.oldPrint(items) != brought
+        val found = StoreStages.Found(
+            build = build, file = state, reached = reached, old = old, newProcess = newProcess,
+            unreadableStreak = if (state == StoreStages.FileState.UNREADABLE) streak else 0,
+            hint = hint, unlocked = wasUnlocked && unlocked(), seedTag = seedTag, fileTagged = !fileTag.isNullOrEmpty(),
+            oldChanged = oldChanged,
+        )
+        val p = StoreStages.decideNativeOnly(found)
+        plan = p
+        log("launch (native only): file ${state.word}, reached ${reached ?: "-"}, " + (if (p.bringIn) "the old store brought in (${items.size} keys)" else "mode ${p.mode}") +
+            (p.stop?.let { ", stop $it" } ?: "") + ", seed $seedSaid")
+        when (p.open) {
+            "wait" -> { closeForSession(); return Outcome.Wait }
+            "cannotOpen" -> { closeForSession(); return Outcome.Stop(stopWords("cannotOpen")) }
+            "stop" -> {
+                if (p.stop == "damaged" || p.stop == "seedChanged") startEmptyStage = StoreStages.LAST_STAGE
+                stopKind = p.stop
+                closeForSession()
+                return Outcome.Stop(stopWords(p.stop))
+            }
+        }
+        if (p.setAside || p.newFile || store == null) {
+            val was = store
+            store = null
+            val result = onOpen {
+                was?.close()
+                var why = ""
+                if (p.setAside) why = try { "set aside as " + NativeStore.setAside(folder).name } catch (e: Exception) { "COULD NOT BE SET ASIDE: ${e.message}" }
+                why to NativeStore.open(folder, opener) { true }
+            }
+            if (result.first.isNotEmpty()) log("the file before was " + result.first)
+            val made = (result.second as? NativeStore.Opened.Good)?.store
+            if (made == null) {
+                log("a new file could not be made; the page is not started without it")
+                closeForSession()
+                return Outcome.Stop(stopWords("cannotOpen"))
+            }
+            store = made
+            tagNewFile(made)
+        }
+        val s = store ?: return Outcome.Stop(stopWords("cannotOpen"))
+        synchronized(reportRows) { reportRows.clear(); reportRows.addAll(s.reports()) }
+        val w = StoreWriter(s)
+        w.callbacks = callbacks
+        writer = w
+        seed.sink = { tag ->
+            notes.put(PENDING_TAG_KEY, tag ?: "")
+            if (seed.truthTag != null) seed.truthTag = tag
+            w.onThread { st ->
+                try {
+                    st.setMeta(mapOf("seedTag" to (tag ?: ""), "seedReadOther" to null))
+                    if (notes.string(PENDING_TAG_KEY) == (tag ?: "")) notes.remove(PENDING_TAG_KEY)
+                } catch (e: Exception) {
+                    callbacks.execute { log("the seed's tag could not be written to the file (${e.message}); it is written again at the next read of the seed") }
+                }
+            }
+        }
+        seed.fill = { tag -> w.onThread { st -> fill(st, tag) } }
+        seed.known()?.let { seed.fill?.invoke(it) }
+        if (p.bringIn) {
+            // every key of the old store, in the one write that makes the file the wallet (reached 3); the old store is not written
+            val changes = StoreReport.corrections(items, emptyMap())
+            val meta = linkedMapOf("reached" to "3", "quiet" to "0", BROUGHT_FROM_KEY to StoreStages.oldPrint(items), BROUGHT_IN_KEY to changes.size.toString())
+            val failed = onWriter(w) { st -> try { st.put(changes, meta); null } catch (e: Exception) { e.message ?: e.toString() } }
+            if (failed != null) {
+                log("THE OLD STORE COULD NOT BE BROUGHT IN ($failed); the page is not started, and the next launch tries again")
+                closeForSession()
+                return Outcome.Stop(stopWords("cannotOpen"))
+            }
+            val line = StoreReport.json(mapOf("at" to now(), "build" to buildName, "said" to "the old store brought in", "keys" to changes.size, "mode" to 3))
+            w.onThread { st -> try { st.addReport(line) } catch (_: Exception) {} }
+            synchronized(reportRows) { reportRows.add(line) }
+            log("the old store brought in: ${changes.size} keys, the file is the wallet from now on (reached 3)")
+        } else if (p.commitReached != null) {
+            val failed = onWriter(w) { st -> try { st.setMeta(mapOf("reached" to p.commitReached.toString())); null } catch (e: Exception) { e.message ?: "refused" } }
+            if (failed != null) log("reached ${p.commitReached} could not be written ($failed); the next launch writes it")
+        }
+        nextMode = 3
+        return then(w)
     }
 
     /** A new file takes the seed's tag when it is known. A tag pending for the file this replaces is not this file's to take. */

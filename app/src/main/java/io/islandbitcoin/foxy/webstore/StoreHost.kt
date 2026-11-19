@@ -111,13 +111,11 @@ class StoreHost(
         fun asks(indexHtml: ByteArray): Boolean = String(indexHtml, Charsets.UTF_8).contains(ASKS)
 
         /**
-         * Whether this build wakes the store at all. false: the store sleeps even for a page that asks for it, so
-         * no `.store.js` is served and the page's store object is plain localStorage, as on every earlier Android
-         * build. The move off the WebView's store waits for the native-only design (a bring-in that checks each
-         * piece with the mint), which comes after it has passed on an iPhone. A phone that once ran a store build
-         * could not go back to an older one, so none is woken before then.
+         * Whether this build wakes the store at all. From iOS Build 27 (ca41d6c9) on the page needs it: with the app's
+         * bridge and no store given, its store object refuses to start (Web/foxy-store.js). The launch is native-only
+         * (StoreStages.NATIVE_ONLY): the WebView's old store is brought into the file once, and never written again.
          */
-        const val WAKES = false
+        const val WAKES = true
 
         /** Whether the store wakes for this page: only in a build that wakes it ([WAKES]), and only for a page that asks. */
         fun wakes(pageAsks: Boolean): Boolean = WAKES && pageAsks

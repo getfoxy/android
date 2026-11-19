@@ -32,7 +32,10 @@ class CardSendManyTest {
         override var onProgress: ((String, String) -> Unit)? = null
         val carried = ArrayList<String>()
         var found: ((CardLinkError?) -> Unit)? = null
-        var answer: (ByteArray) -> ByteArray? = { byteArrayOf(0x90.toByte(), 0x00) }
+        /** A card of 2.3: its choosing answered 02 03 9000, every other command 9000. */
+        var answer: (ByteArray) -> ByteArray? = { a ->
+            if ((a[1].toInt() and 0xff) == 0xA4) byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) else byteArrayOf(0x90.toByte(), 0x00)
+        }
         override fun begin(text: String, found: (CardLinkError?) -> Unit) {
             this.found = found
         }
@@ -90,7 +93,7 @@ class CardSendManyTest {
         list[0]!! to (list[1] to list[2])
     }.lastOrNull { it.first == id }?.second
 
-    private val select = "00a404000af0464f5859434152440100"
+    private val select = "00a404000bf04341534855434152440100"
 
     /** A LOAD of `n` (one piece's place and its bytes, as the page writes it). */
     private fun load(n: Int) = "b0300000" + "05" + "%02x".format(n) + "00000000"
@@ -157,6 +160,9 @@ class CardSendManyTest {
             listOf(load(1), "b010000000"),
             listOf(load(1), "b04000000431323334"),
             listOf(load(1), "b035000000"),
+            // KEYSET_KEYS goes in a batch only as P1 = 1, a part of a keyset's keys (Build 27)
+            listOf(load(1), "b0380000020102"),
+            listOf(load(1), "b0380200020102"),
             listOf(load(1), 5),
             listOf(load(1), null),
             listOf(load(1), "zz"),
@@ -181,6 +187,9 @@ class CardSendManyTest {
         assertEquals(1, CardGate.batch(listOf(load(1)), selected = true)?.size)
         assertNull(CardGate.batch(emptyList(), selected = true))
         assertEquals("a LOAD with no data is still a LOAD", 2, CardGate.batch(listOf(load(1), "b0300000"), selected = true)?.size)
+        // Build 27: a keyset's keys taught, six to a command (KEYSET_KEYS P1 = 1), go in a batch too; no other P1 does
+        assertEquals(2, CardGate.batch(listOf("b0380100020102", "b038010003010203"), selected = true)?.size)
+        for (p1 in listOf("00", "02", "03", "ff")) assertNull(p1, CardGate.batch(listOf("b038${p1}00020102"), selected = true))
         assertEquals("9000,6a80,lost", CardGate.batchAnswer(listOf(byteArrayOf(0x90.toByte(), 0), byteArrayOf(0x6A, 0x80.toByte())), lost = true))
         assertEquals("", CardGate.batchAnswer(emptyList(), lost = false))
     }

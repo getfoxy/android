@@ -21,8 +21,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function boot(o) {
   const opts = o || {};
   const host = makeHost(opts);
+  /* The native store's file (Build 27: the wallet's only store). The page's starting keys go in it, as the app's
+   * launch brings an older version's store in; o.store: false loads a page with no store given (it refuses to start). */
+  const file = opts.store === false ? null : (opts.store instanceof Map ? opts.store : new Map(Object.entries(opts.storage || {})));
+  host.file = file;
   const page = loadPage({
-    storage: opts.storage,
+    storage: file ? undefined : opts.storage,
+    store: file,
     web: opts.web,
     postMessage: (m, w) => host.postMessage(m, w),
     beforeScripts: (w) => {
