@@ -40,4 +40,5 @@
     <string name="seed_restore">RESTORE A WALLET</string>
     <string name="seed_look_for_balances">LOOK FOR BALANCES</string>
     <string name="seed_word_label">Word %1$d</string>
+    <string name="seed_key_delete">Delete letter</string>
 </resources>

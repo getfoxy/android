@@ -54,6 +54,13 @@ abstract class SeedScreenActivity : ComponentActivity() {
         }
         SeedScreenHost.opened(this)
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        /* Red team A6: the words are hidden from every accessibility service that is not an accessibility tool (a
+         * screen reader the person turned on is one; an app that only asked for the permission to read screens is
+         * not), on every view of the screen (API 34+); and no touch is taken while another app's window covers it. */
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            root.setAccessibilityDataSensitive(android.view.View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+        }
+        root.filterTouchesWhenObscured = true
         root.addView(SeedStyle.nativeBar(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

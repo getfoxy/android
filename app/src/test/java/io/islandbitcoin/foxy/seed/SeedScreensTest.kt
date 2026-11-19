@@ -132,15 +132,7 @@ class SeedScreensTest {
         assertEquals("These words were copied inside Foxy. Type or paste words you wrote down yourself.",
             SeedEntry.note(SeedEntry.check(other, wordlist), null, io.islandbitcoin.foxy.bridge.ClipboardFilter.PASTE_REFUSAL))
         assertEquals("Twelve words in. Look for balances, then tap a mint.", SeedEntry.subtitle(SeedEntry.check(other, wordlist)))
-        assertEquals("Type or paste the twelve words from your other wallet.", SeedEntry.subtitle(check))
-    }
-
-    @Test
-    fun aPastedPhraseIsClearedOnlyWhileTheClipboardStillHoldsIt() {
-        assertTrue(SeedEntry.clearAfterPaste(12, 5L, 5L))
-        assertFalse("one word is typing, not a phrase", SeedEntry.clearAfterPaste(1, 5L, 5L))
-        assertFalse("something was copied since", SeedEntry.clearAfterPaste(12, 5L, 6L))
-        assertFalse("the clipboard would not say", SeedEntry.clearAfterPaste(12, null, null))
+        assertEquals("on Foxy's own keys, with no paste", "Type the twelve words from your other wallet.", SeedEntry.subtitle(check))
     }
 
     // MARK: One screen at a time (L1)

@@ -1,51 +1,33 @@
 package io.islandbitcoin.foxy.seed
 
-import android.content.ClipboardManager
-import android.content.Context
-import android.text.Editable
-import android.text.InputType
-import android.text.TextWatcher
-import android.view.ActionMode
-import android.view.DragEvent
 import android.view.Gravity
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
 import android.widget.Button
-import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
-import io.islandbitcoin.foxy.FoxyApplication
 import io.islandbitcoin.foxy.R
-import io.islandbitcoin.foxy.bridge.ClipboardFilter
-import io.islandbitcoin.foxy.debug.Log
-import io.islandbitcoin.foxy.keychain.BIP39
 
 /**
- * seedEnter: twelve words typed or pasted for a restore, checked against the
- * wordlist and the checksum before they leave this screen
- * (SeedScreens.swift `SeedEnterController`). The answer, once it is gone: the
- * checked phrase, or null when closed. The page is told only a candidate id.
+ * seedEnter: twelve words typed for a restore, checked against the wordlist and
+ * the checksum before they leave this screen (SeedScreens.swift
+ * `SeedEnterController`). The answer, once it is gone: the checked phrase, or
+ * null when closed. The page is told only a candidate id.
  *
- * What the keyboard may do to a seed word: nothing. No suggestions, no
- * learning (`IME_FLAG_NO_PERSONALIZED_LEARNING`, S30), no autofill; a cell's
- * words cannot be copied, cut, shared or dragged out ([SeedField]); words Foxy
- * itself copied are refused (M8), and a pasted phrase is cleared from the
- * clipboard once it is in, unless something was copied since (L7).
+ * The words are typed on Foxy's own keys ([WordKeys], red team A3; the keeper's
+ * decision A of 2026-11-13): no system keyboard, and so no keyboard app, ever
+ * sees one, learns it or sends it anywhere. A key types only what begins a word
+ * on the BIP-39 list, the bar above the keys offers words from the list only,
+ * and nothing is pasted or copied: the cells are not text fields at all.
  */
 class EnterWordsActivity : SeedScreenActivity() {
     private lateinit var session: SeedScreenHost.Enter
     private val cells = MutableList(SeedEntry.CELLS) { "" }
-    private val fields = ArrayList<SeedField>()
+    private val words = ArrayList<TextView>()
     private val frames = ArrayList<View>()
-    private var focused: Int? = null
-    private var pasteNotice: String? = null
-    /** An allowed paste on its way into the cells: the clip's timestamp then, and when. */
-    private var pendingPaste: Pair<Long?, Long>? = null
-    private var editing = false
+    private var focused: Int? = 0
+    private val keys = HashMap<Char, Button>()
     private lateinit var subtitle: TextView
     private lateinit var note: TextView
     private lateinit var cta: Button
@@ -64,7 +46,8 @@ class EnterWordsActivity : SeedScreenActivity() {
             setPadding(SeedStyle.dp(this@EnterWordsActivity, 6f), SeedStyle.dp(this@EnterWordsActivity, 6f), SeedStyle.dp(this@EnterWordsActivity, 6f), SeedStyle.dp(this@EnterWordsActivity, 6f))
         }
         val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        bottom.addView(HorizontalScrollView(this).apply { addView(bar) })
+        bottom.addView(HorizontalScrollView(this).apply { addView(bar) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SeedStyle.dp(this, 52f)))
+        bottom.addView(keyboard())
         bottom.addView(cta)
         val stack = column(root, bottom)
         spaced(stack, SeedStyle.title(this, getString(R.string.seed_restore)), 8f)
@@ -93,11 +76,18 @@ class EnterWordsActivity : SeedScreenActivity() {
         finish { session.done(null) }
     }
 
+    /** A cell: its number and its word, as the field was drawn; tapped, it is the one the keys type into. */
     private fun cell(i: Int): View {
         val frame = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(SeedStyle.dp(this@EnterWordsActivity, 13f), 0, SeedStyle.dp(this@EnterWordsActivity, 10f), 0)
+            isClickable = true
+            contentDescription = getString(R.string.seed_word_label, i + 1)
+            setOnClickListener {
+                focused = i
+                refresh()
+            }
         }
         val number = TextView(this).apply {
             text = (i + 1).toString()
@@ -106,98 +96,113 @@ class EnterWordsActivity : SeedScreenActivity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         frame.addView(number, LinearLayout.LayoutParams(SeedStyle.dp(this, 22f), ViewGroup.LayoutParams.WRAP_CONTENT))
-        val field = SeedField(this, i)
-        field.contentDescription = getString(R.string.seed_word_label, i + 1)
-        field.imeOptions = (if (i == SeedEntry.CELLS - 1) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT) or
-            SeedField.NO_LEARNING
-        field.setOnEditorActionListener { _, _, _ ->
-            if (i + 1 < SeedEntry.CELLS) fields[i + 1].requestFocus() else field.clearFocus()
-            true
+        val word = TextView(this).apply {
+            setTextColor(SeedStyle.INK)
+            // the system font, 20 bold, as iOS's field (SeedScreens.swift:1255), not a monospace one
+            SeedType.CELL_WORD.on(this)
+            isSingleLine = true
+            isSaveEnabled = false
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
-        field.setOnFocusChangeListener { _, has ->
-            if (has) focused = i else if (focused == i) focused = null
-            refresh()
-        }
-        field.shouldPaste = { pasteAllowed() }
-        field.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                if (!editing) typed(i, s?.toString() ?: "")
-            }
-        })
-        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         lp.marginStart = SeedStyle.dp(this, 8f)
-        frame.addView(field, lp)
-        fields.add(field)
+        frame.addView(word, lp)
+        words.add(word)
         frames.add(frame)
         return frame
     }
 
-    /** A cell's text changed: typed, or pasted. Several words fill this cell and the ones after it. */
-    private fun typed(index: Int, proposed: String) {
-        pasteNotice = null
-        val updated = SeedEntry.apply(proposed, index, cells)
-        for (k in cells.indices) cells[k] = updated[k]
-        editing = true
-        for ((k, field) in fields.withIndex()) {
-            if (field.text.toString() != cells[k]) {
-                field.setText(cells[k])
-                field.setSelection(cells[k].length)
-            }
+    /** The keys: the letters in three rows, delete at the end of the last, each drawn as the bar's words are. */
+    private fun keyboard(): View {
+        val board = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
-        editing = false
-        val count = SeedEntry.parts(proposed).size
-        val paste = pendingPaste
-        if (count > 1 && paste != null && System.currentTimeMillis() - paste.second < 2_000) {
-            pendingPaste = null
-            val filled = minOf(count, SeedEntry.CELLS - index)
-            // the phrase is in the cells; off the clipboard, unless something else was copied since (L7)
-            if (SeedEntry.clearAfterPaste(filled, paste.first, clipStamp())) {
-                (application as FoxyApplication).services.clipboard.clear()
-                Log.line("[foxy] a phrase pasted into the restore screen was cleared from the clipboard")
+        val gap = SeedStyle.dp(this, 3f)
+        for ((r, letters) in WordKeys.ROWS.withIndex()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_HORIZONTAL
             }
+            // the rows as a phone's keyboard sets them: the second half a key in, the third a key and a half with delete after it
+            val inset = when (r) {
+                1 -> 0.5f
+                2 -> 1.5f
+                else -> 0f
+            }
+            if (inset > 0f && r == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, inset))
+            if (r == 2) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 0.5f))
+            for (c in letters) {
+                val key = key(c.toString()) { typeLetter(c) }
+                keys[c] = key
+                row.addView(key, keyParams(1f, gap))
+            }
+            if (r == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, inset))
+            if (r == 2) {
+                val delete = key("⌫") { deleteLetter() }
+                delete.contentDescription = getString(R.string.seed_key_delete)
+                row.addView(delete, keyParams(1.5f, gap))
+                row.addView(View(this), LinearLayout.LayoutParams(0, 1, 0.5f))
+            }
+            board.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SeedStyle.dp(this, 46f)))
         }
-        if (count > 1) {
-            // a pasted phrase: on to the cell after its last word
-            fields[minOf(index + count, SeedEntry.CELLS - 1)].requestFocus()
-        } else if (proposed.endsWith(" ") && cells[index].isNotEmpty() && index + 1 < SeedEntry.CELLS) {
-            // a space after a word means the next one
-            fields[index + 1].requestFocus()
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.bottomMargin = SeedStyle.dp(this, 10f)
+        board.layoutParams = lp
+        return board
+    }
+
+    private fun keyParams(weight: Float, gap: Int) = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, weight).apply {
+        setMargins(gap, gap, gap, gap)
+    }
+
+    private fun key(label: String, tapped: () -> Unit): Button = Button(this).apply {
+        isAllCaps = false
+        stateListAnimator = null
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = 0
+        minimumHeight = 0
+        setPadding(0, 0, 0, 0)
+        text = label
+        setTextColor(SeedStyle.INK)
+        SeedType.SUGGESTION.on(this)
+        background = SeedStyle.rounded(this@EnterWordsActivity, SeedStyle.ink(0.12), 8f)
+        isSoundEffectsEnabled = false
+        setOnClickListener {
+            performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            tapped()
+        }
+    }
+
+    private fun typeLetter(c: Char) {
+        val i = focused ?: return
+        val next = WordKeys.type(cells[i], c, session.wordlist) ?: return
+        cells[i] = next
+        // a whole word that begins no other: on to the next cell
+        if (next in session.wordlist && WordKeys.open(next, session.wordlist).isEmpty()) advance(i)
+        refresh()
+    }
+
+    private fun deleteLetter() {
+        val i = focused ?: return
+        val left = WordKeys.delete(cells[i])
+        if (left == null) {
+            if (i > 0) focused = i - 1
+        } else {
+            cells[i] = left
         }
         refresh()
     }
 
-    private fun clipStamp(): Long? = getSystemService(ClipboardManager::class.java)?.primaryClipDescription?.timestamp
-
-    /**
-     * Asked by a cell before a paste. Words Foxy put on the clipboard itself (a
-     * copy the page asked for) are refused: a page could otherwise copy words it
-     * knows and lead the person to restore them as their own (M8). Typing is
-     * never asked about.
-     */
-    private fun pasteAllowed(): Boolean {
-        val clipboard = (application as FoxyApplication).services.clipboard
-        if (clipboard.isFoxys()) {
-            Log.line("[foxy] a paste of text Foxy copied was refused on the restore screen")
-            pasteNotice = ClipboardFilter.PASTE_REFUSAL
-            pendingPaste = null
-            note.performHapticFeedback(io.islandbitcoin.foxy.web.Haptics.constant("error"))
-            refresh()
-            return false
-        }
-        pasteNotice = null
-        pendingPaste = clipStamp() to System.currentTimeMillis()
-        return true
+    private fun advance(i: Int) {
+        focused = if (i + 1 < SeedEntry.CELLS) i + 1 else null
     }
 
     private fun pick(word: String) {
         val i = focused ?: return
         cells[i] = word
-        editing = true
-        fields[i].setText(word)
-        editing = false
-        if (i + 1 < SeedEntry.CELLS) fields[i + 1].requestFocus() else fields[i].clearFocus()
+        advance(i)
         refresh()
     }
 
@@ -205,23 +210,31 @@ class EnterWordsActivity : SeedScreenActivity() {
         if (!::note.isInitialized) return
         val check = SeedEntry.check(cells, session.wordlist)
         for ((i, frame) in frames.withIndex()) {
+            words[i].text = cells[i]
             // the word being typed is not wrong yet
             val wrong = i in check.unknown && focused != i
             val stroke = when {
                 wrong -> SeedStyle.RED
+                focused == i -> SeedStyle.ACCENT
                 cells[i].isEmpty() -> SeedStyle.ink(0.12)
                 else -> SeedStyle.withAlpha(SeedStyle.ACCENT, 0.45)
             }
-            frame.background = SeedStyle.rounded(this, SeedStyle.ink(0.05), 15f, stroke)
+            frame.background = SeedStyle.rounded(this, SeedStyle.ink(0.05), 15f, stroke, if (focused == i) 2f else 1f)
         }
-        note.text = SeedEntry.note(check, focused, pasteNotice)
+        note.text = SeedEntry.note(check, focused, null)
         subtitle.text = SeedEntry.subtitle(check)
         SeedStyle.setPrimary(cta, getString(R.string.seed_look_for_balances), check.valid)
         cta.visibility = if (check.valid) View.VISIBLE else View.GONE
-        // the words from the list that start with what is typed, above the keyboard
-        bar.removeAllViews()
+        // the keys that lead on to a word, and only those
         val typed = focused?.let { cells[it] } ?: ""
-        for (word in BIP39.suggestions(typed, session.wordlist)) {
+        val open = if (focused == null) emptySet() else WordKeys.open(typed, session.wordlist)
+        for ((c, key) in keys) {
+            key.isEnabled = c in open
+            key.alpha = if (c in open) 1f else 0.3f
+        }
+        // the words from the list that start with what is typed, above the keys
+        bar.removeAllViews()
+        for (word in WordKeys.suggestions(typed, session.wordlist)) {
             val b = Button(this).apply {
                 isAllCaps = false
                 text = word
@@ -246,84 +259,7 @@ class EnterWordsActivity : SeedScreenActivity() {
     /** The typed words off the screen and out of this screen's cells. */
     private fun clear() {
         for (k in cells.indices) cells[k] = ""
-        editing = true
-        fields.forEach { it.setText("") }
-        editing = false
-        pendingPaste = null
-        pasteNotice = null
+        words.forEach { it.text = "" }
+        bar.takeIf { ::bar.isInitialized }?.removeAllViews()
     }
-}
-
-/**
- * A restore cell (SeedScreens.swift `SeedField`): what it holds cannot be
- * copied, cut, shared or dragged anywhere, nothing is dropped into it, and a
- * paste asks [shouldPaste] first.
- */
-class SeedField(context: Context, index: Int) : EditText(context) {
-    companion object {
-        /** EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING (API 26). */
-        const val NO_LEARNING = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-
-        /** Lowercase letters, nothing suggested or corrected, never learned. */
-        const val INPUT = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-
-        private val REFUSED = setOf(android.R.id.copy, android.R.id.cut, android.R.id.shareText)
-    }
-
-    var shouldPaste: () -> Boolean = { true }
-
-    init {
-        id = View.generateViewId()
-        tag = index
-        inputType = INPUT
-        imeOptions = NO_LEARNING
-        isSingleLine = true
-        background = null
-        setTextColor(SeedStyle.INK)
-        // the system font, 20 bold, as iOS's field (SeedScreens.swift:1255), not a monospace one
-        SeedType.CELL_WORD.on(this)
-        highlightColor = SeedStyle.withAlpha(SeedStyle.ACCENT, 0.4)
-        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        isSaveEnabled = false
-        val strip = object : ActionMode.Callback {
-            override fun onCreateActionMode(mode: ActionMode?, menu: Menu?): Boolean {
-                strip(menu)
-                return true
-            }
-
-            override fun onPrepareActionMode(mode: ActionMode?, menu: Menu?): Boolean {
-                strip(menu)
-                return true
-            }
-
-            override fun onActionItemClicked(mode: ActionMode?, item: MenuItem?): Boolean = false
-            override fun onDestroyActionMode(mode: ActionMode?) {}
-        }
-        customSelectionActionModeCallback = strip
-        customInsertionActionModeCallback = strip
-    }
-
-    /** The edit menu without copy, cut, share, or any app's text actions (translate, look up). */
-    private fun strip(menu: Menu?) {
-        menu ?: return
-        val keep = setOf(android.R.id.paste, android.R.id.pasteAsPlainText, android.R.id.selectAll)
-        for (k in menu.size() - 1 downTo 0) {
-            val item = menu.getItem(k)
-            if (item.itemId !in keep) menu.removeItem(item.itemId)
-        }
-    }
-
-    override fun onCreateInputConnection(outAttrs: EditorInfo): android.view.inputmethod.InputConnection? {
-        val connection = super.onCreateInputConnection(outAttrs)
-        outAttrs.imeOptions = outAttrs.imeOptions or NO_LEARNING
-        return connection
-    }
-
-    override fun onTextContextMenuItem(id: Int): Boolean {
-        if (id in REFUSED) return false
-        if ((id == android.R.id.paste || id == android.R.id.pasteAsPlainText) && !shouldPaste()) return false
-        return super.onTextContextMenuItem(if (id == android.R.id.paste) android.R.id.pasteAsPlainText else id)
-    }
-
-    override fun onDragEvent(event: DragEvent?): Boolean = false
 }

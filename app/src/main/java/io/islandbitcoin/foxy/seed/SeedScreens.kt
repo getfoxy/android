@@ -130,11 +130,7 @@ object SeedEntry {
     }
 
     fun subtitle(check: Check): String =
-        if (check.valid) "Twelve words in. Look for balances, then tap a mint." else "Type or paste the twelve words from your other wallet."
-
-    /** After a paste that filled `filled` cells: clear the clipboard only if it still holds what was pasted, not something copied since. */
-    fun clearAfterPaste(filled: Int, stampAtPaste: Long?, stampNow: Long?): Boolean =
-        filled > 1 && stampAtPaste != null && stampAtPaste == stampNow
+        if (check.valid) "Twelve words in. Look for balances, then tap a mint." else "Type the twelve words from your other wallet."
 }
 
 /**
