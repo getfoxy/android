@@ -65,7 +65,7 @@ function appleJson(text) {
 function answerBody(status, text) { return status === 200 ? '{"ok":true}' : '{"error":' + appleJson(text) + '}'; }
 const ACTIONS = new Map(CONTRACT.filter((e) => e.kind === 'action').map((e) => [e.name, e]));
 
-/* secp256k1, for the Foxy ID's keys (Node's own curve: a public key, and x(d·P) by ECDH). */
+/* secp256k1, for the Ecash ID's keys (Node's own curve: a public key, and x(d·P) by ECDH). */
 const SECP_N = BigInt('0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141');
 function secpScalar(bytes) {
   const d = BigInt('0x' + Buffer.from(bytes).toString('hex')) % (SECP_N - 1n) + 1n;
@@ -581,7 +581,7 @@ function makeHost(o) {
       host.cardGate.approve(m);
       return J({ approved: true });
     },
-    /* The Foxy ID (Build 26, NativeSeedBridge.swift and CashuID.swift): the ID key, the delivery and recovery keys and
+    /* The Ecash ID (Build 26, NativeSeedBridge.swift and CashuID.swift): the ID key, the delivery and recovery keys and
      * the paying key are HMACs of this phone's made-up seed, made into secp256k1 keys; the binding is a real BIP-340
      * signature (the page's own CashuTS signs it, as the page's cidBound checks it), the tag a real x(d·peer), the
      * base a real HMAC as CashuID.payBase makes it. What the one-time keys sign is made up, as the secrets are. */
@@ -658,7 +658,7 @@ function makeHost(o) {
     tillInboxClose: () => { state.tillOpen = new Set(); return ['ok', null]; },
   };
 
-  /* The Foxy ID's keys, made once from this phone's made-up seed. */
+  /* The Ecash ID's keys, made once from this phone's made-up seed. */
   let cidKeys = null;
   function cid() {
     if (cidKeys) return cidKeys;
@@ -704,7 +704,7 @@ function makeHost(o) {
   /* A host answered through the route, whatever it said (Route.start's `counted`). */
   host.hostAnswered = () => { state.tor_return.heard = true; state.tor_return.times = []; };
 
-  /* What the relays hand this phone's open inboxes (Build 26): a payment to the Foxy ID (`_cashuIdArrived`), one of its
+  /* What the relays hand this phone's open inboxes (Build 26): a payment to the Ecash ID (`_cashuIdArrived`), one of its
    * own copies after a restore (`_cashuIdCopy`), the ANY WALLET requests heard to their end (`_cashuIdAnyHeard`), and a
    * cashier's payment to a till code (`_tillArrived`). Each only while that inbox is open, as a relay reaches only a
    * socket that is there; each returns what the page answered, or undefined when nothing was open. */

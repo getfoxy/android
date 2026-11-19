@@ -84,8 +84,8 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
   // And a text saved outside Foxy only from the full store's list of unclaimed tokens (stage 3): asked of a P3 host by
   // the flow 'P3 (Android, stage 3): a text saved outside Foxy' in flows-build26.test.js.
   afterAReturnOrForAWebsite.push('exportText');
-  // And the Foxy ID's eight only once a person shows their ID, pays one or restores: asked of a P3 host by the flow
-  // 'P3 (Android, Foxy ID)' in flows-build26.test.js.
+  // And the Ecash ID's eight only once a person shows their ID, pays one or restores: asked of a P3 host by the flow
+  // 'P3 (Android, Ecash ID)' in flows-build26.test.js.
   afterAReturnOrForAWebsite.push('cashuIdPublic', 'cashuIdSign', 'cashuIdSignUnblinded', 'cashuIdTag', 'cashuIdEphemeral',
     'cashuIdInboxOpen', 'cashuIdCopiesOpen', 'cashuIdInboxClose');
   assert.deepEqual(p3.filter((a) => !inACardSession.includes(a) && !IN_A_TAP_LINK.includes(a) && !IN_A_PAY_LINK.includes(a) && !betweenTwoPhones.includes(a)

@@ -8,7 +8,7 @@ import io.islandbitcoin.foxy.network.RelayListener
 import io.islandbitcoin.foxy.network.RelaySocket
 
 /**
- * The Foxy ID's inboxes: the Nostr keys the ID's words give, listened on
+ * The Ecash ID's inboxes: the Nostr keys the ID's words give, listened on
  * (the `init(asks:…)` and `init(secret:…)` halves of Foxy/Nostr/NostrInbox.swift;
  * a request's own throwaway key stays [NostrInbox]).
  *
@@ -141,7 +141,7 @@ class IdInbox private constructor(
         }
     }
 
-    /** What [make] is handed for one REQ: the real keys' secrets, its `since`, and whose each secret is (a Foxy ID's index). */
+    /** What [make] is handed for one REQ: the real keys' secrets, its `since`, and whose each secret is (an Ecash ID's index). */
     class Wanted(val secrets: List<ByteArray>, val since: Long, val whose: List<Int> = emptyList())
 
     /** One REQ: its subscription, the keys it names in the order sent, and how far back it reaches. */

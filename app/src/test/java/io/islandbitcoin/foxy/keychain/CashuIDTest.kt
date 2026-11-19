@@ -14,7 +14,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 /**
- * The Foxy ID's keys, NUT-28's blinding, a payment's one-time key, the payer's
+ * The Ecash ID's keys, NUT-28's blinding, a payment's one-time key, the payer's
  * proved name and the payer's throwaway keys ([CashuID]), held to
  * fixtures/cashu-id-vectors.json, the iOS app's own vectors: NUT-28's from the
  * spec, and Foxy's made by BigInt arithmetic that shares no code with
@@ -189,7 +189,7 @@ class CashuIDTest {
     /**
      * The phone's two refusals are words the pinned page reads (its `cidTake`: "not locked to this … ID|not a payment to
      * this … ID", then the payment is dropped rather than tried again for ever). Held to the page in core/web, whatever
-     * the ID is called there: Android said "Foxy ID" up to b1bde18, which the page's test never matched.
+     * the ID is called there: Android said "Ecash ID" up to b1bde18, which the page's test never matched.
      */
     @Test
     fun theRefusalsAreTheWordsThePageReads() {

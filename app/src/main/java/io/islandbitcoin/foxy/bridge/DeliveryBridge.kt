@@ -42,7 +42,7 @@ class DeliveryEnvironment(
      */
     val nostrSend: (payload: String, target: String, done: (NostrDelivery.Result) -> Unit) -> Unit = NO_RELAY,
     /**
-     * A socket to one relay, for the Foxy ID's inboxes (CashuIdBridge): a WebSocket
+     * A socket to one relay, for the Ecash ID's inboxes (CashuIdBridge): a WebSocket
      * over Tor on the phone (RouteSocket), null when none can be opened. Unset,
      * none can, as on a phone without Tor.
      */

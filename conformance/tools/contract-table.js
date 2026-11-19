@@ -38,7 +38,7 @@ const DOMAINS = [
   ['nostr', 'Nostr'],
   ['bluetooth', 'Bluetooth tap to pay'],
   ['card', 'NFC card'],
-  ['cashuid', 'Foxy ID'],
+  ['cashuid', 'Ecash ID'],
   ['till', 'The till (point of sale)'],
   ['store', 'The native store (phase STORE)'],
 ];

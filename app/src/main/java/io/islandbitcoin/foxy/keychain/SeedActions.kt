@@ -91,7 +91,7 @@ object SeedActions {
         is SeedCandidates.Failure -> error.message ?: "unknown candidate"
         // an index no window reaches, and one past 2^31, are the same answer
         is P2PK.Failure.BadIndex -> "outside the lock-key window"
-        // a Foxy ID's one-time key (CashuID)
+        // an Ecash ID's one-time key (CashuID)
         is CashuID.Failure.NotLocked -> NOT_LOCKED
         is CashuID.Failure.BadPoint, is CashuID.Failure.BadTweak -> NOT_A_PAYMENT
         // an invalid BIP-32 child or r = 0, about 1 in 2^127, never a different key instead
@@ -451,7 +451,7 @@ object SeedActions {
         }
     }
 
-    // MARK: The Foxy ID (CashuID, NativeSeedBridge.swift's ID actions)
+    // MARK: The Ecash ID (CashuID, NativeSeedBridge.swift's ID actions)
 
     /** What the page is told when a secret is not locked to this ID's blinding (iOS's words). */
     const val NOT_LOCKED = "That ecash is not locked to this Cashu ID."
@@ -511,7 +511,7 @@ object SeedActions {
             !secrets.all { CashuID.lockOf(it) != null }) return SeedReply.refuse("bad request")
         return try {
             val sigs = CashuID.signUnblinded(readSavedSeed(env), secrets, index)
-            Log.line("[foxy] foxy id: the ID key of ID $index itself signed ${sigs.size} piece(s) of one delivery paid to it unblinded, on the receiver's TAKE IT ANYWAY")
+            Log.line("[foxy] ecash id: the ID key of ID $index itself signed ${sigs.size} piece(s) of one delivery paid to it unblinded, on the receiver's TAKE IT ANYWAY")
             SeedReply.answer(CashuID.signReply(sigs))
         } catch (e: Exception) {
             SeedReply.refuse(problem(e))

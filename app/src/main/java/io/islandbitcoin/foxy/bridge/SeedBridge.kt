@@ -77,7 +77,7 @@ class SeedBridge(
         val CARD_ACTIONS = setOf("cardOwnerKey", "cardOwnerSign", "cardOwnerApprove", "cardOwnerC")
 
         /**
-         * The Foxy ID's keys and signatures (CashuID): seed actions, on the seed
+         * The Ecash ID's keys and signatures (CashuID): seed actions, on the seed
          * executor, as iOS has them in `nativeSeedActions`; served from P3 on. The
          * inbox's three are [CashuIdBridge]'s.
          */
@@ -269,7 +269,7 @@ class SeedBridge(
         }
 
         /**
-         * Which of this phone's IDs a Foxy ID action is about: a whole number below
+         * Which of this phone's IDs an Ecash ID action is about: a whole number below
          * 2^31, and 0 when the page names none (every request made before there were
          * several IDs). Null for anything else.
          */

@@ -8,7 +8,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * A Foxy ID: a name another wallet can pay, which the payer learns once and
+ * An Ecash ID: a name another wallet can pay, which the payer learns once and
  * keeps in its contacts (a port of Foxy/Keychain/CashuID.swift; the iOS app's
  * docs/FOXY-ID.md).
  *

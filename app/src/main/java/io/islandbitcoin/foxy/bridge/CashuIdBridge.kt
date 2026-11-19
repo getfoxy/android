@@ -11,9 +11,9 @@ import java.security.SecureRandom
 import java.util.concurrent.Executor
 
 /**
- * The Foxy ID's inboxes on the bridge: a port of Foxy/Bridge/FoxyBridge+CashuID.swift.
+ * The Ecash ID's inboxes on the bridge: a port of Foxy/Bridge/FoxyBridge+CashuID.swift.
  *
- * A Foxy ID names a Nostr key for this wallet's deliveries, the delivery key Q,
+ * An Ecash ID names a Nostr key for this wallet's deliveries, the delivery key Q,
  * derived from the words at its own path (CashuID) and used for nothing else. A
  * payer gift-wraps each payment not to Q but to one of the sixteen keys Q moves
  * to on the UTC day it posts, and the relays hold them until this phone listens.
@@ -58,7 +58,7 @@ class CashuIdBridge(
     companion object {
         val ACTIONS = setOf("cashuIdInboxOpen", "cashuIdInboxClose", "cashuIdCopiesOpen")
 
-        const val CANNOT_MAKE = "The Foxy ID's inbox could not be made."
+        const val CANNOT_MAKE = "The Ecash ID's inbox could not be made."
 
         /** The furthest back the page may ask the relays to reach, and what is asked when it names no start: thirty-two days. */
         const val WINDOW_S = 32 * 86_400L
@@ -193,7 +193,7 @@ class CashuIdBridge(
                 problem = SeedActions.problem(e)
                 null
             } catch (e: Throwable) {
-                Log.line("[foxy] foxy id inbox: the keys could not be read (${e.javaClass.simpleName})")
+                Log.line("[foxy] ecash id inbox: the keys could not be read (${e.javaClass.simpleName})")
                 problem = "the seed could not be read"
                 null
             }
@@ -232,7 +232,7 @@ class CashuIdBridge(
         if (read == null) return resolve(id, null, problem ?: "the seed could not be read")
         try {
             if (ticket !== mine) return resolve(id, "0", null)
-            val made = IdInbox.make(read.days, "foxy id inbox", PAGES, mostOpen = IdInbox.MOST_OPEN_ASKS,
+            val made = IdInbox.make(read.days, "ecash id inbox", PAGES, mostOpen = IdInbox.MOST_OPEN_ASKS,
                 onPayment = { arrived(it, 0) }, connect = connect, main = host::post, after = after)
                 ?: return resolve(id, null, CANNOT_MAKE)
             made.onPaymentFrom = { body, index -> arrived(body, index) }
@@ -253,13 +253,13 @@ class CashuIdBridge(
                 }
             }
             val anyText = any.joinToString(",") { Bytes.hex(it) }
-            val later = if (read.lasting.isEmpty()) null else IdInbox.make(read.lasting, "foxy id any wallet", PAGES, everyRelay = true,
+            val later = if (read.lasting.isEmpty()) null else IdInbox.make(read.lasting, "ecash id any wallet", PAGES, everyRelay = true,
                 onPayment = { arrived(it, 0) }, connect = connect, main = host::post, after = after)
             // only now does the page count these requests as asked (a listen put away before this asks them again)
             later?.onEnded = { host.evaluate(push("_cashuIdAnyHeard", FoxyBridge.literal(anyText))) }
             inbox = made
             answer = { n -> resolve(id, n.toString(), null) }
-            Log.line("[foxy] foxy id inbox: ${read.days.size} REQ(s) of the day's keys, for ${counts.size} ID(s)" +
+            Log.line("[foxy] ecash id inbox: ${read.days.size} REQ(s) of the day's keys, for ${counts.size} ID(s)" +
                 if (later == null) "" else ", the ANY WALLET keys later")
             made.open { ok ->
                 if (inbox !== made) return@open
@@ -267,7 +267,7 @@ class CashuIdBridge(
                     made.close()
                     inbox = null
                 }
-                Log.line("[foxy] foxy id inbox: " + if (ok) "every REQ answered; listening" else "not listening: no relay answered every REQ")
+                Log.line("[foxy] ecash id inbox: " + if (ok) "every REQ answered; listening" else "not listening: no relay answered every REQ")
                 val waiting = answer
                 answer = null
                 waiting?.invoke(if (ok) 1 else 0)
@@ -287,7 +287,7 @@ class CashuIdBridge(
                             later.close()
                             lasting = null
                         }
-                        Log.line("[foxy] foxy id any wallet: " + if (ok) "listening" else "not listening: no relay answered")
+                        Log.line("[foxy] ecash id any wallet: " + if (ok) "listening" else "not listening: no relay answered")
                     }
                 }
             }
@@ -316,7 +316,7 @@ class CashuIdBridge(
                 if (secret == null) return@post resolve(id, null, problem ?: "the seed could not be read")
                 try {
                     if (copiesTicket !== mine) return@post resolve(id, "0", null)
-                    val made = IdInbox.single(secret, from, "foxy id copies", PAGES, onPayment = ::copyArrived,
+                    val made = IdInbox.single(secret, from, "ecash id copies", PAGES, onPayment = ::copyArrived,
                         connect = connect, main = host::post, after = after) ?: return@post resolve(id, null, CANNOT_MAKE)
                     copies = made
                     copiesAnswer = { n -> resolve(id, n.toString(), null) }
@@ -326,7 +326,7 @@ class CashuIdBridge(
                             made.close()
                             copies = null
                         }
-                        Log.line("[foxy] foxy id copies: " + if (ok) "listening" else "not listening: no relay would")
+                        Log.line("[foxy] ecash id copies: " + if (ok) "listening" else "not listening: no relay would")
                         val waiting = copiesAnswer
                         copiesAnswer = null
                         waiting?.invoke(if (ok) 1 else 0)
@@ -354,7 +354,7 @@ class CashuIdBridge(
         lasting?.close()
         lasting = null
         if (open != null) {
-            Log.line("[foxy] foxy id: closing the inbox")
+            Log.line("[foxy] ecash id: closing the inbox")
             open.close()
         }
         waiting?.invoke(0)
@@ -367,7 +367,7 @@ class CashuIdBridge(
         val waiting = copiesAnswer
         copiesAnswer = null
         if (open != null) {
-            Log.line("[foxy] foxy id: closing the copies' inbox")
+            Log.line("[foxy] ecash id: closing the copies' inbox")
             open.close()
         }
         waiting?.invoke(0)
@@ -375,13 +375,13 @@ class CashuIdBridge(
 
     /** One delivery: nobody to answer; the page decides whether it takes it. `index`: the ID whose key it opened with. */
     private fun arrived(payment: String, index: Int) {
-        Log.line("[foxy] foxy id: a delivery arrived (${payment.toByteArray(Charsets.UTF_8).size} bytes)")
+        Log.line("[foxy] ecash id: a delivery arrived (${payment.toByteArray(Charsets.UTF_8).size} bytes)")
         host.evaluate(push("_cashuIdArrived", FoxyBridge.literal(payment) + ", ${maxOf(0, index)}"))
     }
 
     /** One of this phone's own copies, read back after a restore. The page believes it only where this seed made it. */
     private fun copyArrived(copy: String) {
-        Log.line("[foxy] foxy id: a copy of a payment arrived (${copy.toByteArray(Charsets.UTF_8).size} bytes)")
+        Log.line("[foxy] ecash id: a copy of a payment arrived (${copy.toByteArray(Charsets.UTF_8).size} bytes)")
         host.evaluate(push("_cashuIdCopy", FoxyBridge.literal(copy)))
     }
 }

@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The Foxy ID actions' input checks, before anything is read (the ID parts of
+ * The Ecash ID actions' input checks, before anything is read (the ID parts of
  * FoxyTests/NativeSeedTests.swift, case for case): "bad request" for anything
  * but the shapes the page sends.
  */

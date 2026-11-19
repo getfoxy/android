@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The Foxy ID's inboxes ([IdInbox]): the drop boxes asked in REQs of 48 keys at
+ * The Ecash ID's inboxes ([IdInbox]): the drop boxes asked in REQs of 48 keys at
  * one relay picked at random, several IDs sixteen REQs at a time, the ANY WALLET
  * keys at every relay, and a recovery key's copies paged back to `since`. The
  * ID parts of FoxyTests/NostrInboxTests.swift, case for case, with the relays

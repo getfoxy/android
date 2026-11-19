@@ -37,7 +37,7 @@ onion connection in place of your IP address.
   or through a Tor onion address. Over Nostr the payment is encrypted to the
   other person (NIP-44 and NIP-59 gift wraps), so a relay sees an encrypted
   message. Over an onion address it travels inside Tor from end to end.
-- **Nostr relays, for your Foxy ID.** A Foxy ID is a name you give out so that
+- **Nostr relays, for your Ecash ID.** An Ecash ID is a name you give out so that
   others can pay you, made from your twelve words. While Foxy is open it asks
   one relay, picked at random and reached through Tor, for payments to it. It
   never asks for the ID's own key: each day's sixteen keys are asked instead,

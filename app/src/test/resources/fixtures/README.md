@@ -14,7 +14,7 @@ the commit in `core/PIN` (and at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806` and
 | `card-gate-flows.json` (sha256 `064886c3…942faa39b9`, copied at `d7a00a413312f36dd3e927d9646293a1da01178f`) | the page's own card taps (a Cashu Card of 2.3 since Build 27), step by step: every yes the page asked for (`cardOwnerApprove`), every card session, the card's answers the owner key's rule reads (its key, its limits, its record, the owner's grant) and every owner's signature asked, with whether iOS's rule signs it; fourteen flows (WITHDRAW, RENEW, SWAP, RESET, TRANSFER and the rest, and ATTACKS) | the node suites run with `FOXY_GATE_RECORD` (`tests/flashcard-gate.js`), the rule's model in `tests/harness.js` (`cardGate`) held to the Swift by `FoxyTests/CardGateReplayTests.swift` |
 | `nip44.vectors.json` (sha256 `269ed0f6…3ce25040`, copied at `8df0bb19992cceda44d04e947bce211e1415975e`) | the NIP-44 reference vectors (paulmillr/nip44 `nip44.vectors.json`, the file and hash NIP-44 itself names): conversation keys, message keys, padding, encrypt/decrypt and the long messages, valid and invalid | paulmillr/nip44's own file, unchanged (its sha256 is the one NIP-44 names) |
 
-`cashu-id-vectors.json` comes from the iOS tree with the Foxy ID build
+`cashu-id-vectors.json` comes from the iOS tree with the Ecash ID build
 (`tests/fixtures/cashu-id-vectors.json`, not yet at a commit `core/PIN` names),
 copied unchanged: NUT-28's own vectors (cashubtc/nuts tests/28-tests.md) and
 Foxy's, worked out by the iOS harness's BigInt arithmetic, which shares no code

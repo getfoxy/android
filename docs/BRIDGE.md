@@ -34,7 +34,7 @@ opening Foxy, since ENG-670 and ENG-671 Bluetooth tap to pay, both sides,
 since ENG-672 the onion inbox and post, since ENG-677 Nostr, and since the
 Build 26 catch-up's network stage `torRebuild` and `httpsPost`, and since its
 stage 3 `cardOwnerApprove`, `cardSendMany` and `exportText`, and since the
-Foxy ID job the Foxy ID's eight actions and three pushes), **LATER**
+Ecash ID job the Ecash ID's eight actions and three pushes), **LATER**
 (Orbot's two actions, and everything else Build 26 added that the Kotlin app
 does not do yet: `reminder`, the till's four, and their pushes and globals;
 each action answered by its stub; `cashuIdShop` is gone, from the page and from iOS's table, at the pin), **STORE**
@@ -543,7 +543,7 @@ Every other action is gated: 71 of the 93.
 - **Build 26's doors, against iOS's table.** `conformance/test/flows-build26.test.js`
   runs each new action and push on a host with no phase (iOS's table: the
   return's `torRebuild`, `httpsPost` to a website, the reminder, `exportText`,
-  the keeper's yes, a card's batch, the Foxy ID's keys and inbox, the till's
+  the keeper's yes, a card's batch, the Ecash ID's keys and inbox, the till's
   keys and inbox, `_shaken`, `_arrived`), and on a P3 host checks that each
   LATER one is answered by its stub and the screens that ask them stand, and
   runs `torRebuild` and `httpsPost` as Android serves them (below), and stage
@@ -1351,7 +1351,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "reminder", id, days, ask, cancel }`
 - **Payload:** `days`: integer?, `ask`: boolean?, `cancel`: boolean?
 - **Called from:** `Web/foxy-wallet.js:31708`, `Web/foxy-wallet.js:31715`, `Web/foxy-wallet.js:31726`
-- **Native:** The one reminder Foxy makes for itself, on the phone and sent by nobody: a local notification fifteen days after Foxy was last in front, so a payment waiting at the relays is not missed. `{cancel: true}` turns it off ("ok"). `{days: 15}` turns it on, and only 15, exactly (15.5, "15" are "unknown reminder"); with `ask` false iOS's permission question is never shown, and "needs" says it is still to be asked; otherwise the question is asked if it never was. "ok" when it is on, "refused" when notifications are refused. From then on every coming to the front and every going away replaces the pending notification with one fifteen days out (Reminder.refresh). The words are the phone's ("You have not opened Foxy in 15 days. A payment may be waiting for you."); the page supplies no text. Asked only while a Foxy ID is in use.
+- **Native:** The one reminder Foxy makes for itself, on the phone and sent by nobody: a local notification fifteen days after Foxy was last in front, so a payment waiting at the relays is not missed. `{cancel: true}` turns it off ("ok"). `{days: 15}` turns it on, and only 15, exactly (15.5, "15" are "unknown reminder"); with `ask` false iOS's permission question is never shown, and "needs" says it is still to be asked; otherwise the question is asked if it never was. "ok" when it is on, "refused" when notifications are refused. From then on every coming to the front and every going away replaces the pending notification with one fifteen days out (Reminder.refresh). The words are the phone's ("You have not opened Foxy in 15 days. A payment may be waiting for you."); the page supplies no text. Asked only while an Ecash ID is in use.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok" / "needs" / "refused"
 - **Errors:** "unknown reminder"; "Unknown action: reminder"
 - **In P1:** the error "Unknown action: reminder". No reminder on Android yet: the answer the bridge gives an action it does not serve, which the page takes as no phone to ask (nothing is saved, so it asks again once Android has one).
@@ -1396,7 +1396,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "inboxClose", id, hold }`
 - **Payload:** `hold`: number
 - **Called from:** `Web/foxy-wallet.js:43661`
-- **Native:** End the address (after `hold` seconds, 0..180, if a payment may be on its way) and the Nostr inbox. Android (ENG-672): DeliveryBridge.inboxClose: hold clamped to 0..180 s (a number only), the retiring inbox closed (DEL_ONION) when the hold ends, then the warm spare restarted. Putting Foxy away closes every inbox (the one on screen, the spare and the retiring ones) and drops their answers before Tor parks, as closeInboxForBackground; the bridge going with its page (WebHost.destroy) does the same. Android (ENG-677): the request's Nostr key and its sockets end with it, whatever the hold (handleInboxClose), and with Foxy put away; no key is made while it is. iOS since Build 26: putting Foxy away also closes the till's inboxes and the Foxy ID's (closeInboxForBackground), which the page opens again on its wake.
+- **Native:** End the address (after `hold` seconds, 0..180, if a payment may be on its way) and the Nostr inbox. Android (ENG-672): DeliveryBridge.inboxClose: hold clamped to 0..180 s (a number only), the retiring inbox closed (DEL_ONION) when the hold ends, then the warm spare restarted. Putting Foxy away closes every inbox (the one on screen, the spare and the retiring ones) and drops their answers before Tor parks, as closeInboxForBackground; the bridge going with its page (WebHost.destroy) does the same. Android (ENG-677): the request's Nostr key and its sockets end with it, whatever the hold (handleInboxClose), and with Foxy put away; no key is made while it is. iOS since Build 26: putting Foxy away also closes the till's inboxes and the Ecash ID's (closeInboxForBackground), which the page opens again on its wake.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:493`, `Foxy/Bridge/FoxyBridge+Delivery.swift:212-234`, `Foxy/Bridge/FoxyBridge+Delivery.swift:157-187`, `Foxy/FoxyWebView.swift:1425`, `Foxy/Tor/TorService.swift:2205-2210`, `Foxy/Bridge/FoxyBridge+Delivery.swift:228-230`, `Foxy/Nostr/NostrInbox.swift:584-599`, `Foxy/Bridge/FoxyBridge+Delivery.swift:164-166`
 
@@ -1797,17 +1797,17 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Native:** What opened Foxy on its first run (no seed when it launched), kept for when home is first reached: `kind` 1 to 16 lowercase letters ("card": a card's address), `code` up to 32 letters and digits ("" for a card). The evaluated value is the page's answer: "keep" (the first run is still going on: asked again every 0.5 s), "shown" (the page showed it) or "over" (the first run was over before it came: a card's becomes a `_cardTapped`). Given up after half an hour. Set by the app (index.html), not declared in foxy-wallet.js.
 - **iOS:** `Foxy/Flashcard/CardTapDelivery.swift:46-68`, `Foxy/Flashcard/CardTapDelivery.swift:225-255`, `Foxy/FoxyWebView.swift:364`
 
-### Foxy ID
+### Ecash ID
 
 #### `cashuIdPublic` — P3
 
 - **Shape:** page → native, action: `{ action: "cashuIdPublic", id, index }`
 - **Payload:** `index`: integer?
 - **Called from:** `Web/foxy-wallet.js:28679`
-- **Native:** The Foxy ID's public half, from the seed at its own paths: `id` the ID public key (33 bytes compressed, hex), `nostr` the delivery key's x-only public key (32), `sig` the ID key's BIP-340 signature binding the two (SHA-256 of "foxy-cashu-id-bind-v1", the ID and the delivery key), and `recovery` the recovery key's x-only public key (32, m/129373'/20'/3'/0'/0'). No counter moves; nothing private is answered. A seed action (nativeSeedActions). `index` (whole, below 2^31, 0 when absent) names which of the phone's IDs: ID k at m/129373'/20'/0'/0'/k' and m/129373'/20'/1'/0'/k', index 0 the one ID of every build before. Android (Foxy ID): SeedBridge on the seed executor, keychain/CashuID.kt, every vector of the iOS app's cashu-id-vectors.json held (CashuIDTest).
+- **Native:** The Ecash ID's public half, from the seed at its own paths: `id` the ID public key (33 bytes compressed, hex), `nostr` the delivery key's x-only public key (32), `sig` the ID key's BIP-340 signature binding the two (SHA-256 of "foxy-cashu-id-bind-v1", the ID and the delivery key), and `recovery` the recovery key's x-only public key (32, m/129373'/20'/3'/0'/0'). No counter moves; nothing private is answered. A seed action (nativeSeedActions). `index` (whole, below 2^31, 0 when absent) names which of the phone's IDs: ID k at m/129373'/20'/0'/0'/k' and m/129373'/20'/1'/0'/k', index 0 the one ID of every build before. Android (Ecash ID): SeedBridge on the seed executor, keychain/CashuID.kt, every vector of the iOS app's cashu-id-vectors.json held (CashuIDTest).
 - **Reply:** FoxyWallet._scanResult(id, text, error) — json {id: string, nostr: string, sig: string, recovery: string}
 - **Errors:** "bad request"; "no seed"; "the seed could not be read"; "the secrets could not be derived"; "Unknown action: cashuIdPublic"
-- **In P1:** the error "Unknown action: cashuIdPublic". A P1 or P2 host has no Foxy ID: the seed action that answers it is served from P3 on.
+- **In P1:** the error "Unknown action: cashuIdPublic". A P1 or P2 host has no Ecash ID: the seed action that answers it is served from P3 on.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:455`, `Foxy/Bridge/NativeSeedBridge.swift:469-471`, `Foxy/Keychain/SeedActions.swift:518-525`, `Foxy/Keychain/CashuID.swift:127-130`
 
 #### `cashuIdSign` — P3
@@ -1815,10 +1815,10 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cashuIdSign", id, pieces, index }`
 - **Payload:** `pieces`: array, `index`: integer?
 - **Called from:** `Web/foxy-wallet.js:29393`
-- **Native:** {pieces: [{secret, e}]}: 1 to 100 pieces, each a NUT-10 P2PK secret of at most 1,024 characters that does not ask for SIG_ALL, with the E it carried (`p2pk_e`, 66 hex, a point). Answers each piece's one-time key's signature, for secrets whose lock key is this ID blinded by that piece's E (NUT-28) and nothing else. The key itself is never answered: with an e of its own choosing a page could take the ID key out of it. `index`: the ID the pieces were paid to (0 when absent). Android (Foxy ID): SeedBridge.cashuIdSignCheck, then CashuID.sign on the seed executor; one piece not locked to the ID's blinding by its own E refuses the whole request.
+- **Native:** {pieces: [{secret, e}]}: 1 to 100 pieces, each a NUT-10 P2PK secret of at most 1,024 characters that does not ask for SIG_ALL, with the E it carried (`p2pk_e`, 66 hex, a point). Answers each piece's one-time key's signature, for secrets whose lock key is this ID blinded by that piece's E (NUT-28) and nothing else. The key itself is never answered: with an e of its own choosing a page could take the ID key out of it. `index`: the ID the pieces were paid to (0 when absent). Android (Ecash ID): SeedBridge.cashuIdSignCheck, then CashuID.sign on the seed executor; one piece not locked to the ID's blinding by its own E refuses the whole request.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — json {sigs: string[]}
 - **Errors:** "bad request"; "no seed"; "the seed could not be read"; "the secrets could not be derived"; "That ecash is not locked to this Cashu ID."; "That is not a payment to this Cashu ID."; "Unknown action: cashuIdSign"
-- **In P1:** the error "Unknown action: cashuIdSign". A P1 or P2 host has no Foxy ID: the seed action that answers it is served from P3 on.
+- **In P1:** the error "Unknown action: cashuIdSign". A P1 or P2 host has no Ecash ID: the seed action that answers it is served from P3 on.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:456`, `Foxy/Bridge/NativeSeedBridge.swift:167-180`, `Foxy/Bridge/NativeSeedBridge.swift:475-480`, `Foxy/Keychain/SeedActions.swift:531-540`
 
 #### `cashuIdSignUnblinded` — P3
@@ -1826,10 +1826,10 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cashuIdSignUnblinded", id, secrets, index }`
 - **Payload:** `secrets`: string[], `index`: integer?
 - **Called from:** `Web/foxy-wallet.js:30051`
-- **Native:** {secrets}: 1 to 100 NUT-10 P2PK secrets locked to the ID as it is (not blinded), none asking for SIG_ALL. The ID key's own signatures, for the one delivery paid to it unblinded that the receiver said TAKE IT ANYWAY to; logged every time it signs. No key is answered. `index` as cashuIdSign's. Android (Foxy ID): CashuID.signUnblinded on the seed executor, logged each time it signs.
+- **Native:** {secrets}: 1 to 100 NUT-10 P2PK secrets locked to the ID as it is (not blinded), none asking for SIG_ALL. The ID key's own signatures, for the one delivery paid to it unblinded that the receiver said TAKE IT ANYWAY to; logged every time it signs. No key is answered. `index` as cashuIdSign's. Android (Ecash ID): CashuID.signUnblinded on the seed executor, logged each time it signs.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — json {sigs: string[]}
 - **Errors:** "bad request"; "no seed"; "the seed could not be read"; "the secrets could not be derived"; "That ecash is not locked to this Cashu ID."; "Unknown action: cashuIdSignUnblinded"
-- **In P1:** the error "Unknown action: cashuIdSignUnblinded". A P1 or P2 host has no Foxy ID: the seed action that answers it is served from P3 on.
+- **In P1:** the error "Unknown action: cashuIdSignUnblinded". A P1 or P2 host has no Ecash ID: the seed action that answers it is served from P3 on.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:460`, `Foxy/Bridge/NativeSeedBridge.swift:182-193`, `Foxy/Keychain/SeedActions.swift:546-557`
 
 #### `cashuIdTag` — P3
@@ -1837,10 +1837,10 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cashuIdTag", id, peer, e, index }`
 - **Payload:** `peer`: string, `e`: string, `index`: integer?
 - **Called from:** `Web/foxy-wallet.js:29048`, `Web/foxy-wallet.js:30863`
-- **Native:** {peer, e}: two points (66 hex), the other wallet's ID and the E the tag is bound to. Answers SHA-256("foxy-cashu-id-from-v1" ‖ x(d·peer) ‖ E): the payer's name on a delivery, proved, the same on both sides. `index`: which of this phone's IDs makes the tag (0 when absent). Android (Foxy ID): CashuID.tag on the seed executor.
+- **Native:** {peer, e}: two points (66 hex), the other wallet's ID and the E the tag is bound to. Answers SHA-256("foxy-cashu-id-from-v1" ‖ x(d·peer) ‖ E): the payer's name on a delivery, proved, the same on both sides. `index`: which of this phone's IDs makes the tag (0 when absent). Android (Ecash ID): CashuID.tag on the seed executor.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — json {tag: string}
 - **Errors:** "bad request"; "no seed"; "the seed could not be read"; "the secrets could not be derived"; "Unknown action: cashuIdTag"
-- **In P1:** the error "Unknown action: cashuIdTag". A P1 or P2 host has no Foxy ID: the seed action that answers it is served from P3 on.
+- **In P1:** the error "Unknown action: cashuIdTag". A P1 or P2 host has no Ecash ID: the seed action that answers it is served from P3 on.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:457`, `Foxy/Bridge/NativeSeedBridge.swift:195-198`, `Foxy/Keychain/SeedActions.swift:561-568`
 
 #### `cashuIdEphemeral` — P3
@@ -1848,10 +1848,10 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cashuIdEphemeral", id, to, index, locktime }`
 - **Payload:** `to`: string, `index`: integer, `locktime`: integer
 - **Called from:** `Web/foxy-wallet.js:30633`, `Web/foxy-wallet.js:30831`
-- **Native:** {to, index, locktime}: the receiver's ID as a point (`to`, not `id`, which names the request), the payment's index below 2^32 and its locktime in whole seconds. Answers `base`, HMAC-SHA256 keyed by the paying key over the receiver's ID, the index and the locktime: what one payment's throwaway keys come from (the page makes piece j's key from it). The paying key itself is never answered. Android (Foxy ID): CashuID.payBase on the seed executor.
+- **Native:** {to, index, locktime}: the receiver's ID as a point (`to`, not `id`, which names the request), the payment's index below 2^32 and its locktime in whole seconds. Answers `base`, HMAC-SHA256 keyed by the paying key over the receiver's ID, the index and the locktime: what one payment's throwaway keys come from (the page makes piece j's key from it). The paying key itself is never answered. Android (Ecash ID): CashuID.payBase on the seed executor.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — json {base: string}
 - **Errors:** "bad request"; "no seed"; "the seed could not be read"; "the secrets could not be derived"; "Unknown action: cashuIdEphemeral"
-- **In P1:** the error "Unknown action: cashuIdEphemeral". A P1 or P2 host has no Foxy ID: the seed action that answers it is served from P3 on.
+- **In P1:** the error "Unknown action: cashuIdEphemeral". A P1 or P2 host has no Ecash ID: the seed action that answers it is served from P3 on.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:458`, `Foxy/Bridge/NativeSeedBridge.swift:203-208`, `Foxy/Keychain/SeedActions.swift:574-581`
 
 #### `cashuIdInboxOpen` — P3
@@ -1859,10 +1859,10 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cashuIdInboxOpen", id, ids, days, any }`
 - **Payload:** `ids`: array?, `days`: array?, `any`: string[]
 - **Called from:** `Web/foxy-wallet.js:30258`
-- **Native:** Listen for payments to this Foxy ID (NIP-17 over NIP-59 on the delivery key the seed derives). A payer wraps each payment not to the delivery key Q but to one of the sixteen keys Q moves to on the UTC day it posts, and a second copy to one of the next day's. `days`: whole UTC day numbers from 32 days ago to today, each once (today alone when none are); the relays are always asked in the same number of REQs of 48 keys covering the window three days each, the days not asked filled with keys made for the REQ, so neither a REQ's size nor their count says how long the phone was away; one relay picked at random, page by page back to the window's start. Q itself is never asked for. `any`: the ANY WALLET requests' ids (8 hex each, at most 960), whose keys are asked a random 3 to 30 s later in REQs of their own at every relay; once every relay has ended or failed them, `_cashuIdAnyHeard(ids)`. Each delivery reaches the page as `_cashuIdArrived(body)`. Answers "1" once the relay has answered every REQ of the day keys to its end, "0" when none would or the listen was ended first. A second open closes the first; Foxy put away closes it. The private half is read on the seed queue and never reaches the page. Several IDs: `ids` [[index, oldest day], …] names every ID the listen asks (the IDs that can wait first) and they are listened on together, in REQs packed three (index, day) pairs each, a power of two of them a three-day group, at most 16 open at once on the one socket; each delivery reaches the page as `_cashuIdArrived(body, index)`, and each ID whose REQs have all ended is handed back as `_cashuIdHeard(day, "0,3,7")` (pushed guarded: the pinned page has no such member, and ignores the index). With no `ids`, `days` names ID 0's days, as above. Android (Foxy ID): CashuIdBridge (a port of FoxyBridge+CashuID.swift) and nostr/IdInbox.kt, every socket a WebSocket over Tor on its own circuit (RouteSocket); the keys are read on the seed executor; closed when Foxy is put away and when the page goes.
+- **Native:** Listen for payments to this Ecash ID (NIP-17 over NIP-59 on the delivery key the seed derives). A payer wraps each payment not to the delivery key Q but to one of the sixteen keys Q moves to on the UTC day it posts, and a second copy to one of the next day's. `days`: whole UTC day numbers from 32 days ago to today, each once (today alone when none are); the relays are always asked in the same number of REQs of 48 keys covering the window three days each, the days not asked filled with keys made for the REQ, so neither a REQ's size nor their count says how long the phone was away; one relay picked at random, page by page back to the window's start. Q itself is never asked for. `any`: the ANY WALLET requests' ids (8 hex each, at most 960), whose keys are asked a random 3 to 30 s later in REQs of their own at every relay; once every relay has ended or failed them, `_cashuIdAnyHeard(ids)`. Each delivery reaches the page as `_cashuIdArrived(body)`. Answers "1" once the relay has answered every REQ of the day keys to its end, "0" when none would or the listen was ended first. A second open closes the first; Foxy put away closes it. The private half is read on the seed queue and never reaches the page. Several IDs: `ids` [[index, oldest day], …] names every ID the listen asks (the IDs that can wait first) and they are listened on together, in REQs packed three (index, day) pairs each, a power of two of them a three-day group, at most 16 open at once on the one socket; each delivery reaches the page as `_cashuIdArrived(body, index)`, and each ID whose REQs have all ended is handed back as `_cashuIdHeard(day, "0,3,7")` (pushed guarded: the pinned page has no such member, and ignores the index). With no `ids`, `days` names ID 0's days, as above. Android (Ecash ID): CashuIdBridge (a port of FoxyBridge+CashuID.swift) and nostr/IdInbox.kt, every socket a WebSocket over Tor on its own circuit (RouteSocket); the keys are read on the seed executor; closed when Foxy is put away and when the page goes.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "1" / "0"
-- **Errors:** "bad request"; "no seed"; "the seed could not be read"; "the secrets could not be derived"; "The Foxy ID's inbox could not be made."; "Unknown action: cashuIdInboxOpen"
-- **In P1:** the error "Unknown action: cashuIdInboxOpen". A P1 or P2 host has no Foxy ID, so nothing to listen on.
+- **Errors:** "bad request"; "no seed"; "the seed could not be read"; "the secrets could not be derived"; "The Ecash ID's inbox could not be made."; "Unknown action: cashuIdInboxOpen"
+- **In P1:** the error "Unknown action: cashuIdInboxOpen". A P1 or P2 host has no Ecash ID, so nothing to listen on.
 - **Timing:** The page waits 120 s.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:504`, `Foxy/Bridge/FoxyBridge+CashuID.swift:113-139`, `Foxy/Bridge/FoxyBridge+CashuID.swift:144-203`, `Foxy/Bridge/FoxyBridge+CashuID.swift:76-88`
 
@@ -1871,10 +1871,10 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cashuIdCopiesOpen", id, since }`
 - **Payload:** `since`: number
 - **Called from:** `Web/foxy-wallet.js:30277`
-- **Native:** The same on the recovery key (m/129373'/20'/3'/0'/0'): the copies this phone sends itself of its own payments to contacts, read back only after its words were restored, each reaching the page as `_cashuIdCopy(body)`. `since` in unix seconds, inside the last 32 days, else 32 days back. "1" when a relay is listening, "0" when none would. Closed by cashuIdInboxClose and by Foxy being put away. Android (Foxy ID): CashuIdBridge, an IdInbox of the one key at every relay, paged back to `since`.
+- **Native:** The same on the recovery key (m/129373'/20'/3'/0'/0'): the copies this phone sends itself of its own payments to contacts, read back only after its words were restored, each reaching the page as `_cashuIdCopy(body)`. `since` in unix seconds, inside the last 32 days, else 32 days back. "1" when a relay is listening, "0" when none would. Closed by cashuIdInboxClose and by Foxy being put away. Android (Ecash ID): CashuIdBridge, an IdInbox of the one key at every relay, paged back to `since`.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "1" / "0"
-- **Errors:** "bad request"; "no seed"; "the seed could not be read"; "the secrets could not be derived"; "The Foxy ID's inbox could not be made."; "Unknown action: cashuIdCopiesOpen"
-- **In P1:** the error "Unknown action: cashuIdCopiesOpen". A P1 or P2 host has no Foxy ID, so no copies to read.
+- **Errors:** "bad request"; "no seed"; "the seed could not be read"; "the secrets could not be derived"; "The Ecash ID's inbox could not be made."; "Unknown action: cashuIdCopiesOpen"
+- **In P1:** the error "Unknown action: cashuIdCopiesOpen". A P1 or P2 host has no Ecash ID, so no copies to read.
 - **Timing:** The page waits 70 s.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:507`, `Foxy/Bridge/FoxyBridge+CashuID.swift:207-216`, `Foxy/Bridge/FoxyBridge+CashuID.swift:55-61`
 
@@ -1883,7 +1883,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cashuIdInboxClose", id }`
 - **Payload:** —
 - **Called from:** `Web/foxy-wallet.js:30235`
-- **Native:** Stop listening on both of the ID's keys (the delivery key and the recovery key), the ANY WALLET listen with them; an open still waiting is answered "0". The keys are the seed's; nothing is thrown away. Android (Foxy ID): CashuIdBridge.close, which Foxy being put away and the page going call too.
+- **Native:** Stop listening on both of the ID's keys (the delivery key and the recovery key), the ANY WALLET listen with them; an open still waiting is answered "0". The keys are the seed's; nothing is thrown away. Android (Ecash ID): CashuIdBridge.close, which Foxy being put away and the page going call too.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
 - **In P1:** `ok`. Nothing listens on a P1 or P2 host, so there is nothing to close.
 - **Timing:** The page waits 5 s.
@@ -1894,7 +1894,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** native → page, push: `window.FoxyWallet._cashuIdArrived(body[, index])`
 - **Payload:** `body`: string, `index`: integer?
 - **Called from:** `Web/foxy-wallet.js:48444`
-- **Native:** One delivery to this Foxy ID (cashuIdInboxOpen). Nobody to answer; the page decides whether it takes it: "taken", "kept", "waiting", "away", "there", "back", "seen", "held" or "refused", never a rejection. Pushed with the index of the ID whose key the wrap opened with; a page that takes one argument ignores it. Android (Foxy ID): CashuIdBridge, guarded as iOS pushes it.
+- **Native:** One delivery to this Ecash ID (cashuIdInboxOpen). Nobody to answer; the page decides whether it takes it: "taken", "kept", "waiting", "away", "there", "back", "seen", "held" or "refused", never a rejection. Pushed with the index of the ID whose key the wrap opened with; a page that takes one argument ignores it. Android (Ecash ID): CashuIdBridge, guarded as iOS pushes it.
 - **iOS:** `Foxy/Bridge/FoxyBridge+CashuID.swift:311-315`
 
 #### `_cashuIdCopy` — P3
@@ -1902,7 +1902,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** native → page, push: `window.FoxyWallet._cashuIdCopy(body)`
 - **Payload:** `body`: string
 - **Called from:** `Web/foxy-wallet.js:48455`
-- **Native:** One of this phone's own copies of a payment it made, read back on the recovery key after a restore (cashuIdCopiesOpen). The page believes it only where this seed made it: "rebuilt", "seen", "collected" or "refused". Android (Foxy ID): CashuIdBridge, guarded as iOS pushes it.
+- **Native:** One of this phone's own copies of a payment it made, read back on the recovery key after a restore (cashuIdCopiesOpen). The page believes it only where this seed made it: "rebuilt", "seen", "collected" or "refused". Android (Ecash ID): CashuIdBridge, guarded as iOS pushes it.
 - **iOS:** `Foxy/Bridge/FoxyBridge+CashuID.swift:319-323`
 
 #### `_cashuIdAnyHeard` — P3
@@ -1910,7 +1910,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** native → page, push: `window.FoxyWallet._cashuIdAnyHeard(ids)`
 - **Payload:** `ids`: string
 - **Called from:** `Web/foxy-wallet.js:48460`
-- **Native:** The ANY WALLET requests (8-hex ids, comma-separated) whose REQs every relay has answered to their end, or failed: the page marks them asked today, so the next asking is by their schedule. Only now: a listen put away before this asks them again. Android (Foxy ID): CashuIdBridge, once the ANY WALLET inbox has ended or failed at every relay it opened.
+- **Native:** The ANY WALLET requests (8-hex ids, comma-separated) whose REQs every relay has answered to their end, or failed: the page marks them asked today, so the next asking is by their schedule. Only now: a listen put away before this asks them again. Android (Ecash ID): CashuIdBridge, once the ANY WALLET inbox has ended or failed at every relay it opened.
 - **iOS:** `Foxy/Bridge/FoxyBridge+CashuID.swift:165-169`
 
 ### The till (point of sale)

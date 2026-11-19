@@ -6,7 +6,7 @@
  * asked for new circuits after a return (torRebuild), a payment posted to a web
  * address (httpsPost), the fifteen-day reminder, a text saved outside Foxy
  * (exportText), the keeper's yes before a card is held up (cardOwnerApprove), a
- * card's load sent as one batch (cardSendMany), the Foxy ID (its keys, its
+ * card's load sent as one batch (cardSendMany), the Ecash ID (its keys, its
  * signatures, its inbox and what arrives there), the till (a cashier code's key,
  * its inbox and a cashier's payment), the shake off the receive screen
  * (`_shaken`), what opened Foxy on a first run (`_arrived`), and the two globals
@@ -14,8 +14,8 @@
  * today: `torRebuild` and `httpsPost` served (P3 since the catch-up's network
  * stage, Android's httpsPost Tor only); `cardOwnerApprove`, `cardSendMany` and
  * `exportText` served (P3 since stage 3: the keeper's yes held to by every owner's
- * signature, the batch, a file the person saves); the Foxy ID's keys, signatures
- * and inboxes and their three pushes served (P3 since the Foxy ID job:
+ * signature, the batch, a file the person saves); the Ecash ID's keys, signatures
+ * and inboxes and their three pushes served (P3 since the Ecash ID job:
  * CashuIdBridge and keychain/CashuID.kt); every other one LATER, answered by its
  * contract stub, and the screens that ask them still standing.
  *
@@ -102,11 +102,11 @@ test('the iOS table (Build 26): a payment posted to a request\'s https address, 
   assert.equal(s.host.posts.length, 3, 'only the three good addresses reached a website');
 });
 
-test('the iOS table (Build 26): the fifteen-day reminder, asked only with a Foxy ID in use, and a text saved outside Foxy', async () => {
+test('the iOS table (Build 26): the fifteen-day reminder, asked only with an Ecash ID in use, and a text saved outside Foxy', async () => {
   await flow({ seed: true, tor: 'up', storage: STORAGE }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
-    assert.equal(await W.remindStatus(), 'none', 'no Foxy ID in use: nobody is asked');
+    assert.equal(await W.remindStatus(), 'none', 'no Ecash ID in use: nobody is asked');
     assert.ok(!s.host.asked.has('reminder'));
     await W.cashuIdShown();
     // never asked: the phone says the question is still to be asked, and the card is due
@@ -165,7 +165,7 @@ test('the iOS table (Build 26): the keeper\'s yes before a card is held up, and 
   });
 });
 
-test('the iOS table (Build 26): the Foxy ID\'s keys and signatures, held to its own binding, and the tag the same from both sides', async () => {
+test('the iOS table (Build 26): the Ecash ID\'s keys and signatures, held to its own binding, and the tag the same from both sides', async () => {
   const other = makeHost({ seed: true, seedLabel: 'the other phone' });
   await flow({ seed: true, tor: 'up', storage: STORAGE }, async (s) => {
     const W = s.W;
@@ -199,7 +199,7 @@ test('the iOS table (Build 26): the Foxy ID\'s keys and signatures, held to its 
   });
 });
 
-test('the iOS table (Build 26): the Foxy ID\'s inbox opened once it is shown, a delivery and the ANY WALLET answer pushed, closed again', async () => {
+test('the iOS table (Build 26): the Ecash ID\'s inbox opened once it is shown, a delivery and the ANY WALLET answer pushed, closed again', async () => {
   await flow({ seed: true, tor: 'up', storage: STORAGE }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
@@ -277,7 +277,7 @@ test('the iOS table (Build 26): a shake off the receive screen, what opened Foxy
   });
 });
 
-/* Android today: every Build 26 door but the network's two, stage 3's three and the Foxy ID's eight is LATER, answered by
+/* Android today: every Build 26 door but the network's two, stage 3's three and the Ecash ID's eight is LATER, answered by
  * its contract stub (the Kotlin bridge's generated ContractStubs), and the screens that ask them stand. */
 test('P3 (Android today): every LATER Build 26 action is answered by its stub, and the screens that ask them stand', async () => {
   const s = await flow({ seed: true, tor: 'up', phase: 'P3', storage: STORAGE }, async (s) => {
@@ -305,12 +305,12 @@ test('P3 (Android today): every LATER Build 26 action is answered by its stub, a
     assert.ok(by(name).p1, name + ' has a stub');
     assert.ok(s.host.asked.get(name) > 0, name + ' asked of the P3 host');
   }
-  // stage 3's doors and the Foxy ID's keep their stubs for a P1 or P2 host: the keeper's yes declines, the batch is unknown, no sheet
+  // stage 3's doors and the Ecash ID's keep their stubs for a P1 or P2 host: the keeper's yes declines, the batch is unknown, no sheet
   assert.deepEqual([by('cardOwnerApprove').p1.text, by('cardOwnerApprove').p1.error], [null, 'Nothing was changed on the card.']);
   assert.deepEqual([by('cardSendMany').p1.text, by('cardSendMany').p1.error], [null, 'Unknown action: cardSendMany']);
   assert.deepEqual([by('exportText').p1.text, by('exportText').p1.error], [null, 'Nothing to show the sheet on.']);
   for (const name of FOXY_ID_P3) assert.ok(by(name).p1, name + ' keeps its stub for a P1 or P2 host');
-  // and the pushes: a P3 host may send the Foxy ID's, not yet the others
+  // and the pushes: a P3 host may send the Ecash ID's, not yet the others
   const h = makeHost({ phase: 'P3' });
   for (const name of ['_shaken', '_arrived', '_tillArrived']) h.pushAs(name, '');
   assert.deepEqual(h.violations.map((v) => v.kind), Array(3).fill('unserved'));
@@ -319,9 +319,9 @@ test('P3 (Android today): every LATER Build 26 action is answered by its stub, a
   assert.deepEqual(h2.violations, []);
 });
 
-/* Android since the Foxy ID job: the ID's keys, signatures and inboxes served from P3 (SeedBridge, CashuIdBridge), the page's
+/* Android since the Ecash ID job: the ID's keys, signatures and inboxes served from P3 (SeedBridge, CashuIdBridge), the page's
  * own screens asking them as in the iOS app, and what the relays hand the inboxes pushed. */
-test('P3 (Android, Foxy ID): the ID shown, its tag and signatures, its inbox opened, a delivery pushed, closed again', async () => {
+test('P3 (Android, Ecash ID): the ID shown, its tag and signatures, its inbox opened, a delivery pushed, closed again', async () => {
   await flow({ seed: true, tor: 'up', phase: 'P3', storage: STORAGE }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');

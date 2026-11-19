@@ -225,7 +225,7 @@ class FoxyBridge(
          * signed time, `cardTime`, went with Build 26, as on iOS); ENG-667 the card session ([CardBridge.ACTIONS]:
          * `cardBegin`, `cardSend`, `cardSay`, `cardAgain`, `cardEnd`) over the NFC link; ENG-670 tap to pay's receiving side and
          * ENG-671 its paying side ([TapBridge.ACTIONS]); ENG-672 the onion inbox and post, and ENG-677 `nostrSend` ([DeliveryBridge.ACTIONS]); Build 26's `torRebuild` and `httpsPost`
-         * ([NetBridge.P3_ACTIONS]); the Foxy ID's keys and signatures ([SeedBridge.CASHU_ID_ACTIONS]) and its
+         * ([NetBridge.P3_ACTIONS]); the Ecash ID's keys and signatures ([SeedBridge.CASHU_ID_ACTIONS]) and its
          * inboxes ([CashuIdBridge.ACTIONS]).
          */
         val P3_ACTIONS: Set<String> =
@@ -317,7 +317,7 @@ class FoxyBridge(
         cards.putAway()
         // and no onion address of this phone's outlives the foreground (FoxyWebView.swift `closeInboxForBackground`)
         delivery.closeForBackground()
-        // nor a Foxy ID's inbox: the page opens it again when it wakes
+        // nor an Ecash ID's inbox: the page opens it again when it wakes
         ids.close()
     }
 
@@ -439,7 +439,7 @@ class FoxyBridge(
         for (action in DeliveryBridge.ACTIONS) {
             put(action) { id, body -> delivery.handle(action, id, body) }
         }
-        // the Foxy ID: its keys and signatures on the seed executor (NativeSeedBridge.swift), its inboxes (FoxyBridge+CashuID.swift)
+        // the Ecash ID: its keys and signatures on the seed executor (NativeSeedBridge.swift), its inboxes (FoxyBridge+CashuID.swift)
         for (action in SeedBridge.CASHU_ID_ACTIONS) {
             put(action) { id, body -> seeds.handle(action, id, body) }
         }

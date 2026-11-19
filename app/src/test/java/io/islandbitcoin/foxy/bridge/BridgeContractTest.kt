@@ -23,8 +23,8 @@ import java.util.concurrent.Executor
  * ENG-667; tap to pay's receiving side, `tapChange`, `tapAsking`, `tapChangeDue`,
  * `tapTerms`, `shakeStart`, `shakeStop` and `inboxAnswer`, since ENG-670; the
  * payer's `tapPayStart`, `tapPayStop`, `tapSend`, `tapChangeKept` and `tapQuote`
- * since ENG-671; `inboxOpen`, `inboxClose` and `onionPost` since ENG-672; `nostrSend` since ENG-677; the Foxy ID's
- * eight since the Foxy ID job) and the `p1` stubs of the LATER
+ * since ENG-671; `inboxOpen`, `inboxClose` and `onionPost` since ENG-672; `nostrSend` since ENG-677; the Ecash ID's
+ * eight since the Ecash ID job) and the `p1` stubs of the LATER
  * actions are all there (Build 26's `torRebuild` and `httpsPost` P3 since the
  * catch-up's network stage; its other new doors each answered by its stub until
  * it is built), and no P3 action is answered by its stub (four have
@@ -39,7 +39,7 @@ class BridgeContractTest {
         /** Build 26's doors built in stage 3 of the catch-up: P3, each keeping its `p1` stub for a P1 or P2 host. */
         val BUILD_26_BUILT_STAGE_3 = setOf("cardOwnerApprove", "cardSendMany", "exportText")
 
-        /** The Foxy ID's doors, built in the Foxy ID job: P3, each keeping its `p1` stub for a P1 or P2 host. */
+        /** The Ecash ID's doors, built in the Ecash ID job: P3, each keeping its `p1` stub for a P1 or P2 host. */
         val FOXY_ID = setOf(
             "cashuIdPublic", "cashuIdSign", "cashuIdSignUnblinded", "cashuIdTag", "cashuIdEphemeral",
             "cashuIdInboxOpen", "cashuIdCopiesOpen", "cashuIdInboxClose",
@@ -113,8 +113,8 @@ class BridgeContractTest {
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
         assertEquals(62, p3.size)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
-        assertTrue("the Foxy ID's doors are P3", p3.containsAll(FOXY_ID))
-        assertEquals("the Foxy ID's keys are seed actions, its inboxes CashuIdBridge's", FOXY_ID, SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS)
+        assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
+        assertEquals("the Ecash ID's keys are seed actions, its inboxes CashuIdBridge's", FOXY_ID, SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS)
         assertTrue("the keeper's yes is a seed bridge action", "cardOwnerApprove" in SeedBridge.CARD_ACTIONS)
         assertTrue("the batch is the card session's", "cardSendMany" in CardBridge.ACTIONS)
         assertTrue("the file export is the platform's", "exportText" in PlatformBridge.ACTIONS)
@@ -217,7 +217,7 @@ class BridgeContractTest {
             // Build 26's network doors on a host with no Tor: no control link to ask on, and the route's refusal
             "torRebuild" to ""","silent":3""",
             "httpsPost" to ""","url":"https://shop.example.com/pay","body":"{}","timeout":30000""",
-            // the Foxy ID on a host with no seed: the seed actions' "no seed", and nothing to close
+            // the Ecash ID on a host with no seed: the seed actions' "no seed", and nothing to close
             "cashuIdPublic" to ""","index":3""", "cashuIdTag" to ""","peer":"$POINT","e":"$POINT"""",
             "cashuIdEphemeral" to ""","to":"$POINT","index":1,"locktime":1""",
             "cashuIdSign" to ""","pieces":[{"secret":${Json.quote(LOCKED)},"e":"$POINT"}]""",

@@ -22,7 +22,7 @@ import org.junit.Test
 import java.util.concurrent.Executor
 
 /**
- * The Foxy ID through the bridge's own `onMessage` (FoxyBridge+CashuID.swift and
+ * The Ecash ID through the bridge's own `onMessage` (FoxyBridge+CashuID.swift and
  * NativeSeedBridge.swift's ID actions): the public half and the signatures on the
  * seed executor, the inbox on every ID the page names at one relay, a delivery
  * pushed as `_cashuIdArrived(body, index)` and each ID heard as `_cashuIdHeard`,
