@@ -684,11 +684,16 @@ test('the owner key\'s rule: the page\'s own taps replayed through the fake host
   const g = makeGate(() => 1000);
   g.approve({ label: 'set-limit', figures: ['day'] });
   assert.equal(g.allows({ key: '02' + '11'.repeat(32), label: 'set-limit', nonce: '00'.repeat(16), value: '000001f4' }), false);
+  // the order is iOS's pure CardOwner.way (6060463c) in CardOwner.kt; the gate asks it, then a move kept for the card
   const kt = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy', 'bridge', 'CardOwnerGate.kt'), 'utf8');
-  const order = ['it.first.lift && CardOwner.matches', 'CardOwner.signsUnasked(request, seen,', 'CardOwner.putsBack(request, lifts, seen)',
-    '!it.first.lift && CardOwner.matches', 'CardOwner.useMove(keptMoves(), request, seen)'].map((t) => kt.indexOf(t));
-  assert.ok(order.every((i) => i > 0), 'each of the five in CardOwnerGate.kt');
+  const owner = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy', 'keychain', 'CardOwner.kt'), 'utf8');
+  const way = owner.slice(owner.indexOf('fun way(request: SignRequest'));
+  const order = ['it.lift && matches(request, it, seen', 'signsUnasked(request, seen, pegs)', 'putsBack(request, lifts, seen, pegs)',
+    '!it.lift && matches(request, it, seen, lifts, pegs)'].map((t) => way.indexOf(t));
+  assert.ok(order.every((i) => i > 0), 'each of the four in CardOwner.way');
   assert.deepEqual(order.slice().sort((x, y) => x - y), order, 'in iOS\'s order');
+  const gate = ['CardOwner.way(request, seen,', 'CardOwner.useMove(keptMoves(), request, seen)'].map((t) => kt.indexOf(t));
+  assert.ok(gate.every((i) => i > 0) && gate[0] < gate[1], 'the gate asks CardOwner.way, then a move kept');
 });
 
 /* ENG-667: the fake host's card session is Android's. A fake gate that let more through

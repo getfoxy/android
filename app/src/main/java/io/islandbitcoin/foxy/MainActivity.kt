@@ -173,16 +173,17 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // in a release BuildConfig.DEBUG is the constant false, and this is an unconditional setFlags
+        if (!(BuildConfig.DEBUG && intent?.getBooleanExtra(ALLOW_CAPTURE, false) == true)) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        // after FLAG_SECURE, which nothing may branch before (ReleaseBuildTest)
         val other = live
         if (other != null && other !== this) {
             second = true
             Log.line("[foxy] a second page was asked for: the page that is up is kept, and this one finished")
             finish()
             return
-        }
-        // in a release BuildConfig.DEBUG is the constant false, and this is an unconditional setFlags
-        if (!(BuildConfig.DEBUG && intent?.getBooleanExtra(ALLOW_CAPTURE, false) == true)) {
-            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         }
         // Android's own splash goes with the first frame, fading onto the cover below (SplashCover)
         splash.setOnExitAnimationListener { provider ->
