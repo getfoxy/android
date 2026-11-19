@@ -1,0 +1,130 @@
+package io.islandbitcoin.foxy.keychain
+
+import io.islandbitcoin.foxy.TestSupport
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * iOS's shared rate vectors (tests/fixtures/card-rate-vectors.json, iOS 6060463c,
+ * b19/rate10; the page's model recorded them, NUT13Tests replays them): for every
+ * case, how the owner key signs a set-limit (a lift, unasked, a put-back, a yes,
+ * or not at all), and for six, whether a card's rate at an owner's read is taken
+ * as agreed with the pegs this full. Android's [CardOwner.way] and
+ * [CardOwner.seedsAgreed] agree with every one.
+ */
+class CardRateVectorsTest {
+    @Suppress("UNCHECKED_CAST")
+    private val all = TestSupport.fixture("card-rate-vectors.json") as Map<String, Any?>
+    private val key = CardOwner.key(all["key"]) ?: error("no key")
+
+    private fun n(v: Any?): Long? = (v as? Number)?.toLong()
+
+    private fun figures(v: Any?): Map<CardOwner.Figure, Long>? {
+        val d = v as? Map<*, *> ?: return null
+        return d.entries.mapNotNull { (k, x) -> CardOwner.Figure.of(k as String)?.let { f -> n(x)?.let { f to it } } }.toMap()
+    }
+
+    private fun u32(n: Long): ByteArray = byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte())
+
+    /** iOS's `limit(day, tap, noPin, rate:)` with its last byte (the window) dropped: 17 bytes. */
+    private fun limit(shape: String, rate: Long): ByteArray = when (shape) {
+        "own" -> u32(1000) + u32(200) + u32(50) + byteArrayOf(7) + u32(rate)
+        "lift" -> u32(0) + u32(0) + u32(50) + byteArrayOf(7) + u32(rate)
+        "tap" -> u32(1000) + u32(700) + u32(50) + byteArrayOf(7) + u32(rate)
+        else -> u32(1000) + u32(200) + u32(50)
+    }
+
+    private fun seens(): List<CardOwner.Seen> = (all["seens"] as List<*>).map { s ->
+        s as Map<*, *>
+        CardOwner.Seen().apply {
+            key = (s["key"] as? String)?.let { CardOwner.key(it) }
+            limits = figures(s["limits"])
+            rate = n(s["rate"])
+            said = n(s["said"])
+            unit = n(s["unit"])?.toInt()
+            budget = n(s["budget"])?.toInt()
+            window = n(s["window"])?.toInt()
+            owned = s["owned"] as? Boolean ?: false
+            granted = true
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun yeses(): List<List<CardOwner.Approval>> = (all["yeses"] as List<*>).map { set ->
+        (set as List<*>).flatMap { body -> CardOwner.split(CardOwner.approval(body as Map<String, Any?>, 0) ?: error("not an approval: $body")) }
+    }
+
+    private fun lifts(): List<List<CardOwner.Lift>> = (all["lifts"] as List<*>).map { set ->
+        (set as List<*>).mapNotNull { l ->
+            l as Map<*, *>
+            val card = CardOwner.key(l["card"]) ?: return@mapNotNull null
+            CardOwner.Lift(card, figures(l["from"]) ?: return@mapNotNull null)
+        }
+    }
+
+    private fun pegs(): List<List<CardOwner.Peg>> = (all["pegs"] as List<*>).map { set ->
+        (set as List<*>).mapNotNull { p ->
+            p as Map<*, *>
+            val card = CardOwner.key(p["card"]) ?: return@mapNotNull null
+            CardOwner.Peg(card).withRate(n(p["rate"]) ?: return@mapNotNull null)
+        }
+    }
+
+    private fun said(way: CardOwner.Way?): String = when (way) {
+        null -> "none"
+        CardOwner.Way.Lift -> "lift"
+        CardOwner.Way.Unasked -> "unasked"
+        is CardOwner.Way.PutBack -> "putBack"
+        is CardOwner.Way.Yes -> "yes:${way.index}"
+    }
+
+    @Test
+    fun everyCaseSignsAsTheModelAndIosSay() {
+        val shapes = (all["shapes"] as List<*>).map { it as String }
+        val seens = seens()
+        val yeses = yeses()
+        val lifts = lifts()
+        val pegs = pegs()
+        val cases = all["cases"] as List<*>
+        assertEquals(5580, cases.size)
+        val off = mutableListOf<String>()
+        val ways = mutableMapOf<String, Int>()
+        for ((i, c) in cases.withIndex()) {
+            c as List<*>
+            val si = n(c[0])!!.toInt()
+            val yi = n(c[1])!!.toInt()
+            val li = n(c[2])!!.toInt()
+            val pi = n(c[3])!!.toInt()
+            val shape = shapes[n(c[4])!!.toInt()]
+            val rate = n(c[5])!!
+            val want = c[6] as String
+            val request = CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, ByteArray(16), limit(shape, rate))
+            val got = said(CardOwner.way(request, seens[si].copy(), yeses[yi], lifts[li], pegs[pi]))
+            ways[got] = (ways[got] ?: 0) + 1
+            if (got != want) {
+                off.add("#$i $shape at $rate, card said ${seens[si].rate ?: "none"}, agreed ${pegs[pi].firstOrNull()?.rate ?: 0}: model $want, phone $got")
+            }
+        }
+        assertTrue("${off.size} of ${cases.size} cases differ: " + off.take(10).joinToString("; "), off.isEmpty())
+        assertEquals("every way is in the cases: $ways", 5, ways.size)
+    }
+
+    @Test
+    fun aCardsRateIsTakenAsAgreedOnlyWithRoomInThePegs() {
+        assertEquals(512, CardOwner.MOST_PEGS)
+        for (s in all["seeds"] as List<*>) {
+            s as List<*>
+            val filler = n(s[0])!!.toInt()
+            val agreed = n(s[1])!!
+            val rate = n(s[2])!!
+            val want = s[3] as Boolean
+            val list = (0 until filler).map { i ->
+                CardOwner.Peg(byteArrayOf(0x02, (i shr 8).toByte(), (i and 0xff).toByte()) + ByteArray(30) { 0x33 }).withRate(1)
+            }.toMutableList()
+            if (agreed > 0) list.add(CardOwner.Peg(key).withRate(agreed))
+            val seen = CardOwner.Seen(said = rate)
+            assertEquals("$s", want, CardOwner.seedsAgreed(key, seen, list))
+        }
+    }
+}

@@ -295,30 +295,32 @@ class CardOwnerGate(
         }
         val inSession: (Pair<CardOwner.Approval, Int?>) -> Boolean = { it.second == session && sessionOpen }
         val lifts = if (request.label == CardOwner.Label.SET_LIMIT) keptLifts() else emptyList()
-        val limits = seen.limits
-        if (approvals.any { inSession(it) && it.first.lift && CardOwner.matches(request, it.first, seen) } &&
-            CardOwner.mayLift(request.key, seen, lifts) && limits != null
-        ) {
-            // kept for its session: a card of two currencies is lifted once for each, and put back between;
-            // a lift whose put-back the phone could not keep is not signed (it would leave the card with no limit)
-            if (!keepLift(CardOwner.Lift(request.key, limits))) {
-                Log.line("[foxy] card: its limit not lifted: what it was could not be kept on the phone to put back")
-                return false
+        val pegs = if (request.label == CardOwner.Label.SET_LIMIT) keptPegs() else emptyList()
+        // the yeses for this session, and where each is in what is kept
+        val mine = approvals.indices.filter { inSession(approvals[it]) }
+        when (val way = CardOwner.way(request, seen, mine.map { approvals[it].first }, lifts, pegs)) {
+            CardOwner.Way.Lift -> {
+                // kept for its session: a card of two currencies is lifted once for each, and put back between;
+                // a lift whose put-back the phone could not keep is not signed (it would leave the card with no limit)
+                val limits = seen.limits ?: return false
+                if (!keepLift(CardOwner.Lift(request.key, limits))) {
+                    Log.line("[foxy] card: its limit not lifted: what it was could not be kept on the phone to put back")
+                    return false
+                }
+                Log.line("[foxy] card: its limit lifted against the keeper's yes before the tap; what it was is kept until it is put back")
             }
-            Log.line("[foxy] card: its limit lifted against the keeper's yes before the tap; what it was is kept until it is put back")
-        } else if (CardOwner.signsUnasked(request, seen, if (request.label == CardOwner.Label.SET_LIMIT) keptPegs() else emptyList())) {
-            // a card set up in this tap: its key is kept as one that has taken an owner, or nothing is signed for it
-            if (request.label == CardOwner.Label.SET_LIMIT && seen.unowned && !keepSetUp(request.key)) {
-                Log.line("[foxy] card: set-limit not signed: the card being set up could not be noted on the phone")
-                return false
+            CardOwner.Way.Unasked -> {
+                // a card set up in this tap: its key is kept as one that has taken an owner, or nothing is signed for it
+                if (request.label == CardOwner.Label.SET_LIMIT && seen.unowned && !keepSetUp(request.key)) {
+                    Log.line("[foxy] card: set-limit not signed: the card being set up could not be noted on the phone")
+                    return false
+                }
+                Log.line("[foxy] card: ${request.label.raw} signed unasked: it changes nothing the keeper chose")
             }
-            Log.line("[foxy] card: ${request.label.raw} signed unasked: it changes nothing the keeper chose")
-        } else if (CardOwner.putsBack(request, lifts, seen) != null) {
             // kept until the card is seen holding it (saw): one that never reached the card is asked again
-            Log.line("[foxy] card: its limit put back as it was before it was lifted")
-        } else {
-            val i = approvals.indexOfFirst { inSession(it) && !it.first.lift && CardOwner.matches(request, it.first, seen, lifts) }
-            if (i >= 0) {
+            is CardOwner.Way.PutBack -> Log.line("[foxy] card: its limit put back as it was before it was lifted")
+            is CardOwner.Way.Yes -> {
+                val i = mine[way.index]
                 // limits the keeper has just chosen: a lift from before them is not put back over them,
                 // so one that cannot be dropped from the phone signs nothing (the yes is kept for a retry).
                 // Every figure the keeper did not name was held to what it was before that lift (CardOwner.held).
@@ -347,7 +349,8 @@ class CardOwnerGate(
                 if (request.label == CardOwner.Label.SET_LIMIT && shown != null && CardOwner.rateOf(request.value) == shown) seen.agreed = shown
                 approvals.removeAt(i)
                 Log.line("[foxy] card: ${request.label.raw} signed against the keeper's yes before the tap")
-            } else if (request.label == CardOwner.Label.SET_CARD && CardOwner.useMove(keptMoves(), request, seen) != null) {
+            }
+            null -> if (request.label == CardOwner.Label.SET_CARD && CardOwner.useMove(keptMoves(), request, seen) != null) {
                 // kept until the card takes it (SET_CARD answered 9000, saw): a record that never reached the card is signed again
                 seen.moveSigned = request.key
                 Log.line("[foxy] card: a move the keeper said yes to earlier is written now")
@@ -413,7 +416,8 @@ class CardOwnerGate(
      */
     private fun adoptRate(key: ByteArray) {
         val said = seen.said ?: return
-        if (said <= 0 || seen.rateSigned || rateAgreed(key) != 0L) return
+        // and never once the pegs are full: a card pushed out of them by others is not given its own rate back unasked (iOS 6060463c)
+        if (!CardOwner.seedsAgreed(key, seen, keptPegs())) return
         if (keepRate(key, said)) seen.agreed = said
         else Log.line("[foxy] card: the rate it holds could not be kept on the phone as the one agreed")
     }

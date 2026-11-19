@@ -557,11 +557,11 @@ object CardOwner {
      * no-PIN allowance (where the value carries it) as the card said it; no figure the
      * card did not say; and a card that said in this tap that it has a limit to lift.
      */
-    fun isLift(request: SignRequest, seen: Seen): Boolean {
+    fun isLift(request: SignRequest, seen: Seen, pegs: List<Peg> = emptyList()): Boolean {
         val limits = seen.limits ?: return false
         if (request.label != Label.SET_LIMIT) return false
         if (!((limits[Figure.DAY] ?: 0) > 0 || (limits[Figure.TAP] ?: 0) > 0)) return false
-        if (!rateKept(request, seen) || !rateAgreed(request, seen) || !settingsKept(request, seen)) return false
+        if (!rateKept(request, seen) || !rateAgreed(request, seen, pegs) || !settingsKept(request, seen)) return false
         val asked = figures(request.value)
         if (!asked.keys.all { limits[it] != null } || asked[Figure.DAY] != 0L) return false
         if (limits[Figure.TAP] != null && asked[Figure.TAP] != 0L) return false
@@ -602,10 +602,10 @@ object CardOwner {
      * before it was lifted, and no other figure but those; to a card seen lifted. Not used
      * up by being signed: the lift is done with when the card is seen holding its figures.
      */
-    fun putsBack(request: SignRequest, kept: List<Lift>, seen: Seen): Int? {
+    fun putsBack(request: SignRequest, kept: List<Lift>, seen: Seen, pegs: List<Peg> = emptyList()): Int? {
         val limits = seen.limits
         if (request.label != Label.SET_LIMIT || limits == null) return null
-        if (!rateKept(request, seen) || !rateAgreed(request, seen) || !settingsKept(request, seen)) return null
+        if (!rateKept(request, seen) || !rateAgreed(request, seen, pegs) || !settingsKept(request, seen)) return null
         val asked = figures(request.value)
         val i = kept.indexOfFirst { lift ->
             lift.card.contentEquals(request.key) &&
@@ -649,7 +649,7 @@ object CardOwner {
     }
 
     /** Whether `request` is what `approval` said yes to. `kept`: the lifts kept on the phone ([held]). */
-    fun matches(request: SignRequest, approval: Approval, seen: Seen, kept: List<Lift> = emptyList()): Boolean {
+    fun matches(request: SignRequest, approval: Approval, seen: Seen, kept: List<Lift> = emptyList(), pegs: List<Peg> = emptyList()): Boolean {
         if (approval.label != request.label.raw) return false
         val card = approval.card
         if (card != null && !card.contentEquals(request.key)) return false
@@ -663,11 +663,11 @@ object CardOwner {
             }
             Label.SET_LIMIT -> {
                 // a yes to a lift is matched by a lift, and by nothing else
-                if (approval.lift) return isLift(request, seen)
+                if (approval.lift) return isLift(request, seen, pegs)
                 // the rate the keeper was shown, or one near the card's own as it said it in this tap and within 10% of the
                 // rate the keeper last agreed to (a yes to limits that names no rate moves the rate no further than that)
                 val carried = rateOf(request.value)
-                if (carried != null && carried != approval.rate && (!rateKept(request, seen) || !rateAgreed(request, seen))) return false
+                if (carried != null && carried != approval.rate && (!rateKept(request, seen) || !rateAgreed(request, seen, pegs))) return false
                 // the rate alone: that rate, every figure the card's own
                 if (approval.figures == null) {
                     val rate = approval.rate ?: return false
@@ -768,8 +768,8 @@ object CardOwner {
         return rateWithinAgreed(rate, agreed)
     }
 
-    /** The most cards a peg is kept for ([keepPeg]). */
-    const val MOST_PEGS = 64
+    /** The most cards a peg is kept for ([keepPeg]): as many as the card keys kept as set up ([MOST_SET_UP]), iOS's `mostPegs`. */
+    const val MOST_PEGS = 512
 
     /** The pegs kept, with this card's replaced by `peg`, [MOST_PEGS] at the most. */
     fun keepPeg(kept: List<Peg>, peg: Peg): List<Peg> = (kept.filter { !it.card.contentEquals(peg.card) } + peg).takeLast(MOST_PEGS)
@@ -818,6 +818,49 @@ object CardOwner {
             record != null && unit != null && mint != null && record.first == unit && record.second.contentEquals(mint)
         }
         else -> false
+    }
+
+    /** How the owner key signs a request ([way]): a lift, unasked, a put-back of kept lift `index`, or yes `index`, used up. */
+    sealed class Way {
+        object Lift : Way()
+        object Unasked : Way()
+        data class PutBack(val index: Int) : Way()
+        data class Yes(val index: Int) : Way()
+    }
+
+    /**
+     * How the owner key signs `request` (any label but load), iOS's `CardOwner.way` (6060463c), in this order: a lift
+     * under a lift's yes; what signs unasked; a put-back of a kept lift; a yes it matches (to be used up). `yeses` are
+     * the yeses for this session alone, and the index is into them; `lifts` and `pegs` what the phone keeps. Pure: the
+     * gate keeps and uses up what the way says (CardOwnerGate.allows). Null: nothing signs it.
+     */
+    fun way(request: SignRequest, seen: Seen, yeses: List<Approval>, lifts: List<Lift>, pegs: List<Peg>): Way? {
+        // the card held gave its key in this tap (GET_KEY), and what is signed is for it
+        val key = seen.key ?: return null
+        if (!key.contentEquals(request.key)) return null
+        if (request.label == Label.SET_LIMIT && seen.limits != null && yeses.any { it.lift && matches(request, it, seen, pegs = pegs) } &&
+            mayLift(request.key, seen, lifts)
+        ) {
+            return Way.Lift
+        }
+        if (signsUnasked(request, seen, pegs)) return Way.Unasked
+        putsBack(request, lifts, seen, pegs)?.let { return Way.PutBack(it) }
+        val i = yeses.indexOfFirst { !it.lift && matches(request, it, seen, lifts, pegs) }
+        return if (i >= 0) Way.Yes(i) else null
+    }
+
+    /**
+     * Whether the rate a card says to its owner's grant ([Seen.said]) is taken as the one agreed, at an owner's read
+     * (iOS `seedsAgreed`): only for a card with no agreed rate kept (one set up before this phone kept one), only a rate
+     * it holds (not 0), only while the pegs kept have room ([MOST_PEGS]), and not once a rate was signed in the tap. Once
+     * the pegs are full, a card missing from them may have been pushed out by others (fake set-ups), and the rate it
+     * holds now is no more than what was last signed for it: it is not taken as agreed, and nothing but its keeper's
+     * yes to a rate signs one for it.
+     */
+    fun seedsAgreed(card: ByteArray, seen: Seen, pegs: List<Peg>): Boolean {
+        val said = seen.said ?: return false
+        if (said <= 0 || seen.rateSigned) return false
+        return (pegs.firstOrNull { it.card.contentEquals(card) }?.rate ?: 0L) == 0L && pegs.size < MOST_PEGS
     }
 
     /** What the phone asks in its own dialog, outside the page, before a yes is kept. Every word is here; what is named is read from the approval. */
