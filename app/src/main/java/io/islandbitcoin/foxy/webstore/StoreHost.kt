@@ -183,7 +183,8 @@ class StoreHost(
             } catch (e: Exception) {
                 // a step cut off by its own time limit: the file is closed for the session, and decided as on a failed read
                 page.log("[foxy] store: the launch could not finish (${e.javaClass.simpleName}: ${e.message})")
-                val truth = try { l.fileIsTheTruth } catch (_: Exception) { true }
+                // a native-only launch has no page without the file: the page of Build 27 would refuse to start on none
+                val truth = l.nativeOnly || try { l.fileIsTheTruth } catch (_: Exception) { true }
                 l.closeForSession()
                 if (truth) StoreLaunch.Outcome.Stop(StoreLaunch.stopWords("cannotOpen")) else StoreLaunch.Outcome.Load
             }

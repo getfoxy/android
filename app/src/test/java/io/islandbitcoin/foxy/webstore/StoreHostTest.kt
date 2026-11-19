@@ -144,6 +144,14 @@ class StoreHostTest {
         return h
     }
 
+    /** A host whose launches are native-only (Build 27). */
+    private fun nativeHost(page: Page, limits: StoreHost.Limits = StoreHost.Limits(1_000, 1_000, 1_000, 50)): StoreHost {
+        val h = StoreHost(page, { _ -> StoreLaunch(folder, FakeDisk.OPENER, notes, seedLink, true, build, "test", nativeOnly = true) }, limits)
+        page.host = h
+        hosts.add(h)
+        return h
+    }
+
     /** One launch to the page: the number of page loads it should reach. */
     private fun launchTo(page: Page, h: StoreHost, loads: Int) {
         onMain { h.start() }
@@ -171,6 +179,43 @@ class StoreHostTest {
         h.launch!!.writer!!.onThread { rows = it.readAll().toMap() }
         h.launch!!.writer!!.settle()
         assertEquals("[{\"secret\":\"s1\",\"amount\":8}]", rows[PILE])
+    }
+
+    /** Build 27: a native-only launch loads the page in mode 3 with the old store brought in, and serves its store once. */
+    @Test
+    fun aNativeOnlyLaunchLoadsThePageInModeThree() {
+        val page = Page(wallet())
+        val h = nativeHost(page)
+        launchTo(page, h, 1)
+        assertEquals(StoreScript.modeScript(3, 1), page.loads.single())
+        assertEquals(StoreGate.Mode.THREE, page.attached.last()!!.gate.mode)
+        assertEquals("the old store only read", listOf("export"), page.old.ran)
+        val first = timers.submit<ByteArray?> { h.storeScript() }.get(5, TimeUnit.SECONDS)
+        assertTrue(String(first!!, Charsets.US_ASCII).startsWith("window.__foxyStore={\"mode\":3,\"gen\":1,"))
+    }
+
+    /** Build 27: a native-only launch never loads the page without its store, whatever cuts it short. */
+    @Test
+    fun aNativeOnlyLaunchThatFailsLoadsNoPage() {
+        // the old store never read (its page never loads): never a page with no store, the stop after three tries
+        val page = Page(wallet()).also { it.checkLoads = false }
+        val h = nativeHost(page, StoreHost.Limits(checkPageMs = 100, scriptMs = 100, storeScriptMs = 1_000, againMs = 20))
+        onMain { h.start() }
+        until(what = "the stop") { page.stops.isNotEmpty() }
+        assertTrue("no page was loaded", page.loads.isEmpty())
+        assertEquals(StoreLaunch.stopWords("cannotOpen"), page.stops.single().first)
+        // a launch cut short by a failure of its own: the stop, not a page with no store
+        val other = Page(wallet())
+        val h2 = nativeHost(other)
+        StoreLaunch.openPause = { throw IllegalStateException("the disk went away") }
+        try {
+            onMain { h2.start() }
+            until(what = "the stop") { other.stops.isNotEmpty() }
+        } finally {
+            StoreLaunch.openPause = null
+        }
+        assertTrue(other.loads.isEmpty())
+        assertEquals(StoreLaunch.stopWords("cannotOpen"), other.stops.single().first)
     }
 
     @Test
