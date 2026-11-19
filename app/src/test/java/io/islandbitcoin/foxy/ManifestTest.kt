@@ -210,6 +210,16 @@ class ManifestTest {
         }
     }
 
+    /** Red team A9: EmojiCompat's initializer asked Google Play services for a font, outside Tor; it is gone, the others stay. */
+    @Test
+    fun noEmojiCompatInitializer() {
+        for (manifest in listOf(merged, release)) {
+            val names = elements(manifest, "meta-data").map { it.getAttributeNS(android, "name") }
+            assertFalse("EmojiCompatInitializer in $names", names.any { it.contains("EmojiCompat") })
+            assertTrue("the process lifecycle still starts (PutAway)", "androidx.lifecycle.ProcessLifecycleInitializer" in names)
+        }
+    }
+
     private fun filters(root: Element): List<Element> = elements(root, "intent-filter")
     private fun actionsOf(f: Element) = elements(f, "action").map { it.getAttributeNS(android, "name") }
     private fun categoriesOf(f: Element) = elements(f, "category").map { it.getAttributeNS(android, "name") }
