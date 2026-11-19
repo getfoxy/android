@@ -160,12 +160,26 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     }
     var host: WebHost? = null
         private set
+
+    /**
+     * A second page's activity, made while another is alive (red team A1): singleTask makes none, but should one be
+     * made all the same it is finished at once and touches nothing (no page, no hooks, no seed screens, and its
+     * finish does not shut Route or park Tor under the page that is up).
+     */
+    private var second = false
     private var putAway: PutAway? = null
     private var confirmAnswered: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        val other = live
+        if (other != null && other !== this) {
+            second = true
+            Log.line("[foxy] a second page was asked for: the page that is up is kept, and this one finished")
+            finish()
+            return
+        }
         // in a release BuildConfig.DEBUG is the constant false, and this is an unconditional setFlags
         if (!(BuildConfig.DEBUG && intent?.getBooleanExtra(ALLOW_CAPTURE, false) == true)) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -311,6 +325,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
 
     override fun onStart() {
         super.onStart()
+        if (second) return
         // tap to pay goes back on the air, and the sensors come back, only with the page in front (ENG-670)
         host?.foreground(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -320,10 +335,12 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
 
     override fun onResume() {
         super.onResume()
+        if (second) return
         host?.resumed()
     }
 
     override fun onStop() {
+        if (second) return super.onStop()
         // a card session is the foreground's only: it ends as Foxy leaves, as iOS's NFC session does (ENG-667)
         host?.cardPutAway()
         // the camera light never stays on behind anything else, Foxy's own screen-lock confirmation included:
@@ -340,11 +357,12 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     /** Android 10+ lets an app see the clipboard only with focus: a sensitive copy whose 120 s ran out while away is cleared now (S23). */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) (application as FoxyApplication).services.clipboard.clearIfExpired()
+        if (hasFocus && !second) (application as FoxyApplication).services.clipboard.clearIfExpired()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (second) return
         receiveDeepLink(intent)
         receiveCard(intent, restored = false)
     }
@@ -358,10 +376,13 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
      */
     private fun receiveCard(intent: Intent?, restored: Boolean) {
         val i = intent ?: return
-        if (!i.getBooleanExtra(CardTapRoute.EXTRA, false)) return
+        if (!i.hasExtra(CardTapRoute.EXTRA)) return
+        // only CardTapActivity's, in this process: another app's extra is no tap (red team A7)
+        val fromFoxy = CardTapRoute.fromFoxy(i.getStringExtra(CardTapRoute.EXTRA))
         val tag = i.getStringExtra(CardTapRoute.TAG_EXTRA)
         i.removeExtra(CardTapRoute.EXTRA)
         i.removeExtra(CardTapRoute.TAG_EXTRA)
+        if (!fromFoxy) return Log.line("[foxy] card tap: an extra from outside Foxy, not a tap")
         cardIntake.tap(CardTapIntake.replayed(restored, i.flags), CardTapRoute.tagOf(tag))
     }
 
@@ -404,6 +425,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     }
 
     override fun onDestroy() {
+        if (second) return super.onDestroy()
         val services = (application as FoxyApplication).services
         services.gone(this)
         if (services.frontActivity == null) services.auth.confirmCredential = null

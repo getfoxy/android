@@ -38,7 +38,7 @@ class CardTapActivity : Activity() {
         val page = MainActivity.live
         val way = CardTapRoute.of(page != null, page?.let { topOfTask(it.taskId) }, MainActivity::class.java.name)
         Log.line("[foxy] card tap: ${way.name.lowercase()}")
-        val open = Intent(this, MainActivity::class.java).putExtra(CardTapRoute.EXTRA, true)
+        val open = Intent(this, MainActivity::class.java).putExtra(CardTapRoute.EXTRA, CardTapRoute.pass)
         // a rotating tag's address, and only that: read for its first screen there (RotatingTag)
         CardTapRoute.tagOf(i.dataString)?.let { open.putExtra(CardTapRoute.TAG_EXTRA, it) }
         when (way) {

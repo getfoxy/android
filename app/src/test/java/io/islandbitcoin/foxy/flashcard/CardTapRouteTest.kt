@@ -2,6 +2,8 @@ package io.islandbitcoin.foxy.flashcard
 
 import io.islandbitcoin.foxy.flashcard.CardTapRoute.Way
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -49,5 +51,12 @@ class CardTapRouteTest {
     @Test
     fun theExtraCarriesNothingOfTheAddress() {
         assertEquals("io.islandbitcoin.foxy.CARD_TAPPED", CardTapRoute.EXTRA)
+        // red team A7: the extra is a tap only with this process's word, which no other app has
+        assertTrue(CardTapRoute.fromFoxy(CardTapRoute.pass))
+        assertFalse("the extra alone, as any app can send it", CardTapRoute.fromFoxy(null))
+        assertFalse(CardTapRoute.fromFoxy("true"))
+        assertFalse(CardTapRoute.fromFoxy(""))
+        assertFalse(CardTapRoute.fromFoxy(CardTapRoute.pass.dropLast(1) + if (CardTapRoute.pass.last() == '0') "1" else "0"))
+        assertEquals("128 random bits", 32, CardTapRoute.pass.length)
     }
 }
