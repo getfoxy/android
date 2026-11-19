@@ -167,7 +167,8 @@ if [ -f "$sim" ]; then
 fi
 
 # loadUrl with anything other than the asset page
-loads="$(grep -rnE --include='*.kt' --include='*.java' 'loadUrl\(|loadDataWithBaseURL\(|postUrl\(' "$src" | grep -vE 'loadUrl\(PAGE_URL\)' || true)"
+# (PAGE_URL itself, or PAGE_URL with the load's own mark, webstore/PageLoads.address: "<PAGE_URL>?<mark>")
+loads="$(grep -rnE --include='*.kt' --include='*.java' 'loadUrl\(|loadDataWithBaseURL\(|postUrl\(' "$src" | grep -vE 'loadUrl\((pageLoads\.address\()?PAGE_URL\)\)?' || true)"
 if [ -n "$loads" ]; then report "a WebView load other than loadUrl(PAGE_URL)" "$loads"; fi
 
 if [ "$fail" -ne 0 ]; then

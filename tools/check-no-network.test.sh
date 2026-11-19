@@ -66,6 +66,12 @@ plant "$app" 'val x = 1'
 expect pass "a tree with no network code"
 plant "$app" 'webView?.loadUrl(PAGE_URL)'
 expect pass "the asset page"
+plant "$app" 'webView?.loadUrl(pageLoads.address(PAGE_URL))'
+expect pass "the asset page with the load's own mark (PageLoads.address)"
+plant "$app" 'webView?.loadUrl(pageLoads.address("https://example.com"))'
+expect fail "another address through the load's mark"
+plant "$app" 'webView?.loadUrl(PAGE_URL + "#x").also { view.loadUrl(other) }'
+expect fail "a second load on the line of the page's"
 plant 'main/java/io/islandbitcoin/foxy/network/Route.kt' 'import okhttp3.OkHttpClient'
 expect pass "OkHttp in Route.kt"
 plant "$app" 'import java.net.URLEncoder'
