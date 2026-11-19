@@ -65,6 +65,13 @@ Dependencies are pinned to exact versions in `gradle/libs.versions.toml` and by
 SHA-256 in `gradle/verification-metadata.xml`, checked strictly on every build;
 after changing a pin, regenerate it on macOS and on Linux:
 `./gradlew --write-verification-metadata sha256 help testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest`.
+Tor comes as Guardian Project's prebuilt `tor-android` AAR, so its hash alone
+would only prove it has not changed since it was first downloaded:
+`tools/verify-tor-android.sh` also checks the AAR, its .pom and .module against
+Guardian Project's OpenPGP signatures, made by the key pinned in
+`gradle/signatures/` (the key, where it came from, and its fingerprint are in the
+script). After moving the `torAndroid` pin, run `tools/verify-tor-android.sh --fetch`
+and commit the new signatures; `tools/verify-tor-android.test.sh` checks the check.
 
 CI (`.github/workflows/ci.yml`) runs the core and conformance checks, with the
 iOS repository fetched at the pinned commit, and the app's checks and builds,
