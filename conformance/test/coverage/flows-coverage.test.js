@@ -27,6 +27,7 @@ const NOT_EXERCISED = {
   p2pkPubkeys: 'scanning for the index a token in hand is locked to; checked statically',
   p2pkKey: 'opening ecash locked to this phone; checked statically',
   counterAdvance: 'a restore lifting a counter; checked statically',
+  storePut: 'the native store\'s batch, which only a page that asks for .store.js posts and the pinned page does not; held by the JVM tests against Web/foxy-store.js (StorePageTest)',
 };
 
 test('coverage: every action in the contract was posted by a flow, or is accounted for', (t) => {

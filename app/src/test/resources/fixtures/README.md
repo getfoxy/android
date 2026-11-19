@@ -72,4 +72,14 @@ the native store work (`tests/fixtures/native-store.json`, not yet at a commit
 `core/PIN` names), copied unchanged: the page's free actions, and every launch
 decision of the native store as what was found and the plan made of it.
 `StoreStagesTest` holds `webstore/StoreStages.kt` to every launch case, as
-`FoxyTests/StoreStagesTests.swift` does; the gate's cases wait for the gate.
+`FoxyTests/StoreStagesTests.swift` does, and `StoreGateTest` holds
+`webstore/StoreGate.kt` to every gate case, as `FoxyTests/StoreGateTests.swift`
+does.
+
+`store-page.json` is Android's own: one page load of a page that uses the
+native store, in mode 2. Its `posted` messages are what iOS's `Web/foxy-store.js`
+(after the pinned commit) posts through Android's shim for its `pageScript`,
+recorded once; `conformance/test/store-page.test.js` checks the real
+`foxy-store.js` still posts exactly them and that the pushes in it do in the
+page what they say, and `StorePageTest` checks the bridge fed those messages
+emits exactly those pushes and that `StoreScript` makes exactly its `storeJs`.

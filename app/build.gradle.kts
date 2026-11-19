@@ -24,6 +24,12 @@ val pageHash: String = run {
     pin
 }
 
+/* Whether the page uses the native store (webstore/StoreHost): its shell loads
+ * `.store.js`. Decided here, once, from the index.html that ships, and handed
+ * to the app as BuildConfig.PAGE_ASKS_STORE; the pinned page does not, and the
+ * whole store then sleeps (StoreAsleepTest holds the two to the same answer). */
+val pageAsksStore: Boolean = coreDir.resolve("web/index.html").readText().contains("<script src=\".store.js\"></script>")
+
 /* The relay directory seed (tor/TorSeed.kt): iOS's tor-microdescs.xz, unpacked
  * and checked against app/tor-seed/PIN when the APK is built (gradle/tor-seed.gradle.kts).
  * The app is handed the unpacked file's pin, which it checks again before Tor
@@ -167,6 +173,7 @@ android {
         versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PAGE_HASH", "\"$pageHash\"")
+        buildConfigField("boolean", "PAGE_ASKS_STORE", "$pageAsksStore")
         buildConfigField("String", "TOR_SEED_PLAIN_SHA256", "\"$torSeedPlainSha256\"")
     }
 

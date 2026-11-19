@@ -97,7 +97,8 @@ class BridgeContractTest {
         for (name in bridge.handlers.keys) assertTrue("$name is not in contract.json", name in actions)
     }
 
-    private val served = setOf("P1", "P2", "P3")
+    /** P1 to P3, and STORE: the native store's own doors, served while the store is awake (webstore/StoreLink). */
+    private val served = setOf("P1", "P2", "P3", "STORE")
 
     @Test
     fun theP1P2AndP3ActionsAndTheLaterStubsAreAllThere() {
@@ -146,9 +147,12 @@ class BridgeContractTest {
         assertEquals(p1, FoxyBridge.P1_ACTIONS)
         assertEquals(p2, FoxyBridge.P2_ACTIONS)
         assertEquals(p3, FoxyBridge.P3_ACTIONS)
+        val store = actions("STORE")
+        assertEquals("the native store's batch is the one STORE action", setOf("storePut"), store)
+        assertEquals(store, FoxyBridge.STORE_ACTIONS)
         // the generated table still carries the P3 stubs; the bridge skips them for the real handlers
         assertEquals(stubs, ContractStubs.p1.keys)
-        assertEquals(p1 + p2 + p3 + laterStubs, bridge.handlers.keys)
+        assertEquals(p1 + p2 + p3 + laterStubs + store, bridge.handlers.keys)
     }
 
     @Test

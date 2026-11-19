@@ -59,4 +59,24 @@ class OldStoreTest {
             assertFalse("a script never names a store key outright", script.contains("foxy."))
         }
     }
+
+    /**
+     * What evaluateJavascript hands back for an [OldStore.evaluated] script: one
+     * JSON string whose text is the page's own JSON.stringify of the answer, so
+     * a lone surrogate arrives as its escape and is read back as the code unit.
+     */
+    @Test
+    fun anAnswerCrossesAsOneStringAndALoneSurrogateSurvives() {
+        val text = OldStore.evaluated(OldStore.EXPORT, OldStore.arguments())
+        assertTrue(text.startsWith("JSON.stringify((function () {"))
+        assertTrue(text.endsWith("})())"))
+        // the WebView's answer: the JSON text of the string JSON.stringify made
+        val fromPage = "{\"items\":[[\"foxy.k\",\"x\\ud800\"]],\"tombstone\":false}"
+        val answer = OldStore.answerOfEvaluated(io.islandbitcoin.foxy.bridge.Json.quote(fromPage)).getOrThrow()
+        val item = (answer["items"] as List<*>)[0] as List<*>
+        assertEquals("x\uD800", item[1])
+        assertEquals(0xD800, (item[1] as String)[1].code)
+        assertTrue(OldStore.answerOfEvaluated("null").isFailure)
+        assertTrue("an object straight from the WebView is not the string asked for", OldStore.answerOfEvaluated(fromPage).isFailure)
+    }
 }

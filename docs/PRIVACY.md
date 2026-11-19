@@ -68,7 +68,11 @@ Two exceptions leave Tor:
   with a key held in the Android Keystore. The seed and your wallet's data are
   kept in Foxy's private storage on the phone and are excluded from Android's
   cloud backup and device-to-device transfer. Your recovery words are the only
-  way to restore the wallet on another phone.
+  way to restore the wallet on another phone. A version of Foxy whose wallet
+  screens use Foxy's own store keeps a copy of the wallet's data in a file in
+  that same private storage, never backed up, with beside it a short
+  fingerprint of your seed made from a public key (never your words); the
+  version on the store today does not make that file.
 - **Camera.** Foxy uses the camera to scan QR codes. Frames are decoded on the
   phone and discarded right after.
 - **Bluetooth.** Tap to pay passes a payment between two phones held close

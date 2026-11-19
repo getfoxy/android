@@ -40,6 +40,7 @@ const DOMAINS = [
   ['card', 'NFC card'],
   ['cashuid', 'Foxy ID'],
   ['till', 'The till (point of sale)'],
+  ['store', 'The native store (phase STORE)'],
 ];
 
 const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -67,7 +68,7 @@ function table(contract) {
   const rows = ['| name | direction | kind | phase | payload | reply | iOS |', '|---|---|---|---|---|---|---|'];
   for (const e of contract) {
     rows.push('| `' + cell(e.name) + '` | ' + (e.direction === 'page->native' ? 'page → native' : 'native → page') + ' | ' + e.kind + ' | ' + e.phase
-      + ' | ' + cell(schemaText(e.payloadSchema)) + ' | ' + cell(replyText(e.reply)) + ' | ' + cell((e.iosRef[0] || '').replace(/@.*$/, '')) + ' |');
+      + ' | ' + cell(schemaText(e.payloadSchema)) + ' | ' + cell(replyText(e.reply)) + ' | ' + cell((e.iosRef[0] || (e.phase === 'STORE' ? 'after the pin' : '')).replace(/@.*$/, '')) + ' |');
   }
   return rows.join('\n');
 }
@@ -90,7 +91,7 @@ function detail(contract) {
       out.push('#### `' + e.name + '` — ' + e.phase, '');
       out.push('- **Shape:** ' + (e.direction === 'page->native' ? 'page → native, ' : 'native → page, ') + e.kind + ': ' + shape(e));
       if (e.kind !== 'script') out.push('- **Payload:** ' + schemaText(e.payloadSchema));
-      out.push('- **Called from:** ' + (e.pageRef.length ? e.pageRef.map(refText).join(', ') : (e.direction === 'page->native' ? 'nothing in the page at the pinned commit' : 'native')));
+      out.push('- **Called from:** ' + (e.pageRef.length ? e.pageRef.map(refText).join(', ') : (e.phase === 'STORE' ? 'a page that asks for .store.js; nothing in the page at the pinned commit' : (e.direction === 'page->native' ? 'nothing in the page at the pinned commit' : 'native'))));
       out.push('- **Native:** ' + e.behaviour);
       if (e.reply.format !== 'none') {
         out.push('- **Reply:** ' + e.reply.via + ' — ' + replyText(e.reply) + (e.reply.note && e.reply.format !== 'text' ? ' (' + e.reply.note + ')' : (e.reply.note ? '' : '')));
@@ -99,7 +100,7 @@ function detail(contract) {
       }
       if (e.p1) out.push('- **In P1:** ' + (e.p1.error !== null ? 'the error "' + e.p1.error + '"' : '`' + e.p1.text + '`') + '. ' + e.p1.why);
       if (e.timing) out.push('- **Timing:** ' + e.timing);
-      out.push('- **iOS:** ' + e.iosRef.map(refText).join(', '));
+      out.push('- **iOS:** ' + (e.iosRef.length ? e.iosRef.map(refText).join(', ') : e.after));
       out.push('');
     }
   }

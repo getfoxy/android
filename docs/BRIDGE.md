@@ -18,10 +18,12 @@ they drift. Every `file:line` cited is checked against the pinned commit by
 `core/web`; refs into `Foxy/` and `build/` when `FOXY_IOS_REF` names a clone,
 which CI fetches).
 
-**Counts at the pinned commit:** 92 actions and 2 actionless messages the page
-posts; 29 pushes and reads native makes into the running page plus 9 scripts
-and globals it injects before the page runs (38 native → page items); 132
-contract entries in all.
+**Counts:** 93 actions and 2 actionless messages the page
+posts (92 at the pinned commit, and the native store's `storePut`, phase
+STORE); 33 pushes and reads native makes into the running page plus 12 scripts
+and globals it injects before the page runs (45 native → page items); 140
+contract entries in all. The eight STORE entries are not at the pinned commit:
+they cite no `file:line` and name instead where iOS has them (`after`).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -35,7 +37,10 @@ stage 3 `cardOwnerApprove`, `cardSendMany` and `exportText`, and since the
 Foxy ID job the Foxy ID's eight actions and three pushes), **LATER**
 (Orbot's two actions, and everything else Build 26 added that the Kotlin app
 does not do yet: `reminder`, `cashuIdShop`, the till's four, and their pushes and globals;
-each action answered by its stub).
+each action answered by its stub), **STORE** (the native store's batch and its
+four pushes and three globals: served only while the store is awake for a page
+that asks for `.store.js`, which the pinned page never does; "The native
+store" below).
 
 ## 1. How a message travels
 
@@ -113,6 +118,68 @@ Nine scripts and globals are installed at document start
 the 12/24-hour clock, the debug flags, the release console silence, and the
 page hash. On Android: `WebViewCompat.addDocumentStartJavaScript`, origin
 allowlisted, plus the WebRTC removal in every frame.
+
+### The native store
+
+A page that uses the store (iOS's `Web/foxy-store.js`, after the pinned
+commit) loads `.store.js` before anything else, and from then on keeps its
+writes in a file of the app's own (`webstore/`, ANDROID-MAPPING.md "Storage")
+instead of the WebView's localStorage alone. The pinned page never asks, and
+with it none of this exists: the build decides once
+(`BuildConfig.PAGE_ASKS_STORE`) and the store sleeps.
+
+- **The batch.** Every run of the page's script that wrote something posts one
+  `storePut {gen, seq, ops}`, and a gated action posted in the middle of a run
+  cuts the batch exactly there. `gen` is the page load's number, `seq` counts
+  from 1 within it. Native takes a batch only as the next of the current load
+  and commits it as one transaction on the store's own thread. It is answered
+  to nobody: the page hears `FoxyStore._durable(gen, seq)` once it is on disk,
+  `_stalled(gen, on)` while a commit cannot land, and `_down(gen, why)` when the
+  store takes no more batches of this load.
+- **The gate.** Every gated message carries `w`, the last batch made before it,
+  and `dl`, the page's own deadline. In modes 2 and 3 native runs it only once
+  batch `w` is durable; until then it is held, first in first out (a free action
+  waits behind a held one, except `storePut`, `log` and the haptics). A held
+  action is refused at its deadline less half a second, and every gated action
+  is refused while the store is stalled or down, always before anything is
+  sent, with "Foxy could not save to this phone, so nothing was sent.". In mode
+  1, the stage Android ships at, nothing is held: the gate only measures what
+  holding would have cost.
+- **What the page is given.** Before each load a document-start script
+  `window.__foxyStoreMode = {mode, gen}`, and `.store.js` at the page's own
+  origin, made from memory, served once per load (a second request, or one
+  with no store, is refused): `window.__foxyStore = {mode, gen, cap, offered,
+  stalled, report, data}`, pure ASCII, with the file's rows in modes 2 and 3.
+
+Free at the store's door (`webstore/StoreGate.kt` `FREE`; StoreGateTest holds
+this table to it and to the iOS vectors):
+
+| action | why it needs no write to be durable first |
+|---|---|
+| `storePut` | the store's own batches |
+| `log` | a line for the console and the LOGS screen |
+| `covered` | a nudge that the page has the screen to itself |
+| `fieldLog` | reads the LOGS screen's lines back |
+| `fieldLogClear` | forgets the LOGS screen's lines |
+| `scan` | opens the camera and reads a code into the page |
+| `clipboard` | reads the pasteboard into the page |
+| `biometric` | asks for the face or the passcode |
+| `isDebug` | reads whether this is a Debug build |
+| `seedStatus` | reads whether a seed is saved |
+| `counterReserve` | advances a native counter, which is durable before it answers |
+| `counterReserveAt` | advances a native counter, which is durable before it answers |
+| `counterSnapshot` | reads the native counters |
+| `p2pkReserve` | advances the native lock-key index, durable before it answers |
+| `p2pkPubkeys` | reads public lock keys |
+| `previewStart` | shows the camera inside the page |
+| `previewStop` | takes the camera away |
+| `pasteStart` | lays the system paste button over the page's |
+| `pasteStop` | takes the paste button away |
+| `awake` | keeps the screen lit |
+| `shakeStart` | arms a shake of the phone |
+| `shakeStop` | disarms a shake of the phone |
+
+Every other action is gated: 71 of the 93.
 
 ## 2. Ordering rules
 
@@ -1827,6 +1894,73 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Called from:** `Web/foxy-wallet.js:44807`
 - **Native:** One payment from a cashier's phone, read from a code's inbox (tillInboxOpen): `pass` the code's id and `body` the payment as sent (NUT-18's {id, mint, unit, proofs, memo}). Nobody waits on the answer, as with any payment over Nostr; the page resolves "taken", "kept", "seen" or "refused" and takes each proof once (a till's window holds payments already taken every time it opens).
 - **iOS:** `Foxy/Bridge/FoxyBridge+Till.swift:241-245`
+
+### The native store (phase STORE)
+
+#### `storePut` — STORE
+
+- **Shape:** page → native, action: `{ action: "storePut", id, gen, seq, ops }`
+- **Payload:** `gen`: integer, `seq`: integer, `ops`: array
+- **Called from:** a page that asks for .store.js; nothing in the page at the pinned commit
+- **Native:** One batch of the page's writes for the native store: ops is [[key, value or null], ...] in the order the page made them, gen the page load's number and seq the batch's, from 1. Taken only as the next batch of the current page (an older page's is ignored, one out of order breaks the store for that page), checked for shape on the main thread, then committed on the store's own thread as one transaction (webstore/StoreLink, StoreWriter). Free and never held behind a gated action. Served only while the store is awake for a page that asks for .store.js; the pinned page never posts it, and with no store it is dropped unanswered.
+- **Timing:** At the end of each run of the page's script, or at once before a gated action is posted, so the cut falls exactly at the send.
+- **iOS:** Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit
+
+#### `_durable` — STORE
+
+- **Shape:** native → page, push: `window.FoxyStore._durable(gen, seq)`
+- **Payload:** `gen`: integer, `seq`: integer
+- **Called from:** a page that asks for .store.js; nothing in the page at the pinned commit
+- **Native:** Every batch of page gen up to seq is on disk (cumulative). The page releases what waited for it (settled()). Native runs the gated actions held for those batches.
+- **iOS:** Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit
+
+#### `_stalled` — STORE
+
+- **Shape:** native → page, push: `window.FoxyStore._stalled(gen, on)`
+- **Payload:** `gen`: integer, `on`: boolean
+- **Called from:** a page that asks for .store.js; nothing in the page at the pinned commit
+- **Native:** Modes 2 and 3: a commit cannot land (no room, an error that may pass, 10 s with no commit), or one has landed again. While stalled every gated action is refused before sending. The same word is left on window.__foxyStoreStall.
+- **iOS:** Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit
+
+#### `_down` — STORE
+
+- **Shape:** native → page, push: `window.FoxyStore._down(gen, why)`
+- **Payload:** `gen`: integer, `why`: string
+- **Called from:** a page that asks for .store.js; nothing in the page at the pinned commit
+- **Native:** Modes 2 and 3: the store takes no more batches of this page (a batch out of order or past a ceiling, a damaged file); every gated action is refused and the page is loaded again from the file. Mode 1: the copy to the file stopped for this session, and the wallet runs on as before.
+- **iOS:** Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit
+
+#### `_report` — STORE
+
+- **Shape:** native → page, push: `window.FoxyStore._report(gen, line)`
+- **Payload:** `gen`: integer, `line`: string
+- **Called from:** a page that asks for .store.js; nothing in the page at the pinned commit
+- **Native:** A row of the launch's report (JSON text with no value and no whole key name), for the storage line: mode 1's comparison lands after the page loaded.
+- **iOS:** Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit
+
+#### `__foxyStoreMode` — STORE
+
+- **Shape:** native → page, global: `window.__foxyStoreMode={"mode":m,"gen":g};`
+- **Payload:** `mode`: integer, `gen`: integer
+- **Called from:** a page that asks for .store.js; nothing in the page at the pinned commit
+- **Native:** A document-start script added before each load of the page while the store is awake: the mode (1, 2 or 3) and the load's gen. Absent, the page object is plain localStorage.
+- **iOS:** Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit
+
+#### `__foxyStore` — STORE
+
+- **Shape:** native → page, global: `window.__foxyStore={mode, gen, cap, offered, stalled, report, data}`
+- **Payload:** `mode`: integer, `gen`: integer, `cap`: integer, `offered`: boolean, `stalled`: boolean, `report`: string[], `data`: array?
+- **Called from:** a page that asks for .store.js; nothing in the page at the pinned commit
+- **Native:** The body of .store.js, served once per load from memory (pure ASCII, every other code unit escaped). data, the rows of the file, only in modes 2 and 3; a second request in one load, or one with no store, is refused.
+- **iOS:** Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit
+
+#### `__foxyStoreStall` — STORE
+
+- **Shape:** native → page, global: `window.__foxyStoreStall = [gen, on]`
+- **Payload:** `gen`: integer, `on`: boolean
+- **Called from:** a page that asks for .store.js; nothing in the page at the pinned commit
+- **Native:** The stall word of _stalled, left on the window for a page whose store object has not run yet.
+- **iOS:** Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit
 <!-- contract-detail:end -->
 
 ## 4. What the contract leaves to the architect
@@ -1891,8 +2025,9 @@ Found at the Build 26 re-pin, and not decided here:
     track of a store whose folder name changed. Android already serves the page at
     one fixed origin (`https://appassets.androidplatform.net`), and its
     WebView's storage is keyed by that origin, so nothing moves with the app's
-    files. Whether Android needs a store check of its own is ANDROID-MAPPING.md's
-    question, "Storage".
+    files. Android has no store check of iOS's kind; it has iOS's native store
+    instead, which wakes only for a page that asks for it (ANDROID-MAPPING.md,
+    "Storage").
 12. **The keeper's yes on a card.** Built in stage 3 of the catch-up
     (`cardOwnerApprove`, `CardOwnerGate`). Its `p1` stub still declines for a
     P1 or P2 host, so no flow that asks a yes goes on unasked there. Not yet run
@@ -2048,4 +2183,12 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `_cashuIdArrived` | native → page | push | P3 | `body`: string, `index`: integer? | none | Foxy/Bridge/FoxyBridge+CashuID.swift:311-315 |
 | `_cashuIdCopy` | native → page | push | P3 | `body`: string | none | Foxy/Bridge/FoxyBridge+CashuID.swift:319-323 |
 | `_cashuIdAnyHeard` | native → page | push | P3 | `ids`: string | none | Foxy/Bridge/FoxyBridge+CashuID.swift:165-169 |
+| `storePut` | page → native | action | STORE | `gen`: integer, `seq`: integer, `ops`: array | none | after the pin |
+| `_durable` | native → page | push | STORE | `gen`: integer, `seq`: integer | none | after the pin |
+| `_stalled` | native → page | push | STORE | `gen`: integer, `on`: boolean | none | after the pin |
+| `_down` | native → page | push | STORE | `gen`: integer, `why`: string | none | after the pin |
+| `_report` | native → page | push | STORE | `gen`: integer, `line`: string | none | after the pin |
+| `__foxyStoreMode` | native → page | global | STORE | `mode`: integer, `gen`: integer | none | after the pin |
+| `__foxyStore` | native → page | global | STORE | `mode`: integer, `gen`: integer, `cap`: integer, `offered`: boolean, `stalled`: boolean, `report`: string[], `data`: array? | none | after the pin |
+| `__foxyStoreStall` | native → page | global | STORE | `gen`: integer, `on`: boolean | none | after the pin |
 <!-- contract-table:end -->

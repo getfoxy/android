@@ -149,6 +149,34 @@ class FoxyServices(context: Context) {
         relays = RouteSocket::start,
     )
 
+    /**
+     * The native store's view of the seed (webstore/StoreSeedTag), made only when
+     * a page that asks for the store first loads: from then on every seed file
+     * written or deleted, and every seed read, made, replaced or deleted, is
+     * told to it. Null while the store sleeps (the pinned page), and the seed's
+     * code runs as it always has.
+     */
+    @Volatile var storeSeedTag: io.islandbitcoin.foxy.webstore.StoreSeedTag? = null
+        private set
+    private var storeSeedLink: io.islandbitcoin.foxy.webstore.StoreSeedLink? = null
+
+    /** The store's seed side, made once per process. Main thread. */
+    fun wakeStoreSeed(): io.islandbitcoin.foxy.webstore.StoreSeedLink {
+        storeSeedLink?.let { return it }
+        val notes = io.islandbitcoin.foxy.webstore.StoreSeedNotes(
+            vault.seedFiles,
+            directory.resolve(io.islandbitcoin.foxy.webstore.StoreSeedNotes.NOTE_NAME),
+            io.islandbitcoin.foxy.webstore.StoreSeedNotes::liveStat,
+        )
+        val tag = io.islandbitcoin.foxy.webstore.StoreSeedTag(notes).also { it.log = { line -> Log.line("[foxy] store: $line") } }
+        val link = io.islandbitcoin.foxy.webstore.StoreSeedLink.of(tag)
+        vault.seedItemWritten = { words -> tag.writtenWords(words) }
+        vault.seedItemDeleted = { tag.deleted() }
+        storeSeedTag = tag
+        storeSeedLink = link
+        return link
+    }
+
     fun environment(): SeedEnvironment = SeedEnvironment(
         savedSeed = { vault.seedForSecrets() },
         seedPresent = { vault.isThere() },
@@ -167,6 +195,15 @@ class FoxyServices(context: Context) {
         closeMigrationWindow = { migrationWindow.close(it) },
         flags = flags,
         passcodeSet = { keyguard?.isDeviceSecure ?: true },
+        seedSeen = storeSeedTag?.let { tag -> { seed -> tag.seenSeed(seed) } },
+        seedRefused = storeSeedTag?.let { tag -> { seed -> tag.refusesSeed(seed) } },
+        seedChanged = storeSeedTag?.let { tag ->
+            { seed ->
+                tag.changedSeed(seed)
+                // the seed deleted is ERASE: the files set aside go with the wallet
+                if (seed == null) io.islandbitcoin.foxy.webstore.StoreHost.current?.erased()
+            }
+        },
     )
 
     companion object {

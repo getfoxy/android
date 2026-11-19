@@ -83,6 +83,23 @@ fun interface OldStore {
             return old to items
         }
 
+        /**
+         * What the check page is given to run: the [invocation], its answer made
+         * into JSON text by the page itself. `evaluateJavascript` then hands back
+         * one string, and a lone surrogate in a value crosses as the `\uD800`
+         * escape JSON.stringify writes for it, never through the WebView's own
+         * conversion of a result, which takes strings to UTF-8 and would put a
+         * replacement character in its place.
+         */
+        fun evaluated(script: String, args: Map<String, Any?>): String = "JSON.stringify(" + invocation(script, args) + ")"
+
+        /** The answer of an [evaluated] script: the JSON text of a JSON string, read twice. */
+        fun answerOfEvaluated(json: String?): Result<Map<String, Any?>> {
+            val text = try { Json.parse(json ?: "null") as? String } catch (e: Exception) { return Result.failure(e) }
+                ?: return Result.failure(IllegalStateException("no answer"))
+            return answer(text)
+        }
+
         /** An answer of `evaluateJavascript` (JSON text) as the object the script returned, or a failure. */
         @Suppress("UNCHECKED_CAST")
         fun answer(json: String?): Result<Map<String, Any?>> = runCatching {

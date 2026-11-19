@@ -77,6 +77,35 @@ class SqliteDiskTest {
         again.close()
     }
 
+    /**
+     * The platform sets its own default journal and sync mode as it opens a
+     * connection (SQLiteConnection.setJournalFromConfiguration and
+     * setSyncModeFromConfiguration), before the store's pragmas run. Over a file
+     * that already holds commits in WAL, with its log unfolded, the store's
+     * modes must still be the ones in force after the open, and every commit
+     * still there.
+     */
+    @Test
+    fun theModesAfterTheOpenAreTheStoresOverAFileWithAnUnfoldedLog() {
+        val s = open()
+        put(s, "foxy.a" to "1")
+        put(s, "foxy.b" to "2")
+        assertTrue("the log holds the commits, unfolded", File(folder, "wallet.sqlite-wal").length() > 0)
+        s.close()
+        val again = open()
+        assertEquals("wal", again.pragma("journal_mode")?.lowercase())
+        assertEquals("exclusive", again.pragma("locking_mode")?.lowercase())
+        assertEquals("2", again.pragma("synchronous"))
+        assertEquals("0", again.pragma("wal_autocheckpoint"))
+        assertEquals(listOf("foxy.a" to "1", "foxy.b" to "2"), again.readAll())
+        put(again, "foxy.c" to "3")
+        assertFalse(File(folder, "wallet.sqlite-shm").exists())
+        again.close()
+        val third = open()
+        assertEquals(3, third.readAll().size)
+        third.close()
+    }
+
     @Test
     fun aValuePastTheCeilingIsRefusedAndNothingChanges() {
         val s = open()

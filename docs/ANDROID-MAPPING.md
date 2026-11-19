@@ -152,7 +152,7 @@ and against a P3 host.
 | `Foxy/Bridge/PasteHost.swift` `PasteAffordance` | the paste control placed only over one of the page's own paste buttons, asked in an isolated script world | `web/PasteButton.kt` keeps iOS's Build 15 rectangle checks |
 | `Foxy/Nostr/NostrDelivery.swift` | answers at the first relay that takes a payment | the three fallbacks are Android's too since this re-pin; it still waits for every relay |
 | `Foxy/Network/OnionInbox.swift` `InboxPlaces` | 32 connections at most, 5 s for a request line, the oldest silent one let go | Android's own limit |
-| `Foxy/WebStore/WebStore.swift`, `WebSchemeHandler.swift`; `FoxyWebView.swift` (`openStore`, `checkStore`) | the page served at `foxy-app://wallet/index.html` and its store checked before it runs | not needed as it stands ("Storage" below) |
+| `Foxy/WebStore/WebStore.swift`, `WebSchemeHandler.swift`; `FoxyWebView.swift` (`openStore`, `checkStore`) | the page served at `foxy-app://wallet/index.html` and its store checked before it runs | the origin move is not needed; the native store that came after it is built and wired in `webstore/`, asleep for the pinned page ("Storage" below) |
 | `Foxy/FoxyWebView.swift` `keyboardMoving` | how much of the page the keyboard covers (`__foxyKeyboard`), because iOS's web view is not resized for it | the activity is `adjustResize`; whether the page also needs the push is open |
 | `Foxy/FoxyWebView.swift` (`-FoxyRequestIdHosts`, `-FoxyFirstDepth`), `Foxy/Keychain/RetiredKeys.swift`, the install marker written before anything is removed | debug launch arguments; three keys of a dropped feature removed; a reinstall check that never removes a seed on a full disk | nothing: Android's debug builds have no such arguments, never had the dropped feature's keys, and need no install marker (the Keystore and app data go with the app) |
 | `Foxy/Network/OrbotLink.swift` | an Orbot key from the clipboard held until Orbot confirms it | LATER, as all of Orbot |
@@ -175,12 +175,57 @@ reports it (`onStorageFull`) and offers the unclaimed tokens through
 where they choose (the system's save screen).
 
 The native store (iOS `Foxy/WebStore/NativeStore.swift`, `StoreStages.swift`,
-`StoreLaunch.swift`) is built in `webstore/` and not yet wired: the file
-`<no-backup files>/FoxyStore/wallet.sqlite` on the platform's own SQLite, its
-three stages behind `StoreStages.BUILD` (1), and the launch's decisions. No
-code calls it yet, so the app behaves as before. Nothing native can read the
-WebView's localStorage, so the launch reads and writes the old store with
-iOS's own scripts, run in a page of the wallet's origin (`webstore/OldStore.kt`).
+`StoreLaunch.swift`, `StoreGate.swift`, `StoreStop.swift`) is built and wired
+in `webstore/`: the file `noBackupFilesDir/FoxyStore/wallet.sqlite` on the
+platform's own SQLite, its three stages behind `StoreStages.BUILD` (1, as iOS
+ships), the launch's decisions, the gate on the bridge, and the stop screen.
+
+- **Asleep for the pinned page.** The store wakes only for a page whose
+  `index.html` loads `.store.js`. The build decides it once, from the page that
+  ships (`BuildConfig.PAGE_ASKS_STORE`), and the pinned Build 26 page does not:
+  with it there is no check page, no `.store.js`, no thread, no file, no note
+  and no new log line, and the app runs exactly as before (`StoreAsleepTest`).
+- **The launch** (`webstore/StoreHost.kt`, iOS `FoxyWebView.swift` `openStore`).
+  A blank check page is loaded first, at the wallet's own address (the one
+  URL a WebView of Foxy's ever loads), answered from memory instead of the
+  wallet's page while the launch needs it.
+  Nothing native can read the WebView's localStorage, so on the launch's own
+  thread the file is opened and the old store read and written with iOS's own
+  scripts, run in that page by `evaluateJavascript` (`webstore/OldStore.kt`;
+  each answer comes back as one JSON string, so a lone surrogate in a value
+  crosses as its escape). Then the page loads with its mode script at document
+  start and `.store.js` armed for one request from `shouldInterceptRequest`; or
+  the launch runs again; or the stop screen shows its one button (CHECK or
+  START EMPTY, `webstore/StoreStop.kt`, `web/StoreStopView.kt`). The main
+  thread never waits; the launch's thread waits for it at most 20 s for the
+  check page and 30 s for a script, and the request thread at most 30 s for
+  `.store.js`; each limit ends in a refusal the launch already handles.
+- **The gate** (`webstore/StoreGate.kt`, `StoreLink.kt`): `storePut` and the
+  pushes, BRIDGE.md "The native store".
+- **The seed.** A note beside the vault's files, `foxy.store.seedtag` in
+  `noBackupFilesDir`, holds the tag of the seed (the first 8 bytes of SHA-256
+  over one public key) and a stamp of the seed files (each file's inode and
+  modification time from the platform's stat), written with every seed file
+  this build writes or deletes. The seed actions tell the store of every seed
+  read (refused in the same step when the file, the wallet's truth, was made
+  under another seed), made, replaced or deleted. iOS keeps the same note in
+  its keychain (`StoreSeedTag.swift`).
+- **Backups.** The folder, the note and the launch's notes (the shared
+  preferences file `foxy.store`) are app-private and excluded from every cloud
+  backup and device transfer (`res/xml/data_extraction_rules.xml`).
+- **Durable** means what iOS's file means. One connection, opened with
+  `OPEN_READWRITE`, `CREATE_IF_NECESSARY` and `NO_LOCALIZED_COLLATORS` and
+  never with `ENABLE_WRITE_AHEAD_LOGGING`, then `locking_mode=EXCLUSIVE`,
+  `journal_mode=WAL`, `synchronous=FULL`, `secure_delete=ON`,
+  `journal_size_limit=4194304`, `temp_store=MEMORY`, `wal_autocheckpoint=0`.
+  A commit returns only once the log is written and fsynced; a power cut or a
+  kill loses at most the transaction being written, whole. The platform sets
+  its own default journal and sync mode at open before ours (in the API 37
+  sources: `SQLiteConnection.setJournalFromConfiguration` with
+  `db_default_journal_mode`, then `setSyncModeFromConfiguration`); leaving WAL
+  for that mode folds the log into the file first, so nothing committed is
+  lost, and ours then win. `SqliteDiskTest` asserts the three after open and
+  after a reopen.
 
 ## Decisions still open for the architect
 

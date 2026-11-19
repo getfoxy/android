@@ -173,6 +173,17 @@ class SeedVault(
     /** The saved seed was written or deleted: seed screens close (SeedScreens.closeAll). Any thread. */
     @Volatile var onChanged: () -> Unit = {}
 
+    /**
+     * The native store's note of the seed (webstore/StoreSeedTag), told of every
+     * write and delete of a seed file in the same step, on the seed executor.
+     * Null while the store is asleep, and nothing is told.
+     */
+    @Volatile var seedItemWritten: ((words: String) -> Unit)? = null
+    @Volatile var seedItemDeleted: (() -> Unit)? = null
+
+    /** The files that hold the seed, for the note's stamp: the `none` copy's and the `device` copy's. */
+    val seedFiles: List<File> get() = listOf(File(dir, DEVICE_FILE_NAME), File(dir, FILE_NAME))
+
     /** The seed kept in memory went: so do the typed words, all but `kept`. Any thread. */
     @Volatile var onForget: (kept: String?) -> Unit = {}
 
@@ -305,6 +316,8 @@ class SeedVault(
                 }
                 AtomicWrite.write(file, out)
                 if (created) creating.delete()
+                // the native store's note of the seed follows every write of a seed file, in the same step
+                seedItemWritten?.invoke(words)
             } catch (e: Exception) {
                 Log.line("[foxy] seed: not written (${e.javaClass.simpleName})")
                 dropMadeKey(created)
@@ -363,7 +376,9 @@ class SeedVault(
                     return true
                 }
                 AtomicWrite.write(creating, ByteArray(0))
+                val had = file.exists()
                 file.delete()
+                if (had && !file.exists()) seedItemDeleted?.invoke()
                 runCatching { storeKeys.delete() }
                 val gone = !file.exists() && !storeKeys.exists()
                 if (gone) creating.delete()

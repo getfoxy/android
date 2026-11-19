@@ -101,8 +101,8 @@ function isLockSecret(s) {
 const isHex = (v, n) => typeof v === 'string' && new RegExp('^[0-9a-fA-F]{' + n + '}$').test(v);
 const MESSAGES = CONTRACT.filter((e) => e.kind === 'message');
 
-/* The phases in the order Android ships them. */
-const PHASE_ORDER = ['P1', 'P2', 'P3', 'LATER'];
+/* The phases in the order Android ships them; STORE, the native store's own doors, only to a page that asks for .store.js. */
+const PHASE_ORDER = ['P1', 'P2', 'P3', 'LATER', 'STORE'];
 function laterThan(phase, host) {
   const a = PHASE_ORDER.indexOf(phase), b = PHASE_ORDER.indexOf(host);
   if (a < 0 || b < 0) throw new Error('unknown phase: ' + (a < 0 ? phase : host));

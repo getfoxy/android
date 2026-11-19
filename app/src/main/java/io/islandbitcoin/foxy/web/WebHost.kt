@@ -53,6 +53,13 @@ import io.islandbitcoin.foxy.tap.ShakeDetector
 import io.islandbitcoin.foxy.tap.TapBluetooth
 import io.islandbitcoin.foxy.tap.TurnDetector
 import io.islandbitcoin.foxy.tor.Tor
+import io.islandbitcoin.foxy.webstore.NativeStore
+import io.islandbitcoin.foxy.webstore.SqliteDisk
+import io.islandbitcoin.foxy.webstore.StoreHost
+import io.islandbitcoin.foxy.webstore.StoreLaunch
+import io.islandbitcoin.foxy.webstore.StoreLink
+import io.islandbitcoin.foxy.webstore.StoreStages
+import io.islandbitcoin.foxy.webstore.StoreStop
 import java.io.ByteArrayInputStream
 
 /**
@@ -71,6 +78,11 @@ import java.io.ByteArrayInputStream
  * In P1 the app had no INTERNET permission at all; P2 adds it for Tor and
  * Route, and the four walls are what keeps the page off it (NetBlockTest runs
  * with INTERNET granted).
+ *
+ * The native store (webstore/StoreHost) wakes only for a page that asks for
+ * it (BuildConfig.PAGE_ASKS_STORE, decided at build time from the page's own
+ * index.html). The pinned page does not, and for it nothing here differs:
+ * no check page, no `.store.js`, no thread, no file.
  */
 @SuppressLint("SetJavaScriptEnabled")
 class WebHost(
@@ -124,6 +136,9 @@ class WebHost(
         /** Debug builds only: card sessions go to the card simulator (SimCardLink) even on a phone with NFC. */
         const val CARD_SIM = "FoxyCardSim"
 
+        /** The native store's launch notes (StoreLaunch.Notes): only ever made for a page that asks for the store. */
+        const val STORE_NOTES = "foxy.store"
+
         /** What a reply or push for a page that is gone leaves in the field log, instead of reaching a WebView. */
         const val DROPPED_LINE = "[foxy] webview: a script for a page that is gone was dropped"
 
@@ -152,6 +167,10 @@ class WebHost(
 
         fun refusal(): WebResourceResponse =
             WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+        /** What the store's own two paths are answered with: from memory, never cached, never sniffed. */
+        fun storeAnswer(type: String, body: ByteArray): WebResourceResponse =
+            WebResourceResponse(type, "utf-8", 200, "OK", mapOf("X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store"), ByteArrayInputStream(body))
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -203,6 +222,18 @@ class WebHost(
     private var shakeOn: (() -> Unit)? = null
     private var shaking: SensorEventListener? = null
     private var inFront = true
+
+    /**
+     * The native store, made with the first page that asks for it and kept
+     * across a page made again after its process ended; null for the pinned
+     * page, which never asks. Main thread; read by the request thread.
+     */
+    @Volatile private var store: StoreHost? = null
+    private var storeLink: StoreLink? = null
+    private var modeScript: androidx.webkit.ScriptHandler? = null
+    private var stopView: StoreStopView? = null
+    /** The page's process ended and a new WebView follows ([recreate]): the store's session goes on. */
+    private var recreating = false
 
     /** Which way up the phone is, for `_turned`, while Foxy is in front. */
     private var turning: OrientationEventListener? = null
@@ -568,6 +599,8 @@ class WebHost(
     /** PutAway: no camera, paste button or seed screen is left for a page put away (FoxyWebView.swift:999-1132). */
     override fun letGo() {
         bridge?.letGo()
+        // the store's log folded, and this session's door kept for the next launch's report
+        store?.putAway()
     }
 
     /** PutAway: Foxy is back, so an onion address may be made again (FoxyBridge.swift `torResumed` → `warmSpare`). */
@@ -632,6 +665,8 @@ class WebHost(
             // a card yes's 90 seconds count on while the phone sleeps (CardOwnerGate)
             cardClock = { SystemClock.elapsedRealtime() })
         bridge = b
+        // a page made again keeps the store's gate (the store outlives the WebView)
+        b.store = storeLink
         // the receive screen turns itself round for a payer across the table (`_turned`); the activity stays portrait
         turning = object : OrientationEventListener(activity) {
             override fun onOrientationChanged(degrees: Int) = turn.reading(degrees)
@@ -703,7 +738,80 @@ class WebHost(
         if (pageLoaded || !proxyReady || destroyed) return
         pageLoaded = true
         services.migrationWindow.noteLaunch(java.io.File(activity.dataDir, "app_webview"))
-        webView?.loadUrl(PAGE_URL)
+        if (!BuildConfig.PAGE_ASKS_STORE) {
+            webView?.loadUrl(PAGE_URL)
+            return
+        }
+        // a page that asks for the store: the launch first (the check page), or, for a page made again, the page again
+        store?.let { return it.pageMadeAgain() }
+        StoreHost(storePage, ::storeLaunch).also { store = it }.start()
+    }
+
+    // MARK: The native store (only for a page that asks for it)
+
+    private fun storeLaunch(newProcess: Boolean): StoreLaunch = StoreLaunch(
+        NativeStore.liveFolder(services.directory),
+        SqliteDisk.OPENER,
+        StoreLaunch.Notes.of(activity.getSharedPreferences(STORE_NOTES, android.content.Context.MODE_PRIVATE)),
+        services.wakeStoreSeed(),
+        newProcess,
+        StoreStages.BUILD,
+        BuildConfig.VERSION_NAME,
+    )
+
+    /** What StoreHost is given of the WebView. */
+    private val storePage = object : StoreHost.Page {
+        override fun onMain(): Boolean = Looper.myLooper() == Looper.getMainLooper()
+        override fun main(work: () -> Unit) { main.post { work() } }
+        override fun after(ms: Long, work: () -> Unit) { main.postDelayed({ work() }, ms) }
+        override fun loadCheckPage() {
+            if (destroyed) return
+            // the wallet's own address, answered with the blank check page while StoreHost.servingCheck
+            webView?.loadUrl(PAGE_URL)
+        }
+        override fun evaluate(js: String, answer: (String?) -> Unit) {
+            val view = webView
+            if (destroyed || view == null) return answer(null)
+            view.evaluateJavascript(js) { answer(it) }
+        }
+        @SuppressLint("RequiresFeature") // DOCUMENT_START_SCRIPT is in REQUIRED_FEATURES, checked by create()
+        override fun loadPage(modeScript: String?) {
+            val view = webView ?: return
+            if (destroyed) return
+            // the store's own document-start script, and only it, is replaced: an earlier load's (or none) goes first
+            this@WebHost.modeScript?.remove()
+            this@WebHost.modeScript = modeScript?.let { WebViewCompat.addDocumentStartJavaScript(view, StoreHost.inPage(it), ALLOWED_ORIGINS) }
+            services.vault.pageWillLoad()
+            pageFinished = false
+            view.loadUrl(PAGE_URL)
+        }
+        override fun attach(link: StoreLink?) {
+            storeLink = link
+            bridge?.store = link
+        }
+        override fun pageGone() { bridge?.pageGone() }
+        override fun showStop(words: String, button: String?, tapped: () -> Unit) {
+            if (!usable()) return
+            onCovered()
+            (stopView ?: StoreStopView(activity, container).also { stopView = it }).show(words, button, tapped)
+        }
+        override fun stopLine(text: String) { stopView?.line(text) }
+        override fun hideStop() { stopView?.hide() }
+        override fun readSeed(answer: (StoreStop.Read) -> Unit) {
+            services.seedExecutor.execute {
+                val read = when (val s = services.vault.seedForSecrets()) {
+                    is io.islandbitcoin.foxy.keychain.SeedVault.SecretsSeed.Found -> {
+                        services.storeSeedTag?.seenSeed(s.seed)
+                        StoreStop.Read.FOUND
+                    }
+                    io.islandbitcoin.foxy.keychain.SeedVault.SecretsSeed.Absent -> StoreStop.Read.ABSENT
+                    io.islandbitcoin.foxy.keychain.SeedVault.SecretsSeed.Failed -> StoreStop.Read.FAILED
+                }
+                main.post { answer(read) }
+            }
+        }
+        override fun noSeed() { services.storeSeedTag?.seenNone() }
+        override fun log(line: String) = Log.line(line)
     }
 
     /** Seconds since the phone started, which moving the clock does not change (the PIN back-off clock). */
@@ -720,6 +828,8 @@ class WebHost(
      * inside its 700 ms hold never does).
      */
     fun destroy() {
+        // a page made again after its process ended keeps the store's session; any other destroy ends it
+        val keepStore = recreating
         // no camera pane, paste button, seed screen, tap receiver or card session of the page's is left over what comes next (I7)
         bridge?.pageGone()
         turning?.disable()
@@ -746,19 +856,40 @@ class WebHost(
         }
         webView = null
         bridge = null
+        modeScript = null
         pageLoaded = false
         pageFinished = false
+        if (!keepStore) {
+            stopView?.hide()
+            stopView = null
+            store?.close()
+            store = null
+            storeLink = null
+        }
     }
 
     /** The page's process ended: drop what native held for it, and load it again in a new WebView. */
     private fun recreate() {
         Log.line("[foxy] webview: the page's process ended; loading it again")
-        hooks.processEnded(::destroy, ::create)
+        // the store's session goes on across a page made again
+        recreating = true
+        try {
+            hooks.processEnded(::destroy, ::create)
+        } finally {
+            recreating = false
+        }
     }
 
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val url = request.url
+            // the store's two answers, from memory only while the store is awake (never for the pinned page)
+            store?.let { s ->
+                if (s.servingCheck && url.toString() == PAGE_URL) return storeAnswer("text/html", StoreHost.CHECK_PAGE)
+                if (serves(url) && url.path == StoreHost.STORE_SCRIPT_PATH) {
+                    return s.storeScript()?.let { storeAnswer("text/javascript", it) } ?: refusal()
+                }
+            }
             if (serves(url)) {
                 loader.shouldInterceptRequest(url)?.let { return it }
                 return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -775,6 +906,8 @@ class WebHost(
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            // the store's check page is not the wallet's: only the launch hears it
+            store?.let { if (it.servingCheck && url == PAGE_URL) return it.checkLoaded() }
             pushUptime()
             pageFinished = true
             flushDeepLink()

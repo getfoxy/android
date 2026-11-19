@@ -1124,6 +1124,55 @@ Use test ecash only.
    ID screen's first read asks the phone's biometric or screen lock, as every
    seed read does; a no shows no ID and opens no inbox.
 
+## The native store
+
+Not run: no Android phone or emulator image was at hand when the store was
+wired, and nothing here has been tried on one. The JVM tests (`StoreGateTest`,
+`StoreLinkTest`, `StoreBridgeTest`, `StorePageTest`, `StoreHostTest`,
+`StoreStopTest`, `StoreSeedHooksTest`, `StoreAsleepTest` and stage A's) and
+`conformance/test/store-page.test.js` hold the rules; `SqliteDiskTest` is
+written and compiled and has not run. The pinned page never asks for the
+store, so steps 2 to 9 need a debug build whose `core/web` is a page that
+does (iOS's `Web/` after the pinned commit), built for this test only and
+never shipped. Use test ecash only, and `adb logcat --pid=$(adb shell pidof
+io.islandbitcoin.getfoxy)` beside it.
+
+1. **Asleep with the pinned page.** The build from this branch with the pinned
+   page: launch, use the wallet, put it away and bring it back. No
+   `[foxy] store:` line in logcat, one load of the page only, and no
+   `FoxyStore` folder, `foxy.store.seedtag` or `shared_prefs/foxy.store.xml`
+   under the app's data (`adb shell run-as io.islandbitcoin.getfoxy ls -R`).
+2. **The first launch.** With a page that asks, on a phone holding a wallet
+   from the pinned page: `[foxy] store: launch: build 1, file missing, plan
+   mode 1`, then `L4: first copy made`. The wallet is the same. `run-as … ls
+   no_backup/FoxyStore` shows `wallet.sqlite` and `wallet.sqlite-wal`, and no
+   `-shm` file.
+3. **The pragmas on the phone.** `adb shell run-as io.islandbitcoin.getfoxy
+   sqlite3 no_backup/FoxyStore/wallet.sqlite 'PRAGMA journal_mode'` while Foxy
+   is closed answers `wal`. Run `SqliteDiskTest` on the phone:
+   `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.islandbitcoin.foxy.SqliteDiskTest`.
+   On an API 28 or 29 phone too, if one is at hand.
+4. **Stores agree.** Make a payment, kill Foxy (`am force-stop`), launch:
+   `L4: stores agree`.
+5. **A kill mid-write.** Start a payment and `am kill` Foxy within a second of
+   tapping SEND; launch: the report says how many keys differed and corrects
+   the file from the old store; the wallet shows the same balance as before.
+6. **`.store.js` once.** In a debug build, Chrome's remote inspector on the
+   page: `fetch('.store.js')` after the page loaded is refused (403).
+7. **Put away.** Put Foxy away for ten seconds: `-wal` shrinks to empty
+   (the log folded), and the next launch's report row carries `last` with the
+   session's holds.
+8. **A page process that ends.** On an emulator with root, end the WebView's
+   renderer (`adb shell ps -A | grep sandboxed_process`, then `adb shell kill`
+   on it): Foxy loads the page again with a new `gen` and no second check page
+   (`[foxy] webview: the page's process ended; loading it again`, then no
+   `launch:` line).
+9. **The stop screen.** Only with a stage-2 debug build: reach mode 2, then
+   replace the seed's words with another seed's (ERASE and new words in an
+   older build of Foxy) and launch: the stop with CHECK or START EMPTY; START
+   EMPTY asks first, sets the file aside (`wallet-*.sqlite` beside it) and
+   opens as a new phone.
+
 ## The P2 device exit (ENG-648)
 
 On the phone, debug build, unlocked, online, with the person's go for the run

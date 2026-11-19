@@ -4587,5 +4587,198 @@
     "iosRef": [
       "Foxy/Bridge/FoxyBridge+CashuID.swift:165-169@_cashuIdAnyHeard"
     ]
+  },
+  {
+    "direction": "page->native",
+    "kind": "action",
+    "name": "storePut",
+    "domain": "store",
+    "phase": "STORE",
+    "payloadSchema": {
+      "fields": {
+        "action": "string",
+        "id": "string",
+        "gen": "integer",
+        "seq": "integer",
+        "ops": "array"
+      }
+    },
+    "reply": {
+      "via": "FoxyWallet._scanResult(id, text, error)",
+      "format": "none",
+      "note": "never answered: the page hears FoxyStore._durable, _stalled and _down",
+      "errors": []
+    },
+    "behaviour": "One batch of the page's writes for the native store: ops is [[key, value or null], ...] in the order the page made them, gen the page load's number and seq the batch's, from 1. Taken only as the next batch of the current page (an older page's is ignored, one out of order breaks the store for that page), checked for shape on the main thread, then committed on the store's own thread as one transaction (webstore/StoreLink, StoreWriter). Free and never held behind a gated action. Served only while the store is awake for a page that asks for .store.js; the pinned page never posts it, and with no store it is dropped unanswered.",
+    "timing": "At the end of each run of the page's script, or at once before a gated action is posted, so the cut falls exactly at the send.",
+    "pageRef": [],
+    "iosRef": [],
+    "after": "Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit"
+  },
+  {
+    "direction": "native->page",
+    "kind": "push",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "name": "_durable",
+    "domain": "store",
+    "phase": "STORE",
+    "target": "window.FoxyStore._durable(gen, seq)",
+    "payloadSchema": {
+      "fields": {
+        "gen": "integer",
+        "seq": "integer"
+      }
+    },
+    "behaviour": "Every batch of page gen up to seq is on disk (cumulative). The page releases what waited for it (settled()). Native runs the gated actions held for those batches.",
+    "pageRef": [],
+    "iosRef": [],
+    "after": "Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit"
+  },
+  {
+    "direction": "native->page",
+    "kind": "push",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "name": "_stalled",
+    "domain": "store",
+    "phase": "STORE",
+    "target": "window.FoxyStore._stalled(gen, on)",
+    "payloadSchema": {
+      "fields": {
+        "gen": "integer",
+        "on": "boolean"
+      }
+    },
+    "behaviour": "Modes 2 and 3: a commit cannot land (no room, an error that may pass, 10 s with no commit), or one has landed again. While stalled every gated action is refused before sending. The same word is left on window.__foxyStoreStall.",
+    "pageRef": [],
+    "iosRef": [],
+    "after": "Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit"
+  },
+  {
+    "direction": "native->page",
+    "kind": "push",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "name": "_down",
+    "domain": "store",
+    "phase": "STORE",
+    "target": "window.FoxyStore._down(gen, why)",
+    "payloadSchema": {
+      "fields": {
+        "gen": "integer",
+        "why": "string"
+      }
+    },
+    "behaviour": "Modes 2 and 3: the store takes no more batches of this page (a batch out of order or past a ceiling, a damaged file); every gated action is refused and the page is loaded again from the file. Mode 1: the copy to the file stopped for this session, and the wallet runs on as before.",
+    "pageRef": [],
+    "iosRef": [],
+    "after": "Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit"
+  },
+  {
+    "direction": "native->page",
+    "kind": "push",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "name": "_report",
+    "domain": "store",
+    "phase": "STORE",
+    "target": "window.FoxyStore._report(gen, line)",
+    "payloadSchema": {
+      "fields": {
+        "gen": "integer",
+        "line": "string"
+      }
+    },
+    "behaviour": "A row of the launch's report (JSON text with no value and no whole key name), for the storage line: mode 1's comparison lands after the page loaded.",
+    "pageRef": [],
+    "iosRef": [],
+    "after": "Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit"
+  },
+  {
+    "direction": "native->page",
+    "kind": "global",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "name": "__foxyStoreMode",
+    "domain": "store",
+    "phase": "STORE",
+    "target": "window.__foxyStoreMode={\"mode\":m,\"gen\":g};",
+    "payloadSchema": {
+      "fields": {
+        "mode": "integer",
+        "gen": "integer"
+      }
+    },
+    "behaviour": "A document-start script added before each load of the page while the store is awake: the mode (1, 2 or 3) and the load's gen. Absent, the page object is plain localStorage.",
+    "pageRef": [],
+    "iosRef": [],
+    "after": "Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit"
+  },
+  {
+    "direction": "native->page",
+    "kind": "global",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "name": "__foxyStore",
+    "domain": "store",
+    "phase": "STORE",
+    "target": "window.__foxyStore={mode, gen, cap, offered, stalled, report, data}",
+    "payloadSchema": {
+      "fields": {
+        "mode": "integer",
+        "gen": "integer",
+        "cap": "integer",
+        "offered": "boolean",
+        "stalled": "boolean",
+        "report": "string[]",
+        "data": "array?"
+      }
+    },
+    "behaviour": "The body of .store.js, served once per load from memory (pure ASCII, every other code unit escaped). data, the rows of the file, only in modes 2 and 3; a second request in one load, or one with no store, is refused.",
+    "pageRef": [],
+    "iosRef": [],
+    "after": "Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit"
+  },
+  {
+    "direction": "native->page",
+    "kind": "global",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "name": "__foxyStoreStall",
+    "domain": "store",
+    "phase": "STORE",
+    "target": "window.__foxyStoreStall = [gen, on]",
+    "payloadSchema": {
+      "fields": {
+        "gen": "integer",
+        "on": "boolean"
+      }
+    },
+    "behaviour": "The stall word of _stalled, left on the window for a page whose store object has not run yet.",
+    "pageRef": [],
+    "iosRef": [],
+    "after": "Foxy/WebStore/StoreGate.swift, Foxy/Bridge/FoxyBridge+Store.swift and Web/foxy-store.js, after the pinned commit"
   }
 ]

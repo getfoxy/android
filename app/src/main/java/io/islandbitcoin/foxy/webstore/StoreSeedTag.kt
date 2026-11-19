@@ -1,7 +1,10 @@
 package io.islandbitcoin.foxy.webstore
 
+import io.islandbitcoin.foxy.bridge.Json
+import io.islandbitcoin.foxy.keychain.AtomicWrite
 import io.islandbitcoin.foxy.keychain.NUT13
 import io.islandbitcoin.foxy.keychain.P2PK
+import java.io.File
 import java.security.MessageDigest
 
 /**
@@ -22,7 +25,8 @@ import java.security.MessageDigest
  * the seed on the phone, "none" when nothing can be said, and "unknown" when a
  * seed item was written that the note did not see (one approved read decides).
  *
- * Plain Kotlin over [Keychain]: the app's seed storage stands behind it in stage two.
+ * Plain Kotlin over [Keychain]; on a phone [StoreSeedNotes] stands behind it,
+ * a note file beside the vault's seed files, dated by those files' own stat.
  */
 class StoreSeedTag(private val keychain: Keychain) {
 
@@ -132,6 +136,23 @@ class StoreSeedTag(private val keychain: Keychain) {
         }
     }
 
+    // the seed's own calls (SeedVault's writes and deletes, SeedActions' reads and changes), each with the seed in hand
+
+    /** A seed file was written by this build with these words: the note follows. */
+    fun writtenWords(words: String) {
+        val seed = try { NUT13.seed(words) } catch (_: NUT13.Failure) { return }
+        try { tag(seed)?.let { written(it) } } finally { seed.wipe() }
+    }
+
+    /** A seed was read for something else: its tag kept, and the file told. */
+    fun seenSeed(seed: NUT13.Seed) { tag(seed)?.let { seen(it) } }
+
+    /** Whether this read must not be used (the file is the truth and is another seed's). */
+    fun refusesSeed(seed: NUT13.Seed): Boolean = tag(seed)?.let { refuses(it) } ?: false
+
+    /** A seed made or replaced (or deleted: null). */
+    fun changedSeed(seed: NUT13.Seed?) = changed(seed?.let { tag(it) })
+
     /** What this process knew of the seed, forgotten: a new process, for the tests. */
     fun forget() {
         synchronized(lock) { known = null }
@@ -181,4 +202,56 @@ class StoreSeedLink(
     var truthTag: String?
         get() = synchronized(lock) { truth }
         set(value) = synchronized(lock) { truth = value; truthWatch?.invoke(value) }
+}
+
+/**
+ * The note beside the seed on a phone ([StoreSeedTag.Keychain]): a small file
+ * in the vault's folder (noBackupFilesDir, never backed up), and as the stamp
+ * each seed file's inode and modification time to the nanosecond, which
+ * Android gives without reading the file. Every write of a seed file is a new
+ * file put in place by a rename, so its inode changes with each write; a seed
+ * written by anything that does not write the note (an older build) is seen.
+ * The note holds a tag and a stamp, never the words.
+ */
+class StoreSeedNotes(
+    /** The seed's files (SeedVault.seedFiles). */
+    private val seedFiles: List<File>,
+    private val noteFile: File,
+    /** A file's stat as text, null when it cannot be read; [liveStat] on a phone. */
+    private val stat: (File) -> String?,
+) : StoreSeedTag.Keychain {
+
+    companion object {
+        const val NOTE_NAME = "foxy.store.seedtag"
+
+        /** The inode and the modification time (seconds and nanoseconds) of a file, from the platform's stat. */
+        fun liveStat(f: File): String? = try {
+            val st = android.system.Os.stat(f.path)
+            "${st.st_ino}:${st.st_mtim.tv_sec}.${st.st_mtim.tv_nsec}"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override fun stamp(): StoreSeedTag.Stamp {
+        val parts = ArrayList<String>()
+        for (f in seedFiles) {
+            if (!f.exists()) continue
+            parts.add(f.name + "@" + (stat(f) ?: return StoreSeedTag.Stamp.Unreadable))
+        }
+        return if (parts.isEmpty()) StoreSeedTag.Stamp.NoSeed else StoreSeedTag.Stamp.At(parts.joinToString(" "))
+    }
+
+    override fun read(): StoreSeedTag.Note? {
+        val o = try { Json.parse(noteFile.readText()) as? Map<*, *> } catch (_: Exception) { null } ?: return null
+        val stamp = o["stamp"] as? String ?: return null
+        return StoreSeedTag.Note(o["tag"] as? String, stamp)
+    }
+
+    override fun write(note: StoreSeedTag.Note): Boolean = try {
+        AtomicWrite.write(noteFile, Json.write(linkedMapOf("stamp" to note.stamp, "tag" to note.tag)).toByteArray(Charsets.UTF_8))
+        true
+    } catch (_: Exception) {
+        false
+    }
 }

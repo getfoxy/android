@@ -42,6 +42,21 @@ class SeedEnvironment(
     val wordsForScreen: () -> SeedVault.Answer = { SeedVault.Answer.Failed("there is no vault") },
     /** SeedVault.unlock: the PIN lock's biometric opening a `device` seed; null when there is none to open. */
     val unlock: (reason: String, credential: Boolean) -> String? = { _, _ -> null },
+    /**
+     * The native store keeps a fingerprint of the seed it was made under
+     * (webstore/StoreSeedTag): told here of a seed read for something else
+     * (never read for this alone, so never a prompt of its own), and of every
+     * seed made, replaced or deleted (null), in the same step. Null while the
+     * store is asleep (the pinned page), and nothing is told.
+     */
+    val seedSeen: ((NUT13.Seed) -> Unit)? = null,
+    /**
+     * True: the seed read is not the one the native store's file was made under
+     * while the file is the wallet's truth (StoreSeedTag.refuses): nothing is
+     * derived from it for that wallet, and the session is stopped.
+     */
+    val seedRefused: ((NUT13.Seed) -> Boolean)? = null,
+    val seedChanged: ((NUT13.Seed?) -> Unit)? = null,
 )
 
 /** An action's answer to the page: JSON text, or a plain error. Never both. */
@@ -83,10 +98,26 @@ object SeedActions {
         else -> "the secrets could not be derived"
     }
 
+    /** What a seed read is answered with while the native store's file, the wallet's truth, was made under another seed. */
+    const val NOT_THE_STORES_SEED = "the words on this phone are not the ones this wallet's store was made with"
+
     private fun readSavedSeed(env: SeedEnvironment): NUT13.Seed = when (val s = env.savedSeed()) {
-        is SeedVault.SecretsSeed.Found -> s.seed
+        is SeedVault.SecretsSeed.Found -> {
+            // the store hears the read, and refuses it in the same step when its file was made under another seed
+            env.seedSeen?.invoke(s.seed)
+            if (env.seedRefused?.invoke(s.seed) == true) throw Refusal(NOT_THE_STORES_SEED)
+            s.seed
+        }
         SeedVault.SecretsSeed.Absent -> throw Refusal("no seed")
         SeedVault.SecretsSeed.Failed -> throw Refusal("the seed could not be read")
+    }
+
+    /** The store's side hears a seed made or replaced (words), or deleted (null). */
+    private fun changed(env: SeedEnvironment, words: String?) {
+        val hook = env.seedChanged ?: return
+        if (words == null) return hook(null)
+        val seed = try { NUT13.seed(words) } catch (e: NUT13.Failure) { null }
+        try { hook(seed) } finally { seed?.wipe() }
     }
 
     // MARK: Seed status and creation
@@ -142,6 +173,7 @@ object SeedActions {
             return SeedReply.refuse("the seed could not be made")
         }
         env.write(words)?.let { return SeedReply.refuse(it) }
+        changed(env, words)
         Log.line("[foxy] seed: made on the phone and saved")
         env.closeMigrationWindow("a seed was made on the phone")
         return SeedReply.answer(json(mapOf("created" to true)))
@@ -535,6 +567,7 @@ object SeedActions {
         }
         if (declined) return SeedReply.refuse("Nothing was changed.")
         if (written != null) return SeedReply.refuse(written)
+        env.seedChanged?.invoke(typed)
         env.closeMigrationWindow("typed words were adopted")
         try {
             env.counters.moveAside()
@@ -564,6 +597,7 @@ object SeedActions {
      */
     fun wipe(env: SeedEnvironment): SeedReply {
         if (!env.delete()) return SeedReply.refuse("the seed could not be deleted")
+        changed(env, null)
         env.candidates.forgetAll()
         try {
             env.counters.moveAside()

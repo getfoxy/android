@@ -144,6 +144,10 @@ interface PageHost {
  * "Unknown action: <name>"; `{haptic}` buzzes and answers nothing; anything
  * else, `{username}` included, is ignored (S15). Only the staged page's main
  * frame at the asset origin is heard (S14).
+ *
+ * With the native store awake for a page that asks for it ([store]), every
+ * action but `storePut` passes the store's gate on its way to its handler
+ * (webstore/StoreGate, S38); with none, every action runs as before.
  */
 class FoxyBridge(
     private val host: PageHost,
@@ -172,6 +176,21 @@ class FoxyBridge(
 
         /** No page message is this long; a longer one is dropped unread. */
         const val MOST_MESSAGE_CHARS = 4 * 1024 * 1024
+
+        /**
+         * With the native store awake a batch of writes may be longer (mode 3
+         * holds up to 36 MiB): up to this many characters are read. A longer
+         * message is still dropped unread, and the store is told it could not
+         * follow the page, so nothing is sent on a gap.
+         */
+        const val MOST_STORE_MESSAGE_CHARS = 64 * 1024 * 1024
+
+        /**
+         * The native store's own action (webstore/StoreLink): served only while
+         * the store is awake for a page that asked for it, never posted by the
+         * pinned page. Phase STORE in conformance/contract.json.
+         */
+        val STORE_ACTIONS: Set<String> = setOf("storePut")
 
         /** The P1 actions: docs/BRIDGE.md, phase P1, kind action. */
         val P1_ACTIONS: Set<String> = setOf(
@@ -227,6 +246,13 @@ class FoxyBridge(
     private val cards = CardBridge(host, ::resolve, cardGate)
     private val delivery = DeliveryBridge(deliveryEnvironment, host, ::resolve, inboxAnswers)
     private val ids = CashuIdBridge(seedEnvironment, seedExecutor, host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
+
+    /**
+     * The native store's gate and writer for this page (webstore/StoreLink), set
+     * by the host while the store is awake; null, and every action runs as it
+     * always has. Main thread.
+     */
+    var store: io.islandbitcoin.foxy.webstore.StoreLink? = null
 
     /** Whether a card session is open (the tests). */
     val cardSessionOpen: Boolean get() = cards.open
@@ -291,6 +317,8 @@ class FoxyBridge(
         ids.close()
         // and no answer is owed to a page that is gone, the tap's included
         inboxAnswers.clear()
+        // and nothing it had held at the store's door is run or answered
+        store?.pageGone()
     }
 
     /**
@@ -336,6 +364,8 @@ class FoxyBridge(
             resolve(id, "ok", null)
         }
         put("isDebug") { id, _ -> resolve(id, if (isDebug) "yes" else "no", null) }
+        // a batch of the page's writes for the native store: answered to nobody (the page hears _durable, _stalled, _down)
+        put("storePut") { _, body -> store?.storePut(body) }
         for (action in SeedBridge.ACTIONS) {
             put(action) { id, body -> seeds.handle(action, id, body) }
         }
@@ -402,7 +432,12 @@ class FoxyBridge(
             Log.line("[foxy] bridge message refused: ${origin ?: "no origin"} ${if (isMainFrame) "main frame" else "subframe"}")
             return
         }
-        if (data == null || data.length > MOST_MESSAGE_CHARS) return
+        if (data == null) return
+        val link = store
+        if (data.length > (if (link != null) MOST_STORE_MESSAGE_CHARS else MOST_MESSAGE_CHARS)) {
+            link?.unreadable("a message too long to read")
+            return
+        }
         val message = try {
             Json.parse(data)
         } catch (e: Json.Malformed) {
@@ -415,7 +450,13 @@ class FoxyBridge(
                 Log.line("[foxy] bridge: Unknown action: ${d.action.take(64)}")
                 resolve(d.id, null, "Unknown action: ${d.action}")
             }
-            is Dispatch.Run -> handlers.getValue(d.action)(d.id, d.body)
+            is Dispatch.Run -> {
+                val run = { handlers.getValue(d.action)(d.id, d.body) }
+                // through the store's gate: held until the writes made before it are durable (StoreGate)
+                val gate = store
+                if (gate == null || d.action in STORE_ACTIONS) run()
+                else gate.arrive(d.action, d.id, d.body, run) { resolve(d.id, null, io.islandbitcoin.foxy.webstore.StoreGate.REFUSAL) }
+            }
         }
     }
 
