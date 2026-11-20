@@ -20,9 +20,9 @@ they drift. Every `file:line` cited is checked against the pinned commit by
 `core/web`; refs into `Foxy/` and `build/` when `FOXY_IOS_REF` names a clone,
 which CI fetches).
 
-**Counts:** 98 actions and 2 actionless messages the page
+**Counts:** 99 actions and 2 actionless messages the page
 posts (the native store's `storePut` among them, phase STORE); 35 pushes and reads native makes into the running page
-plus 12 scripts and globals it injects before the page runs (47 native → page items); 147
+plus 13 scripts and globals it injects before the page runs (48 native → page items); 149
 contract entries in all. Every entry cites the pinned commit, the eight STORE entries included.
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
@@ -741,6 +741,14 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Called from:** native
 - **Native:** sha256 of the staged page manifest (= sha256(core/SHA256SUMS)); the drawer shows its first 12 characters so a person can compare with the reviewed commit.
 - **iOS:** `Foxy/FoxyWebView.swift:491-494`, `Foxy/FoxyWebView.swift:1273-1295`
+
+#### `__foxyLaunch` — P1
+
+- **Shape:** native → page, global: `window.__foxyLaunch = Object.freeze({beta, betaSeen, bluetooth}) (not writable, not configurable)`
+- **Payload:** `beta`: boolean, `betaSeen`: boolean, `bluetooth`: string
+- **Called from:** `Web/foxy-tor-gate.js:1889`
+- **Native:** Set before any page script runs, read by the opening screen and Foxy's Bluetooth question (iOS b19/first-run): beta, whether this is a beta build, which alone may say anything about beta reports; betaSeen, whether their notice was seen (false unless beta); bluetooth, the system's word on Bluetooth read without asking (allowed, denied, restricted, notDetermined). Android (web/LaunchFacts.kt, WebHost): beta is BuildConfig.BETA, false for every build (no TestFlight; a closed-testing build may set it only once beta reports are ported, and the build refuses foxy.beta=true until then), so betaSeen is false and the opening screen carries no reports paragraph and sends no seen; bluetooth is restricted with no adapter, allowed where Foxy's question was approved on this install or the system's Bluetooth permissions are granted already (API 31+), denied where the system's question was refused since and nothing is granted, and notDetermined otherwise. Read once at launch: no permission asked, no radio started.
+- **iOS:** `Foxy/FoxyWebView.swift:196-200`, `Foxy/FoxyWebView.swift:796-807`
 
 #### `__foxyKeyboard` — LATER
 
@@ -1559,7 +1567,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "bluetoothAsk", id }`
 - **Payload:** —
 - **Called from:** `Web/foxy-tor-gate.js:2214`
-- **Native:** First-install screen: put the OS Bluetooth permission question up, answer the state (also pushed to window.__foxyBluetoothAnswer). Scans and advertises nothing. Android (ENG-670, bridge/TapBridge.kt): the system's question for BLUETOOTH_ADVERTISE and BLUETOOTH_CONNECT (API 31+; API 28-30 has them at install), never BLUETOOTH_SCAN or location. The state, read once the question is answered: no Bluetooth adapter, or one that is on and cannot advertise (BluetoothAdapter.isMultipleAdvertisementSupported false), is "unsupported" and nothing is asked; a permission refused is "denied"; the adapter off or turning off is "off"; on is "allowed"; one turning on is waited for, and "unknown" after 60 s with no state. Native pushes window.__foxyBluetoothAnswer(state) and then answers state, in iOS's order, so the page writes foxy.bt.asked and closes the screen. A reply without the push left the screen up for good (ENG-656): the page leaves only on the push, and every later APPROVE returns early on `asking`.
+- **Native:** Foxy's Bluetooth question, APPROVE (since b19/first-run asked at the first RECEIVE or SEND, or the first screen that would start Bluetooth, never at launch): put the OS Bluetooth permission question up, answer the state (also pushed to window.__foxyBluetoothAnswer). Scans and advertises nothing. Android (ENG-670, bridge/TapBridge.kt): the system's question for BLUETOOTH_ADVERTISE and BLUETOOTH_CONNECT (API 31+; API 28-30 has them at install), never BLUETOOTH_SCAN or location. The state, read once the question is answered: no Bluetooth adapter, or one that is on and cannot advertise (BluetoothAdapter.isMultipleAdvertisementSupported false), is "unsupported" and nothing is asked; a permission refused is "denied"; the adapter off or turning off is "off"; on is "allowed"; one turning on is waited for, and "unknown" after 60 s with no state. Native pushes window.__foxyBluetoothAnswer(state) and then answers state, in iOS's order, so the page writes foxy.bt.asked and closes the screen. A reply without the push left the screen up for good (ENG-656): the page leaves only on the push, and every later APPROVE returns early on `asking`. Since the 2dd2b216 pin, Android also keeps APPROVE as Foxy's yes for Bluetooth (TapBluetooth.consent): until there is one, or a grant from before (API 31+), the receiver and the payer start no radio and put up no system question, and say `denied` (REJECT holds); OPEN SETTINGS on the receive screen's BLUETOOTH NOT ALLOWED card, while it is held only by that, is taken as the yes (TapBridge.consentFromPress), and a grant made in Android's settings is a yes when Foxy is back in front.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "allowed" / "denied" / "off" / "unsupported" / "unknown"
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:526`, `Foxy/Bridge/FoxyBridge+Tap.swift:254-265`, `Foxy/Bridge/FoxyBridge+Tap.swift:530-543`
 
@@ -1688,6 +1696,17 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Native:** Close the sheet with a word or a reason. Android (ENG-667): a tick and the word (1.2 s), or the reason in red (2.4 s), then the sheet goes; reader mode off and the card let go. A sheet still waiting for a card is answered "the session was cancelled". "ok" with or without a session. iOS since Build 26: the session's yeses (cardOwnerApprove) end with it. Build 27: the page names how the tap ended (`outcome`); the sheet ends with the tick only for `done` and `released`, and for no outcome with no error; every other outcome, one the table does not know included, is the reason in red with the page's line, or "See the screen." (CardGate.endMark).
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:534`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:253-271`, `Foxy/Flashcard/CardGate.swift:240`
+
+#### `cardTimes` — P3
+
+- **Shape:** page → native, action: `{ action: "cardTimes", id }`
+- **Payload:** —
+- **Called from:** `Web/foxy-wallet.js:15443`
+- **Native:** A test build's time for each command of the last card session, once, then forgotten (iOS b19/card-speed, CardTimes.swift): each command's instruction byte (A4 for a SELECT), first parameter, status word, the tag's time in ms and whether the answer was work, a "not yet" (SPEND_ALL_SIGN answered 9000 with two bytes) or a "keep holding" (6A98); at most 400 a session, and how many times the sheet looked for the card again. Never any command's data or any answer's, nor a length. A shipped build answers "off" and times nothing. Android (P3): CardBridge.times over flashcard/CardTimes.kt, the link's `timed` measure set at cardBegin only in a debug build (NfcCardLink times transceive on its io thread; the simulator's link the Mac's answer), begun again at each cardBegin; a release build answers "off".
+- **Reply:** FoxyWallet._scanResult(id, text, error) — json {c: array, looks: integer} ({"looks": n, "c": [[ins, p1, "sw", ms, "kind"], ...]}: ins and p1 as numbers, sw four hex digits ("" where the card left), ms to a tenth, kind work, not-yet or hold)
+- **Errors:** "off"
+- **Timing:** The page waits 3 s, once a sheet, and never waits on it for anything.
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift:535`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:226-239`, `Foxy/Flashcard/CardTimes.swift:18-73`
 
 #### `cardOwnerKey` — P3
 
@@ -2229,6 +2248,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `cardSay` | page → native | action | P3 | `text`: string | "ok" | Foxy/Bridge/FoxyBridge.swift:532 |
 | `cardAgain` | page → native | action | P3 | `text`: string | "ok" | Foxy/Bridge/FoxyBridge.swift:533 |
 | `cardEnd` | page → native | action | P3 | `text`: string?, `error`: string?, `outcome`: string? | "ok" | Foxy/Bridge/FoxyBridge.swift:534 |
+| `cardTimes` | page → native | action | P3 | — | json {c: array, looks: integer} | Foxy/Bridge/FoxyBridge.swift:535 |
 | `cardOwnerKey` | page → native | action | P3 | `key`: string | json {pub: string} | Foxy/Bridge/FoxyBridge.swift:538 |
 | `cardOwnerSign` | page → native | action | P3 | `key`: string, `label`: string, `nonce`: string, `value`: string, `refundIndex`: integer? | json {sig: string} | Foxy/Bridge/FoxyBridge.swift:539 |
 | `cardSendMany` | page → native | action | P3 | `apdus`: string[] | text (each reply as hex, in order, joined by commas; it stops after the first reply that is not 9000, which is the last, and ends with `lost` where the card left part way) | Foxy/Bridge/FoxyBridge.swift:531 |
@@ -2283,6 +2303,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `__foxyRequestIdHosts` | native → page | global | LATER | `value`: string[] | none | Foxy/FoxyWebView.swift:210-223 |
 | `__foxyFirstDepth` | native → page | global | LATER | `value`: integer | none | Foxy/FoxyWebView.swift:225-234 |
 | `__foxyPageHash` | native → page | global | P1 | `value`: string | none | Foxy/FoxyWebView.swift:491-494 |
+| `__foxyLaunch` | native → page | global | P1 | `beta`: boolean, `betaSeen`: boolean, `bluetooth`: string | none | Foxy/FoxyWebView.swift:196-200 |
 | `__foxyKeyboard` | native → page | global | LATER | `covered`: integer | none | Foxy/FoxyWebView.swift:1392-1401 |
 | `_tillArrived` | native → page | push | LATER | `pass`: string, `body`: string | none | Foxy/Bridge/FoxyBridge+Till.swift:311-315 |
 | `_cashuIdArrived` | native → page | push | P3 | `body`: string, `index`: integer? | none | Foxy/Bridge/FoxyBridge+CashuID.swift:311-315 |

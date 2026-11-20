@@ -36,6 +36,10 @@ async function boot(o) {
       w.__foxyUptime = { s: 1000, p: 0 };
       w.__foxyClock24 = true;
       w.__foxyPageHash = opts.pageHash || '';
+      /* window.__foxyLaunch as Android sets it (web/LaunchFacts.kt): fixed and frozen before any page script. No beta on
+       * Android; Bluetooth not yet answered on a fresh install with no grant (o.launch to say otherwise). */
+      const launch = Object.assign({ beta: false, betaSeen: false, bluetooth: 'notDetermined' }, opts.launch || {});
+      Object.defineProperty(w, '__foxyLaunch', { value: Object.freeze(launch), writable: false, configurable: false, enumerable: true });
       if (opts.beforeScripts) opts.beforeScripts(w);
     },
   });

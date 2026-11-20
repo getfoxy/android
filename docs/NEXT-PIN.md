@@ -1,0 +1,56 @@
+# What the next re-pin needs natively
+
+Android is pinned to iOS main at 2dd2b216 (`core/PIN`). Three iOS branches are under review and will reach main after
+it; each comes to Android with a later re-pin (`tools/sync-core.sh <sha> ~/Desktop/Foxy`, the line references moved,
+`tools/money-vectors` and `tools/tap-vectors` regenerated, `tools/verify-core.sh`). What each needs beyond the page
+bytes, read from `git diff main...<branch> -- Foxy FoxyTests tests/fixtures` on 2026-11-20:
+
+## b21/mint-codes (122cc3b2): nothing native
+
+One reading of a mint's refusal in either NUT error table (`mintSaid`), the five numbers whose meaning changed read by
+their words, Nutshell's 11000 and every 5xx never final. **No Swift file changes**, and none is needed here: Android has
+no native reader of a mint's answers. `mintRequest` hands the page `"<status>\n<body>"` exactly as the mint sent it
+(bridge/NetBridge.kt `send`); the only decision native makes on its own is the transport's (a retry on another circuit
+when Tor's connection failed, `MintCircuit`), never on a code or words. With the pin:
+
+- `conformance/lib/mint.js` answers refusals in the old numbering only. iOS's fake mint gained `FOXY_MINT_CODES`
+  (nutshell, cdk, nutshell-old, cdk-old); port that switch if the conformance flows are to replay the page's refusal
+  suites under the new tables (optional: they are page logic, run by iOS's own suites).
+
+## b20/card-3.0-on-main (67eb9a6d): the card gate, and the 2.3 money fixes
+
+Software 3.0 of the card program (D205), and two money fixes for 2.3 cards (e58ff969, 426d2e84: a payment the card may
+have signed is let go only on one of its nothing-burned words with its pieces read unspent; a signature this phone
+never saw is asked for by its payment's digest). The money fixes are page-only. Native:
+
+1. **`CardGate.chosen`** (flashcard/CardGate.kt) takes major `03` with any minor beside `02` with a minor of
+   `LEAST_MINOR` or more: `(b0 == 0x02 && b1 >= 0x03) || b0 == 0x03`, still four bytes ending 9000. Add
+   `MAJOR_THREE = 0x03`. The instruction list stays the same thirty-six (3.0 changed answers, not instructions):
+   REFRESH 53, LOAD_CHANGE 27, KEYSET_KEYS 38 in; 1B, 50, 52, 54, 20, 12 out.
+2. **Tests**: port `FoxyTests/CardGateVersionTests.swift` (chosen: 0203, 0204, 02ff, 0300, 0301, 03ff yes; 0200, 0202,
+   0117, 0400, ff00, 0000, 9000, 0300, 03006a82, 030090, 0300900000, 6a82, 6d00 no; the 3.0 opener never chosen; every
+   instruction allowed alike for 3.0 and 2.3) and the two lines changed in `CardGateTests.swift`.
+3. **Fixtures**, copied with the pin into `app/src/test/resources/fixtures` and named in its README:
+   `cashucard-vectors-30.json`, `flashcard-transcript-30.json`, `flashcard-transcript-keys-30.json`,
+   `flashcard-counts-23.json`. Replay the 3.0 transcript's commands through `CardGate.allows`/`chosen` (every command
+   the 3.0 applet was sent is one the gate carries) and the vectors where they touch native code (the owner's c,
+   `CardOwnerC`, and the owner key's proofs, `CardOwner`), as iOS does.
+4. **Conformance**: `conformance/lib/card-gate.js` and `lib/card-host.js` take `03 xx 9000` as chosen; the card model
+   (`lib/flashcard-card.js`) answers as 3.0 where a flow asks (iOS's `version: '3.0'` / `FOXY_CARD_VERSION`), and
+   `card-gate-flows.json` is recopied if iOS records it again.
+5. `CardOwnerGate` (the owner key's rule) reads GET_INFO answers by length (42, 43, 51, 55, 57 bytes) and GET_CARD's
+   record: check the 3.0 transcript's answers against those lengths before the re-pin; iOS changed no Swift there, so
+   a 3.0 card's answers are expected to read the same.
+
+## b20/appbugs (8c1be499): nothing native
+
+A card's piece the mint will not take ends only on "spent", RESTORE LOST CARD, the screens' words, SECURE FOXY never
+put over a chosen protection. **No Swift file changes**: page-only, and nothing native here. With the pin, the conformance
+flows that read the card's screens (`flows-card.test.js`) may need their expected words moved.
+
+## Also waiting
+
+- **Beta reports**: `betaReports` is the contract's stub (`beta: false`), and `window.__foxyLaunch.beta` is false on
+  every Android build (web/LaunchFacts.kt; the build refuses `-Pfoxy.beta=true`). A closed-testing build that sends
+  reports needs iOS's `Foxy/Debug/BetaReports.swift` ported first (the queue, the notice's "seen", the collector's onion
+  set at ae73065e), and only then `BuildConfig.BETA` true with `betaSeen` from that store.

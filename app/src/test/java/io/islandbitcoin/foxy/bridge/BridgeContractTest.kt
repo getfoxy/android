@@ -111,7 +111,7 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        assertEquals(63, p3.size)
+        assertEquals(64, p3.size)
         assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
@@ -201,7 +201,7 @@ class BridgeContractTest {
             // the card session (ENG-667) on a host that has no card link: a phone that cannot read a card
             "cardBegin" to ""","text":"Tap behind the phone."""", "cardSend" to ""","apdu":"00a404000bf04341534855434152440100"""",
             "cardSay" to ""","text":"Keep the card there"""", "cardAgain" to ""","text":"Hold the card here again"""",
-            "cardEnd" to ""","text":"Done."""",
+            "cardEnd" to ""","text":"Done."""", "cardTimes" to "",
             // stage 3: the batch with no session; the keeper's yes to a limit (the dialog alone, answered yes); a file with nothing to show the screen on
             "cardSendMany" to ""","apdus":["b030000000"]""",
             "cardOwnerApprove" to ""","label":"set-limit","figures":["day"]""",

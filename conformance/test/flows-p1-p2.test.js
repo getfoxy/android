@@ -109,7 +109,8 @@ test('P2: a host serving P1 and P2 actions goes from connecting to up, mints and
   // The flow to run against the Kotlin bridge in P2: P1 and P2 served, the P3 and
   // LATER actions answered by their p1 stubs, and any without a stub an 'unserved'
   // violation that fails it.
-  const s = await flow({ seed: true, tor: 'connecting', phase: 'P2' }, async (s) => {
+  // Bluetooth answered before (__foxyLaunch.bluetooth 'allowed'), so the funded home's listen is asked of the stub
+  const s = await flow({ seed: true, tor: 'connecting', phase: 'P2', launch: { bluetooth: 'allowed' } }, async (s) => {
     const W = s.W;
     // Tor connecting: the route is closed, and the page holds to it on a P2 host too
     await s.until(() => s.host.asked.get('privacy') > 0 && shows(s, 'SECURING YOUR CONNECTION'), 30000, 'the connecting screen');

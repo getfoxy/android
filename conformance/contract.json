@@ -558,7 +558,7 @@
       ],
       "errors": []
     },
-    "behaviour": "The page has asked again on another circuit `silent` times in a row since Foxy came back from the background, each left unanswered (any mint answering puts its count back to none). First stage (TorReturn.Rebuild): at three, and only after a return, Tor is asked once for new circuits (SIGNAL NEWNYM on the control link it has; no restart, its network stays on), at most once per return and not within 60 s of the last: \"rebuilding\"; fewer is \"counted\". Second stage (TorReturn.Restart), once the first has gone on this return: three more unanswered within 20 s with no host at all answering anything since the return, and Tor's network is switched off and on, every connection closed and made again, at most once per return, never within 5 minutes of the last, and never while a swap or restore is out: \"restarting\". Every other answer says why not, in the words listed. The page turns the shield's ring while Tor is at it (`torRebuilding`, `torRestarting`). `silent` clamped to 0..1000. Android (P3): NetBridge torRebuild → Tor.silentAskings → TorMachine.silentAskings on the main looper, with tor/TorReturn.kt's Rebuild and Restart ported from TorReturn.swift: the count armed only by a return from parked (TorMachine.resumed), SIGNAL NEWNYM on tor-android's one jtorctl control link (4 s, 250 = taken; a NO from Tor still uses up this return's asking, as on iOS), the second stage on the machine's own nudge (DisableNetwork 1 then 0), a host answering being any Route answer with an HTTP status (Route.onHostAnswered), money out being NetBridge.moneyInFlight. `silent` read as iOS's `as? Int`: a whole number, clamped to 0..1000, anything else 0. No Tor at all: \"no control link\".",
+    "behaviour": "The page has asked again on another circuit `silent` times in a row since Foxy came back from the background, each left unanswered (any mint answering puts its count back to none). First stage (TorReturn.Rebuild): at three, and only after a return, Tor is asked once for new circuits (SIGNAL NEWNYM on the control link it has; no restart, its network stays on), at most once per return and not within 60 s of the last: \"rebuilding\"; fewer is \"counted\". Second stage (TorReturn.Restart), once the first has gone on this return: three more unanswered within 20 s with no host at all answering anything since the return, and Tor's network is switched off and on, every connection closed and made again, at most once per return, never within 5 minutes of the last, and never while a swap or restore is out: \"restarting\". Every other answer says why not, in the words listed. The page turns the shield's ring while Tor is at it (`torRebuilding`, `torRestarting`). `silent` clamped to 0..1000. Android (P3): NetBridge torRebuild \u2192 Tor.silentAskings \u2192 TorMachine.silentAskings on the main looper, with tor/TorReturn.kt's Rebuild and Restart ported from TorReturn.swift: the count armed only by a return from parked (TorMachine.resumed), SIGNAL NEWNYM on tor-android's one jtorctl control link (4 s, 250 = taken; a NO from Tor still uses up this return's asking, as on iOS), the second stage on the machine's own nudge (DisableNetwork 1 then 0), a host answering being any Route answer with an HTTP status (Route.onHostAnswered), money out being NetBridge.moneyInFlight. `silent` read as iOS's `as? Int`: a whole number, clamped to 0..1000, anything else 0. No Tor at all: \"no control link\".",
     "timing": "The page waits 5 s and treats no answer as no news.",
     "pageRef": [
       "Web/foxy-wallet.js:1334@'torRebuild'"
@@ -782,7 +782,7 @@
         "Foxy is not connected to Tor."
       ]
     },
-    "behaviour": "A payment posted to the https address a payment request names (NUT-18 `post` with an https target). Through the route as a mint is reached (Route.start): Tor's SOCKS session on a circuit of its own, so the page's server and the mint never share one, the bland headers, no cookies, no cache. https only, at most 2048 characters, with no user, password or fragment, never an .onion (\"x.onion.\" too: an onion is onionPost's): else \"That is not an https address.\"; and the checks every mint address meets (no LAN name, no IP literal, no localhost: \"That is not an address Foxy will pay to.\"). Body non-empty and at most 256 kB, sent as application/json. `timeout` in ms, clamped to 3..60 s (60 s when none). Never redirected: a 3xx is the answer itself (\"301\\n…\"), which the page treats as not taken; an answer from another place than the one asked is \"redirected N\". A timeout or a lost connection is \"The payment may have reached them; Foxy is checking.\" (the token's claim watch decides); any other failure is \"Their address could not be reached over Tor.\". No route, or Foxy being put away: Route's refusal. iOS honours the person's choice of the open connection here as for a mint. Android (P3): NetBridge httpsPost, Tor only: refused with Route's refusal when Tor is not up, even with CONTINUE WITHOUT TOR on (RouteRequest.torOnly, so the route never picks the open connection for it), as onionPost and nostrSend; sent once, with no retry even of a failed SOCKS handshake (RouteRequest.followRedirects false, MintCircuit.label(null)); a failure before any byte left (Tor's handshake), an unknown host, a TLS failure or a cancel is \"could not be reached\", a timeout or a connection lost after the handshake \"may have reached them\". The address is read as iOS's URL(string:) would keep it: written \"https://\" exactly, no space or control character.",
+    "behaviour": "A payment posted to the https address a payment request names (NUT-18 `post` with an https target). Through the route as a mint is reached (Route.start): Tor's SOCKS session on a circuit of its own, so the page's server and the mint never share one, the bland headers, no cookies, no cache. https only, at most 2048 characters, with no user, password or fragment, never an .onion (\"x.onion.\" too: an onion is onionPost's): else \"That is not an https address.\"; and the checks every mint address meets (no LAN name, no IP literal, no localhost: \"That is not an address Foxy will pay to.\"). Body non-empty and at most 256 kB, sent as application/json. `timeout` in ms, clamped to 3..60 s (60 s when none). Never redirected: a 3xx is the answer itself (\"301\\n\u2026\"), which the page treats as not taken; an answer from another place than the one asked is \"redirected N\". A timeout or a lost connection is \"The payment may have reached them; Foxy is checking.\" (the token's claim watch decides); any other failure is \"Their address could not be reached over Tor.\". No route, or Foxy being put away: Route's refusal. iOS honours the person's choice of the open connection here as for a mint. Android (P3): NetBridge httpsPost, Tor only: refused with Route's refusal when Tor is not up, even with CONTINUE WITHOUT TOR on (RouteRequest.torOnly, so the route never picks the open connection for it), as onionPost and nostrSend; sent once, with no retry even of a failed SOCKS handshake (RouteRequest.followRedirects false, MintCircuit.label(null)); a failure before any byte left (Tor's handshake), an unknown host, a TLS failure or a cancel is \"could not be reached\", a timeout or a connection lost after the handshake \"may have reached them\". The address is read as iOS's URL(string:) would keep it: written \"https://\" exactly, no space or control character.",
     "timing": "The page waits the post's 60 s and a little more. The post's own time is the page's `timeout`, 3 to 60 s, the whole exchange.",
     "pageRef": [
       "Web/foxy-wallet.js:13480@'httpsPost'"
@@ -1666,7 +1666,7 @@
     "p1": {
       "text": null,
       "error": "Nothing to attach the button to.",
-      "why": "No native paste control before P3 (BRIDGE.md §4 item 4 decides it there): the page's own PASTE button stays. The page posts this without waiting on the answer, whenever a PASTE button is on screen, which a host that connects (P2) shows."
+      "why": "No native paste control before P3 (BRIDGE.md \u00a74 item 4 decides it there): the page's own PASTE button stays. The page posts this without waiting on the answer, whenever a PASTE button is on screen, which a host that connects (P2) shows."
     },
     "payloadSchema": {
       "fields": {
@@ -2334,7 +2334,7 @@
         "That payment is still going through. A moment."
       ]
     },
-    "behaviour": "Advertise the invoice/payment request on screen over BLE (service UUID only). Payment, quote and stage events come back as _requestPaid(.., \"tap\"), _tapQuote, _tap. Android (ENG-670, bridge/TapBridge.kt, tap/TapReceiver.kt): a non-empty payload iOS would refuse (TapProtocol.isPayload) is refused with its words and nothing else. Otherwise \"ok\", and a receiver held since the last tapReceiveStop takes the payload and early flag and stays on the air; one that has handed its offer to a payer is refused \"That payment is still going through. A moment.\" while a payment or change is crossing, keeps that payer's offer and answers \"ok\" while the payer holds it, and is otherwise retired for a new one. A new receiver (a fresh random service UUID) reports its radio after the reply, as iOS's peripheral manager does: _tap receive stage unsupported (no adapter, or one that cannot advertise), denied (BLUETOOTH_ADVERTISE/CONNECT refused; asked by the system's own question if never answered), off, or, once armed, the GATT server up and searching when the advertisement is on the air. The GATT service is iOS's: out (notify), in (write with response), near left and near right (notify), UUIDs SHA-256(label ‖ service)[0..16], a CCCD on each notify door, no encryption or bonding, every read refused; long (prepared) writes are queued per central and taken on the execute; notifications go one at a time, at most MTU - 3 bytes. The advertisement is the service UUID and nothing else: connectable, no name, no TX power, no manufacturer data. Nothing advertises while Foxy is not in front: the activity stopping takes the receiver off the air (and lets it go unless a payment is crossing), and its start puts a new one on the air with what the page last offered. The page asks this by itself on every receive screen (auto-arm); an \"Unknown action\" reply put UNKNOWN ACTION: TAPRECEIVESTART in the TAP card and was retried every 1.2 s while the screen was up (ENG-656). iOS since Build 26: a batch of writes is taken only when every write in it is the holder's, on the input characteristic; a payer whose words never reached the page gives its place back and the phone goes on the air again; and the near threshold is -35 dBm (it was -33). Android keeps -33 dBm until it is tuned on two phones (LATER).",
+    "behaviour": "Advertise the invoice/payment request on screen over BLE (service UUID only). Payment, quote and stage events come back as _requestPaid(.., \"tap\"), _tapQuote, _tap. Android (ENG-670, bridge/TapBridge.kt, tap/TapReceiver.kt): a non-empty payload iOS would refuse (TapProtocol.isPayload) is refused with its words and nothing else. Otherwise \"ok\", and a receiver held since the last tapReceiveStop takes the payload and early flag and stays on the air; one that has handed its offer to a payer is refused \"That payment is still going through. A moment.\" while a payment or change is crossing, keeps that payer's offer and answers \"ok\" while the payer holds it, and is otherwise retired for a new one. A new receiver (a fresh random service UUID) reports its radio after the reply, as iOS's peripheral manager does: _tap receive stage unsupported (no adapter, or one that cannot advertise), denied (BLUETOOTH_ADVERTISE/CONNECT refused; asked by the system's own question if never answered), off, or, once armed, the GATT server up and searching when the advertisement is on the air. The GATT service is iOS's: out (notify), in (write with response), near left and near right (notify), UUIDs SHA-256(label \u2016 service)[0..16], a CCCD on each notify door, no encryption or bonding, every read refused; long (prepared) writes are queued per central and taken on the execute; notifications go one at a time, at most MTU - 3 bytes. The advertisement is the service UUID and nothing else: connectable, no name, no TX power, no manufacturer data. Nothing advertises while Foxy is not in front: the activity stopping takes the receiver off the air (and lets it go unless a payment is crossing), and its start puts a new one on the air with what the page last offered. The page asks this by itself on every receive screen (auto-arm); an \"Unknown action\" reply put UNKNOWN ACTION: TAPRECEIVESTART in the TAP card and was retried every 1.2 s while the screen was up (ENG-656). iOS since Build 26: a batch of writes is taken only when every write in it is the holder's, on the input characteristic; a payer whose words never reached the page gives its place back and the phone goes on the air again; and the near threshold is -35 dBm (it was -33). Android keeps -33 dBm until it is tuned on two phones (LATER).",
     "pageRef": [
       "Web/foxy-wallet.js:50375@'tapReceiveStart'"
     ],
@@ -2702,7 +2702,7 @@
       ],
       "errors": []
     },
-    "behaviour": "First-install screen: put the OS Bluetooth permission question up, answer the state (also pushed to window.__foxyBluetoothAnswer). Scans and advertises nothing. Android (ENG-670, bridge/TapBridge.kt): the system's question for BLUETOOTH_ADVERTISE and BLUETOOTH_CONNECT (API 31+; API 28-30 has them at install), never BLUETOOTH_SCAN or location. The state, read once the question is answered: no Bluetooth adapter, or one that is on and cannot advertise (BluetoothAdapter.isMultipleAdvertisementSupported false), is \"unsupported\" and nothing is asked; a permission refused is \"denied\"; the adapter off or turning off is \"off\"; on is \"allowed\"; one turning on is waited for, and \"unknown\" after 60 s with no state. Native pushes window.__foxyBluetoothAnswer(state) and then answers state, in iOS's order, so the page writes foxy.bt.asked and closes the screen. A reply without the push left the screen up for good (ENG-656): the page leaves only on the push, and every later APPROVE returns early on `asking`.",
+    "behaviour": "Foxy's Bluetooth question, APPROVE (since b19/first-run asked at the first RECEIVE or SEND, or the first screen that would start Bluetooth, never at launch): put the OS Bluetooth permission question up, answer the state (also pushed to window.__foxyBluetoothAnswer). Scans and advertises nothing. Android (ENG-670, bridge/TapBridge.kt): the system's question for BLUETOOTH_ADVERTISE and BLUETOOTH_CONNECT (API 31+; API 28-30 has them at install), never BLUETOOTH_SCAN or location. The state, read once the question is answered: no Bluetooth adapter, or one that is on and cannot advertise (BluetoothAdapter.isMultipleAdvertisementSupported false), is \"unsupported\" and nothing is asked; a permission refused is \"denied\"; the adapter off or turning off is \"off\"; on is \"allowed\"; one turning on is waited for, and \"unknown\" after 60 s with no state. Native pushes window.__foxyBluetoothAnswer(state) and then answers state, in iOS's order, so the page writes foxy.bt.asked and closes the screen. A reply without the push left the screen up for good (ENG-656): the page leaves only on the push, and every later APPROVE returns early on `asking`. Since the 2dd2b216 pin, Android also keeps APPROVE as Foxy's yes for Bluetooth (TapBluetooth.consent): until there is one, or a grant from before (API 31+), the receiver and the payer start no radio and put up no system question, and say `denied` (REJECT holds); OPEN SETTINGS on the receive screen's BLUETOOTH NOT ALLOWED card, while it is held only by that, is taken as the yes (TapBridge.consentFromPress), and a grant made in Android's settings is a yes when Foxy is back in front.",
     "pageRef": [
       "Web/foxy-tor-gate.js:2214@action: 'bluetoothAsk'"
     ],
@@ -2940,6 +2940,43 @@
       "Foxy/Bridge/FoxyBridge.swift:534@\"cardEnd\"",
       "Foxy/Bridge/FoxyBridge+Flashcard.swift:253-271@handleCardEnd",
       "Foxy/Flashcard/CardGate.swift:240@endMark"
+    ]
+  },
+  {
+    "direction": "page->native",
+    "kind": "action",
+    "name": "cardTimes",
+    "domain": "card",
+    "phase": "P3",
+    "payloadSchema": {
+      "fields": {
+        "action": "string",
+        "id": "string"
+      }
+    },
+    "reply": {
+      "via": "FoxyWallet._scanResult(id, text, error)",
+      "format": "json",
+      "json": {
+        "fields": {
+          "c": "array",
+          "looks": "integer"
+        }
+      },
+      "note": "{\"looks\": n, \"c\": [[ins, p1, \"sw\", ms, \"kind\"], ...]}: ins and p1 as numbers, sw four hex digits (\"\" where the card left), ms to a tenth, kind work, not-yet or hold",
+      "errors": [
+        "off"
+      ]
+    },
+    "behaviour": "A test build's time for each command of the last card session, once, then forgotten (iOS b19/card-speed, CardTimes.swift): each command's instruction byte (A4 for a SELECT), first parameter, status word, the tag's time in ms and whether the answer was work, a \"not yet\" (SPEND_ALL_SIGN answered 9000 with two bytes) or a \"keep holding\" (6A98); at most 400 a session, and how many times the sheet looked for the card again. Never any command's data or any answer's, nor a length. A shipped build answers \"off\" and times nothing. Android (P3): CardBridge.times over flashcard/CardTimes.kt, the link's `timed` measure set at cardBegin only in a debug build (NfcCardLink times transceive on its io thread; the simulator's link the Mac's answer), begun again at each cardBegin; a release build answers \"off\".",
+    "timing": "The page waits 3 s, once a sheet, and never waits on it for anything.",
+    "pageRef": [
+      "Web/foxy-wallet.js:15443@'cardTimes'"
+    ],
+    "iosRef": [
+      "Foxy/Bridge/FoxyBridge.swift:535@\"cardTimes\"",
+      "Foxy/Bridge/FoxyBridge+Flashcard.swift:226-239@handleCardTimes",
+      "Foxy/Flashcard/CardTimes.swift:18-73@struct CardTimes"
     ]
   },
   {
@@ -3442,7 +3479,7 @@
         "Unknown action: cashuIdTag"
       ]
     },
-    "behaviour": "{peer, e}: two points (66 hex), the other wallet's ID and the E the tag is bound to. Answers SHA-256(\"foxy-cashu-id-from-v1\" ‖ x(d·peer) ‖ E): the payer's name on a delivery, proved, the same on both sides. `index`: which of this phone's IDs makes the tag (0 when absent). Android (Ecash ID): CashuID.tag on the seed executor.",
+    "behaviour": "{peer, e}: two points (66 hex), the other wallet's ID and the E the tag is bound to. Answers SHA-256(\"foxy-cashu-id-from-v1\" \u2016 x(d\u00b7peer) \u2016 E): the payer's name on a delivery, proved, the same on both sides. `index`: which of this phone's IDs makes the tag (0 when absent). Android (Ecash ID): CashuID.tag on the seed executor.",
     "pageRef": [
       "Web/foxy-wallet.js:30444@'cashuIdTag'",
       "Web/foxy-wallet.js:32263@'cashuIdTag'"
@@ -3536,7 +3573,7 @@
         "Unknown action: cashuIdInboxOpen"
       ]
     },
-    "behaviour": "Listen for payments to this Ecash ID (NIP-17 over NIP-59 on the delivery key the seed derives). A payer wraps each payment not to the delivery key Q but to one of the sixteen keys Q moves to on the UTC day it posts, and a second copy to one of the next day's. `days`: whole UTC day numbers from 32 days ago to today, each once (today alone when none are); the relays are always asked in the same number of REQs of 48 keys covering the window three days each, the days not asked filled with keys made for the REQ, so neither a REQ's size nor their count says how long the phone was away; one relay picked at random, page by page back to the window's start. Q itself is never asked for. `any`: the ANY WALLET requests' ids (8 hex each, at most 960), whose keys are asked a random 3 to 30 s later in REQs of their own at every relay; once every relay has ended or failed them, `_cashuIdAnyHeard(ids)`. Each delivery reaches the page as `_cashuIdArrived(body)`. Answers \"1\" once the relay has answered every REQ of the day keys to its end, \"0\" when none would or the listen was ended first. A second open closes the first; Foxy put away closes it. The private half is read on the seed queue and never reaches the page. Several IDs: `ids` [[index, oldest day], …] names every ID the listen asks (the IDs that can wait first) and they are listened on together, in REQs packed three (index, day) pairs each, a power of two of them a three-day group, at most 16 open at once on the one socket; each delivery reaches the page as `_cashuIdArrived(body, index)`, and each ID whose REQs have all ended is handed back as `_cashuIdHeard(day, \"0,3,7\")` (pushed guarded: the pinned page has no such member, and ignores the index). With no `ids`, `days` names ID 0's days, as above. Android (Ecash ID): CashuIdBridge (a port of FoxyBridge+CashuID.swift) and nostr/IdInbox.kt, every socket a WebSocket over Tor on its own circuit (RouteSocket); the keys are read on the seed executor; closed when Foxy is put away and when the page goes.",
+    "behaviour": "Listen for payments to this Ecash ID (NIP-17 over NIP-59 on the delivery key the seed derives). A payer wraps each payment not to the delivery key Q but to one of the sixteen keys Q moves to on the UTC day it posts, and a second copy to one of the next day's. `days`: whole UTC day numbers from 32 days ago to today, each once (today alone when none are); the relays are always asked in the same number of REQs of 48 keys covering the window three days each, the days not asked filled with keys made for the REQ, so neither a REQ's size nor their count says how long the phone was away; one relay picked at random, page by page back to the window's start. Q itself is never asked for. `any`: the ANY WALLET requests' ids (8 hex each, at most 960), whose keys are asked a random 3 to 30 s later in REQs of their own at every relay; once every relay has ended or failed them, `_cashuIdAnyHeard(ids)`. Each delivery reaches the page as `_cashuIdArrived(body)`. Answers \"1\" once the relay has answered every REQ of the day keys to its end, \"0\" when none would or the listen was ended first. A second open closes the first; Foxy put away closes it. The private half is read on the seed queue and never reaches the page. Several IDs: `ids` [[index, oldest day], \u2026] names every ID the listen asks (the IDs that can wait first) and they are listened on together, in REQs packed three (index, day) pairs each, a power of two of them a three-day group, at most 16 open at once on the one socket; each delivery reaches the page as `_cashuIdArrived(body, index)`, and each ID whose REQs have all ended is handed back as `_cashuIdHeard(day, \"0,3,7\")` (pushed guarded: the pinned page has no such member, and ignores the index). With no `ids`, `days` names ID 0's days, as above. Android (Ecash ID): CashuIdBridge (a port of FoxyBridge+CashuID.swift) and nostr/IdInbox.kt, every socket a WebSocket over Tor on its own circuit (RouteSocket); the keys are read on the seed executor; closed when Foxy is put away and when the page goes.",
     "timing": "The page waits 120 s.",
     "pageRef": [
       "Web/foxy-wallet.js:31654@'cashuIdInboxOpen'"
@@ -4288,7 +4325,7 @@
         "upsideDown": "boolean"
       }
     },
-    "behaviour": "Device turned portrait/upside-down (the receive screen turns itself for the payer across the table). Android (ENG-670): OrientationEventListener while Foxy is in front (the activity stays portrait): pushed each time the phone comes to portrait (false) or upside down (true), within 30° of each; face up, face down and landscape leave it as it was (tap/Motion.kt TurnDetector).",
+    "behaviour": "Device turned portrait/upside-down (the receive screen turns itself for the payer across the table). Android (ENG-670): OrientationEventListener while Foxy is in front (the activity stays portrait): pushed each time the phone comes to portrait (false) or upside down (true), within 30\u00b0 of each; face up, face down and landscape leave it as it was (tap/Motion.kt TurnDetector).",
     "pageRef": [
       "Web/foxy-wallet.js:50719@_turned"
     ],
@@ -4645,7 +4682,7 @@
     "name": "__foxyRequestIdHosts",
     "domain": "debug",
     "phase": "LATER",
-    "target": "window.__foxyRequestIdHosts = [\"host\", …] (debug builds launched with -FoxyRequestIdHosts only)",
+    "target": "window.__foxyRequestIdHosts = [\"host\", \u2026] (debug builds launched with -FoxyRequestIdHosts only)",
     "behaviour": "The test mint hosts whose requests may carry a request mark (mintRequest `requestId`); the phone keeps the same list and a request must be on both. A Release build never reads the argument, so never sets it.",
     "pageRef": [
       "Web/foxy-wallet.js:36722@__foxyRequestIdHosts"
@@ -4701,6 +4738,34 @@
     "iosRef": [
       "Foxy/FoxyWebView.swift:491-494@__foxyPageHash",
       "Foxy/FoxyWebView.swift:1273-1295@manifestHash"
+    ]
+  },
+  {
+    "direction": "native->page",
+    "kind": "global",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "payloadSchema": {
+      "fields": {
+        "beta": "boolean",
+        "betaSeen": "boolean",
+        "bluetooth": "string"
+      }
+    },
+    "name": "__foxyLaunch",
+    "domain": "lifecycle",
+    "phase": "P1",
+    "target": "window.__foxyLaunch = Object.freeze({beta, betaSeen, bluetooth}) (not writable, not configurable)",
+    "behaviour": "Set before any page script runs, read by the opening screen and Foxy's Bluetooth question (iOS b19/first-run): beta, whether this is a beta build, which alone may say anything about beta reports; betaSeen, whether their notice was seen (false unless beta); bluetooth, the system's word on Bluetooth read without asking (allowed, denied, restricted, notDetermined). Android (web/LaunchFacts.kt, WebHost): beta is BuildConfig.BETA, false for every build (no TestFlight; a closed-testing build may set it only once beta reports are ported, and the build refuses foxy.beta=true until then), so betaSeen is false and the opening screen carries no reports paragraph and sends no seen; bluetooth is restricted with no adapter, allowed where Foxy's question was approved on this install or the system's Bluetooth permissions are granted already (API 31+), denied where the system's question was refused since and nothing is granted, and notDetermined otherwise. Read once at launch: no permission asked, no radio started.",
+    "pageRef": [
+      "Web/foxy-tor-gate.js:1889@window.__foxyLaunch"
+    ],
+    "iosRef": [
+      "Foxy/FoxyWebView.swift:196-200@launchFacts",
+      "Foxy/FoxyWebView.swift:796-807@launchFacts"
     ]
   },
   {

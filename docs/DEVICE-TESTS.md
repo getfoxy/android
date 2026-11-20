@@ -1428,3 +1428,22 @@ so the balance carries over.
 | CONTINUE WITHOUT TOR | 13,325 packets, 51 DNS queries | 10, every one after the opt-out marker: the resolver, minibits (the page's default mint), Kraken and Bitstamp (the price), testnut | no leak; nothing before the opt-out; mint and melt over the open connection |
 
 No Tor-mode run looked up any of Foxy's names or any onion.
+
+## The 2dd2b216 pin (first run, card speed, seed order)
+
+Not provable off a phone; run on a real device before a release:
+
+1. **Bluetooth after the opening screen** (API 31+ and an API 28-30 phone): a fresh install shows no system Bluetooth
+   question at launch, nor on home; the first RECEIVE asks Foxy's question; APPROVE puts up Android's "Nearby devices"
+   question once; REJECT leaves the radio off (no advertising seen from a second phone's scanner, no system question)
+   on RECEIVE, home and SEND; TAP then shows BLUETOOTH NOT ALLOWED, and its OPEN SETTINGS puts up Android's question
+   (API 31+) and goes on the air; allowing "Nearby devices" in Android's settings and coming back goes on the air with
+   no question. An upgrade from a build whose permissions were granted asks nothing.
+2. **ERASE asks once**: with FACE / FINGER LOCK on, ERASE asks for the biometric or the screen lock exactly once (the
+   settle before the delete reads no seed); with the store asleep the log says the counters were not settled first.
+3. **The counter record's time on real storage**: after a reserve, `foxy-counters-seed.json` names the counter file with
+   nine digits of nanoseconds that are not all zeros (`Os.lstat` `st_mtim` on f2fs/ext4), and a second process reserving
+   on finds the record matching (no "set aside" in the log). A kill (`adb shell am kill`) between a seed write and its
+   set-aside, then a restart, gives the new seed counters from 0 (the log: "counted for another seed; set aside").
+4. **Card command times**: a debug build's card tap logs "[foxy] card: commands this sheet: …" with the card's time per
+   command (`cardTimes`); a release build logs none. Compare the work times with the iPhone's for the same card.

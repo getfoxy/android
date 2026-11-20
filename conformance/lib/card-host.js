@@ -85,6 +85,24 @@ function cardAnswers(host) {
   };
   host.cardSheet = [];
   host.cardCarried = [];
+  /* cardTimes (iOS b19/card-speed, CardTimes.kt): a debug build's list of each command of the session, [ins, p1, sw, ms,
+   * kind], and how many times the sheet looked again; begun again at each cardBegin and after each answer. The fake card
+   * takes no time: 0 ms. state.cardTimesOff answers as a release build does. */
+  let times = { looks: 0, c: [] };
+  const timeOf = (hex, answer) => {
+    const b = Buffer.from(hex, 'hex');
+    if (times.c.length >= 400 || b.length < 4) return;
+    const a = answer ? String(answer) : '';
+    const sw = a.length >= 4 ? a.slice(-4) : '';
+    const kind = sw === '6a98' ? 'hold' : (b[1] === 0x24 && sw === '9000' && a.length === 8 ? 'not-yet' : 'work');
+    times.c.push([(b[0] === 0 && b[1] === 0xa4) ? 0xa4 : b[1], b[2], sw, 0, kind]);
+  };
+  const cardTimes = () => {
+    if (state.cardTimesOff) return [null, 'off'];
+    const text = JSON.stringify({ c: times.c, looks: times.looks });
+    times = { looks: 0, c: [] };
+    return [text, null];
+  };
   host.cardAgainAt = [];     // where in cardCarried each card found again by cardAgain begins
 
   const cardBegin = (m) => {
@@ -95,6 +113,7 @@ function cardAnswers(host) {
     if (card === 'away') return [null, WORDS.timedOut];
     const s = { card, selected: false, open: true };
     session = s;
+    times = { looks: 0, c: [] };
     gate().begin();
     host.cardSheet.push('begin: ' + (text || BEGIN_LINE));
     card.tap();
@@ -121,6 +140,7 @@ function cardAnswers(host) {
     host.cardCarried.push(b.toString('hex'));
     return Promise.resolve(s.card.send(b.toString('hex'))).then((answer) => {
       const a = String(answer).toLowerCase();
+      if (session === s) timeOf(b.toString('hex'), a);
       if (choosing && session === s) s.selected = chosen(a);
       if (session === s) gate().saw(b.toString('hex'), a);
       return [a, null];
@@ -155,7 +175,7 @@ function cardAnswers(host) {
       host.cardCarried.push(list[i].toString('hex'));
       return Promise.resolve(s.card.send(list[i].toString('hex'))).then((answer) => {
         const a = String(answer).toLowerCase();
-        if (session === s) gate().saw(list[i].toString('hex'), a);
+        if (session === s) { gate().saw(list[i].toString('hex'), a); timeOf(list[i].toString('hex'), a); }
         answers.push(a);
         return succeeded(a) ? next(i + 1) : [answers.join(','), null];
       }, () => {
@@ -178,6 +198,7 @@ function cardAnswers(host) {
     if (!s) return [null, WORDS.cancelled];
     s.selected = false;
     gate().again();
+    times.looks += 1;
     host.cardSheet.push('again: ' + (line(m.text) || AGAIN_LINE));
     if (!state.card || state.card === 'away') { session = null; gate().end(); return [null, WORDS.timedOut]; }
     s.card = state.card;
@@ -204,7 +225,7 @@ function cardAnswers(host) {
     return ['ok', null];
   };
 
-  return { cardBegin, cardSend, cardSendMany, cardSay, cardAgain, cardEnd };
+  return { cardBegin, cardSend, cardSendMany, cardSay, cardAgain, cardEnd, cardTimes };
 }
 
 module.exports = { cardAnswers, read, allows, chosen, line, bytes, INSTRUCTIONS, BATCH_MOST, APPLETS, CASHU_APPLET, CHECK_OUTCOMES, WORDS, NOT_A_COMMAND, NOT_FOXYS, SCANNING };

@@ -296,6 +296,22 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
 | b19/store: the hint beside the file written again where an earlier write did not land | `NativeStore.writeHint`, `StoreLaunch` (native only) | ported (`StoreNativeOnlyTest`) |
 | b19/ecash-id: the two refusals say "Ecash ID" | `SeedActions.NOT_LOCKED`, `NOT_A_PAYMENT` | ported (`CashuIDTest` reads the page's rule) |
 
+## iOS main 2dd2b216 (first run, card speed, cashu-ts 4.13.1, seed order)
+
+| iOS (branch, commit) | Android | State |
+|---|---|---|
+| the page: the opening screen "Foxy is in beta.", Terms and Privacy in the app (`Web/foxy-legal.js`), Foxy's Bluetooth question at the first RECEIVE or SEND, the card's PIN tap reading and proving in one tap, cashu-ts 4.13.1, the restore's marking of old proofs (MONEY.md §6) | `core/web` at 2dd2b216 | carried byte for byte; conformance 109/109 |
+| b19/first-run: `window.__foxyLaunch {beta, betaSeen, bluetooth}`, frozen, before any page script (FoxyWebView.swift `launchFacts`) | `web/LaunchFacts.kt`, added by `WebHost` with the other document-start scripts | ported. `beta` is `BuildConfig.BETA`, false (no TestFlight; the build refuses `-Pfoxy.beta=true` until beta reports are ported, `betaReports` being the contract's stub that says `beta: false`), so no reports paragraph and no "seen". `bluetooth`: restricted with no adapter; allowed on Foxy's yes or an existing grant (API 31+); denied after a system refusal; else notDetermined |
+| b19/first-run: `bluetoothAsk` at the first RECEIVE or SEND | `TapBridge.bluetoothAsk`, `TapBluetooth.consent`/`consented` (`AndroidTapBluetooth`: `bluetoothApproved` in its preferences) | ported, and REJECT held harder than on iOS: with no yes and no grant from before, the receiver and the payer start no radio and put up no system question, and say `denied`; the page's TAP then shows BLUETOOTH NOT ALLOWED, whose OPEN SETTINGS is taken as the yes (`TapBridge.consentFromPress`: the system's question, not the settings page); a grant made in Android's settings starts what waited when Foxy is back (`TapBridge.back`). iOS cannot hold it: its own question comes the first time Bluetooth starts |
+| ae73065e: beta reports' collector onion | none | not ported: no beta reports on Android (`docs/NEXT-PIN.md`) |
+| b19/card-speed: `cardTimes` (CardTimes.swift; `timed` on the links) | `flashcard/CardTimes.kt`, `CardBridge.times`, `CardLink.timed` (NfcCardLink on its io thread, SimCardLink) | ported; a debug build times, a release build answers `off` and sets no measure |
+| b19/card-speed: the owner's c begun at the PIN key (`cardOwnerCAhead`), BEGIN P1 = 3 in the no-PIN tap, one more BEGIN/3 on the re-key path | `cardOwnerC` as before; `CardGate` (the instruction, not its P1) | nothing native to change: the early c is the page asking `cardOwnerC` sooner, used only where the card key, PIN key and signature are the same; the gate carries any P1 of an allowed instruction, as iOS's |
+| b19/cashu-ts: 4.13.1 | `core/web/cashu-ts.js` | carried; no native reader of mint answers to change (`mintRequest` hands `"status\nbody"` through untouched) |
+| b20/seed-order (rounds 1 to 3): the record of the files, tagged set-asides, bring-back, parked reach, settle first, ERASE never refused, the "replaced, but" answers, `adoptBeforeWrite` | `keychain/CounterStore.kt`, `SeedActions.kt`, `SeedVault.UNKNOWN_OUTCOME`, `SeedBridge.ADOPT_STOPPED`; docs/SEED-ADOPT-ORDER.md | ported exactly (iOS's doc, "What Android must change to match"); `SeedAdoptOrderTest` (42), `SeedOrderSweepTest` (pairs; triples with `-Pfoxy.sweep=triples`) |
+| 46263506: `countersBySlot` ties and `raiseReach` at the cap in id order, as Android | `RestoreWindow`, `CounterStore.raiseReach` (unchanged) | `fixtures/money-ties.json` replayed in `MoneyVectorsTest` |
+| 39cbd8e2: Drop Off's words after the store settles | page only | carried |
+| BridgeTests: the page going closes a card's box and the Ecash ID inboxes | `FoxyBridge.pageGone` | already so (493f87b) |
+
 ## Decisions still open for the architect
 
 1. **Per-job Tor circuits from OkHttp.** iOS passes the circuit label as the

@@ -231,10 +231,9 @@ test('the card tap (_cardTapped, P3): answered true, kept while the gate is up, 
     await s.until(() => cardTapLines(s).length > 0, 5000, 'a card tap log line');
     assert.match(cardTapLines(s)[0], /kept until Foxy is open, it is starting/);
     assert.ok(!s.host.asked.has('cardBegin'), 'no card session under the gate');
-    // through the gate's first-install screens; then home, where nothing is in progress (cardTapRule): act
+    // through the gate's opening screen (no Bluetooth question at launch since b19/first-run); then home, where nothing
+    // is in progress (cardTapRule): act
     d.getElementById('ftg-warn-go').click();
-    await s.until(() => d.getElementById('ftg-bt-go'), 10000, 'the Bluetooth screen after PROCEED');
-    d.getElementById('ftg-bt-go').click();
     await s.until(() => s.host.asked.get('cardBegin') > 0, 10000, 'the kept tap to open the card sheet once the gate has gone');
     const lines = cardTapLines(s);
     assert.ok(lines.some((l) => /ignored, one is already waiting/.test(l)), 'the second tap was the same one');

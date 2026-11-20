@@ -88,7 +88,8 @@ test('P3 (ENG-671): the home screen hears a receiver: TAP TO PAY, the link and t
 });
 
 test('P3 (ENG-671): a second listen answers the first "Started again.", and a stop answers a waiting one "Stopped."', async () => {
-  const s = await flow({ seed: true, tor: 'up', phase: 'P3', bluetooth: 'allowed', unknown: RECEIVE_ALSO_ASKS }, async (s) => {
+  // Bluetooth answered before (an existing grant: __foxyLaunch.bluetooth 'allowed'), so the wallet may listen
+  const s = await flow({ seed: true, tor: 'up', phase: 'P3', bluetooth: 'allowed', launch: { bluetooth: 'allowed' }, unknown: RECEIVE_ALSO_ASKS }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
     const first = W.tapPay();
