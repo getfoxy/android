@@ -23,6 +23,9 @@ class PlatformBridge(
     private val seedExecutor: Executor,
     clock: () -> Long,
 ) {
+    /** OPEN SETTINGS taken as the press a held Bluetooth waited for: true when it was (FoxyBridge wires TapBridge's). */
+    var bluetoothPress: () -> Boolean = { false }
+
     companion object {
         val ACTIONS = setOf(
             "captured", "scan", "previewStart", "previewStop", "pasteStart", "pasteStop",
@@ -114,6 +117,8 @@ class PlatformBridge(
             "notify" -> notify(id, body["kind"])
             "biometric" -> biometric(id, PlatformRules.biometricReason(body["reason"]), body["passcode"] as? Boolean ?: false)
             "openSettings" -> host.post {
+                // the BLUETOOTH NOT ALLOWED card's button after REJECT is the press REJECT waited for (TapBridge.consentFromPress)
+                if (bluetoothPress()) return@post resolve(id, "ok", null)
                 val refused = host.openSettings()
                 if (refused == null) resolve(id, "ok", null) else resolve(id, null, refused)
             }

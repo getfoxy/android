@@ -38,6 +38,17 @@ interface TapBluetooth {
      */
     fun refused(): Boolean
 
+    /**
+     * Foxy may use Bluetooth at all (FIRST-RUN, iOS b19/first-run): its own question was answered APPROVE (on this
+     * install, [consent]), or the system's permissions are already granted (API 31+: an existing grant counts as
+     * answered). Until then nothing starts the radio and no system question is put up: REJECT holds until the person
+     * presses TAP (docs/ANDROID-MAPPING.md, "Bluetooth after REJECT"). True by default (the tests' fakes).
+     */
+    fun consented(): Boolean = true
+
+    /** Foxy's own question answered APPROVE, or the person pressed through to Bluetooth after REJECT: kept for this install. */
+    fun consent() {}
+
     fun power(): Power
 
     /** Told each change of [power] until the function returned is called. */
@@ -81,6 +92,7 @@ interface TapBluetooth {
         override fun permitted() = false
         override fun ask(done: (Boolean) -> Unit) = done(false)
         override fun refused() = false
+        override fun consented() = false
         override fun power() = Power.OFF
         override fun watch(onChange: (Power) -> Unit): () -> Unit = {}
         override fun open(server: TapGattServer): TapPeripheral? = null

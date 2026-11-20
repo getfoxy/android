@@ -230,6 +230,8 @@ class TapBridge(
      */
     private fun bluetoothAsk(id: String) {
         val b = bluetooth
+        // APPROVE on Foxy's own question (the page asks only then): from now on Bluetooth may start (TapBluetooth.consent)
+        b.consent()
         var done = false
         var unwatch: () -> Unit = {}
         var timer: TapClock.Timer? = null
@@ -471,10 +473,30 @@ class TapBridge(
         if (receiver === r) receiver = null
     }
 
+    /**
+     * OPEN SETTINGS on the page's BLUETOOTH NOT ALLOWED card, while the receive screen is held only by REJECT on Foxy's
+     * own question (TapReceiver.heldForConsent): the person pressed TAP and then through to Bluetooth, which is the yes
+     * REJECT waited for. Taken as APPROVE: the system's own question (API 31+, unless refused before) and then the
+     * radio, here and now, instead of Android's settings page. False when nothing waits on a yes (the card is another's,
+     * or Bluetooth was refused at the system's question): Settings opens as before. Main thread.
+     */
+    fun consentFromPress(): Boolean {
+        val r = receiver ?: return false
+        if (!r.heldForConsent) return false
+        Log.line("[foxy] bluetooth: pressed through after REJECT; taken as APPROVE")
+        bluetooth.consent()
+        r.retryConsented()
+        payer?.retryConsented()
+        return true
+    }
+
     /** Foxy is in front again: what the page had on the air goes back on it, as a new receiver. Main thread. */
     fun back() {
         if (front) return
         front = true
+        // a grant given in Android's settings meanwhile is a yes: what waited for one starts
+        receiver?.retryConsented()
+        payer?.retryConsented()
         payer?.let { p ->
             p.foreground(true)
             // a tap that was mid-payment asks the receiver what it missed, a moment after Foxy is running again

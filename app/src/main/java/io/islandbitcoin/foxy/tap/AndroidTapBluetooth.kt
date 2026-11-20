@@ -85,6 +85,13 @@ class AndroidTapBluetooth(
 
     override fun refused(): Boolean = refusal.refused()
 
+    override fun consented(): Boolean =
+        prefs.getBoolean(APPROVED, false) || (Build.VERSION.SDK_INT >= 31 && (granted() || scanGranted()))
+
+    override fun consent() {
+        if (!prefs.getBoolean(APPROVED, false)) prefs.edit().putBoolean(APPROVED, true).apply()
+    }
+
     // MARK: the payer (ENG-671)
 
     override val pays: Boolean = BluetoothAnswer.pays(Build.VERSION.SDK_INT)
@@ -171,6 +178,8 @@ class AndroidTapBluetooth(
         const val PREFS = "foxy.tap"
         const val REFUSED = "bluetoothRefused"
         const val SCAN_REFUSED = "bluetoothScanRefused"
+        /** Foxy's own question answered APPROVE on this install (TapBluetooth.consent). */
+        const val APPROVED = "bluetoothApproved"
     }
 
     /** The main looper as a [TapClock]. */

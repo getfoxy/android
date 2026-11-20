@@ -102,6 +102,22 @@ class FakeBluetooth(
 
     override fun refused() = refusal.refused()
 
+    /**
+     * Foxy's own yes for Bluetooth, as AndroidTapBluetooth keeps it (TapBluetooth.consented): null for every test
+     * from before the first-run pin (a yes, as they were written); false or true to play the rule, where an existing
+     * grant counts from API 31 ([sdk]).
+     */
+    var approved: Boolean? = null
+    var sdk = 33
+    var consents = 0
+
+    override fun consented(): Boolean = approved?.let { it || (sdk >= 31 && (granted || scanGranted)) } ?: true
+
+    override fun consent() {
+        consents++
+        if (approved != null) approved = true
+    }
+
     /** A question taken off screen with no answer (the launcher's empty map): nothing is kept. */
     fun unanswered() {
         refusal.answered(null)

@@ -131,6 +131,18 @@ class TapPayer(
     private var unwatch: (() -> Unit)? = null
     private var started = false
     private var finished = false
+    /** Started while Foxy had no yes for Bluetooth: said `denied`, nothing scanned. */
+    var heldForConsent = false
+        private set
+
+    /** Held for want of a yes, and there is one now: the listen as [start] would have it. */
+    fun retryConsented() {
+        if (finished || !heldForConsent || !bluetooth.consented()) return
+        heldForConsent = false
+        denied = false
+        started = false
+        start()
+    }
     private var front = true
     private var scanning = false
     private var radioUp = false
@@ -216,6 +228,13 @@ class TapPayer(
             // API 28-30: a scan there needs location, which Foxy never asks for (BluetoothAnswer.pays)
             say("this Android cannot pay by tap (API ${BluetoothAnswer.PAYER_SDK}+)")
             return onStage(TapStage.UNSUPPORTED)
+        }
+        // no yes for Bluetooth (TapBluetooth.consented): no scan and no system question, the receiver's rule
+        if (!b.consented()) {
+            heldForConsent = true
+            say("Foxy's Bluetooth question was not approved; not listening")
+            if (!b.adapter) return onStage(TapStage.UNSUPPORTED)
+            return deny()
         }
         if (!BluetoothAnswer.worthAsking(b.adapter, b.power(), b.scans) || b.scanPermitted()) return follow()
         if (b.scanRefused()) {

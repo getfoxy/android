@@ -703,6 +703,10 @@ class WebHost(
             WebViewCompat.addDocumentStartJavaScript(view, Scripts.consoleSilence, ALLOWED_ORIGINS)
         }
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.pageHash(BuildConfig.PAGE_HASH), ALLOWED_ORIGINS)
+        // the opening screen's facts, read once at launch: beta (none on Android), and whether Bluetooth was answered
+        // (permissions and Foxy's own yes read, nothing asked, no radio started)
+        WebViewCompat.addDocumentStartJavaScript(view,
+            LaunchFacts.script(BuildConfig.BETA, false, LaunchFacts.bluetooth(bluetooth())), ALLOWED_ORIGINS)
 
         setDeadEndProxy()
     }
