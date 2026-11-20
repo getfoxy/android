@@ -369,11 +369,121 @@ class IdInboxTest {
             }
             inbox.took("[\"EOSE\",\"$sub\"]", 1)
         }
+        /* (iOS b18/delivery 85017621: the first page's one second is stepped over too, or a second page asked `until` it
+         * would bring the same page back. iOS's own testAPageInOneSecondMovesOn still expects "until":5000 here at
+         * 4c4be9c7 (READ: NostrInboxTests runs only in Xcode); the code it tests says 4999, as this does.) */
         sameSecond(5000, 1)
-        assertTrue(relays.sockets[1].sent.last().contains("\"until\":5000,"))
+        assertTrue(relays.sockets[1].sent.last(), relays.sockets[1].sent.last().contains("\"until\":4999,"))
         sameSecond(5000, 2)
         assertTrue(relays.sockets[1].sent.last().contains("\"until\":4999,"))
         inbox.close()
+    }
+
+    /** A page over several seconds is asked again from its oldest second, which may hold more; one second alone is stepped over. */
+    @Test
+    fun aPageOverSeveralSecondsAsksAgainFromItsOldest() {
+        val inbox = IdInbox.single(NostrCrypto.newKey(), 1000, "test", pages = 4, onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.open {}
+        relays.sockets.forEach { it.listener.opened() }
+        val sub = inbox.asks[0].subscription
+        fun page(seconds: List<Long>, salt: Int) {
+            for ((k, at) in seconds.withIndex()) {
+                val fake = "{\"id\":\"${"%064x".format(salt * 1000 + k)}\",\"pubkey\":\"${"a".repeat(64)}\",\"created_at\":$at," +
+                    "\"kind\":1059,\"tags\":[],\"content\":\"x\",\"sig\":\"${"b".repeat(128)}\"}"
+                inbox.took("[\"EVENT\",\"$sub\",$fake]", 1)
+            }
+            inbox.took("[\"EOSE\",\"$sub\"]", 1)
+        }
+        page(List(250) { 5000L } + List(250) { 4990L }, 1)
+        assertTrue(relays.sockets[1].sent.last(), relays.sockets[1].sent.last().contains("\"until\":4990,"))
+        page(List(500) { 4990L }, 2)
+        assertTrue(relays.sockets[1].sent.last(), relays.sockets[1].sent.last().contains("\"until\":4989,"))
+        inbox.close()
+    }
+
+    /**
+     * A full last page with more before it is an answer cut short, counted only from a relay that answered every REQ to
+     * its end, with the oldest second it reached (NostrInboxTests testAFullLastPageSaysTheAnswerWasCutShort; the card
+     * box's look, iOS b18/delivery).
+     */
+    @Test
+    fun aFullLastPageSaysTheAnswerWasCutShort() {
+        val since = 1_700_000_000L
+        val inbox = IdInbox.make(listOf(IdInbox.Wanted(listOf(NostrCrypto.newKey()), since)), "test", pages = 2,
+            onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        var answered: Boolean? = null
+        inbox.open { answered = it }
+        relays.sockets[0].listener.opened()
+        val sub = inbox.asks[0].subscription
+        fun page(top: Long, count: Int) {
+            for (k in 0 until count) {
+                val fake = "{\"id\":\"${"%064x".format(top - k)}\",\"pubkey\":\"${"a".repeat(64)}\",\"created_at\":${top - k}," +
+                    "\"kind\":1059,\"tags\":[],\"content\":\"x\",\"sig\":\"${"b".repeat(128)}\"}"
+                inbox.took("[\"EVENT\",\"$sub\",$fake]", 0)
+            }
+        }
+        page(since + 5499, 500)
+        inbox.took("[\"EOSE\",\"$sub\"]", 0)
+        assertFalse("a full first page asks for the next: nothing is cut yet", inbox.cutShort)
+        assertEquals(null, answered)
+        page(since + 4999, 500)
+        inbox.took("[\"EOSE\",\"$sub\"]", 0)
+        assertEquals(true, answered)
+        assertEquals("the relay ended every REQ, its last page full and older wraps before it", listOf(0), inbox.cutAsks)
+        assertEquals(mapOf(0 to since + 4500), inbox.cutOldest)
+        assertEquals(1, inbox.relaysEnded)
+        inbox.close()
+        // a page that is not full is the whole answer
+        relays.sockets.clear()
+        val two = IdInbox.make(listOf(IdInbox.Wanted(listOf(NostrCrypto.newKey()), since)), "two", pages = 2,
+            onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        two.open {}
+        relays.sockets[0].listener.opened()
+        val sub2 = two.asks[0].subscription
+        for (k in 0 until 10) {
+            val fake = "{\"id\":\"${"%064x".format(k + 1)}\",\"pubkey\":\"${"a".repeat(64)}\",\"created_at\":${since + 10 + k}," +
+                "\"kind\":1059,\"tags\":[],\"content\":\"x\",\"sig\":\"${"b".repeat(128)}\"}"
+            two.took("[\"EVENT\",\"$sub2\",$fake]", 0)
+        }
+        two.took("[\"EOSE\",\"$sub2\"]", 0)
+        assertFalse(two.cutShort)
+        two.close()
+    }
+
+    /** A REQ's own `until` goes out with its first page; a look that wants two relays asks the next once the first has ended. */
+    @Test
+    fun aReqTakesItsOwnUntilAndALookMayWantTwoRelays() {
+        val since = 1_700_000_000L
+        val inbox = IdInbox.make(listOf(IdInbox.Wanted(listOf(NostrCrypto.newKey()), since, until = since + 600)), "look", pages = 2,
+            onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.relaysWanted = 2
+        var answered: Boolean? = null
+        inbox.open { answered = it }
+        relays.sockets[0].listener.opened()
+        assertTrue(relays.sockets[0].sent.single(), relays.sockets[0].sent.single().contains("\"since\":$since,\"until\":${since + 600},"))
+        val sub = inbox.asks[0].subscription
+        inbox.took("[\"EOSE\",\"$sub\"]", 0)
+        assertEquals("one relay of two: not answered yet", null, answered)
+        assertTrue("the first let go", relays.sockets[0].closed)
+        assertEquals(2, relays.sockets.size)
+        relays.sockets[1].listener.opened()
+        inbox.took("[\"EOSE\",\"$sub\"]", 1)
+        assertEquals(true, answered)
+        assertEquals(2, inbox.relaysEnded)
+        inbox.close()
+        // more wanted than would answer: true where one did
+        relays.sockets.clear()
+        val lone = IdInbox.make(listOf(IdInbox.Wanted(listOf(NostrCrypto.newKey()), since)), "lone", pages = 2,
+            onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        lone.relaysWanted = 3
+        answered = null
+        lone.open { answered = it }
+        relays.sockets[0].listener.opened()
+        lone.took("[\"EOSE\",\"${lone.asks[0].subscription}\"]", 0)
+        while (answered == null && relays.sockets.size < 10) relays.sockets.last().listener.ended("refused")
+        assertEquals(true, answered)
+        assertEquals(1, lone.relaysEnded)
+        lone.close()
     }
 
     /** A wrap that only claims the genuine wrap's id does not shadow it; the same wrap from another relay is one payment. */

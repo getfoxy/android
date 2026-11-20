@@ -231,7 +231,7 @@ class FoxyBridge(
         val P3_ACTIONS: Set<String> =
             SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + CardBridge.ACTIONS + TapBridge.ACTIONS +
                 DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS + SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS +
-                CardSecrets.ACTIONS
+                CardSecrets.ACTIONS + CardMailBridge.ACTIONS
 
         /** Main frame, asset origin, nothing else (FoxyBridge.swift `answers`). */
         fun answers(isMainFrame: Boolean, origin: String?): Boolean = isMainFrame && origin == ORIGIN
@@ -267,6 +267,8 @@ class FoxyBridge(
     private val cardSecrets = CardSecrets(cardSecretStore, cardSecretExecutor ?: seedExecutor, ::resolve)
     private val delivery = DeliveryBridge(deliveryEnvironment, host, ::resolve, inboxAnswers)
     private val ids = CashuIdBridge(seedEnvironment, seedExecutor, host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
+    /** A Cashu Card's boxes (FoxyBridge+CardMail.swift), behind the page's Drop Off switch, off as Foxy ships. */
+    private val cardMail = CardMailBridge(host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
 
     /**
      * The native store's gate and writer for this page (webstore/StoreLink), set
@@ -319,6 +321,8 @@ class FoxyBridge(
         delivery.closeForBackground()
         // nor an Ecash ID's inbox: the page opens it again when it wakes
         ids.close()
+        // and a card's box being looked in; the page looks again at the card's next read (`cardMailLook`)
+        cardMail.close()
     }
 
     /**
@@ -445,6 +449,10 @@ class FoxyBridge(
         }
         for (action in CashuIdBridge.ACTIONS) {
             put(action) { id, body -> ids.handle(action, id, body) }
+        }
+        // a Cashu Card's boxes (FoxyBridge+CardMail.swift)
+        for (action in CardMailBridge.ACTIONS) {
+            put(action) { id, body -> cardMail.handle(action, id, body) }
         }
         // the later phase's actions the page asks first, answered as the contract's p1 stubs say
         for ((action, stub) in ContractStubs.p1) {

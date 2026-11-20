@@ -279,6 +279,23 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
 | `StoreStages.decide`'s damaged rules | `StoreStages.decideNativeOnly` | the red team's N2: a damaged file whose stage cannot be read, and a good one under the hint, stop as on iOS |
 | START EMPTY keeps the on-chain address records (ca561957) | `webstore/OnchainCarry.kt`, `StoreLaunch.startEmpty` | ported, and the file's own records carried too (Android's file is the only place addresses made after the bring-in live) |
 
+## iOS b19/integrate (4c4be9c7: main d7a00a41 and the reviewed fix round)
+
+| iOS (branch, commit) | Android | State |
+|---|---|---|
+| the page: Ecash ID rename (`ecashid1`), store-only sorting, till fixes, the 10% rate, Drop Off (switch off), card app fixes, money fixes | `core/web` at 4c4be9c7 | carried byte for byte; conformance 101/101 + coverage |
+| b19/money: `seedAdopt {counters, reach}` checked (`seedAdoptCountersCheck`: an object of at most 4,096, 00/01 ids, safe integers; one per slot, the 256 highest), `RestoreWindow.countersBySlot`, `adoptedCounters(_:proved:)` (1a896855, f913e3e6, 78f609a6, d80131c6) | `SeedBridge.seedAdoptCountersCheck`, `RestoreWindow.kt`, `SeedActions.adopt` | ported (`SeedAdoptCountersTest`, `SeedBridgeP3Test`, `MoneyVectorsTest` on iOS's own vectors) |
+| b19/money: the reach file `foxy-reach.json` (`raiseReach` to proved ends capped at the served end, `dropReach` empties a file it cannot delete), `counterSnapshot`'s `reach`, the saved seed's RESTORE window at max(counter, reach) + 1,000 | `CounterStore.reach/reachAll/raiseReach`, `SeedActions.counterSnapshot`, `restoreSecrets` | ported (`SeedAdoptCountersTest`) |
+| adopt's set-aside fallback: old counters that cannot be set aside are deleted (`CounterStore.discard`), refused only when neither works (fbce6483, before d7a00a41, not ported then) | `SeedEnvironment.setCountersAside`, `CounterStore.discard` | ported |
+| b19/cardapp: no limit signed on a card's "no owner"; a lift alone said once (1a7de815) | `CardOwner.signsUnasked`, `CardOwner.question`; the gate model in `conformance/lib/card-gate.js` | ported; `card-gate-flows.json` recopied at 4c4be9c7 |
+| b19/rate10 (6060463c, f54e2b2a) | `CardOwner.kt`, `CardOwnerGate.kt` | already ported (b7a02c6, 083c073); the rate vectors unchanged |
+| b18/delivery: `cardMailLook`, `_cardMail` (FoxyBridge+CardMail.swift); NostrInbox's `until`, `relaysWanted`, cut REQs, the first page's one second stepped over | `bridge/CardMailBridge.kt`, `nostr/IdInbox.kt` | ported; asked by the page only with its Drop Off switch on, off as on iOS (`CardMailBridgeTest`, `IdInboxTest`) |
+| b19/till: NostrInbox's seen list let go oldest first | `IdInbox.kt`, `NostrInbox.kt` | ported (`NostrInboxTest`) |
+| b19/till: one inbox for forty cashier codes, stable fillers, `Remembered`, the event budget, `onPaymentTo` | none | not ported: the till's four actions are LATER on Android |
+| b19/store: LEAVE IT THERE, the leftovers check with mints, Build 26's rows, an on-chain address made on a trip back brought in as a round | none | not ported: Android brings the old store in whole and never stops on leftovers (the keeper, 2026-11-12) |
+| b19/store: the hint beside the file written again where an earlier write did not land | `NativeStore.writeHint`, `StoreLaunch` (native only) | ported (`StoreNativeOnlyTest`) |
+| b19/ecash-id: the two refusals say "Ecash ID" | `SeedActions.NOT_LOCKED`, `NOT_A_PAYMENT` | ported (`CashuIDTest` reads the page's rule) |
+
 ## Decisions still open for the architect
 
 1. **Per-job Tor circuits from OkHttp.** iOS passes the circuit label as the
@@ -356,7 +373,7 @@ closed on Android by construction, not by a later fix:
    is the JS core's, and it is **already fixed at 5581c96** (and still at 8df0bb1): `payLnurl`
    refuses an invoice whose amount is not exactly the one asked, to the
    millisat, and one whose description hash does not match the metadata
-   (`Web/foxy-wallet.js:37328-37353`; iOS REVIEW.md row 64, `tests/run.js`).
+   (`Web/foxy-wallet.js:41687-41712`; iOS REVIEW.md row 64, `tests/run.js`).
    Android ships that code byte for byte (`tools/verify-core.sh`).
 3. **A failed Tor check left traffic flowing.** Android: there is no page-side
    switch to forget; `Route.available` is false unless Tor is running or the
@@ -365,8 +382,8 @@ closed on Android by construction, not by a later fix:
    falls back to direct. Conformance proves the page asks for nothing that
    needs a route while Tor is connecting or failed (`flows-p1-p2.test.js`).
 4. **Background pollers and the NUT-17 socket were not gated.** At 5581c96 (and 8df0bb1) the
-   page opens no socket (`Web/foxy-wallet.js:35301`) and its sweeps check
-   `routeOpen()` first (`Web/foxy-wallet.js:35608`); and native refuses every
+   page opens no socket (`Web/foxy-wallet.js:39656`) and its sweeps check
+   `routeOpen()` first (`Web/foxy-wallet.js:39963`); and native refuses every
    request without a route, shuts the door while the app is put away, and runs
    no background job. Android adds no `WorkManager`, alarm or foreground service.
 5. **Native price, chart and Tor-check requests had no tunnel precondition.**

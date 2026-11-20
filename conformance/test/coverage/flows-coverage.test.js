@@ -27,6 +27,7 @@ const NOT_EXERCISED = {
   counterReserveAt: 'a recovery path (reserving a range the mint said was already signed); checked statically',
   p2pkPubkeys: 'scanning for the index a token in hand is locked to; checked statically',
   counterAdvance: 'a restore lifting a counter; checked statically',
+  cardMailLook: 'a card\'s boxes (b18/delivery): asked only with the page\'s Drop Off switch (CARD_DELIVERY) on, off as Foxy ships; CardMailBridgeTest holds the Kotlin',
 };
 
 test('coverage: every action in the contract was posted by a flow, or is accounted for', (t) => {

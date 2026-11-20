@@ -146,7 +146,8 @@ class CardOwnerLimitsTest {
         assertFalse("only a rate's own form", CardOwner.signsUnasked(request(v(u32(1), u32(2))), seen))
         assertFalse("the sixteen bytes of a card before 2.3 are no limit at all", CardOwner.Label.SET_LIMIT.accepts(ByteArray(16)))
         val setUp = CardOwner.Seen(unowned = true)
-        assertTrue("a card being set up", CardOwner.signsUnasked(request(v(u32(0), u32(500), u32(100))), setUp))
+        assertFalse("a card that says it has no owner is not taken at its word: its first numbers go on under its PIN (iOS 1a7de815)",
+            CardOwner.signsUnasked(request(v(u32(0), u32(500), u32(100))), setUp))
         for (label in listOf(CardOwner.Label.CHANGE_PIN, CardOwner.Label.RESET, CardOwner.Label.SET_OWNER)) {
             assertFalse(label.raw, CardOwner.signsUnasked(request(if (label == CardOwner.Label.CHANGE_PIN) "1234".toByteArray() else ByteArray(0), label = label), setUp))
         }
@@ -292,7 +293,7 @@ class CardOwnerLimitsTest {
         seen.unit = 0x01
         assertTrue(CardOwner.rateNear(0xFFFF_FFFFL, 0xFFFF_FFFFL))
         assertFalse("no overflow", CardOwner.rateNear(0xFFFF_FFFFL, 1))
-        assertTrue("a card being set up here is given its first limits and rate",
+        assertFalse("a card that says it has no owner is given no limits or rate with nobody asked (iOS 1a7de815)",
             CardOwner.signsUnasked(request(v(u32(9), u32(9), u32(9), seven, u32(0xFFFF_FFFFL))), CardOwner.Seen(unowned = true)))
         // read from the card's own answer, to its owner's grant
         val info = ByteArray(51)
@@ -529,6 +530,8 @@ class CardOwnerLimitsTest {
         val alone = q(mapOf("label" to "set-limit", "lift" to true, "card" to cardHex))
         assertFalse(alone.askOwner)
         assertTrue(alone.message, alone.message.contains("lifted for this withdrawal") && alone.message.contains("put back"))
+        assertEquals("the lift alone is said once (iOS 1a7de815): ${alone.message}", 2, alone.message.split("lifted").size)
+        assertFalse(alone.message, alone.message.contains(CardOwner.LIFT_WORDS))
         val reset = q(mapOf("label" to "reset", "value" to "", "lift" to true))
         assertTrue(reset.message, reset.askOwner && reset.message.endsWith(CardOwner.LIFT_WORDS))
         assertFalse(q(mapOf("label" to "reset", "value" to "")).message.contains(CardOwner.LIFT_WORDS))

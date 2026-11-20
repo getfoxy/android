@@ -95,7 +95,7 @@ class CashuIdBridgeTest {
         send(TestSupport.write(mapOf("action" to "cashuIdSignUnblinded", "id" to "u", "secrets" to listOf(bare))))
         assertEquals(1, ((Json.parse(reply("u").second!!) as Map<String, Any?>)["sigs"] as List<*>).size)
         send(TestSupport.write(mapOf("action" to "cashuIdSignUnblinded", "id" to "v", "secrets" to listOf(secret))))
-        assertEquals(Triple("v", null, "That ecash is not locked to this Cashu ID."), reply("v"))
+        assertEquals(Triple("v", null, "That ecash is not locked to this Ecash ID."), reply("v"))
         seed = null
         send("""{"action":"cashuIdPublic","id":"n"}""")
         assertEquals(Triple("n", null, "no seed"), reply("n"))

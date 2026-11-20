@@ -153,9 +153,9 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
             return String(d, Charsets.US_ASCII).trim().toIntOrNull()
         }
 
-        fun writeHint(folder: File, reached: Int) {
-            try { AtomicWrite.write(File(folder, HINT_NAME), reached.toString().toByteArray(Charsets.US_ASCII)) } catch (_: IOException) {}
-        }
+        /** Whether it was written. A launch whose file is past the hint writes it again (StoreLaunch, iOS b19/store ca95ad46). */
+        fun writeHint(folder: File, reached: Int): Boolean =
+            try { AtomicWrite.write(File(folder, HINT_NAME), reached.toString().toByteArray(Charsets.US_ASCII)); true } catch (_: IOException) { false }
 
         // a bad file, set aside
 

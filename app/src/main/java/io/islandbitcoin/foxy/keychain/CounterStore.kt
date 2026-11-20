@@ -39,6 +39,8 @@ class CounterStore(
     companion object {
         const val FILE_NAME = "foxy-counters.json"
         const val P2PK_FILE_NAME = "foxy-p2pk.json"
+        /** Per slot, how far typed words were read when they were adopted ([raiseReach]; iOS b19/money 78f609a6). */
+        const val REACH_FILE_NAME = "foxy-reach.json"
         const val IMPORTED_FLAG = "foxy.counters.imported"
         const val LARGEST_NEXT: Long = 1L shl 53
 
@@ -81,12 +83,92 @@ class CounterStore(
 
     val file: File get() = File(directory, FILE_NAME)
     val p2pkFile: File get() = File(directory, P2PK_FILE_NAME)
+    val reachFile: File get() = File(directory, REACH_FILE_NAME)
 
     private val lock = Any()
     private var counters: Map<String, Long>? = null
     private val served = HashMap<String, Long>()
     private var p2pkStored: Long? = null
     private var p2pkServedEnd: Long = 0
+    /** `foxy-reach.json` as last read or written; null until first read. */
+    private var reachStored: Map<String, Long>? = null
+
+    /** How a file is deleted ([dropReach], [discard]); the tests make it fail. True when it is gone. */
+    @Volatile internal var removeFile: (File) -> Boolean = { it.delete() }
+
+    // MARK: How far a restore read (iOS CounterStore.swift, review W2, 2026-11-19)
+
+    /**
+     * Per slot ([CounterRules.slot]), the end of what a restore from typed words was served when they were adopted.
+     * The saved seed may be restored that far and [RestoreWindow.BEYOND] past it: reading only, the counter does not
+     * move with it. A mint that signs nothing it can prove keeps the counter 900 past the last proved signature (the
+     * page's rule), and money it signed past that was found only after a refused receive; now RESTORE finds it. Those
+     * secrets were already handed out by the restore, so nothing new is exposed. A file of its own, emptied when the
+     * seed changes. Not money: an unreadable file widens nothing.
+     */
+    fun reach(keysetId: String): Long {
+        val slot = CounterRules.slot(keysetId) ?: return 0
+        return synchronized(lock) { loadReach()[slot] ?: 0 }
+    }
+
+    fun reachAll(): Map<String, Long> = synchronized(lock) { loadReach() }
+
+    /** Raised to `ends` (by keyset id), never lowered; at most [CounterRules.MOST_KEYSETS] slots. A write that fails is logged. */
+    fun raiseReach(ends: Map<String, Long>) = synchronized(lock) {
+        val r = HashMap(loadReach())
+        val before = HashMap(r)
+        for ((id, end) in ends.toSortedMap()) {
+            val slot = CounterRules.slot(id) ?: continue
+            val version = NUT13.keysetVersion(id) ?: continue
+            if (end <= 0) continue
+            if (r[slot] == null && r.size >= CounterRules.MOST_KEYSETS) continue
+            r[slot] = maxOf(r[slot] ?: 0, CounterRules.capped(end, version))
+        }
+        if (r == before) return@synchronized
+        try {
+            AtomicWrite.write(reachFile, Json.write(r).toByteArray(Charsets.UTF_8))
+            reachStored = r
+        } catch (e: IOException) {
+            Log.line("[foxy] counters: how far the restore read was not saved (${e.message})")
+        }
+    }
+
+    /** Lock held. */
+    private fun loadReach(): Map<String, Long> {
+        reachStored?.let { return it }
+        val out = HashMap<String, Long>()
+        val obj = try {
+            if (reachFile.exists()) Json.parse(String(reachFile.readBytes(), Charsets.UTF_8)) as? Map<*, *> else null
+        } catch (e: IOException) {
+            null
+        } catch (e: Json.Malformed) {
+            null
+        }
+        if (obj != null) {
+            for ((slot, value) in obj) {
+                val n = wholeNumber(value, LARGEST_NEXT) ?: continue
+                out[slot as String] = n
+            }
+        }
+        reachStored = out
+        return out
+    }
+
+    /**
+     * Lock held. The reach is the seed's that is going. A file that cannot be deleted is written empty instead: left as
+     * it was, the next launch read the old seed's reach for the new seed (review X2).
+     */
+    private fun dropReach() {
+        reachStored = emptyMap()
+        if (!reachFile.exists()) return
+        if (removeFile(reachFile) && !reachFile.exists()) return
+        Log.line("[foxy] counters: how far the old seed was read could not be deleted; emptied instead")
+        try {
+            AtomicWrite.write(reachFile, "{}".toByteArray(Charsets.UTF_8))
+        } catch (e: IOException) {
+            Log.line("[foxy] counters: how far the old seed was read could not be emptied either (${e.message})")
+        }
+    }
 
     fun snapshot(): Map<String, Long> = synchronized(lock) { load() }
 
@@ -207,6 +289,7 @@ class CounterStore(
         val hasCounters = file.exists()
         val hasIndex = p2pkFile.exists()
         p2pkServedEnd = 0
+        dropReach()
         if (!hasCounters && !hasIndex) {
             counters = emptyMap()
             p2pkStored = 0
@@ -243,6 +326,24 @@ class CounterStore(
             p2pkStored = 0
         }
         moved
+    }
+
+    /**
+     * The files deleted, when they could not be set aside, and the store empty: true when neither is left
+     * (CounterStore.discard). For a seed already replaced, whose old counters must not count on under the new one.
+     * Kept, they put the new seed's next ecash at the old seed's high counters, past where any restore from the new
+     * words looks; gone, a restore scans from zero and finds it.
+     */
+    fun discard(): Boolean = synchronized(lock) {
+        for (f in listOf(file, p2pkFile)) {
+            if (f.exists() && !removeFile(f)) Log.line("[foxy] ${f.name}: could not be deleted either")
+        }
+        p2pkServedEnd = 0
+        dropReach()
+        val gone = !file.exists() && !p2pkFile.exists()
+        counters = if (gone) emptyMap() else null
+        p2pkStored = if (gone) 0 else null
+        gone
     }
 
     // MARK: The file (lock held)

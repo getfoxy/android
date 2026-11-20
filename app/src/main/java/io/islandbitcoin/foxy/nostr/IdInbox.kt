@@ -59,7 +59,7 @@ class IdInbox private constructor(
         /** How many stored wraps one page asks a relay for. */
         const val LIMIT = 500
 
-        /** How many opened wraps are remembered before the set is emptied. */
+        /** How many opened wraps are remembered; past it the oldest is let go, one at a time. */
         private const val SEEN_CAP = 4096
 
         /** How long the one relay has to end its next REQ, or send the next wrap, before it is let go. */
@@ -131,7 +131,7 @@ class IdInbox private constructor(
                         }
                         keys.shuffle(java.security.SecureRandom())
                     }
-                    made.add(Ask(newSubscription(), keys, one.since))
+                    made.add(Ask(newSubscription(), keys, one.since, one.until))
                 }
             } catch (e: NostrCrypto.Failure) {
                 held.values.forEach { Bytes.wipe(it) }
@@ -141,11 +141,14 @@ class IdInbox private constructor(
         }
     }
 
-    /** What [make] is handed for one REQ: the real keys' secrets, its `since`, and whose each secret is (an Ecash ID's index). */
-    class Wanted(val secrets: List<ByteArray>, val since: Long, val whose: List<Int> = emptyList())
+    /**
+     * What [make] is handed for one REQ: the real keys' secrets, its `since`, whose each secret is (an Ecash ID's
+     * index), and its `until` where given (a card box's look that reads past a flood of newer wraps, iOS b18/delivery).
+     */
+    class Wanted(val secrets: List<ByteArray>, val since: Long, val whose: List<Int> = emptyList(), val until: Long? = null)
 
-    /** One REQ: its subscription, the keys it names in the order sent, and how far back it reaches. */
-    class Ask(val subscription: String, val pubkeys: List<ByteArray>, val since: Long)
+    /** One REQ: its subscription, the keys it names in the order sent, how far back it reaches, and the newest second it asks for. */
+    class Ask(val subscription: String, val pubkeys: List<ByteArray>, val since: Long, val until: Long? = null)
 
     /** A delivery and the index of the ID whose key its wrap opened with, in place of `onPayment`. */
     var onPaymentFrom: ((body: String, index: Int) -> Unit)? = null
@@ -158,6 +161,47 @@ class IdInbox private constructor(
 
     private var closed = false
     private val seen = HashSet<String>()
+
+    /**
+     * [seen] in the order it was filled, so a full one lets its oldest go rather than all at once: under a flood of
+     * wraps it was emptied, and every relay's copy of a payment was handed on again (iOS NostrInbox.swift `seenOrder`,
+     * review 2 of b19/till, round 2, C1).
+     */
+    private val seenOrder = ArrayDeque<String>()
+
+    /**
+     * For a one-relay inbox: how many relays must answer every REQ to its end before `open` answers true (a card box's
+     * look that lets go of a Drop Off ID held after a restore asks two: one relay may have lost what the other kept).
+     * Each is asked in turn, as the next is when one fails. Set before `open`.
+     */
+    var relaysWanted = 1
+
+    /** How many relays have answered every REQ to its end so far. */
+    var relaysEnded = 0
+        private set
+
+    /** The REQs a relay cut short (a full last page with more before it, [pageEnded]), by the relay's place and the REQ's. */
+    private val cutBy = HashMap<Int, HashMap<Int, Long>>()
+
+    /** The relays that answered every REQ to its end, by place: only their cuts count. */
+    private val endedPlaces = HashSet<Int>()
+
+    /**
+     * The REQs cut short by a relay that is counted, each with the oldest second its last full page reached (the newest
+     * of them across counted relays): a look asks again `until` just before it to read past what filled the pages.
+     */
+    val cutOldest: Map<Int, Long>
+        get() {
+            val all = HashMap<Int, Long>()
+            for (place in endedPlaces) for ((ask, oldest) in cutBy[place] ?: emptyMap<Int, Long>()) all[ask] = maxOf(all[ask] ?: Long.MIN_VALUE, oldest)
+            return all
+        }
+
+    /** The REQs cut short by a counted relay, in order. */
+    val cutAsks: List<Int> get() = cutOldest.keys.sorted()
+
+    /** Whether what came back was cut short at any counted relay. */
+    val cutShort: Boolean get() = cutAsks.isNotEmpty()
 
     /** The sockets, by the relay's place in this listen's list. */
     private val sockets = HashMap<Int, RelaySocket>()
@@ -177,7 +221,8 @@ class IdInbox private constructor(
     /** Which deadline is the live one: an older one that fires does nothing. */
     private var deadline = 0
 
-    private class Paging(var count: Int = 0, var oldest: Long = Long.MAX_VALUE, var until: Long? = null, var asked: Int = 1)
+    /** `newest`: the newest `created_at` in the page being read: where it is the oldest too, the whole page sat in one second. */
+    private class Paging(var count: Int = 0, var oldest: Long = Long.MAX_VALUE, var newest: Long = Long.MIN_VALUE, var until: Long? = null, var asked: Int = 1)
 
     private val paging = HashMap<Pair<Int, Int>, Paging>()
 
@@ -224,7 +269,8 @@ class IdInbox private constructor(
             Log.line("[foxy] $label: no relay left to ask")
             val waiting = answer
             answer = null
-            waiting?.invoke(false)
+            // (a look that wanted more relays than would answer: true where one did, and `relaysEnded` says how many)
+            waiting?.invoke(relaysEnded > 0)
             return
         }
         val place = tried
@@ -302,7 +348,7 @@ class IdInbox private constructor(
         for (i in asks.indices) paging[place to i] = Paging()
         val first = minOf(asks.size, mostOpen)
         sentAsks[place] = first
-        for (i in 0 until first) made.send(ask(asks[i].subscription, asks[i].pubkeys, asks[i].since, null, LIMIT))
+        for (i in 0 until first) made.send(ask(asks[i].subscription, asks[i].pubkeys, asks[i].since, asks[i].until, LIMIT))
     }
 
     /** Let go of one relay's socket for the rest of this listen. */
@@ -347,12 +393,17 @@ class IdInbox private constructor(
         val p = paging[relay to index] ?: return false
         val full = p.count >= LIMIT
         val oldest = p.oldest
+        val newest = p.newest
         val since = asks[index].since
         p.count = 0
         p.oldest = Long.MAX_VALUE
+        p.newest = Long.MIN_VALUE
+        // (a full page, older wraps before it, and no page left to ask: the answer is cut short, and the look says so)
+        if (full && p.asked >= pages && oldest != Long.MAX_VALUE && oldest > since) cutBy.getOrPut(relay) { HashMap() }[index] = oldest
         if (!full || p.asked >= pages || oldest == Long.MAX_VALUE || oldest <= since) return false
-        // a page whose wraps all sat in one second is asked past it, or the same page comes back for ever
-        val until = if (p.until?.let { oldest >= it } == true) oldest - 1 else oldest
+        /* a page whose wraps all sat in one second, the first page's too, is asked past that second: asked again `until` it,
+         * the same page would come back, as a relay can be asked no finer than a second (iOS b18/delivery 85017621) */
+        val until = if (p.until?.let { oldest >= it } == true || newest == oldest) oldest - 1 else oldest
         if (until <= since) return false
         p.until = until
         p.asked++
@@ -367,7 +418,7 @@ class IdInbox private constructor(
         sentAsks[relay] = sent + 1
         val next = asks[sent]
         send(relay, "[\"CLOSE\",\"${asks[after].subscription}\"]")
-        send(relay, ask(next.subscription, next.pubkeys, next.since, null, LIMIT))
+        send(relay, ask(next.subscription, next.pubkeys, next.since, next.until, LIMIT))
     }
 
     /**
@@ -407,6 +458,16 @@ class IdInbox private constructor(
                 sendNextAsk(index, relay)
                 if (finished[relay]?.size != asks.size) return
                 if (oneRelay) {
+                    relaysEnded++
+                    endedPlaces.add(relay)
+                    // (more relays wanted, and one left to ask: this one is let go and the next asked the same)
+                    val socket = sockets[relay]
+                    if (answer != null && relaysEnded < relaysWanted && tried < order.size && socket != null) {
+                        deadline++
+                        drop(socket, relay)
+                        tryNextRelay()
+                        return
+                    }
                     onEnded?.let {
                         onEnded = null
                         it()
@@ -418,6 +479,7 @@ class IdInbox private constructor(
                     }
                 } else {
                     endedAll = true
+                    endedPlaces.add(relay)
                     settled.add(relay)
                     endedCheck()
                 }
@@ -439,6 +501,7 @@ class IdInbox private constructor(
             val p = paging.getOrPut(relay to index) { Paging() }
             p.count++
             p.oldest = minOf(p.oldest, wrap.createdAt)
+            p.newest = maxOf(p.newest, wrap.createdAt)
         }
         /* Every relay sends the same wrap: one that has opened is not opened again. An id
          * is remembered only once its wrap has opened and checked out, so a relay sending
@@ -448,8 +511,9 @@ class IdInbox private constructor(
         val named = wrap.tags.firstOrNull { it.size >= 2 && it[0] == "p" }?.get(1)?.lowercase()
         val secret = named?.let { secrets[it] } ?: secrets.values.singleOrNull() ?: return
         val rumor = NostrEvent.unwrap(wrap, secret) ?: return
-        if (seen.size >= SEEN_CAP) seen.clear()
         seen.add(wrap.id)
+        seenOrder.addLast(wrap.id)
+        if (seenOrder.size > SEEN_CAP) seen.remove(seenOrder.removeFirst())
         Log.line("[foxy] $label: a payment arrived")
         val from = onPaymentFrom
         val who = named?.let { whose[it] }
@@ -471,6 +535,7 @@ class IdInbox private constructor(
         onPaymentFrom = null
         deadline++
         seen.clear()
+        seenOrder.clear()
         whose.clear()
         secrets.values.forEach { Bytes.wipe(it) }
         secrets.clear()

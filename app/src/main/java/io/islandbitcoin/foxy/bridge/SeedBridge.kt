@@ -9,6 +9,7 @@ import io.islandbitcoin.foxy.keychain.CardOwnerC
 import io.islandbitcoin.foxy.keychain.CounterRules
 import io.islandbitcoin.foxy.keychain.NUT13
 import io.islandbitcoin.foxy.keychain.P2PK
+import io.islandbitcoin.foxy.keychain.RestoreWindow
 import io.islandbitcoin.foxy.keychain.SeedActions
 import io.islandbitcoin.foxy.keychain.SeedEnvironment
 import io.islandbitcoin.foxy.keychain.SeedCandidates
@@ -245,6 +246,27 @@ class SeedBridge(
                 out[k.first] = maxOf(out[k.first] ?: 0, n)
             }
             return Check.Ok(out)
+        }
+
+        /** The most ids seedAdopt's `counters` (or `reach`) may name before anything is merged (iOS b19/money, review N8). */
+        const val MOST_ADOPT_COUNTERS_READ = 4096
+
+        /**
+         * seedAdopt's {counters: {id: n}} (NativeSeedBridge.swift `seedAdoptCountersCheck`): an object of at most
+         * [MOST_ADOPT_COUNTERS_READ] entries, every id a 00 or 01 hex keyset id and every value a safe integer, or it is
+         * refused; then one per slot and the [CounterRules.MOST_KEYSETS] highest ([RestoreWindow.countersBySlot]), so more
+         * ids than that never refuse the adoption. `reach` is checked the same way, handed in under `counters`.
+         */
+        fun seedAdoptCountersCheck(body: Map<String, Any?>): Check<Map<String, Long>> {
+            val given = body["counters"] as? Map<*, *> ?: return Check.Refuse("bad request")
+            if (given.size > MOST_ADOPT_COUNTERS_READ) return Check.Refuse("bad request")
+            val out = HashMap<String, Long>()
+            for ((id, value) in given) {
+                val k = keyset(id) ?: return Check.Refuse("bad request")
+                val n = counterValue(value) ?: return Check.Refuse("bad request")
+                out[k.first] = maxOf(out[k.first] ?: 0, n)
+            }
+            return Check.Ok(RestoreWindow.countersBySlot(out, CounterRules.MOST_KEYSETS))
         }
 
         /**
@@ -727,11 +749,28 @@ class SeedBridge(
             is Check.Ok -> c.value
         }
         if (candidate !in environment().candidates) return resolve(id, null, "unknown candidate")
+        /* The counters the page's scans proved, where it sends them: what the phone raises to (review R6). A key that is
+         * there with anything but an object (null included, as WebKit's NSNull is there) is refused, as on iOS. */
+        var counters: Map<String, Long>? = null
+        if (body.containsKey("counters")) {
+            when (val c = seedAdoptCountersCheck(body)) {
+                is Check.Refuse -> return resolve(id, null, c.why)
+                is Check.Ok -> counters = c.value
+            }
+        }
+        // how far the page's walks proved each keyset is the mint's own: what the reach is raised to (review X1)
+        var reach: Map<String, Long>? = null
+        if (body.containsKey("reach")) {
+            when (val r = seedAdoptCountersCheck(mapOf("counters" to body["reach"]))) {
+                is Check.Refuse -> return resolve(id, null, r.why)
+                is Check.Ok -> reach = r.value
+            }
+        }
         if (!beginSeedChange(id)) return
         executor.execute {
             val reply = guarded {
                 val env = environment()
-                SeedActions.adopt(candidate, env) {
+                SeedActions.adopt(candidate, env, counters, reach) {
                     val asked = Prompt(REPLACE_TITLE, noPasscodeNote(REPLACE_MESSAGE, "replaced", env.passcodeSet()), "Cancel", "Replace", destructive = true)
                     // a yes a pasted lure led someone to is not enough: the device owner, asked by Android (M8)
                     confirmAndWait(asked) && (host?.deviceOwnerApproves(REPLACE_REASON) ?: false)

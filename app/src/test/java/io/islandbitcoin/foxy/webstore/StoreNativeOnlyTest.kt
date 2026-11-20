@@ -126,6 +126,25 @@ class StoreNativeOnlyTest {
         assertEquals(3, l2.mode)
     }
 
+    /** The hint beside the file is written with no retry: a launch over the wallet's file finds it behind and writes it again (iOS b19/store ca95ad46). */
+    @Test
+    fun aHintThatDidNotLandIsWrittenAgainAtTheNextLaunch() {
+        val old = wallet()
+        launch(old)
+        assertEquals(3, NativeStore.readHint(folder))
+        File(folder, NativeStore.HINT_NAME).delete()
+        current?.closeForSession()
+        current = null
+        StoreLaunch.settleOpens()
+        assertEquals(null, NativeStore.readHint(folder))
+        val (_, o) = launch(old)
+        assertTrue(o is StoreLaunch.Outcome.Load)
+        assertEquals("written again", 3, NativeStore.readHint(folder))
+        File(folder, NativeStore.HINT_NAME).writeText("2")
+        launch(old)
+        assertEquals("and raised where it says less", 3, NativeStore.readHint(folder))
+    }
+
     @Test
     fun anOldStoreWrittenAfterTheBringInStopsTheLaunch() {
         val old = wallet()

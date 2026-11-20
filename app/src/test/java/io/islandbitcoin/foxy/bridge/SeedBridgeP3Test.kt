@@ -237,6 +237,57 @@ class SeedBridgeP3Test {
         assertTrue("the alert says who the danger is", SeedBridge.REPLACE_MESSAGE.contains("Whoever gave you these words"))
     }
 
+    /**
+     * The R6 hole (red team 2026-11-19, SeedBridge seedAdopt ignored `counters`): the page's proved counters and reach
+     * reach SeedActions.adopt, checked as NativeSeedBridge.swift `seedAdoptCountersCheck` checks them, before anything
+     * is asked or changed (iOS b19/money).
+     */
+    @Test
+    fun adoptTakesThePagesCountersAndReachAndRefusesBadOnes() {
+        assertNull(vault.write(TestSupport.SAVED))
+        host.enterWordsAnswer = TestSupport.SAVED
+        send("""{"action":"seedEnter","id":"typed"}""")
+        val id = json("typed")["candidate"] as String
+        host.evaluated.clear()
+        val a0 = TestSupport.ALIASES[0]
+        for (start in 0 until 20_000L step 1_000) {
+            send("""{"action":"restoreSecrets","id":"r$start","keysetId":"$a0","start":$start,"count":1000,"candidate":"$id"}""")
+        }
+        val bad = listOf(
+            ""","counters":null""", ""","counters":[]""", ""","counters":{"zz":1}""", ""","counters":{"$a0":-1}""",
+            ""","counters":{"$a0":1.5}""", ""","counters":{"$a0":"1"}""", ""","counters":{"$a0":9007199254740992}""",
+            ""","counters":{"$a0":true}""", ""","reach":null""", ""","reach":{"$a0":-3}""", ""","counters":{},"reach":7""",
+        )
+        for ((n, extra) in bad.withIndex()) {
+            send("""{"action":"seedAdopt","id":"b$n","candidate":"$id"$extra}""")
+            assertEquals(extra, Triple("b$n", null, "bad request"), reply("b$n"))
+        }
+        val many = (0 until 4097).joinToString(",") { "\"01${"%064x".format(it)}\":1" }
+        send("""{"action":"seedAdopt","id":"m","candidate":"$id","counters":{$many}}""")
+        assertEquals("more than 4,096 ids read: refused", Triple("m", null, "bad request"), reply("m"))
+        assertTrue("nothing was asked", host.prompts.isEmpty())
+        assertEquals("and nothing moved", 0L, env.counters.next(a0))
+
+        // 301 ids, one slot each: the 256 highest kept, the page's 37 among them, nothing refused (review N8)
+        val fine = (0 until 300).joinToString(",") { "\"01${"%064x".format(it)}\":1" }
+        send("""{"action":"seedAdopt","id":"ok","candidate":"$id","counters":{"$a0":37,$fine},"reach":{"$a0":20000}}""")
+        assertEquals(mapOf("adopted" to false, "same" to true), json("ok"))
+        assertEquals("the page's proved counter, not 19,000", 37L, env.counters.next(a0))
+        assertEquals("the reach, as far as the words were read", 20_000L, env.counters.reach(a0))
+    }
+
+    @Test
+    fun theCountersCheckMergesBySlotAndKeepsTheHighest() {
+        val a = TestSupport.ALIASES
+        val ok = SeedBridge.seedAdoptCountersCheck(mapOf("counters" to mapOf(a[0] to 5.0, a[1] to 9.0, TestSupport.V01 to 3.0)))
+        assertEquals(SeedBridge.Check.Ok(mapOf(a[1] to 9L, TestSupport.V01 to 3L)), ok)
+        assertEquals(4096, SeedBridge.MOST_ADOPT_COUNTERS_READ)
+        val many = (0 until 4096).associate { "01" + "%064x".format(it) to (it + 1).toDouble() }
+        val capped = SeedBridge.seedAdoptCountersCheck(mapOf("counters" to many)) as SeedBridge.Check.Ok
+        assertEquals("4,096 read, the 256 highest kept", 256, capped.value.size)
+        assertEquals(3841L, capped.value.values.minOrNull())
+    }
+
     @Test
     fun adoptChecksItsCandidateFirst() {
         for ((n, bad) in listOf("\"\"", "7", "true", "\"${"f".repeat(65)}\"").withIndex()) {

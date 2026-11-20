@@ -123,7 +123,7 @@ function makeGate(now) {
   };
   const unasked = (m, value) => {
     if (m.label === 'set-limit') {
-      if (g.seen.unowned && !g.seen.setUpBefore) return true;
+      // (never on the card's own "no owner": NUT13.swift `signsUnasked`, iOS 1a7de815, red team 2026-11-19)
       return rateOf(value) !== null && rateKept(value) && rateAgreed(m.key, value) && settingsKept(value) && repegged(m.key, value);
     }
     if (m.label === 'refresh') return g.seen.owned && g.seen.key === m.key;

@@ -57,6 +57,11 @@ class SeedEnvironment(
      */
     val seedRefused: ((NUT13.Seed) -> Boolean)? = null,
     val seedChanged: ((NUT13.Seed?) -> Unit)? = null,
+    /**
+     * CounterStore.moveAside, for a seed that has just been replaced (SeedEnvironment.setCountersAside). The tests
+     * stand in one that fails, which is the case `adopt` must survive.
+     */
+    val setCountersAside: (CounterStore) -> Unit = { it.moveAside() },
 )
 
 /** An action's answer to the page: JSON text, or a plain error. Never both. */
@@ -247,8 +252,14 @@ object SeedActions {
         SeedReply.refuse(problem(e))
     }
 
+    /**
+     * counterSnapshot {} → {"counters": {...}, "reach": {slot: end}}: the reach is how far a restore from typed words
+     * read each slot (CounterStore.reach; iOS b19/money 78f609a6).
+     */
     fun counterSnapshot(env: SeedEnvironment): SeedReply = try {
-        SeedReply.answer(countersReply(env.counters.snapshot()))
+        val counters = env.counters.snapshot()
+        val reach = env.counters.reachAll()
+        SeedReply.answer(json(mapOf("counters" to counters, "reach" to reach)))
     } catch (e: Exception) {
         SeedReply.refuse(problem(e))
     }
@@ -299,7 +310,8 @@ object SeedActions {
             val seed = if (request.candidate != null) {
                 env.candidates.serve(request.candidate, range.keysetId, range.start, range.count)
             } else {
-                val next = env.counters.next(range.keysetId)
+                // as far as the counter, or as far as an adopted restore already read (CounterStore.reach)
+                val next = maxOf(env.counters.next(range.keysetId), env.counters.reach(range.keysetId))
                 if (!RestoreWindow.savedSeedAllowed(range.start, range.count, next)) throw Refusal("outside the restore window")
                 readSavedSeed(env)
             }
@@ -454,8 +466,8 @@ object SeedActions {
     // MARK: The Ecash ID (CashuID, NativeSeedBridge.swift's ID actions)
 
     /** What the page is told when a secret is not locked to this ID's blinding (iOS's words). */
-    const val NOT_LOCKED = "That ecash is not locked to this Cashu ID."
-    const val NOT_A_PAYMENT = "That is not a payment to this Cashu ID."
+    const val NOT_LOCKED = "That ecash is not locked to this Ecash ID."
+    const val NOT_A_PAYMENT = "That is not a payment to this Ecash ID."
 
     /** cashuIdSign's request, checked (SeedBridge.cashuIdSignCheck): the pieces, and which ID they were paid to. */
     class CashuIdSignRequest(val pieces: List<CashuID.Piece>, val index: Long = 0)
@@ -570,15 +582,30 @@ object SeedActions {
      * typed words were served for its keyset (review M2): the end of the last
      * batch of a scan that held a signature. The candidate is kept, so scans
      * still running with it can finish (M6).
+     *
+     * `counters`, where the page sends them: the counters its scans proved, which are raised to instead, each no
+     * further than its keyset was served ([RestoreWindow.adoptedCounters] with `proved`, iOS b19/money, review R6).
+     *
+     * `reach`, where the page sends it: how far its walks proved each keyset is the mint's own. Only that raises the
+     * reach ([CounterStore.raiseReach]), each no further than its slot was served: a mint's made-up answers pushed the
+     * served end to 20,000, and the saved seed then handed out secrets that far (review X1).
      */
-    fun adopt(candidate: String, env: SeedEnvironment, confirmReplace: () -> Boolean): SeedReply {
+    fun adopt(
+        candidate: String,
+        env: SeedEnvironment,
+        counters: Map<String, Long>? = null,
+        reach: Map<String, Long>? = null,
+        confirmReplace: () -> Boolean,
+    ): SeedReply {
         val words = env.candidates.phrase(candidate) ?: return SeedReply.refuse("unknown candidate")
         val typed = try {
             env.candidates.seed(candidate)
         } catch (e: SeedCandidates.Failure) {
             return SeedReply.refuse("unknown candidate")
         }
-        val served = RestoreWindow.adoptedCounters(env.candidates.servedEnds(candidate))
+        val ends = env.candidates.servedEnds(candidate)
+        val reachTo = RestoreWindow.adoptedCounters(ends, reach ?: emptyMap())
+        val served = if (counters != null) RestoreWindow.adoptedCounters(ends, counters) else RestoreWindow.adoptedCounters(ends)
         when (val saved = env.savedSeed()) {
             SeedVault.SecretsSeed.Failed -> return SeedReply.refuse("the seed could not be read")
             is SeedVault.SecretsSeed.Found -> if (saved.seed.sameBytes(typed)) {
@@ -587,6 +614,7 @@ object SeedActions {
                 } catch (e: Exception) {
                     return SeedReply.refuse(problem(e))
                 }
+                env.counters.raiseReach(reachTo)
                 return SeedReply.answer(json(mapOf("adopted" to false, "same" to true)))
             }
             SeedVault.SecretsSeed.Absent -> {}
@@ -602,17 +630,31 @@ object SeedActions {
         if (written != null) return SeedReply.refuse(written)
         env.seedChanged?.invoke(typed)
         env.closeMigrationWindow("typed words were adopted")
+        /* The old seed's counters must not count on under the new one. Set aside is how they go; when that fails they
+         * are deleted instead, counter file and lock-key index both (SeedActions.swift `adopt`). Left where they were,
+         * the new seed's next ecash took the old seed's high counters, and a restore from the new words, which scans from
+         * zero, never reached them. Only when they can be neither set aside nor deleted is this refused, and then
+         * nothing more is done with them. */
+        var deleted = false
         try {
-            env.counters.moveAside()
+            env.setCountersAside(env.counters)
         } catch (e: Exception) {
-            return SeedReply.refuse("the seed was replaced, but its counters could not be set aside")
+            if (!env.counters.discard()) {
+                Log.line("[foxy] seed: replaced by typed words; the old counters could be neither set aside nor deleted")
+                return SeedReply.refuse("the seed was replaced, but its old counters could be neither set aside nor deleted")
+            }
+            deleted = true
         }
         try {
             env.counters.raise(served)
         } catch (e: Exception) {
             return SeedReply.refuse("the seed was replaced, but its counters could not be raised")
         }
-        Log.line("[foxy] seed: replaced by typed words; the old counters set aside, the new ones raised to what was served")
+        env.counters.raiseReach(reachTo)
+        Log.line(
+            if (deleted) "[foxy] seed: replaced by typed words; the old counters could not be set aside, so they were deleted, and the new ones raised to what was served"
+            else "[foxy] seed: replaced by typed words; the old counters set aside, the new ones raised to what was served"
+        )
         return SeedReply.answer(json(mapOf("adopted" to true)))
     }
 

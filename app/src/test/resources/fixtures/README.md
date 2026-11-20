@@ -11,7 +11,7 @@ the commit in `core/PIN` (and at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806` and
 | `nut13-cross.json` | the bundled cashu-ts's own secrets and blinding factors for random mnemonics, both keyset versions, counters at the edges | `tools/gen-nut13-cross.js` |
 | `card-owner-vectors.json` (sha256 `597b0256…0034923cb22`, copied at `ca41d6c9d25e306dc553a4861b3e0c4d5cd17fc8`) | a Cashu Card's owner key for three seeds and cards (scalar, public key, under "CashuCard/owner"), a signature by it for each of the seven labels, and the reduction mod P-256's n at its edges, all worked out with Node's own crypto | `tools/gen-card-owner-vectors.js` |
 | `animated-qr.json` (sha256 `2e281d15…fe752c9`) | animated QR frames (UR `ur:bytes`, fountain-coded) for six tokens, the fragments 289 mixed frames hold, and two CRC-32s, all made by `@gandlaf21/bc-ur` 1.1.12, the library cashu.me draws its animated codes with | `tests/fixtures/animated-qr-generate.js` |
-| `card-gate-flows.json` (sha256 `6bb796b4…2989e17`, copied at `f54e2b2a23b5cc3dfa1897f05ae2320049a5565b`, branch b19/rate10, recorded under the 10% rule) | the page's own card taps (a Cashu Card of 2.3 since Build 27), step by step: every yes the page asked for (`cardOwnerApprove`), every card session, the card's answers the owner key's rule reads (its key, its limits, its record, the owner's grant) and every owner's signature asked, with whether iOS's rule signs it; fourteen flows (WITHDRAW, RENEW, SWAP, RESET, TRANSFER and the rest, and ATTACKS) | the node suites run with `FOXY_GATE_RECORD` (`tests/flashcard-gate.js`), the rule's model in `tests/harness.js` (`cardGate`) held to the Swift by `FoxyTests/CardGateReplayTests.swift` |
+| `card-gate-flows.json` (sha256 `2f2d26dc…1a621ae2`, copied at `4c4be9c7cac9912e733b59cc722c0ea3d042c2d3`, b19/integrate, recorded under the 10% rule and with no limit signed on a card's "no owner", iOS 1a7de815) | the page's own card taps (a Cashu Card of 2.3 since Build 27), step by step: every yes the page asked for (`cardOwnerApprove`), every card session, the card's answers the owner key's rule reads (its key, its limits, its record, the owner's grant) and every owner's signature asked, with whether iOS's rule signs it; fourteen flows (WITHDRAW, RENEW, SWAP, RESET, TRANSFER and the rest, and ATTACKS) | the node suites run with `FOXY_GATE_RECORD` (`tests/flashcard-gate.js`), the rule's model in `tests/harness.js` (`cardGate`) held to the Swift by `FoxyTests/CardGateReplayTests.swift` |
 | `card-rate-vectors.json` (sha256 `d087fdbe…bfea3`, copied at `f54e2b2a23b5cc3dfa1897f05ae2320049a5565b`, branch b19/rate10) | the card rate rule's cases ("10% everywhere", 2026-11-19, 10% of the price either way): 11,615 set-limits under every mix of what the card said, the yeses, a lift kept, the pegs and the rate agreed, with how the owner key signs each (a lift, unasked, a put-back, a yes, or not at all); six cases of whether a card's own rate is taken as agreed with the pegs this full; twelve of what a SET_LIMIT_PIN and a RESET_CARD answered 9000 may do; and seven yeses refused | `node tests/flashcard-rate-ten.js --record`, from the page's model; replayed by `NUT13Tests` on iOS and `CardRateVectorsTest` here |
 | `nip44.vectors.json` (sha256 `269ed0f6…3ce25040`, copied at `8df0bb19992cceda44d04e947bce211e1415975e`) | the NIP-44 reference vectors (paulmillr/nip44 `nip44.vectors.json`, the file and hash NIP-44 itself names): conversation keys, message keys, padding, encrypt/decrypt and the long messages, valid and invalid | paulmillr/nip44's own file, unchanged (its sha256 is the one NIP-44 names) |
 
@@ -74,6 +74,18 @@ answer each side gave (above 8 KB a frame is pinned by its length and
 SHA-256). `TapVectorsTest` replays all of it byte for byte;
 `tools/tap-vectors/generate.sh <ios-clone> --check` says whether the file is
 still what the iOS code writes.
+
+`money-vectors.json`, written by `tools/money-vectors/generate.sh` from
+getfoxy/iOS's own `Foxy/Keychain/CounterRules.swift`, the `RestoreWindow` enum of
+`SeedCandidates.swift` and NUT13.swift's `keysetVersion` and `derivationIndex`
+at the commit in `core/PIN` (b19/money), unchanged, compiled with a driver of
+Android's (`tools/money-vectors/Vectors.swift`) over one fixed pseudorandom
+stream: 301 cases of the page's counters merged by slot and capped
+(`countersBySlot`), 400 of what seedAdopt raises the counters and the reach to
+(`adoptedCounters`, with and without the page's proved counters) and 1,500 of
+the saved seed's and typed words' restore windows at next = max(counter, reach).
+`MoneyVectorsTest` replays them; `generate.sh <ios-clone> --check` says whether
+the file is still what the iOS code writes.
 
 `native-store.json` (sha256 `1c0142ff…1280507ce`) comes from the iOS tree with
 the native store work (`tests/fixtures/native-store.json`, not yet at a commit

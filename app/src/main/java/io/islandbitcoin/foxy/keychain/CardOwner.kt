@@ -421,8 +421,9 @@ object CardOwner {
         /** A record signed in this tap against a move kept for this card: the move is done with when the card answers 9000 to it. */
         var moveSigned: ByteArray? = null,
         /**
-         * The card's key, when it gave it in this tap, was one this phone had already seen take an owner: such a card is
-         * not set up again under the same key, so its saying it has no owner is not taken (iOS a935dcbb).
+         * The card's key, when it gave it in this tap, was one this phone had already seen take an owner (iOS a935dcbb).
+         * Nothing signs on a card's "no owner" any more ([signsUnasked], iOS 1a7de815), whatever this says: a phone
+         * restored from the words has no such list. It still decides [pegsAtSetUp].
          */
         var setUpBefore: Boolean = false,
         /**
@@ -838,14 +839,16 @@ object CardOwner {
      *    follows the phone's price, and cannot be walked away from that one); a card that said none is not given its
      *    first this way;
      *  - REFRESH, for the card held, which said in this tap that it has an owner: a block header is the time;
-     *  - a limit written in the tap that sets a card up, the card having said in it that it had no owner, and its
-     *    key being one this phone has never seen take an owner ([Seen.setUpBefore]);
      *  - a record at the card's own mint and unit, said in this tap: only its refund key
      *    changes, and that is checked to be this phone's (SeedActions.cardOwnerSign).
      */
     fun signsUnasked(request: SignRequest, seen: Seen, pegs: List<Peg> = emptyList()): Boolean = when (request.label) {
+        /* Never because the card said in this tap that it has no owner (iOS b19/cardapp 1a7de815): that is its own answer,
+         * which nothing proves, and a phone restored from the words has no list of the cards it set up (CardsSetUp is this
+         * device's alone), so a relay of its own card saying "no owner" was signed any limit at all. A card of 2.3 takes
+         * its first numbers under its PIN at its set-up (SET_LIMIT_PIN, before the claim), and a limit the owner key signs
+         * is only ever for a card that has an owner: held to the same rules as every other. */
         Label.SET_LIMIT -> when {
-            seen.unowned && !seen.setUpBefore -> true
             rateOf(request.value) == null || !rateKept(request, seen) || !rateAgreed(request, seen, pegs) ||
                 !settingsKept(request, seen) -> false
             else -> repegged(request, seen, pegs)
@@ -934,6 +937,8 @@ object CardOwner {
     fun question(approval: Approval): Question? {
         val asked = ownQuestion(approval) ?: return null
         if (!approval.lift) return asked
+        // the lift alone says the lift itself, once (iOS b19/cardapp 1a7de815; red team 2026-11-19: it was said twice)
+        if (Label.of(approval.label) == Label.SET_LIMIT && approval.figures == null) return asked
         // the lift, said in the same dialog: what it is for, and that it is put back
         return asked.copy(message = asked.message + " " + LIFT_WORDS)
     }

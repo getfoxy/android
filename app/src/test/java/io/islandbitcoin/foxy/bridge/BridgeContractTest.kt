@@ -111,7 +111,8 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        assertEquals(62, p3.size)
+        assertEquals(63, p3.size)
+        assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
         assertEquals("the Ecash ID's keys are seed actions, its inboxes CashuIdBridge's", FOXY_ID, SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS)
@@ -138,7 +139,7 @@ class BridgeContractTest {
         assertEquals("the delivery bridge's are exactly the onion's and Nostr's", DeliveryBridge.ACTIONS, setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "nostrSend"))
         assertEquals(
             setOf("captured", "seedProtection", "tapPayStart", "pasteStart", "pasteStop", "torRebuild", "httpsPost") + BUILD_26_BUILT_STAGE_3 +
-                FOXY_ID + BUILD_26_LATER + D7A0_LATER + "orbotRefresh" + "orbotAccess",
+                FOXY_ID + BUILD_26_LATER + D7A0_LATER + "orbotRefresh" + "orbotAccess" + "cardMailLook",
             stubs,
         )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)
@@ -226,6 +227,8 @@ class BridgeContractTest {
             // Build 27: a card's c from the words (no card held in this tap: "bad request"), and its secrets kept and read
             "cardOwnerC" to ""","key":"$POINT","n":1""",
             "cardSecretKeep" to ""","key":"$POINT","refundKey":"","c":"${"11".repeat(32)}"""", "cardSecretRead" to ""","key":"$POINT"""",
+            // b18/delivery: a card's boxes, a look with no REQ (the page asks it only with Drop Off on)
+            "cardMailLook" to ""","asks":[]""",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
         // and each again with what the page should not send, which must still be a listed answer
@@ -245,6 +248,7 @@ class BridgeContractTest {
             "cashuIdPublic" to ""","index":-1""", "cashuIdTag" to ""","peer":"04"""", "cashuIdEphemeral" to ""","id":"$POINT","index":1,"locktime":1""",
             "cashuIdSign" to ""","pieces":[]""", "cashuIdSignUnblinded" to ""","secrets":"x"""", "cashuIdInboxOpen" to ""","ids":"x","any":5""",
             "cashuIdCopiesOpen" to ""","since":true""",
+            "cardMailLook" to ""","asks":[{"secrets":["${"11".repeat(32)}"],"since":0}]""",
         )
         for (round in listOf(bodies, wrong)) {
             for ((name, extra) in round) {

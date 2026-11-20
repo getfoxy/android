@@ -80,6 +80,8 @@ class NostrInbox(
     /** The sockets still up: a relay that ended is no longer listening. */
     private var live = 0
     private val seen = HashSet<String>()
+    /** [seen] in the order it was filled: a full one lets its oldest go, never all at once (iOS `seenOrder`, b19/till C1). */
+    private val seenOrder = ArrayDeque<String>()
     private var closed = false
 
     /**
@@ -205,8 +207,9 @@ class NostrInbox(
             Log.line("[foxy] nostr inbox: a wrap did not open, or did not check out")
             return
         }
-        if (seen.size >= MOST_SEEN) seen.clear()
         seen.add(wrap.id)
+        seenOrder.addLast(wrap.id)
+        if (seenOrder.size > MOST_SEEN) seen.remove(seenOrder.removeFirst())
         Log.line("[foxy] nostr inbox: a payment arrived")
         onPayment(rumor.content)
     }
@@ -224,6 +227,7 @@ class NostrInbox(
         live = 0
         pending = false
         seen.clear()
+        seenOrder.clear()
         secret.fill(0)
         Log.line("[foxy] nostr inbox closed")
     }

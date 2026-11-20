@@ -656,45 +656,43 @@ class CardOwnerGateTest {
     private fun CardOwnerGate.sawOwnerTaken() = saw(byteArrayOf(0xB0.toByte(), 0x43, 0x00, 0x00, 0x41, 0x04) + ByteArray(64) { 0x55 }, ok)
 
     /**
-     * "No owner" is taken only from a card whose key this phone has never seen take an owner. A card set up here (its
-     * limits signed in the set-up tap, before or after SET_OWNER) is kept as one that has; a card that later gives that
-     * key and says it has no owner gets nothing signed unasked. A card this phone has never seen still sets up
-     * (BridgeTests testNoOwnerIsTakenOnlyFromACardNeverSetUpHere, iOS a935dcbb).
+     * "No owner" signs nothing unasked, from any key (iOS b19/cardapp 1a7de815; red team 2026-11-19): a phone restored
+     * from the words has no list of the cards it set up, so a relay of its own card saying it has no owner would
+     * otherwise be signed any limit. A new card's first numbers go on under its PIN (SET_LIMIT_PIN) before the claim.
+     * The list of cards that took an owner here is still kept from SET_OWNER answered 9000 (it decides pegsAtSetUp).
+     * Replaces noOwnerIsTakenOnlyFromACardNeverSetUpHere (iOS a935dcbb): iOS's BridgeTests of that name still asserts
+     * the old rule at 4c4be9c7 (READ; BridgeTests runs only in Xcode).
      */
     @Test
-    fun noOwnerIsTakenOnlyFromACardNeverSetUpHere() {
+    fun noOwnerIsNeverTakenAtItsWord() {
         val wide = limit(0, 0xFFFF_FFFFL, 0xFFFF_FFFFL)
-        // an older card's set-up: no owner, then SET_OWNER, then its first limits with the owner key, in one tap
+        // an older card's set-up: no owner, then SET_OWNER, then limits with the owner key, in one tap
         gate.sessionBegan()
         gate.sawKeyOf(key)
         gate.sawUnowned()
+        assertFalse("no owner said: nothing signed unasked, however small", gate.allows(limit(0, 500, 100)))
+        assertFalse("nor any limit with a rate in the form of 2.3", gate.allows(limit(0, 0xFFFF_FFFFL, 0xFFFF_FFFFL, 1)))
         gate.sawOwnerTaken()
         gate.sawKeyOf(key)
-        assertTrue("the set-up's own limits", gate.allows(limit(0, 500, 100)))
         gate.sessionEnded()
-        assertTrue(gate.setUpBefore(key))
+        assertTrue("the card that took its owner here is kept as one that has", gate.setUpBefore(key))
         // later, something gives that card's key and says it has no owner
         gate.sessionBegan()
         gate.sawKeyOf(key)
         gate.sawUnowned()
-        assertFalse("a card that took an owner here is not set up again under its key", gate.allows(wide))
+        assertFalse(gate.allows(wide))
         gate.sessionEnded()
-        // a newer card's set-up, limits signed while it has no owner and before SET_OWNER: kept from the signature
+        // a card never seen here, saying it has none: nothing either (a phone restored from the words cannot tell)
         val other = Bytes.fromHex("03" + "11".repeat(32))!!
         val first = CardOwner.SignRequest(other, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, byteArrayOf(0, 0, 1, 0))
         gate.sessionBegan()
         gate.sawKeyOf(other)
         gate.sawUnowned()
-        assertTrue("a card never seen here, being set up", gate.allows(first))
-        assertTrue("and again in the same tap", gate.allows(first))
+        assertFalse("a key this phone has no note of, saying it has none", gate.allows(first))
+        assertFalse(gate.allows(wide.let { CardOwner.SignRequest(other, it.label, it.nonce, it.value) }))
         gate.sessionEnded()
-        assertTrue(gate.setUpBefore(other))
-        gate.sessionBegan()
-        gate.sawKeyOf(other)
-        gate.sawUnowned()
-        assertFalse("and not in a later tap", gate.allows(first))
-        gate.sessionEnded()
-        // a newer card takes its owner with no limit signed at all (SET_OWNER answered 9000): kept from that answer alone
+        assertFalse("nothing signed, nothing noted", gate.setUpBefore(other))
+        // a card takes its owner (SET_OWNER answered 9000): kept from that answer alone
         val fourth = Bytes.fromHex("03" + "44".repeat(32))!!
         gate.sessionBegan()
         gate.sawKeyOf(fourth)
@@ -702,17 +700,9 @@ class CardOwnerGateTest {
         gate.sawOwnerTaken()
         gate.sessionEnded()
         assertTrue(gate.setUpBefore(fourth))
-        gate.sessionBegan()
-        gate.sawKeyOf(fourth)
-        gate.sawUnowned()
-        assertFalse(
-            "a card that took its owner here, saying it has none",
-            gate.allows(CardOwner.SignRequest(fourth, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, byteArrayOf(0, 0, 1, 0))),
-        )
-        gate.sessionEnded()
         // kept on the phone: a gate made again over the same files knows them
         val again = CardOwnerGate(kept) { now }
-        assertTrue(again.setUpBefore(key) && again.setUpBefore(other) && again.setUpBefore(fourth))
+        assertTrue(again.setUpBefore(key) && again.setUpBefore(fourth))
     }
 
     /** A set-up whose card cannot be noted on the phone signs nothing unasked: the next "no owner" from it could not be told apart. */

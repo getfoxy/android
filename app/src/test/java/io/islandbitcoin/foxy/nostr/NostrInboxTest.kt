@@ -226,6 +226,26 @@ class NostrInboxTest {
         i.close()
     }
 
+    /**
+     * The wraps already taken are forgotten oldest first, one at a time, never all at once: under a flood the set was
+     * emptied, and every relay's copy of a payment was handed on again (iOS NostrInbox.swift `seenOrder`, b19/till C1).
+     */
+    @Test
+    fun aFullSeenListLetsItsOldestGoOneAtATime() {
+        val i = inbox()
+        fun line(e: NostrEvent.Event) = "[\"EVENT\",\"${i.subscription}\"," + NostrEvent.json(e) + "]"
+        val wraps = (0..128).map { NostrEvent.giftWrapped("{\"id\":\"p$it\"}", i.pubkey) }
+        for (w in wraps) i.took(line(w))
+        assertEquals(129, payments.size)
+        i.took(line(wraps[1]))
+        assertEquals("the second is still remembered after the 129th: not handed on again", 129, payments.size)
+        i.took(line(wraps[128]))
+        assertEquals(129, payments.size)
+        i.took(line(wraps[0]))
+        assertEquals("only the oldest was let go", 130, payments.size)
+        i.close()
+    }
+
     @Test
     fun aLineLargerThanTheCapIsDroppedUnread() {
         val i = inbox()

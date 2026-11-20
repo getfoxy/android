@@ -149,15 +149,19 @@ class CardOwnerApprovalTest {
     }
 
     /**
-     * "No owner" is taken only from a card whose key this phone has never seen take an owner: a key it has, saying it has
-     * none, signs nothing unasked. A card that really is new still sets up with its first limits
-     * (NUT13Tests testNoOwnerIsTakenOnlyFromAKeyNeverSetUp).
+     * "No owner" signs nothing unasked, from any key: a phone restored from the words has no list of the cards it set
+     * up, so a relay of its own card saying it has no owner would otherwise be signed any limit (red team 2026-11-19). A
+     * new card's first numbers go on under its PIN (SET_LIMIT_PIN) before the claim (NUT13Tests
+     * testNoOwnerIsNeverTakenAtItsWord, iOS 1a7de815).
      */
     @Test
-    fun noOwnerIsTakenOnlyFromAKeyNeverSetUp() {
+    fun noOwnerIsNeverTakenAtItsWord() {
         val request = limit(0, 0xFFFF_FFFFL, 0xFFFF_FFFFL)
         val fresh = CardOwner.Seen(unowned = true, key = key)
-        assertTrue("a card never set up, being set up", CardOwner.signsUnasked(request, fresh))
+        assertFalse("a key this phone has no note of (a phone restored from the words), saying it has none", CardOwner.signsUnasked(request, fresh))
+        val any = CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 },
+            u32(0) + u32(0xFFFF_FFFFL) + u32(0xFFFF_FFFFL) + byteArrayOf(7) + u32(1))
+        assertFalse("nor any limit and a rate of 1 in the form of 2.3", CardOwner.signsUnasked(any, fresh))
         val known = fresh.copy().also { it.setUpBefore = true }
         assertFalse("a key that took an owner before, saying it has none", CardOwner.signsUnasked(request, known))
         // the list: a key once, the newest last, and no longer than its most

@@ -331,7 +331,8 @@ function makeHost(o) {
       state.counters.set(k, next);
       return J({ keysetId: k, next });
     },
-    counterSnapshot: () => J({ counters: Object.fromEntries(state.counters) }),
+    // (b19/money: the reach, how far adopted words were read, by slot; this host adopts nothing it walked, so none)
+    counterSnapshot: () => J({ counters: Object.fromEntries(state.counters), reach: {} }),
     restoreSecrets: (m) => J(secrets(String(m.keysetId).toLowerCase(), m.start, m.count)),
     p2pkReserve: (m) => {
       const start = state.p2pkNext;
@@ -606,7 +607,7 @@ function makeHost(o) {
       if (!isPointHex(m.peer) || !isPointHex(m.e)) return NO('bad request');
       if (!state.seed) return NO('no seed');
       const x = secpShared(cid().d, m.peer.toLowerCase());
-      if (!x) return NO('That is not a payment to this Cashu ID.');
+      if (!x) return NO('That is not a payment to this Ecash ID.');
       return J({ tag: crypto.createHash('sha256').update(Buffer.concat([Buffer.from('foxy-cashu-id-from-v1'), x, Buffer.from(m.e, 'hex')])).digest('hex') });
     },
     cashuIdEphemeral: (m) => {

@@ -46,9 +46,10 @@ class StoreGateTest {
         for (name in StoreGate.FREE.keys) assertTrue("$name is free and is not an action", name in bridge.handlers)
         val gated = bridge.handlers.keys.filter { !StoreGate.isFree(it) }.toSet()
         // the 97 actions of the contract, storePut among them (Build 27: cardOwnerC, cardSecretKeep and cardSecretRead, all gated;
-        // d7a00a41: betaStep and betaReports, gated as iOS's StoreGate.swift leaves them): 75 gated, 22 free
-        assertEquals(97, bridge.handlers.size)
-        assertEquals(75, gated.size)
+        // d7a00a41: betaStep and betaReports, gated as iOS's StoreGate.swift leaves them; b19: cardMailLook, not among iOS's
+        // free actions either): 76 gated, 22 free
+        assertEquals(98, bridge.handlers.size)
+        assertEquals(76, gated.size)
         for (name in listOf("mintRequest", "nostrSend", "onionPost", "cardSend", "tapSend", "seedWipe", "httpsPost", "share", "copy")) {
             assertTrue("$name is gated", name in gated)
         }

@@ -715,6 +715,12 @@ class StoreLaunch(
             val failed = onWriter(w) { st -> try { st.setMeta(mapOf("reached" to p.commitReached.toString())); null } catch (e: Exception) { e.message ?: "refused" } }
             if (failed != null) log("reached ${p.commitReached} could not be written ($failed); the next launch writes it")
         }
+        // the hint beside the file, written again where an earlier write of it did not land (it is written with no retry; iOS b19/store ca95ad46)
+        val reachedNow = try { onWriter(w) { st -> st.reached } } catch (_: Exception) { 0 }
+        val hintTo = minOf(reachedNow, StoreStages.LAST_STAGE)
+        if (hintTo >= 2 && (NativeStore.readHint(folder) ?: 0) < hintTo && !NativeStore.writeHint(folder, hintTo)) {
+            log("the hint beside the file could not be written; the next launch tries again")
+        }
         nextMode = 3
         return then(w)
     }

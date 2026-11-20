@@ -282,7 +282,7 @@ class CashuIDTest {
         // the actions with an index, and none past the last
         val env = env()
         assertNotNull(SeedActions.cashuIdSign(listOf(piece), 7, env).text)
-        assertEquals("That ecash is not locked to this Cashu ID.", SeedActions.cashuIdSign(listOf(piece), 0, env).error)
+        assertEquals("That ecash is not locked to this Ecash ID.", SeedActions.cashuIdSign(listOf(piece), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSign(listOf(piece), CashuID.INDEX_LIMIT, env).error)
         val k = several[3]
         assertEquals(
@@ -380,7 +380,7 @@ class CashuIDTest {
         val reply = SeedActions.cashuIdSignUnblinded(listOf(bare), 0, env)
         assertNotNull(reply.text)
         assertFalse(reply.text!!.contains(v.s("d")))
-        assertEquals("That ecash is not locked to this Cashu ID.", SeedActions.cashuIdSignUnblinded(listOf(secret(v.s("L"), v.s("refundBlinded"))), 0, env).error)
+        assertEquals("That ecash is not locked to this Ecash ID.", SeedActions.cashuIdSignUnblinded(listOf(secret(v.s("L"), v.s("refundBlinded"))), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSignUnblinded(listOf("[\"HTLC\",{\"nonce\":\"00\",\"data\":\"$id\"}]"), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSignUnblinded(emptyList(), 0, env).error)
     }
@@ -401,7 +401,7 @@ class CashuIDTest {
         for (reply in listOf(pub.text!!, signed.text!!, tag.text!!, base.text!!)) {
             for (secret in listOf(v.s("d"), q, v.s("k"), v.s("r0"), v.s("pay"), v.s("recoverySecret"))) assertFalse(reply.contains(secret))
         }
-        assertEquals("That ecash is not locked to this Cashu ID.",
+        assertEquals("That ecash is not locked to this Ecash ID.",
             SeedActions.cashuIdSign(listOf(CashuID.Piece(secret(v.s("id"), v.s("refund")), b(v.s("E")))), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSign(listOf(CashuID.Piece(piece.secret, byteArrayOf(1, 2, 3))), 0, env).error)
         assertEquals("bad request", SeedActions.cashuIdSign(emptyList(), 0, env).error)
