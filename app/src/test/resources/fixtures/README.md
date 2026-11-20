@@ -118,6 +118,12 @@ come before the vault's write, word for word, which the page alone takes as "not
 `SeedAdoptOrderTest` holds `SeedActions.ADOPT_REFUSED_BEFORE_WRITE` to it in order, as `FoxyTests/NativeRulesTests.swift`
 holds the Swift.
 
+`keychain-not-written.json` is Android's own: seedAdopt's refusal when the vault would not answer before its write, one
+per reason `SeedVault` gives a read that failed. `KeychainNothingWrittenTest` takes the reasons from `SeedVault.kt` and
+holds the file to what the vault says now and each answer to the page's own `KEYCHAIN_DID_NOT_ANSWER` rule, read from
+the pinned page; `conformance/test/seed-adopt.test.js` plays each against the page, which must tell the person the words
+were not saved and mark nothing (review 2026-11-20 android-2, L1).
+
 `seed-order-vectors.json`, written by `tools/seed-order-vectors/generate.sh` from getfoxy/iOS's own
 `Foxy/Keychain/CounterStore.swift` and `CounterRules.swift` at the commit in `core/PIN`, compiled unchanged with stand-ins
 for what `belongTo(tag:)` never reaches: 976 folders (a record of each kind naming some of the files, those files set

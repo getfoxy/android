@@ -161,3 +161,37 @@ test('the page itself: a scan of typed words at a mint that makes up restore ans
     assert.deepEqual(snap(s.host), { counters: { [id]: 900 }, reach: {} }, 'the phone raised to 900, not 19,000, and widened nothing');
   });
 });
+
+/* L1 (review 2026-11-20 android-2): every answer the vault gives when it would not answer before seedAdopt's write
+ * (app/src/test/resources/fixtures/keychain-not-written.json, which KeychainNothingWrittenTest holds to SeedVault.kt) is
+ * one the pinned page takes as nothing replaced: the person is told the words were not saved, the flag goes, and no
+ * proof is marked imported. The wording before L1, a bracket inside the brackets, is the control: the page took it as
+ * maybe written. */
+test('L1: every keychain refusal before the write is taken by the page as nothing written; the old wording was not', async () => {
+  const F = require('../../app/src/test/resources/fixtures/keychain-not-written.json');
+  let why = null;
+  await flow({ seed: true, tor: 'up', typedOther: true, answers: { seedAdopt: () => [null, why] } }, async (s) => {
+    const W = s.W, store = s.window.FoxyStore;
+    await s.until(() => W.connected === true, 30000, 'connected');
+    const adopt = async () => {
+      const candidate = await W.enterSeedNative();
+      const row = { state: 'done', url: W.mintUrl, proofs: [], counters: {} };
+      return W.adoptScan([row], { candidate, overwrite: true }).then(() => 'adopted', (e) => String(e && e.message));
+    };
+    const marked = () => store.getItem('foxy.cashu.imported');
+    for (const answer of F.answers) {
+      why = answer;
+      const before = marked();
+      const said = await adopt();
+      assert.equal(said, 'Those words were not saved, so nothing was restored. (' + answer + ')', answer);
+      assert.equal(store.getItem('foxy.seed.replacing'), null, 'the flag goes: ' + answer);
+      assert.equal(marked(), before, 'nothing marked: ' + answer);
+    }
+    for (const answer of F.notThese) {
+      why = answer;
+      const said = await adopt();
+      assert.ok(said.startsWith('Those words may have been saved'), 'the control: ' + said);
+      assert.notEqual(store.getItem('foxy.seed.replacing'), null, 'the flag kept for the next restore');
+    }
+  });
+});

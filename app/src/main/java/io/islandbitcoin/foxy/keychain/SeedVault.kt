@@ -142,9 +142,18 @@ class SeedVault(
 
         const val NO_PASSCODE = "This phone has no screen lock, so there is no fingerprint, face or screen lock to ask for."
 
+        /**
+         * The vault's refusal to write blind, as the page knows it (core/web foxy-wallet.js KEYCHAIN_DID_NOT_ANSWER,
+         * `^The keychain did not answer \([^)]*\), so nothing was written\.$`): the reason inside carries no bracket, or
+         * the page would not know it as "nothing written" and would mark every proof it holds (review 2026-11-20
+         * android-2, L1). Every reason here is written without one; a bracket in one from elsewhere is taken out.
+         */
+        fun nothingWritten(why: String): String =
+            "The keychain did not answer (${why.replace('(', ' ').replace(')', ' ').replace(Regex(" {2,}"), " ").trim()}), so nothing was written."
+
         /** The write rules: a vault that did not answer is never written blind; a different seed only on a yes. */
         fun writeStep(current: Answer, words: String, replace: Boolean): WriteStep = when {
-            current is Answer.Failed -> WriteStep.Refuse("The keychain did not answer (${current.why}), so nothing was written.")
+            current is Answer.Failed -> WriteStep.Refuse(nothingWritten(current.why))
             current is Answer.Found && current.words != words && !replace -> WriteStep.Refuse(DIFFERENT_SEED)
             current is Answer.Found && current.words != words -> WriteStep.AskToReplace
             else -> WriteStep.Write
@@ -248,7 +257,7 @@ class SeedVault(
                 hasFile = file.exists()
                 hasKey = storeKeys.exists()
             } catch (e: Exception) {
-                return Answer.Failed("the keystore did not answer (${e.javaClass.simpleName})")
+                return Answer.Failed("the keystore did not answer: ${e.javaClass.simpleName}")
             }
             if (!hasFile && !hasKey) return Answer.Absent
             if (!hasKey) return Answer.Failed("the seed is here and its key is not")
@@ -256,7 +265,7 @@ class SeedVault(
             val key = try {
                 storeKeys.get() ?: return Answer.Failed("the seed's key could not be read")
             } catch (e: Exception) {
-                return Answer.Failed("the keystore did not answer (${e.javaClass.simpleName})")
+                return Answer.Failed("the keystore did not answer: ${e.javaClass.simpleName}")
             }
             val sealed = try {
                 file.readBytes()
@@ -283,11 +292,11 @@ class SeedVault(
                 val words = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(plain)).toString()
                 return Answer.Found(words)
             } catch (e: GeneralSecurityException) {
-                return Answer.Failed("the seed could not be opened (${e.javaClass.simpleName})")
+                return Answer.Failed("the seed could not be opened: ${e.javaClass.simpleName}")
             } catch (e: java.nio.charset.CharacterCodingException) {
                 return Answer.Failed("the seed is not text")
             } catch (e: RuntimeException) {
-                return Answer.Failed("the keystore did not answer (${e.javaClass.simpleName})")
+                return Answer.Failed("the keystore did not answer: ${e.javaClass.simpleName}")
             } finally {
                 Bytes.wipe(plain)
             }
@@ -454,7 +463,7 @@ class SeedVault(
             plainStore.clearCutOff()
             devicePresent = deviceStore?.present() == true
         } catch (e: Exception) {
-            return Answer.Failed("the keystore did not answer (${e.javaClass.simpleName})")
+            return Answer.Failed("the keystore did not answer: ${e.javaClass.simpleName}")
         }
         if (devicePresent) return deviceStore!!.read(reason, credential, fresh)
         return plainStore.read(reason, credential)
@@ -670,7 +679,7 @@ class SeedVault(
             device.clearCutOff()
             device.present()
         } catch (e: Exception) {
-            return "the keystore did not answer (${e.javaClass.simpleName})"
+            return "the keystore did not answer: ${e.javaClass.simpleName}"
         }
         if (!there) return null
         val behind = when (val saved = device.read(GUARD_OFF_REASON, credential = true, fresh = true)) {
@@ -682,7 +691,7 @@ class SeedVault(
             plainStore.clearCutOff()
             plainStore.read(GUARD_OFF_REASON, credential = true)
         } catch (e: Exception) {
-            Answer.Failed("the keystore did not answer (${e.javaClass.simpleName})")
+            Answer.Failed("the keystore did not answer: ${e.javaClass.simpleName}")
         }
         when (outside) {
             is Answer.Found -> if (outside.words != behind) {
