@@ -150,11 +150,25 @@ class SeedVault(
             else -> WriteStep.Write
         }
 
-        /** M7: a write that reported a problem is a success if the vault holds the words after all. */
+        /**
+         * Begins a write's problem when the vault, read again, would not say what it holds (it failed, or found no seed
+         * at all): the words may be there. seedAdopt answers such a problem as a write that happened
+         * ([SeedActions.REPLACED_UNCHECKED]); the page marks every proof it holds (iOS SeedVault.unknownOutcome, review
+         * 2026-11-20 round 3, H1-bis).
+         */
+        const val UNKNOWN_OUTCOME = "the keychain could not say whether the words were written: "
+
+        /**
+         * M7: a write that reported a problem is a success if the vault holds the words after all. Another seed found
+         * there: not written, the problem as it is. Nothing read (a failure, or no seed): not known, the problem after
+         * [UNKNOWN_OUTCOME].
+         */
         fun writeOutcome(problem: String?, words: String, readAgain: () -> Answer): String? {
             if (problem == null) return null
-            val again = readAgain()
-            return if (again is Answer.Found && again.words == words) null else problem
+            return when (val again = readAgain()) {
+                is Answer.Found -> if (again.words == words) null else problem
+                else -> UNKNOWN_OUTCOME + problem
+            }
         }
 
         /** Whether a seed kept at `keptAt` for the work of leaving still serves it (monotonic ms). */

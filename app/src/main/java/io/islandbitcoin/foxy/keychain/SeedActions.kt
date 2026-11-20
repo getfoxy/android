@@ -64,6 +64,13 @@ class SeedEnvironment(
     val setCountersAside: (CounterStore) -> Unit = { it.moveAside() },
     /** Told each step of a seed change as it is done (SeedActions.STEP_…); the tests stop the "process" there. */
     val step: (String) -> Unit = {},
+    /**
+     * The tag of the seed on the phone when it is known without reading the seed or asking the person anything
+     * (webstore/StoreSeedTag.current: this process's own knowledge, or the note the seed files' stat vouches for), null
+     * otherwise. The counter actions that read no seed settle the files with it ([SeedActions.settleCounters]); null,
+     * they read the seed instead. seedWipe settles only with it. Null by default, as iOS's FoxyTests have it.
+     */
+    val currentTag: () -> String? = { null },
 )
 
 /** An action's answer to the page: JSON text, or a plain error. Never both. */
@@ -113,6 +120,28 @@ object SeedActions {
     const val STEP_RAISED = "raised"
     const val STEP_REACHED = "reached"
     const val STEP_DELETED = "deleted"
+    /** seedWipe: the files settled for the saved seed, before the delete. */
+    const val STEP_SETTLED = "settled"
+
+    /**
+     * seedAdopt's answer when the vault would not say whether the words were written: the prefix every refusal after
+     * the write has ("the seed was replaced, but"), so a page that knows only that keeps what it holds.
+     */
+    const val REPLACED_UNCHECKED = "the seed was replaced, but the keychain could not say so"
+
+    /**
+     * seedAdopt's refusals that come before its vault write, word for word (iOS tests/fixtures/native-rules.json
+     * `adoptBeforeWrite`; the page's ADOPT_BEFORE_WRITE). The page takes only these, "same", and the vault's own "The
+     * keychain did not answer (…), so nothing was written." as nothing replaced; every refusal after the write begins
+     * "the seed was replaced, but", and any other answer is taken as maybe written (review 2026-11-20 round 3, H1-bis).
+     * A refusal added before the write goes here too, or the page marks every proof for it, which is safe.
+     */
+    val ADOPT_REFUSED_BEFORE_WRITE: List<String> = listOf(
+        "bad request", "unknown candidate", "the seed could not be read", "Nothing was changed.",
+        "Another change to the seed is still waiting. Nothing was changed.",
+        CounterStore.Failure.Unreadable().text, CounterStore.Failure.Unwritable().text,
+        CounterStore.Failure.TooManyKeysets().text,
+    )
 
     /** What a seed read is answered with while the native store's file, the wallet's truth, was made under another seed. */
     const val NOT_THE_STORES_SEED = "the words on this phone are not the ones this wallet's store was made with"
@@ -139,15 +168,31 @@ object SeedActions {
         return seed
     }
 
-    /** The files now count for `words`' seed ([CounterStore.markSeed]); false when that could not be written. */
+    /**
+     * For the counter actions that derive nothing (counterSnapshot, a peek, counterAdvance, countersImport): the files
+     * made the saved seed's before they are read or moved, as for the ones that derive (review 2026-11-20 F1). With the
+     * seed's tag known without a prompt ([SeedEnvironment.currentTag]) the seed is not read; otherwise it is, as a
+     * reserve reads it ("no seed" without one).
+     */
+    fun settleCounters(env: SeedEnvironment) {
+        val tag = env.currentTag()
+        if (tag != null && CounterStore.isTag(tag)) env.counters.belongTo(tag) else seedForCounters(env)
+    }
+
+    /** The files now count for `words`' seed ([CounterStore.markSeed]), tried twice; false when that could not be written. */
     private fun markSeed(env: SeedEnvironment, words: String): Boolean {
         val seed = try { NUT13.seed(words) } catch (e: NUT13.Failure) { return false }
-        return try {
-            env.counters.markSeed(SeedTag.of(seed) ?: return false)
-            true
-        } catch (e: Exception) {
-            Log.line("[foxy] seed: whose counters these are was not written (${problem(e)}); the first use of the seed sets them right")
-            false
+        try {
+            val tag = SeedTag.of(seed) ?: return false
+            for (attempt in 1..2) {
+                try {
+                    env.counters.markSeed(tag)
+                    return true
+                } catch (e: CounterStore.Failure) {
+                    Log.line("[foxy] seed: whose counters these are was not written (${problem(e)}, attempt $attempt)")
+                }
+            }
+            return false
         } finally {
             seed.wipe()
         }
@@ -211,8 +256,10 @@ object SeedActions {
         }
         env.write(words)?.let { return SeedReply.refuse(it) }
         env.step(STEP_WRITTEN)
-        // a failure here is mended at the seed's first use: the files are empty, and are set aside again or named then
-        markSeed(env, words)
+        /* Not refused when this fails twice: the seed is saved, and "not made" would be untrue. Nothing counts on
+         * meanwhile: the files are set aside and empty, and every counter action, those that derive nothing included,
+         * settles them for the saved seed first (CounterStore.belongTo, settleCounters). */
+        if (!markSeed(env, words)) Log.line("[foxy] seed: made and saved; whose counters these are is written at the seed's first use")
         env.step(STEP_MARKED)
         changed(env, words)
         Log.line("[foxy] seed: made on the phone and saved")
@@ -272,9 +319,23 @@ object SeedActions {
         is SeedMigrationWindow.Outcome.Refused -> SeedReply.refuse(outcome.why)
     }
 
-    /** seedMigrate {words}, checked → migrated, same or different. The counters are left alone. */
+    /**
+     * seedMigrate {words}, checked → migrated, same or different. Only with no seed saved is anything written: files here
+     * then are a seed's that is gone (an ERASE cut off after its delete), set aside before the write as seedCreate does,
+     * so the words written never count on from them; their own seed takes them back when it returns (round 2, L4). It
+     * writes no tag: the first use claims the files for those words.
+     */
     fun migrate(phrase: String, env: SeedEnvironment): SeedReply {
-        val outcome = decideMigration(phrase, env.migrationWindowOpen(), env.savedSeed()) { env.write(it) }
+        val outcome = decideMigration(phrase, env.migrationWindowOpen(), env.savedSeed()) { words ->
+            if (env.counters.holdsAnything()) {
+                try {
+                    env.counters.moveAside()
+                } catch (e: Exception) {
+                    return@decideMigration problem(e)
+                }
+            }
+            env.write(words)
+        }
         if (outcome == SeedMigrationWindow.Outcome.Migrated) Log.line("[foxy] seed migrate: the page's old words are now the saved seed")
         if (SeedMigrationWindow.closes(outcome)) env.closeMigrationWindow("seedMigrate answered")
         return migrateReply(outcome)
@@ -283,6 +344,7 @@ object SeedActions {
     // MARK: Counters
 
     fun countersImport(incoming: Map<String, Long>, env: SeedEnvironment): SeedReply = try {
+        settleCounters(env)
         SeedReply.answer(countersReply(env.counters.importOnce(incoming, env.flags)))
     } catch (e: Exception) {
         SeedReply.refuse(problem(e))
@@ -293,6 +355,7 @@ object SeedActions {
      * read each slot (CounterStore.reach; iOS b19/money 78f609a6).
      */
     fun counterSnapshot(env: SeedEnvironment): SeedReply = try {
+        settleCounters(env)
         val counters = env.counters.snapshot()
         val reach = env.counters.reachAll()
         SeedReply.answer(json(mapOf("counters" to counters, "reach" to reach)))
@@ -301,6 +364,7 @@ object SeedActions {
     }
 
     fun counterAdvance(request: AdvanceRequest, env: SeedEnvironment): SeedReply = try {
+        settleCounters(env)
         val stored = env.counters.advance(request.keysetId, request.next)
         SeedReply.answer(json(mapOf("keysetId" to request.keysetId, "next" to stored)))
     } catch (e: Exception) {
@@ -310,7 +374,8 @@ object SeedActions {
     /** counterReserve {keysetId, count}: `next ..< next + count`, written before it is answered. */
     fun counterReserve(request: CounterRequest, env: SeedEnvironment): SeedReply = try {
         if (request.count <= 0) {
-            // a peek: no seed read, nothing moved
+            // a peek: nothing moved, and nothing derived; the seed read only where its tag is not known
+            settleCounters(env)
             val next = env.counters.reserve(request.keysetId, request.version, 0)
             SeedReply.answer(NUT13.reply(request.keysetId, next, emptyList()))
         } else {
@@ -367,6 +432,8 @@ object SeedActions {
 
     fun p2pkReserve(count: Int, env: SeedEnvironment): SeedReply = try {
         if (count <= 0) {
+            // a peek, settled as counterReserve's is
+            settleCounters(env)
             val next = env.counters.p2pkReserve(0)
             SeedReply.answer(P2PK.pubkeysReply(next, next, emptyList()))
         } else {
@@ -660,29 +727,63 @@ object SeedActions {
                 }
                 env.counters.raiseReach(reachTo)
                 return SeedReply.answer(json(mapOf("adopted" to false, "same" to true)))
+            } else {
+                /* The files named for the seed saved now, and the record brought up to them as they are, before it is
+                 * replaced: cut off after the write, the next use of the new seed finds them another seed's, unchanged
+                 * since, and sets them aside (docs/SEED-ADOPT-ORDER.md). An older build's files, named by nothing, would
+                 * otherwise be taken as the new seed's, and so would a write whose record had not followed it. */
+                try {
+                    env.counters.belongTo(saved.seed)
+                } catch (e: Exception) {
+                    return SeedReply.refuse(problem(e))
+                }
             }
             SeedVault.SecretsSeed.Absent -> {}
         }
-        /* The files named for the seed saved now, before it is replaced: cut off after the write, the next use of the new
-         * seed finds them another seed's and sets them aside (docs/SEED-ADOPT-ORDER.md). An older build's files, named by
-         * nothing, would otherwise be taken as the new seed's. */
-        (savedNow as? SeedVault.SecretsSeed.Found)?.let { saved ->
+        env.step(STEP_SEED_CHECKED)
+        /* The reach is moved out of the way before the write, after the person's yes (review 2026-11-20 F): one that can
+         * go neither way refuses the adoption with nothing changed, and one out of the way cannot stop the set-aside. A
+         * write that does not happen puts it back. */
+        var parkFailed = false
+        fun park(): Boolean = try {
+            env.counters.parkReach()
+            true
+        } catch (e: Exception) {
+            parkFailed = true
+            false
+        }
+        if (savedNow is SeedVault.SecretsSeed.Absent && env.counters.holdsAnything()) {
+            /* No seed saved: whatever is here is a seed's that is gone (an ERASE cut off after its delete), set aside
+             * before the write, as seedCreate does, so nothing of it can be taken for the words written. */
             try {
-                env.counters.belongTo(saved.seed)
+                env.counters.moveAside()
             } catch (e: Exception) {
                 return SeedReply.refuse(problem(e))
             }
         }
         // SeedVault.write asks only when a different seed is saved; a page script can ask for this, not answer it
         var declined = false
-        env.step(STEP_SEED_CHECKED)
         val written = env.writeReplacing(words, candidate) {
             val yes = confirmReplace()
             declined = !yes
-            yes
+            yes && park()
         }
-        if (declined) return SeedReply.refuse("Nothing was changed.")
-        if (written != null) return SeedReply.refuse(written)
+        if (parkFailed) return SeedReply.refuse(CounterStore.Failure.Unwritable().text)
+        if (declined) {
+            env.counters.unparkReach()
+            return SeedReply.refuse("Nothing was changed.")
+        }
+        if (written != null) {
+            env.counters.unparkReach()
+            /* The vault, read again after a problem, would not say what it holds (SeedVault.UNKNOWN_OUTCOME): taken as
+             * written, so the page keeps what it holds as the old seed's (round 3, H1-bis). The counter files stay named
+             * for the seed saved before: whichever seed is there at its next use sets them aside or takes them back. */
+            if (written.startsWith(SeedVault.UNKNOWN_OUTCOME)) {
+                Log.line("[foxy] seed: typed words may have been written; the vault would not say")
+                return SeedReply.refuse("$REPLACED_UNCHECKED (${written.removePrefix(SeedVault.UNKNOWN_OUTCOME)})")
+            }
+            return SeedReply.refuse(written)
+        }
         env.step(STEP_WRITTEN)
         env.seedChanged?.invoke(typed)
         env.closeMigrationWindow("typed words were adopted")
@@ -738,6 +839,22 @@ object SeedActions {
      * before anything else moves.
      */
     fun wipe(env: SeedEnvironment): SeedReply {
+        /* The files settled for the saved seed first, as seedAdopt does before its write (round 2, M2). Only with the
+         * seed's tag known without a prompt (StoreSeedTag.current): an ERASE asks for the biometric or the screen lock
+         * once, and reading the seed here would ask again (round 3, L-b). And never a refusal (round 3, L-a): a tag not
+         * known, a record that cannot be written, a file that cannot be read, a full disk: logged, and the ERASE goes
+         * on. The set-aside then names what it cannot vouch for `unknown`, which loses no money. */
+        val tag = env.currentTag()
+        if (tag != null && CounterStore.isTag(tag)) {
+            try {
+                env.counters.belongTo(tag)
+            } catch (e: Exception) {
+                Log.line("[foxy] seed: wiping; the counters not settled first (${problem(e)})")
+            }
+        } else {
+            Log.line("[foxy] seed: wiping; the counters not settled first (the seed's tag is not known without asking)")
+        }
+        env.step(STEP_SETTLED)
         if (!env.delete()) return SeedReply.refuse("the seed could not be deleted")
         env.step(STEP_DELETED)
         changed(env, null)

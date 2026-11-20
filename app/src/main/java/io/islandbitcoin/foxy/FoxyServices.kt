@@ -222,6 +222,8 @@ class FoxyServices(context: Context) {
         passcodeSet = { keyguard?.isDeviceSecure ?: true },
         seedSeen = storeSeedTag?.let { tag -> { seed -> tag.seenSeed(seed) } },
         seedRefused = storeSeedTag?.let { tag -> { seed -> tag.refusesSeed(seed) } },
+        // the seed's tag when known without a prompt (docs/SEED-ADOPT-ORDER.md, settleCounters and seedWipe's settle)
+        currentTag = { storeSeedTag?.current() },
         seedChanged = storeSeedTag?.let { tag ->
             { seed ->
                 tag.changedSeed(seed)

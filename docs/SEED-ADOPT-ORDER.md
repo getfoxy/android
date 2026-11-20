@@ -1,75 +1,50 @@
-# Seed changes and the counters: whose counters these are
+# Seed changes and the counters: whose counters these are (Android)
 
-Android 2026-11-20 (review of `catch-up-b19`, finding (a)). iOS is to take the same scheme, byte for byte.
+The scheme is iOS's `docs/SEED-ADOPT-ORDER.md` at 2dd2b216 (the commit in `core/PIN`), ported exactly: its section
+"What Android must change to match", points 1 to 12, with the three review rounds' fixes. Android wrote the first form
+(968c019: `{"seed":"<tag>"}` alone); iOS's review added the record of the files, the tagged set-aside names, the
+bring-back, the parked reach, the "moved since" rule, the settle before ERASE and the bounds. That document is the
+reference; this one says where each part is in the Android code and where Android differs.
 
-## The hole
+## Where it is
 
-`seedAdopt` (and `seedWipe`) writes the new seed, then sets the old seed's counter files aside. A process killed
-between the two leaves the new seed beside the old seed's files: its next ecash is made at the old seed's counter
-(say 5,000), past where a restore from the new words, which scans from 0 and stops after 1,000 empty counters, looks.
-That money would not come back from the words. iOS has the same order (`SeedActions.adopt`).
+| iOS | Android |
+| --- | --- |
+| `StoreSeedTag.tag(seed)` | `keychain/SeedTag.of` (the store's `StoreSeedTag.tag` calls it): the same bytes |
+| `Application Support/foxy-counters-seed.json` | `noBackupFilesDir/foxy-counters-seed.json`, `{"files":{…},"seed":"<tag>"}`, keys sorted (`Json.write`), written by `AtomicWrite` |
+| `CounterStore.fingerprint` (`lstat` `st_mtimespec`) | `CounterStore.fingerprint`: `<sha256 hex> <size> <mtime s>.<9-digit ns>`, the time from `Os.lstat(path).st_mtim` on a phone (`CounterStore.liveMTime`; never `File.lastModified` or `Files.getLastModifiedTime`), from the `unix:lastModifiedTime` attribute (nanoseconds on macOS and Linux) in the JVM tests |
+| `parseSeedRecord`, `loadSeedRecord` | the same names; `SeedRecord.Absent`, `Malformed`, `Record(tag, files)` (`files` null for the first form) |
+| `belongTo(tag:)`, `movedSinceLocked`, `retagOlderAsidesLocked`, `claimLocked`, `bringBackLocked`, `refreshRecordLocked`, `followRecordLocked`, `asideTagsLocked` | the same names, the same table in the same order |
+| `parkReach`, `unparkReach`, `putBackLocked` | the same names; `foxy-reach.parked.<tag>.json` |
+| `moveAside` (tagged names, the index copied when it will not move) | `moveAside`; `foxy-counters.replaced.<stamp>.<tag>.json`, `foxy-p2pk.replaced.<stamp>.<tag>.json`, `unknown` the literal word |
+| `SeedActions.seedForCounters`, `settleCounters`, `markSeed` (twice) | the same names |
+| `SeedEnvironment.currentTag` (`StoreSeedTag.current()`) | `SeedEnvironment.currentTag`, wired to `storeSeedTag?.current()` in `FoxyServices` (null while the store sleeps: the counter actions then read the seed, and ERASE skips the settle) |
+| `SeedVault.unknownOutcome`, `SeedActions.replacedUnchecked`, `adoptRefusedBeforeWrite` | `SeedVault.UNKNOWN_OUTCOME`, `SeedActions.REPLACED_UNCHECKED`, `SeedActions.ADOPT_REFUSED_BEFORE_WRITE` (held to iOS's `tests/fixtures/native-rules.json` `adoptBeforeWrite`, copied into the fixtures) |
 
-## The scheme
+## Where Android differs, and why
 
-**The tag.** `tag(seed)` = the first 8 bytes of SHA-256 over the 33-byte compressed public key the seed derives at
-P2PK index `0x7FFFFF00` (path `m/129373'/10'/0'/0'/2147483392`), as 16 lowercase hex characters. It is
-`StoreSeedTag.tag` on both platforms already (the native store's file carries it in plain in its meta). It is not a
-secret and leads to none: a hash of a public key that is never handed out or locked to. Nothing new needs protecting.
+- **A throwable part way through seedAdopt** (`SeedBridge.guarded`) is answered "the change to the seed stopped part
+  way", not "the seed could not be read": the second is on the page's before-the-write list, and something thrown after
+  the vault's write must never be told to the page as "nothing written". Not on the list, the page marks every proof it
+  holds (the safe side). Swift has no such path.
+- **How a test kills the run**: an `Error` thrown out of the step hook or the file-operation hook (`CounterStore.fileOp`),
+  which no catch of an `Exception` takes; iOS copies the folder at the step. The sequence sweep copies the folder between
+  states; a JVM copy keeps a file's time to the microsecond only, so the sweep's fingerprint clock is cut to the
+  microsecond (the comparison is the same).
+- **Hooks**: `renameFile` and `removeFile` answer false instead of throwing; `emptyReach` throws `IOException`;
+  `fileOp` is told before every write, rename and delete (Android only, for the sweep).
+- **The record of a file that cannot be looked at** (`Os.lstat` failing with anything but `ENOENT`) is refused as
+  unreadable, as iOS's `lstat` failing with anything but `ENOENT` is.
 
-**Where.** `foxy-counters-seed.json`, beside the counter files (`foxy-counters.json`, `foxy-p2pk.json`,
-`foxy-reach.json`; Android `noBackupFilesDir`, iOS the counters' own directory), exactly `{"seed":"<tag>"}`, written
-whole (write a temporary file, fsync, rename). It says which seed the three files count for. It is never deleted.
+## Tests
 
-**Using the files with a seed.** Every action that reads the saved seed and uses those files with it (counterReserve
-with a count, counterReserveAt, restoreSecrets from the saved seed, p2pkReserve with a count, p2pkPubkeys, p2pkKey,
-and seedAdopt's "same seed" branch) first calls `belongTo(tag(seed))`, before anything is derived or moved:
-
-1. no seed file: the files are this seed's (an older build's, or none). Write the tag. Done.
-2. a seed file that cannot be read, or not 16 lowercase hex: refuse ("the counters could not be read"), as an
-   unreadable counter file does. Nothing is derived.
-3. the same tag: done.
-4. another tag: set the three files aside (`moveAside`: reach dropped, counters and index renamed under one stamp); if
-   that fails, delete them (`discard`); if that fails too, refuse ("the counters could not be saved") and derive
-   nothing. Then write the tag; a failed write refuses the same way.
-
-Where a check of a window was made before the seed was read (restoreSecrets' restore window, p2pkKey's lock-key
-window, counterReserveAt's "already issued"), it is made again after `belongTo`.
-
-**A seed change.** The tag is written only after the old files are gone, never before the new seed is saved:
-
-- `seedAdopt`, a different seed: `belongTo(tag(old))` (refuse "Nothing was changed." on failure) → write the new seed
-  → set the files aside (else delete, else refuse) → write `tag(new)` (refuse "…counters could not be raised" on
-  failure) → raise the counters the page proved → raise the reach.
-- `seedCreate` (also the end of `seedWipe`): any leftover counters, index or reach set aside → write the seed → write
-  `tag(new)` (a failure is only logged: the files are empty, and step 4 or 1 settles them at the first use).
-- `seedMigrate` writes no tag: counters the page imported for those words are claimed at the first use (step 1).
-
-**At launch.** Nothing is read at launch (a `device` seed would ask for the screen lock). The first use of the seed in
-a process, which always comes before any secret or lock key is derived from it, settles the files. Until then
-`counterSnapshot` and a peek (`counterReserve` with count 0) may report the other seed's numbers; nothing is derived
-from them.
-
-## Any kill leaves one seed with its own counters
-
-| cut off after | saved seed | seed file | next use of the seed finds |
-| --- | --- | --- | --- |
-| `belongTo(old)` | old | old | old seed, its own counters |
-| the seed write | new | old | another seed's files: set aside, fresh |
-| reach dropped / counters moved / index moved | new | old | the rest set aside, fresh |
-| set aside | new | old | nothing to set aside, fresh |
-| `tag(new)` written | new | new | fresh |
-| counters raised | new | new | the page's proved counters, no reach |
-| seedWipe's delete | none | old | seedCreate sets the leftovers aside, then as below |
-| seedCreate's write | new | old | another seed's (empty) files: fresh |
-
-`SeedAdoptOrderTest` cuts a run off at every one of these steps and checks the next process.
-
-## Limits
-
-- Files an older build wrote are claimed by the seed saved at the first use. An older build cut off inside its own
-  seed change has already left the hole; this scheme closes it from this build on.
-- An older build installed over this one (a downgrade) changes the seed without writing the tag. Back on this build,
-  the new seed's counters are then set aside as another seed's: they count again from 0, and the mint refuses outputs
-  it already signed ("already signed") until the counter passes them; no money is lost by a refused request. That is
-  the safe direction (counters too low, never too high), and the files are kept aside, not deleted.
-- 64 bits of tag: two seeds of one phone share a tag with probability 2^-64.
+- `SeedAdoptOrderTest`: iOS `SeedAdoptOrderTests` case for case (adopt cut at each of its 11 steps, wipe at each of 7,
+  create at both, A→B→A at every step of the return, the older build played with the seed file out of the way and its
+  set-asides stamped with the clock, malformed and unreadable seed files, round 2's R2-1, R2-2, the older build's own
+  hole, the old untagged set-aside from before the record, re-tagging, the ERASE after a stale record, the index that
+  will not move, the bounds, seedMigrate's set-aside, round 3's L-a, L-b, L-d and H1-bis, the refusal list against
+  `native-rules.json`), the first-form record, and iOS `SeedActionsTests`' reach and settle cases.
+- `SeedOrderSweepTest`: the red team's SeqSweep over Android's code: every pair of eleven events (this build's reserve,
+  lock key, advance, import, adopt, wipe, create; Build 27's adopt, reserve, lock key, ERASE) cut at every observed
+  operation, then two fresh processes. No CROSS (a seed counting on from another seed's numbers) and no BRICK; REUSE only
+  after an older build's event, the documented limits. `-Pfoxy.sweep=triples` runs the triples after a stale record.

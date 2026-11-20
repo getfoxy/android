@@ -1,0 +1,449 @@
+package io.islandbitcoin.foxy.keychain
+
+import io.islandbitcoin.foxy.TestSupport
+import io.islandbitcoin.foxy.bridge.Json
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.FileTime
+import java.util.concurrent.TimeUnit
+
+/**
+ * The red team's sequence sweep (iOS Local/reports/redteam-2026-11-20/seed-order-round2 SeqSweep.swift, run again in
+ * round 3), over Android's code: two events (and, with -Dfoxy.sweep=triples, three after a stale record), each cut off
+ * at every observed operation (every file operation of the counter store through its `fileOp` hook, every step, the
+ * keychain's write and delete) or not at all, then two fresh processes that reserve a counter and a lock index for the
+ * saved seed.
+ *
+ * Oracle, per seed (A, B, C): `end`, the end of what was handed out (answered) for it by any build; `bound`, the most
+ * its own files could hold (end plus every reservation tried for it, cut off or not). A reserve answering more than the
+ * bound is CROSS (a seed counting on from another seed's numbers: money a restore from the words does not find); a
+ * refusal with a seed saved, in a fresh process, is BRICK. Neither may happen. A reserve below `end` is REUSE: the
+ * documented limits (docs/SEED-ADOPT-ORDER.md "Limits": an older build counting for a new seed on the old seed's files
+ * after a cut seed change; the new seed restarts at 0, refused-as-signed outputs are skipped, lock keys may repeat:
+ * privacy, no loss) allow it only after an older build's event, and this checks it is never seen otherwise.
+ *
+ * Events named "old…" play Build 26/27 at the file level: untagged set-aside names, no record, temp-and-rename writes,
+ * the keychain written before the set-aside.
+ *
+ * The folder is copied between states. A copy keeps a file's time to the microsecond only, so the fingerprint's clock
+ * here is cut to the microsecond (CounterStore.mtime): the comparison is the same, and a copy reads as the file it is.
+ */
+class SeedOrderSweepTest {
+    private val root = TestSupport.tempDir("seed-order-sweep")
+    private val folder = File(root, "counters")
+    private val flagsDir = File(root, "flags")
+    private val ks = TestSupport.ALIASES[0]
+    private val words = mapOf("A" to TestSupport.SAVED, "B" to TestSupport.TYPED_OTHER, "C" to TestSupport.MADE)
+
+    private var keychain: String? = null
+    private val tags = HashMap<String, String>()
+    private var ops = 0
+    private var killAt: Int? = null
+    private var killedLabel: String? = null
+
+    private class Killed(val label: String) : Error(label)
+
+    private fun observe(label: String) {
+        ops++
+        if (killAt != null && ops == killAt && killedLabel == null) {
+            killedLabel = label
+            throw Killed(label)
+        }
+    }
+
+    @Before
+    fun setUp() {
+        AtomicWrite.flush = false
+        CounterStore.mtime = { f ->
+            CounterStore.liveMTime(f)?.let { CounterStore.Companion.MTime(it.seconds, it.nanos / 1000 * 1000) }
+        }
+    }
+
+    @After
+    fun tearDown() {
+        AtomicWrite.flush = true
+        CounterStore.mtime = { CounterStore.liveMTime(it) }
+        root.deleteRecursively()
+    }
+
+    private inner class Proc(observed: Boolean) {
+        val counters = CounterStore(folder).also { c ->
+            if (observed) {
+                c.fileOp = { observe("op:$it") }
+                c.step = { observe("cs:$it") }
+            }
+        }
+        val candidates = SeedCandidates()
+        val env = SeedEnvironment(
+            savedSeed = {
+                val w = keychain
+                if (w == null) SeedVault.SecretsSeed.Absent else SeedVault.SecretsSeed.Found(NUT13.seed(w))
+            },
+            seedPresent = { keychain != null },
+            write = { w ->
+                if (keychain != null && keychain != w) SeedVault.DIFFERENT_SEED
+                else {
+                    keychain = w
+                    if (observed) observe("keychainWritten")
+                    null
+                }
+            },
+            writeReplacing = { w, keep, confirm ->
+                val current = keychain
+                if (current != null && current != w && !confirm()) "The saved seed was not replaced."
+                else {
+                    keychain = w
+                    if (observed) observe("keychainWritten")
+                    candidates.forgetAll(keep)
+                    null
+                }
+            },
+            delete = {
+                keychain = null
+                if (observed) observe("keychainDeleted")
+                true
+            },
+            counters = counters, candidates = candidates, wordlist = { TestSupport.wordlist }, generate = { words.getValue("C") },
+            migrationWindowOpen = { false }, closeMigrationWindow = {}, flags = Flags(flagsDir),
+            step = { if (observed) observe("sa:$it") },
+            // StoreSeedTag.current: the tag known without a prompt, as it is on a phone whose store is awake
+            currentTag = { keychain?.let { w -> tags.getOrPut(w) { SeedTag.of(NUT13.seed(w))!! } } },
+        )
+    }
+
+    private fun startOf(r: SeedReply): Long? =
+        if (r.error != null) null else ((Json.parse(r.text!!) as Map<*, *>)["start"] as Double).toLong()
+
+    private fun reserve(p: Proc, count: Int) = SeedActions.counterReserve(SeedActions.CounterRequest(ks, 0, 0, count), p.env)
+    private fun lock(p: Proc) = SeedActions.p2pkReserve(1, p.env)
+
+    // MARK: The ledger
+
+    private data class L(val cEnd: Long = 0, val cBound: Long = 0, val lEnd: Long = 0, val lBound: Long = 0)
+
+    private var ledger = HashMap<String, L>()
+    private val violations = ArrayList<String>()
+    private var ctx = ""
+
+    private val saved: String? get() = keychain?.let { k -> words.entries.first { it.value == k }.key }
+    private fun other() = if (saved == "A") "B" else "A"
+    private fun l(s: String) = ledger.getOrPut(s) { L() }
+
+    private fun checkCounter(s: String, v: Long) {
+        val x = l(s)
+        if (v < x.cEnd) violations.add("REUSE counter $s: $v < ${x.cEnd}  [$ctx]")
+        if (v > maxOf(x.cBound, x.cEnd)) violations.add("CROSS counter $s: $v > bound ${x.cBound}  [$ctx]")
+    }
+
+    private fun checkLock(s: String, v: Long) {
+        val x = l(s)
+        if (v < x.lEnd) violations.add("REUSE lock $s: $v < ${x.lEnd}  [$ctx]")
+        if (v > maxOf(x.lBound, x.lEnd)) violations.add("CROSS lock $s: $v > bound ${x.lBound}  [$ctx]")
+    }
+
+    // MARK: The events
+
+    private fun evReserve(p: Proc) {
+        val s = saved ?: return
+        ledger[s] = l(s).let { it.copy(cBound = maxOf(it.cBound, it.cEnd) + 5) }
+        val v = startOf(reserve(p, 5)) ?: return
+        checkCounter(s, v)
+        ledger[s] = l(s).let { it.copy(cEnd = maxOf(it.cEnd, v + 5)) }
+    }
+
+    private fun evLock(p: Proc) {
+        val s = saved ?: return
+        ledger[s] = l(s).let { it.copy(lBound = maxOf(it.lBound, it.lEnd) + 1) }
+        val v = startOf(lock(p)) ?: return
+        checkLock(s, v)
+        ledger[s] = l(s).let { it.copy(lEnd = maxOf(it.lEnd, v + 1)) }
+    }
+
+    private fun evAdvance(p: Proc) {
+        val s = saved ?: return
+        val to = l(s).cEnd + 50
+        ledger[s] = l(s).let { it.copy(cBound = maxOf(it.cBound, to)) }
+        if (SeedActions.counterAdvance(SeedActions.AdvanceRequest(ks, to), p.env).error == null) ledger[s] = l(s).let { it.copy(cEnd = maxOf(it.cEnd, to)) }
+    }
+
+    private fun evImport(p: Proc) {
+        val s = saved ?: return
+        val to = l(s).cEnd + 70
+        ledger[s] = l(s).let { it.copy(cBound = maxOf(it.cBound, to)) }
+        if (SeedActions.countersImport(mapOf(ks to to), p.env).error == null) ledger[s] = l(s).let { it.copy(cEnd = maxOf(it.cEnd, to)) }
+    }
+
+    private fun evAdopt(p: Proc) {
+        val c = p.candidates.add(words.getValue(other()))
+        SeedActions.adopt(c, p.env) { true }
+    }
+
+    private fun evWipe(p: Proc) { SeedActions.wipe(p.env) }
+    private fun evCreate(p: Proc) { SeedActions.create(p.env) }
+
+    // Build 26/27, at the file level
+    private var stampSalt = 0L
+
+    private fun oldMoveAside() {
+        val stamp = System.currentTimeMillis() / 1000 + (++stampSalt) * 7
+        val c = File(folder, CounterStore.FILE_NAME)
+        val i = File(folder, CounterStore.P2PK_FILE_NAME)
+        if (c.exists()) { c.renameTo(File(folder, "foxy-counters.replaced.$stamp.json")); observe("old:countersMoved") }
+        if (i.exists()) { i.renameTo(File(folder, "foxy-p2pk.replaced.$stamp.json")); observe("old:indexMoved") }
+        val r = File(folder, CounterStore.REACH_FILE_NAME)
+        if (r.exists()) { r.delete(); observe("old:reachRemoved") }
+    }
+
+    private fun oldWrite(obj: Map<String, Any?>, name: String) {
+        folder.mkdirs()
+        val tmp = File(folder, ".$name.old.tmp")
+        tmp.writeText(Json.write(obj))
+        observe("old:tmp:$name")
+        tmp.renameTo(File(folder, name))
+        observe("old:renamed:$name")
+    }
+
+    private fun oldRead(name: String): Map<String, Any?> = try {
+        @Suppress("UNCHECKED_CAST")
+        (Json.parse(File(folder, name).readText()) as? Map<String, Any?>) ?: emptyMap()
+    } catch (e: Exception) {
+        emptyMap()
+    }
+
+    private fun evOldAdopt(@Suppress("UNUSED_PARAMETER") p: Proc) {
+        keychain = words.getValue(other())
+        observe("old:keychainWritten")
+        oldMoveAside()
+    }
+
+    private fun evOldReserve(@Suppress("UNUSED_PARAMETER") p: Proc) {
+        val s = saved ?: return
+        val c = HashMap(oldRead(CounterStore.FILE_NAME))
+        val v = (c[ks] as? Double)?.toLong() ?: 0
+        ledger[s] = l(s).let { it.copy(cBound = maxOf(it.cBound, it.cEnd, v) + 5) }
+        c[ks] = v + 5
+        oldWrite(c, CounterStore.FILE_NAME)
+        ledger[s] = l(s).let { it.copy(cEnd = maxOf(it.cEnd, v + 5)) }
+    }
+
+    private fun evOldLock(@Suppress("UNUSED_PARAMETER") p: Proc) {
+        val s = saved ?: return
+        val v = (oldRead(CounterStore.P2PK_FILE_NAME)["next"] as? Double)?.toLong() ?: 0
+        ledger[s] = l(s).let { it.copy(lBound = maxOf(it.lBound, it.lEnd, v) + 1) }
+        oldWrite(mapOf("next" to v + 1), CounterStore.P2PK_FILE_NAME)
+        ledger[s] = l(s).let { it.copy(lEnd = maxOf(it.lEnd, v + 1)) }
+    }
+
+    /** Build 27's ERASE and new wallet: delete, set aside, create C. */
+    private fun evOldWipe(@Suppress("UNUSED_PARAMETER") p: Proc) {
+        keychain = null
+        observe("old:keychainDeleted")
+        oldMoveAside()
+        keychain = words.getValue("C")
+        observe("old:keychainWritten")
+    }
+
+    private val events: List<Pair<String, (Proc) -> Unit>> = listOf(
+        "res" to ::evReserve, "lock" to ::evLock, "adv" to ::evAdvance, "imp" to ::evImport, "adopt" to ::evAdopt,
+        "wipe" to ::evWipe, "create" to ::evCreate, "oldAdopt" to ::evOldAdopt, "oldRes" to ::evOldReserve,
+        "oldLock" to ::evOldLock, "oldWipe" to ::evOldWipe,
+    )
+
+    // MARK: States
+
+    private class State(val dir: File, val keychain: String?, val ledger: Map<String, L>, val salt: Long)
+
+    private var snaps = 0
+
+    private fun copyTree(from: File, to: File) {
+        to.mkdirs()
+        if (!from.exists()) return
+        Files.walk(from.toPath()).use { s ->
+            s.forEach { p ->
+                val t = to.toPath().resolve(from.toPath().relativize(p))
+                if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) Files.createDirectories(t)
+                else {
+                    Files.copy(p, t, StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING)
+                    // the time to the microsecond, as the fingerprint's clock here reads it
+                    val ns = (Files.getAttribute(p, "unix:lastModifiedTime", LinkOption.NOFOLLOW_LINKS) as FileTime).to(TimeUnit.MICROSECONDS)
+                    Files.setLastModifiedTime(t, FileTime.from(ns, TimeUnit.MICROSECONDS))
+                }
+            }
+        }
+    }
+
+    private fun snap(): State {
+        val d = File(root, "snap${++snaps}")
+        copyTree(folder, File(d, "counters"))
+        copyTree(flagsDir, File(d, "flags"))
+        return State(d, keychain, HashMap(ledger), stampSalt)
+    }
+
+    private fun load(s: State) {
+        folder.deleteRecursively()
+        flagsDir.deleteRecursively()
+        copyTree(File(s.dir, "counters"), folder)
+        copyTree(File(s.dir, "flags"), flagsDir)
+        keychain = s.keychain
+        ledger = HashMap(s.ledger)
+        stampSalt = s.salt
+    }
+
+    private fun drop(s: State) { s.dir.deleteRecursively() }
+
+    /** Runs `ev` from `s`, cut off at the k-th observed operation (null: not cut). The state after, and the operations it observed. */
+    private fun run(s: State, ev: Pair<String, (Proc) -> Unit>, kill: Int?): Pair<State, Int> {
+        load(s)
+        ops = 0
+        killAt = kill
+        killedLabel = null
+        try {
+            ev.second(Proc(observed = true))
+        } catch (k: Killed) {
+            // a cut event answered nothing: the ledger took only its bounds
+            ctx += "!" + k.label
+        }
+        val n = ops
+        killAt = null
+        return snap() to n
+    }
+
+    private fun finalChecks() {
+        for (round in 1..2) {
+            val p = Proc(observed = false)
+            val s = saved ?: return
+            val r = reserve(p, 1)
+            val lk = lock(p)
+            val v = startOf(r)
+            if (v != null) {
+                checkCounter(s, v)
+                ledger[s] = l(s).let { it.copy(cEnd = maxOf(it.cEnd, v + 1)) }.let { it.copy(cBound = maxOf(it.cBound, it.cEnd)) }
+            } else violations.add("BRICK counter (round $round): ${r.error}  [$ctx]")
+            val w = startOf(lk)
+            if (w != null) {
+                checkLock(s, w)
+                ledger[s] = l(s).let { it.copy(lEnd = maxOf(it.lEnd, w + 1)) }.let { it.copy(lBound = maxOf(it.lBound, it.lEnd)) }
+            } else violations.add("BRICK lock (round $round): ${lk.error}  [$ctx]")
+        }
+    }
+
+    private fun start(): State {
+        folder.deleteRecursively()
+        flagsDir.deleteRecursively()
+        folder.mkdirs()
+        flagsDir.mkdirs()
+        keychain = words.getValue("A")
+        val p = Proc(observed = false)
+        startOf(reserve(p, 1))
+        p.counters.raise(mapOf(ks to 5_000L))
+        repeat(10) { startOf(lock(p)) }
+        p.counters.raiseReach(mapOf(ks to 20_000L))
+        ledger = hashMapOf("A" to L(5_000, 5_000, 10, 10))
+        stampSalt = 0
+        return snap()
+    }
+
+    private fun cuts(n: Int, most: Int = Int.MAX_VALUE): List<Int?> = listOf<Int?>(null) + (1..maxOf(1, minOf(n, most))).toList()
+
+    /** The verdict: no CROSS and no BRICK anywhere; REUSE only after an older build's event (the documented limits). */
+    private fun verdict(states: Int, what: String) {
+        val kinds = violations.groupBy { it.substringBefore(":") + " | " + it.substringAfter("[").substringBefore("]").replace(Regex("[@!][^ >]*"), "") }
+        println("SWEEP $what: $states end states, ${violations.size} violations")
+        for ((k, v) in kinds.toSortedMap()) println("  ${v.size}x $k\n      e.g. ${v.first()}")
+        val bad = violations.filter { it.startsWith("CROSS") || it.startsWith("BRICK") }
+        assertEquals("no seed counts on from another seed's numbers, and none is stopped:\n" + bad.take(20).joinToString("\n"), 0, bad.size)
+        val reuse = violations.filter { it.startsWith("REUSE") && !it.substringAfter("[").contains("old") }
+        assertEquals("a number handed out again only after an older build's event:\n" + reuse.take(20).joinToString("\n"), 0, reuse.size)
+        assertTrue(states > 0)
+    }
+
+    @Test
+    fun everyPairOfEventsCutAnywhereLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
+        val s0 = start()
+        var states = 0
+        for (e1 in events) {
+            val (t1, n1) = run(s0, e1, null)
+            drop(t1)
+            for (k1 in cuts(n1)) {
+                ctx = e1.first + (k1?.let { "@$it" } ?: "")
+                val base = ctx
+                val (s1, _) = run(s0, e1, k1)
+                for (e2 in events) {
+                    ctx = base + " > " + e2.first
+                    val (t2, n2) = run(s1, e2, null)
+                    drop(t2)
+                    for (k2 in cuts(n2)) {
+                        ctx = base + " > " + e2.first + (k2?.let { "@$it" } ?: "")
+                        val (s2, _) = run(s1, e2, k2)
+                        load(s2)
+                        finalChecks()
+                        drop(s2)
+                        states++
+                    }
+                }
+                drop(s1)
+            }
+        }
+        verdict(states, "pairs")
+    }
+
+    /** A counter write whose record did not follow (cut between them), then every event cut anywhere, then every event cut at its first 12 operations. Long: -Dfoxy.sweep=triples. */
+    @Test
+    fun everyTripleAfterAStaleRecordLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
+        assumeTrue(System.getProperty("foxy.sweep") == "triples")
+        val s0 = start()
+        var states = 0
+        for (e1 in events.filter { it.first in setOf("res", "lock", "adv", "imp") }) {
+            // the cut right after the counter or index file's write, before the record's
+            val labels = ArrayList<String>()
+            val keep = killAt
+            load(s0)
+            ops = 0
+            killAt = null
+            val p = Proc(observed = true)
+            p.counters.fileOp = { labels.add("op:$it"); observe("op:$it") }
+            e1.second(p)
+            killAt = keep
+            val i = labels.indexOfFirst { it == "op:write ${CounterStore.FILE_NAME}" || it == "op:write ${CounterStore.P2PK_FILE_NAME}" }
+            if (i < 0) continue
+            // the record's write is the next file operation: cut there
+            val k1 = labels.withIndex().first { it.index > i && it.value == "op:write ${CounterStore.SEED_FILE_NAME}" }.index + 1
+            ctx = "${e1.first}@$k1(stale record)"
+            val base1 = ctx
+            val (s1, _) = run(s0, e1, k1)
+            for (e2 in events) {
+                val (t2, n2) = run(s1, e2, null)
+                drop(t2)
+                for (k2 in cuts(n2)) {
+                    ctx = base1 + " > " + e2.first + (k2?.let { "@$it" } ?: "")
+                    val base2 = ctx
+                    val (s2, _) = run(s1, e2, k2)
+                    for (e3 in events) {
+                        ctx = base2 + " > " + e3.first
+                        val (t3, n3) = run(s2, e3, null)
+                        drop(t3)
+                        for (k3 in cuts(n3, 12)) {
+                            ctx = base2 + " > " + e3.first + (k3?.let { "@$it" } ?: "")
+                            val (s3, _) = run(s2, e3, k3)
+                            load(s3)
+                            finalChecks()
+                            drop(s3)
+                            states++
+                        }
+                    }
+                    drop(s2)
+                }
+            }
+            drop(s1)
+        }
+        verdict(states, "triples after a stale record")
+    }
+}

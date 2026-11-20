@@ -173,15 +173,15 @@ class SeedAdoptCountersTest {
     }
 
     @Test
-    fun aReachThatCanBeNeitherDeletedNorEmptiedRefusesTheAdoption() {
+    fun aReachThatCanBeNeitherDeletedNorEmptiedButMovesIsParkedAndTheAdoptionGoesThrough() {
         assertNull(vault.write(TestSupport.SAVED))
         counters.reserve(v00, 0, 5_000)
         counters.raiseReach(mapOf(ALIASES[0] to 20_000L))
         val id = candidates.add(TestSupport.TYPED_OTHER)
         reachStuck()
-        assertEquals("as discard() refuses for counters: the old seed's reach would widen the new seed's restore window",
-            "the seed was replaced, but its old counters could be neither set aside nor deleted",
-            SeedActions.adopt(id, env) { true }.error)
+        // review F (iOS 2dd2b216): the reach is moved out of the way before the write, so it cannot stop the set-aside
+        assertEquals("{\"adopted\":true}", SeedActions.adopt(id, env) { true }.text)
+        assertEquals("the old seed's reach never widens the new seed's restore window", 0L, CounterStore(dir).reach(ALIASES[0]))
     }
 
     @Test

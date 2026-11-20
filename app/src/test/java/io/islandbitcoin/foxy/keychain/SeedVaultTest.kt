@@ -245,7 +245,7 @@ class SeedVaultTest {
         // the key is made, then the folder refuses the seed file
         val v = SeedVault(dir, KeysThen(keys) { TestSupport.makeUnwritable(dir) }) { now }
         try {
-            assertEquals("the keystore refused the write", v.write(words))
+            assertEquals(SeedVault.UNKNOWN_OUTCOME + "the keystore refused the write", v.write(words))
         } finally {
             dir.setWritable(true)
         }
@@ -259,14 +259,14 @@ class SeedVaultTest {
     fun aWriteThatFailsLeavesNoKeyBehind() {
         TestSupport.makeUnwritable(dir)
         try {
-            assertEquals("the keystore refused the write", vault.write(words))
+            assertEquals(SeedVault.UNKNOWN_OUTCOME + "the keystore refused the write", vault.write(words))
         } finally {
             dir.setWritable(true)
         }
         assertNull("a key made for the write went with it, so the vault is absent, not failed", keys.key)
         assertEquals(SeedVault.Answer.Absent, vault.read())
         keys.failCreate = true
-        assertEquals("the keystore refused the write", vault.write(words))
+        assertEquals(SeedVault.UNKNOWN_OUTCOME + "the keystore refused the write", vault.write(words))
         assertEquals(SeedVault.Answer.Absent, vault.read())
     }
 
@@ -288,7 +288,9 @@ class SeedVaultTest {
         assertNull(SeedVault.writeOutcome("it did not read back", words) { reads++; SeedVault.Answer.Found(words) })
         assertEquals(1, reads)
         assertEquals("it did not read back", SeedVault.writeOutcome("it did not read back", words) { SeedVault.Answer.Found(other) })
-        assertEquals("x", SeedVault.writeOutcome("x", words) { SeedVault.Answer.Failed("y") })
+        // the vault would not say what it holds: the words may be there (iOS round 3, H1-bis)
+        assertEquals(SeedVault.UNKNOWN_OUTCOME + "x", SeedVault.writeOutcome("x", words) { SeedVault.Answer.Failed("y") })
+        assertEquals(SeedVault.UNKNOWN_OUTCOME + "z", SeedVault.writeOutcome("z", words) { SeedVault.Answer.Absent })
     }
 
     @Test

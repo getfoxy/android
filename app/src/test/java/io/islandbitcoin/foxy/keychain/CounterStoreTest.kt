@@ -336,13 +336,13 @@ class CounterStoreTest {
         assertNull("no file, nothing to move", s.moveAside())
         s.reserve(v00, 0, 9)
         val aside = s.moveAside()!!
-        assertEquals("foxy-counters.replaced.1800000123.json", aside.name)
+        assertEquals("foxy-counters.replaced.1800000123.unknown.json", aside.name)
         assertEquals("kept as it was", mapOf(v00 to 9L), CounterStore.parse(aside.readBytes()))
         assertFalse(File(folder, CounterStore.FILE_NAME).exists())
         assertEquals(emptyMap<String, Long>(), s.snapshot())
         assertEquals("the new seed's counters start at zero", 0L, s.reserve(v00, 0, 1))
         val again = s.moveAside()!!
-        assertEquals("a second change in the same second does not overwrite the first", "foxy-counters.replaced.1800000124.json", again.name)
+        assertEquals("a second change in the same second does not overwrite the first", "foxy-counters.replaced.1800000124.unknown.json", again.name)
         assertEquals(mapOf(v00 to 9L), CounterStore.parse(aside.readBytes()))
         assertEquals(emptyMap<String, Long>(), store().snapshot())
     }
@@ -352,8 +352,8 @@ class CounterStoreTest {
         val s = store(1_800_000_500)
         s.reserve(v00, 0, 3)
         s.p2pkReserve(6)
-        assertEquals("foxy-counters.replaced.1800000500.json", s.moveAside()!!.name)
-        assertEquals(6L, CounterStore.parseP2PK(File(folder, "foxy-p2pk.replaced.1800000500.json").readBytes()))
+        assertEquals("foxy-counters.replaced.1800000500.unknown.json", s.moveAside()!!.name)
+        assertEquals(6L, CounterStore.parseP2PK(File(folder, "foxy-p2pk.replaced.1800000500.unknown.json").readBytes()))
         assertFalse(File(folder, CounterStore.P2PK_FILE_NAME).exists())
         assertEquals(0L, s.p2pkNext())
         assertEquals(0L, s.highestP2PKServed())
@@ -365,7 +365,7 @@ class CounterStoreTest {
         val s = store(1_800_000_600)
         s.p2pkReserve(2)
         assertNull("there was no counter file to return", s.moveAside())
-        assertEquals(2L, CounterStore.parseP2PK(File(folder, "foxy-p2pk.replaced.1800000600.json").readBytes()))
+        assertEquals(2L, CounterStore.parseP2PK(File(folder, "foxy-p2pk.replaced.1800000600.unknown.json").readBytes()))
         assertEquals(0L, s.p2pkNext())
     }
 

@@ -111,3 +111,9 @@ recorded once; `conformance/test/store-page.test.js` checks the real
 `foxy-store.js` still posts exactly them and that the pushes in it do in the
 page what they say, and `StorePageTest` checks the bridge fed those messages
 emits exactly those pushes and that `StoreScript` makes exactly its `storeJs`.
+
+`native-rules.json` (sha256 `a5259085…a660b0f4`) is copied unchanged from iOS's `tests/fixtures/` at the commit in
+`core/PIN`: the rules the page and native share. Android reads its `adoptBeforeWrite`, seedAdopt's refusals known to
+come before the vault's write, word for word, which the page alone takes as "nothing replaced" (iOS round 3, H1-bis):
+`SeedAdoptOrderTest` holds `SeedActions.ADOPT_REFUSED_BEFORE_WRITE` to it in order, as `FoxyTests/NativeRulesTests.swift`
+holds the Swift.

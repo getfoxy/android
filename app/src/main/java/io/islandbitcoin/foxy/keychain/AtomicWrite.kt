@@ -22,6 +22,9 @@ object AtomicWrite {
     /** For CounterCrashTest and the store tests: runs after the rename, before the caller answers. */
     @Volatile internal var afterRename: ((File) -> Unit)? = null
 
+    /** False only in the long sweep tests (SeedOrderSweepTest): no flush to the disk, which they never pull the power on. */
+    @Volatile internal var flush: Boolean = true
+
     @Throws(IOException::class)
     fun write(target: File, bytes: ByteArray) {
         val dir = target.absoluteFile.parentFile ?: throw IOException("no folder for ${target.name}")
@@ -31,7 +34,7 @@ object AtomicWrite {
             FileOutputStream(temporary).use { out ->
                 out.write(bytes)
                 out.flush()
-                out.fd.sync()
+                if (flush) out.fd.sync()
             }
             Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } catch (e: IOException) {
@@ -41,7 +44,7 @@ object AtomicWrite {
             temporary.delete()
             throw IOException(e)
         }
-        syncFolder(dir)
+        if (flush) syncFolder(dir)
         afterRename?.invoke(target)
     }
 

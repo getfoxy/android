@@ -144,6 +144,8 @@ class SeedBridge(
         const val LARGEST_SECRETS_BATCH = 1000
         const val MOST_MIGRATE_BYTES = 1000
         const val BUSY = "Another change to the seed is still waiting. Nothing was changed."
+        /** seedAdopt's answer when something was thrown part way: not on the page's before-the-write list. */
+        const val ADOPT_STOPPED = "the change to the seed stopped part way"
 
         /**
          * A JavaScript number that is a whole number JavaScript holds exactly. Not a
@@ -484,11 +486,11 @@ class SeedBridge(
     }
 
     /** No action may leave a request unanswered: anything thrown is a fixed refusal, never its message. */
-    private fun guarded(action: () -> SeedReply): SeedReply = try {
+    private fun guarded(failed: String = "the seed could not be read", action: () -> SeedReply): SeedReply = try {
         action()
     } catch (e: Throwable) {
         Log.line("[foxy] seed action failed (${e.javaClass.simpleName})")
-        SeedReply.refuse("the seed could not be read")
+        SeedReply.refuse(failed)
     }
 
     /** One seed change at a time: a second, while one waits, is refused rather than stacked. */
@@ -768,7 +770,10 @@ class SeedBridge(
         }
         if (!beginSeedChange(id)) return
         executor.execute {
-            val reply = guarded {
+            /* Something thrown part way may have come after the vault's write: never answered with a refusal the page
+             * takes as "before the write" (SeedActions.ADOPT_REFUSED_BEFORE_WRITE, which holds "the seed could not be
+             * read"), so the page keeps every proof it holds for the old seed (iOS round 3, H1-bis). */
+            val reply = guarded(ADOPT_STOPPED) {
                 val env = environment()
                 SeedActions.adopt(candidate, env, counters, reach) {
                     val asked = Prompt(REPLACE_TITLE, noPasscodeNote(REPLACE_MESSAGE, "replaced", env.passcodeSet()), "Cancel", "Replace", destructive = true)

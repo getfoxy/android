@@ -248,6 +248,8 @@ android {
         unitTests.all {
             it.systemProperty("foxy.contract", contractFile.absolutePath)
             it.systemProperty("foxy.core", coreDir.absolutePath)
+            // SeedOrderSweepTest's long triples: ./gradlew … -Pfoxy.sweep=triples
+            (project.findProperty("foxy.sweep") as String?)?.let { v -> it.systemProperty("foxy.sweep", v) }
             it.systemProperty("foxy.mergedManifest",
                 layout.buildDirectory.file("intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml")
                     .get().asFile.absolutePath)
