@@ -128,19 +128,85 @@ class StoreSeedHooksTest {
         assertEquals(listOf(tagOf(TestSupport.MADE), null, tagOf(TestSupport.MADE)), changed)
     }
 
+    /** The app's environment over the tag side, as FoxyServices.environment wires it with the store asleep (no link). */
+    private fun asleep(vault: SeedVault, tag: StoreSeedTag, counters: CounterStore, reads: IntArray) = SeedEnvironment(
+        savedSeed = { reads[0]++; vault.seedForSecrets() }, seedPresent = { vault.isThere() }, write = { vault.write(it) },
+        counters = counters, candidates = SeedCandidates(), wordlist = { TestSupport.wordlist },
+        generate = { TestSupport.MADE }, migrationWindowOpen = { false }, closeMigrationWindow = {}, flags = Flags(dir),
+        delete = { vault.delete() },
+        seedSeen = { s -> tag.seenSeed(s) },
+        seedChanged = { s -> tag.changedSeed(s) },
+        currentTag = { tag.current() },
+    )
+
+    /**
+     * Review 2026-11-20 android-2, M1: with the store asleep the seed's tag side is still there (FoxyServices.seedTag),
+     * as iOS installs it at every launch: the note follows the seed, and nothing reaches a store (no link).
+     */
     @Test
-    fun withTheStoreAsleepNothingIsToldAndNoNoteIsMade() {
-        val vault = SeedVault(dir, FakeKeys())
-        assertNull(vault.write(TestSupport.SAVED))
-        assertTrue(vault.delete())
-        assertFalse(File(dir, StoreSeedNotes.NOTE_NAME).exists())
-        val e = SeedEnvironment(
-            savedSeed = { vault.seedForSecrets() }, seedPresent = { vault.isThere() }, write = { vault.write(it) },
-            counters = CounterStore(dir), candidates = SeedCandidates(), wordlist = { TestSupport.wordlist },
-            generate = { TestSupport.MADE }, migrationWindowOpen = { false }, closeMigrationWindow = {}, flags = Flags(dir),
-        )
+    fun withTheStoreAsleepTheNoteIsKeptAndNothingReachesAStore() {
+        val (vault, tag, notes) = wired()
+        assertNull(tag.link)
+        val reads = IntArray(1)
+        val e = asleep(vault, tag, CounterStore(File(dir, "counters")), reads)
         assertEquals(null, SeedActions.create(e).error)
-        SeedActions.cashuIdRecoverySecret(e)
-        assertFalse(File(dir, StoreSeedNotes.NOTE_NAME).exists())
+        assertEquals(tagOf(TestSupport.MADE), notes.read()!!.tag)
+        tag.forget()                                            // a cold launch
+        reads[0] = 0
+        assertEquals("known from the note, no seed read", tagOf(TestSupport.MADE), tag.current())
+        assertEquals(0, reads[0])
+        assertNull(tag.link)
+    }
+
+    /**
+     * M1: the counter actions that derive nothing (counterSnapshot, both peeks, counterAdvance, countersImport) read no
+     * seed in a new process, as 968c019's did: the tag is the note's, which the seed files' stat vouches for. And ERASE
+     * settles a write whose record did not follow before it deletes, so the same words restored take their numbers back.
+     */
+    @Test
+    fun withTheStoreAsleepTheCounterActionsThatDeriveNothingReadNoSeedAndEraseSettles() {
+        val (vault, tag, _) = wired()
+        val folder = File(dir, "counters")
+        val reads = IntArray(1)
+        assertNull(vault.write(TestSupport.SAVED))
+        val ks = TestSupport.ALIASES[0]
+        // a first process: a reserve reads the seed (it derives), and the note is mended by the read
+        assertNull(SeedActions.counterReserve(SeedActions.CounterRequest(ks, 0, 0, 5), asleep(vault, tag, CounterStore(folder), reads)).error)
+        assertEquals(1, reads[0])
+        // a new process, the seed not kept for this visit
+        tag.forget()
+        vault.pageWillLoad()
+        reads[0] = 0
+        val e = asleep(vault, tag, CounterStore(folder), reads)
+        assertNull(SeedActions.counterSnapshot(e).error)
+        assertNull(SeedActions.counterReserve(SeedActions.CounterRequest(ks, 0, 0, 0), e).error)
+        assertNull(SeedActions.p2pkReserve(0, e).error)
+        assertNull(SeedActions.counterAdvance(SeedActions.AdvanceRequest(ks, 40), e).error)
+        assertNull(SeedActions.countersImport(mapOf(ks to 50L), e).error)
+        assertEquals("no seed read where 968c019 read none", 0, reads[0])
+        // the counter written and its record not following (cut off between them), then a new process and ERASE
+        val c = CounterStore(folder)
+        c.fileOp = { op -> if (op == "write ${CounterStore.SEED_FILE_NAME}") throw Error("killed") }
+        try { c.raise(mapOf(ks to 5_000L)) } catch (_: Error) {}
+        tag.forget()
+        vault.pageWillLoad()
+        reads[0] = 0
+        assertNull(SeedActions.wipe(asleep(vault, tag, CounterStore(folder), reads)).error)
+        assertEquals("ERASE reads no seed for its settle", 1, reads[0])     // seedCreate's own check that none is saved
+        // the same words restored: their counter comes back, never 0
+        tag.forget()
+        val back = SeedCandidates()
+        val again = SeedEnvironment(
+            savedSeed = { vault.seedForSecrets() }, seedPresent = { vault.isThere() }, write = { vault.write(it) },
+            writeReplacing = { w, keep, confirm -> vault.write(w, replace = true, keepCandidate = keep, confirmReplace = confirm) },
+            counters = CounterStore(folder), candidates = back, wordlist = { TestSupport.wordlist },
+            generate = { TestSupport.MADE }, migrationWindowOpen = { false }, closeMigrationWindow = {}, flags = Flags(dir),
+            delete = { vault.delete() }, seedSeen = { s -> tag.seenSeed(s) }, seedChanged = { s -> tag.changedSeed(s) },
+            currentTag = { tag.current() },
+        )
+        assertNull(SeedActions.adopt(back.add(TestSupport.SAVED), again) { true }.error)
+        val next = SeedActions.counterReserve(SeedActions.CounterRequest(ks, 0, 0, 1), again)
+        assertNull(next.error)
+        assertTrue(next.text!!, next.text!!.contains("\"start\":5000"))
     }
 }

@@ -2,6 +2,7 @@ package io.islandbitcoin.foxy.keychain
 
 import io.islandbitcoin.foxy.TestSupport
 import io.islandbitcoin.foxy.bridge.Json
+import io.islandbitcoin.foxy.webstore.StoreSeedTag
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The red team's sequence sweep (iOS Local/reports/redteam-2026-11-20/seed-order-round2 SeqSweep.swift, run again in
- * round 3), over Android's code: two events (and, with -Dfoxy.sweep=triples, three after a stale record), each cut off
+ * round 3), over Android's code: two events (and, with -Pfoxy.sweep=triples, three after a stale record), each cut off
  * at every observed operation (every file operation of the counter store through its `fileOp` hook, every step, the
  * keychain's write and delete) or not at all, then two fresh processes that reserve a counter and a lock index for the
  * saved seed.
@@ -35,12 +36,37 @@ import java.util.concurrent.TimeUnit
  *
  * The folder is copied between states. A copy keeps a file's time to the microsecond only, so the fingerprint's clock
  * here is cut to the microsecond (CounterStore.mtime): the comparison is the same, and a copy reads as the file it is.
+ * With -Pfoxy.sweep=ns it is not cut, so every copy reads as a file changed since its record (a record behind its files
+ * everywhere, the harder case).
+ *
+ * Two ways the seed's tag is known ([SeedEnvironment.currentTag]). Awake: always, straight from the words (the tests'
+ * oracle). Asleep: as the app has it whether its native store wakes or sleeps (FoxyServices.seedTag, review 2026-11-20
+ * android-2 M1): a [StoreSeedTag] made fresh in each process, over a note that the seed's writes and deletes by this
+ * build follow (cut off between the seed's write and the note's at every write), dated by a stamp every seed write
+ * moves, the older builds' included; told of every seed read, made, replaced or deleted. That is the production path:
+ * a tag not known there (a note behind) is not known here either.
  */
 class SeedOrderSweepTest {
     private val root = TestSupport.tempDir("seed-order-sweep")
     private val folder = File(root, "counters")
     private val flagsDir = File(root, "flags")
     private val ks = TestSupport.ALIASES[0]
+    private val sweep = (System.getProperty("foxy.sweep") ?: "").split(',', '+', ' ').filter { it.isNotEmpty() }.toSet()
+    /** The tag as the app knows it (asleep) rather than straight from the words (awake). */
+    private var asleep = false
+
+    /** The note beside the seed (StoreSeedNotes on a phone) and the seed files' stamp, which every seed write moves. */
+    private var note: StoreSeedTag.Note? = null
+    private var seedStamp = 0L
+
+    private inner class NoteKeychain : StoreSeedTag.Keychain {
+        override fun stamp(): StoreSeedTag.Stamp = if (keychain == null) StoreSeedTag.Stamp.NoSeed else StoreSeedTag.Stamp.At("s$seedStamp")
+        override fun read(): StoreSeedTag.Note? = note
+        override fun write(note: StoreSeedTag.Note): Boolean {
+            this@SeedOrderSweepTest.note = note
+            return true
+        }
+    }
     private val words = mapOf("A" to TestSupport.SAVED, "B" to TestSupport.TYPED_OTHER, "C" to TestSupport.MADE)
 
     private var keychain: String? = null
@@ -62,7 +88,7 @@ class SeedOrderSweepTest {
     @Before
     fun setUp() {
         AtomicWrite.flush = false
-        CounterStore.mtime = { f ->
+        if ("ns" !in sweep) CounterStore.mtime = { f ->
             CounterStore.liveMTime(f)?.let { CounterStore.Companion.MTime(it.seconds, it.nanos / 1000 * 1000) }
         }
     }
@@ -74,7 +100,7 @@ class SeedOrderSweepTest {
         root.deleteRecursively()
     }
 
-    private inner class Proc(observed: Boolean) {
+    private inner class Proc(private val observed: Boolean) {
         val counters = CounterStore(folder).also { c ->
             if (observed) {
                 c.fileOp = { observe("op:$it") }
@@ -82,6 +108,16 @@ class SeedOrderSweepTest {
             }
         }
         val candidates = SeedCandidates()
+        /** This process's knowledge of the seed's tag (FoxyServices.seedTag); new with each process. */
+        val tag = StoreSeedTag(NoteKeychain())
+
+        /** The vault's hooks: the note follows a seed written or deleted by this build, after the seed's own write. */
+        private fun seedWritten(w: String) {
+            seedStamp++
+            if (observed) observe("keychainWritten")
+            if (asleep) tag.writtenWords(w)
+        }
+
         val env = SeedEnvironment(
             savedSeed = {
                 val w = keychain
@@ -92,7 +128,7 @@ class SeedOrderSweepTest {
                 if (keychain != null && keychain != w) SeedVault.DIFFERENT_SEED
                 else {
                     keychain = w
-                    if (observed) observe("keychainWritten")
+                    seedWritten(w)
                     null
                 }
             },
@@ -101,21 +137,25 @@ class SeedOrderSweepTest {
                 if (current != null && current != w && !confirm()) "The saved seed was not replaced."
                 else {
                     keychain = w
-                    if (observed) observe("keychainWritten")
+                    seedWritten(w)
                     candidates.forgetAll(keep)
                     null
                 }
             },
             delete = {
                 keychain = null
+                seedStamp++
                 if (observed) observe("keychainDeleted")
+                if (asleep) tag.deleted()
                 true
             },
             counters = counters, candidates = candidates, wordlist = { TestSupport.wordlist }, generate = { words.getValue("C") },
             migrationWindowOpen = { false }, closeMigrationWindow = {}, flags = Flags(flagsDir),
             step = { if (observed) observe("sa:$it") },
-            // StoreSeedTag.current: the tag known without a prompt, as it is on a phone whose store is awake
-            currentTag = { keychain?.let { w -> tags.getOrPut(w) { SeedTag.of(NUT13.seed(w))!! } } },
+            seedSeen = if (asleep) { s -> tag.seenSeed(s) } else null,
+            seedChanged = if (asleep) { s -> tag.changedSeed(s) } else null,
+            // awake: straight from the words; asleep: StoreSeedTag.current, as FoxyServices wires it
+            currentTag = if (asleep) { { tag.current() } } else { { keychain?.let { w -> tags.getOrPut(w) { SeedTag.of(NUT13.seed(w))!! } } } },
         )
     }
 
@@ -220,6 +260,7 @@ class SeedOrderSweepTest {
 
     private fun evOldAdopt(@Suppress("UNUSED_PARAMETER") p: Proc) {
         keychain = words.getValue(other())
+        seedStamp++
         observe("old:keychainWritten")
         oldMoveAside()
     }
@@ -245,9 +286,11 @@ class SeedOrderSweepTest {
     /** Build 27's ERASE and new wallet: delete, set aside, create C. */
     private fun evOldWipe(@Suppress("UNUSED_PARAMETER") p: Proc) {
         keychain = null
+        seedStamp++
         observe("old:keychainDeleted")
         oldMoveAside()
         keychain = words.getValue("C")
+        seedStamp++
         observe("old:keychainWritten")
     }
 
@@ -259,7 +302,10 @@ class SeedOrderSweepTest {
 
     // MARK: States
 
-    private class State(val dir: File, val keychain: String?, val ledger: Map<String, L>, val salt: Long)
+    private class State(
+        val dir: File, val keychain: String?, val ledger: Map<String, L>, val salt: Long,
+        val note: StoreSeedTag.Note?, val seedStamp: Long,
+    )
 
     private var snaps = 0
 
@@ -284,7 +330,7 @@ class SeedOrderSweepTest {
         val d = File(root, "snap${++snaps}")
         copyTree(folder, File(d, "counters"))
         copyTree(flagsDir, File(d, "flags"))
-        return State(d, keychain, HashMap(ledger), stampSalt)
+        return State(d, keychain, HashMap(ledger), stampSalt, note, seedStamp)
     }
 
     private fun load(s: State) {
@@ -295,6 +341,8 @@ class SeedOrderSweepTest {
         keychain = s.keychain
         ledger = HashMap(s.ledger)
         stampSalt = s.salt
+        note = s.note
+        seedStamp = s.seedStamp
     }
 
     private fun drop(s: State) { s.dir.deleteRecursively() }
@@ -341,7 +389,11 @@ class SeedOrderSweepTest {
         folder.mkdirs()
         flagsDir.mkdirs()
         keychain = words.getValue("A")
+        // A saved by this build: the note follows its write (and the first reserve's read would write it anyway)
+        note = null
+        seedStamp = 1
         val p = Proc(observed = false)
+        if (asleep) p.tag.writtenWords(keychain!!)
         startOf(reserve(p, 1))
         p.counters.raise(mapOf(ks to 5_000L))
         repeat(10) { startOf(lock(p)) }
@@ -366,7 +418,16 @@ class SeedOrderSweepTest {
     }
 
     @Test
-    fun everyPairOfEventsCutAnywhereLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
+    fun everyPairOfEventsCutAnywhereLeavesNoSeedCountingOnFromAnotherAndNoneStopped() = pairs("pairs")
+
+    /** The same, the tag known as the app knows it, its native store asleep or awake (M1: ERASE settles a record behind). */
+    @Test
+    fun everyPairOfEventsCutAnywhereAsTheAppKnowsTheTagLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
+        asleep = true
+        pairs("pairs asleep")
+    }
+
+    private fun pairs(what: String) {
         val s0 = start()
         var states = 0
         for (e1 in events) {
@@ -392,13 +453,25 @@ class SeedOrderSweepTest {
                 drop(s1)
             }
         }
-        verdict(states, "pairs")
+        verdict(states, if ("ns" in sweep) "$what ns" else what)
     }
 
-    /** A counter write whose record did not follow (cut between them), then every event cut anywhere, then every event cut at its first 12 operations. Long: -Dfoxy.sweep=triples. */
+    /** A counter write whose record did not follow (cut between them), then every event cut anywhere, then every event cut at its first 12 operations. Long: -Pfoxy.sweep=triples. */
     @Test
     fun everyTripleAfterAStaleRecordLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
-        assumeTrue(System.getProperty("foxy.sweep") == "triples")
+        assumeTrue("triples" in sweep)
+        triples("triples after a stale record")
+    }
+
+    /** The same, the tag known as the app knows it (M1). Long: -Pfoxy.sweep=triples. */
+    @Test
+    fun everyTripleAfterAStaleRecordAsTheAppKnowsTheTagLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
+        assumeTrue("triples" in sweep)
+        asleep = true
+        triples("triples after a stale record, asleep")
+    }
+
+    private fun triples(what: String) {
         val s0 = start()
         var states = 0
         for (e1 in events.filter { it.first in setOf("res", "lock", "adv", "imp") }) {
@@ -444,6 +517,6 @@ class SeedOrderSweepTest {
             }
             drop(s1)
         }
-        verdict(states, "triples after a stale record")
+        verdict(states, if ("ns" in sweep) "$what ns" else what)
     }
 }

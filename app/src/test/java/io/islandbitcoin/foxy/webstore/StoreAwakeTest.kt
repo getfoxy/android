@@ -56,10 +56,16 @@ class StoreAwakeTest {
         // asleep, `.store.js` is no asset: the loader answers it 404, and the request never leaves (the four walls)
         assertFalse(File(TestSupport.core, "web/.store.js").exists())
         assertTrue(src.contains("store?.let { s ->"))
-        // the seed's note is made only by a store that wakes: the hooks are installed by wakeStoreSeed alone
+        // the store's link (the file following the seed, a read refused, ERASE) is attached by wakeStoreSeed alone; the
+        // seed's note is kept store or no store, as iOS keeps it (FoxyServices.seedTag, review 2026-11-20 android-2 M1)
         val services = File("src/main/java/io/islandbitcoin/foxy/FoxyServices.kt").readText()
         assertEquals(1, Regex("wakeStoreSeed\\(\\)").findAll(src).count())
         assertTrue(services.contains("fun wakeStoreSeed()"))
+        val wake = services.substringAfter("fun wakeStoreSeed()").substringBefore("fun environment()")
+        assertTrue(wake.contains("StoreSeedLink.of(seedTag)"))
+        assertFalse("the vault's hooks are not the store's", wake.contains("seedItemWritten"))
+        assertTrue(services.substringBefore("fun wakeStoreSeed()").contains("vault.seedItemWritten = { words -> tag.writtenWords(words) }"))
+        assertTrue(services.contains("currentTag = { seedTag.current() }"))
     }
 
     @Test

@@ -232,10 +232,12 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
   `noBackupFilesDir`, holds the tag of the seed (the first 8 bytes of SHA-256
   over one public key) and a stamp of the seed files (each file's inode and
   modification time from the platform's stat), written with every seed file
-  this build writes or deletes. The seed actions tell the store of every seed
-  read (refused in the same step when the file, the wallet's truth, was made
-  under another seed), made, replaced or deleted. iOS keeps the same note in
-  its keychain (`StoreSeedTag.swift`).
+  this build writes or deletes, the store awake or asleep (`FoxyServices.seedTag`;
+  the counter actions read the seed's tag from it, docs/SEED-ADOPT-ORDER.md).
+  The seed actions tell it of every seed read, made, replaced or deleted; once
+  the store wakes, they reach the store too (a read refused in the same step
+  when the file, the wallet's truth, was made under another seed). iOS keeps
+  the same note in its keychain (`StoreSeedTag.swift`).
 - **Backups.** The folder, the note and the launch's notes (the shared
   preferences file `foxy.store`) are app-private and excluded from every cloud
   backup and device transfer (`res/xml/data_extraction_rules.xml`).

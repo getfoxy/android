@@ -43,11 +43,10 @@ class SeedEnvironment(
     /** SeedVault.unlock: the PIN lock's biometric opening a `device` seed; null when there is none to open. */
     val unlock: (reason: String, credential: Boolean) -> String? = { _, _ -> null },
     /**
-     * The native store keeps a fingerprint of the seed it was made under
-     * (webstore/StoreSeedTag): told here of a seed read for something else
-     * (never read for this alone, so never a prompt of its own), and of every
-     * seed made, replaced or deleted (null), in the same step. Null while the
-     * store is asleep (the pinned page), and nothing is told.
+     * The seed's tag side (webstore/StoreSeedTag, the note beside the vault): told here of a seed read for something
+     * else (never read for this alone, so never a prompt of its own), and of every seed made, replaced or deleted
+     * ([seedChanged], null), in the same step. The app's is there whether the native store wakes or sleeps, so
+     * [currentTag] knows the tag without a prompt; the store, once awake, hears the same through its link.
      */
     val seedSeen: ((NUT13.Seed) -> Unit)? = null,
     /**

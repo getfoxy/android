@@ -1440,7 +1440,8 @@ Not provable off a phone; run on a real device before a release:
    (API 31+) and goes on the air; allowing "Nearby devices" in Android's settings and coming back goes on the air with
    no question. An upgrade from a build whose permissions were granted asks nothing.
 2. **ERASE asks once**: with FACE / FINGER LOCK on, ERASE asks for the biometric or the screen lock exactly once (the
-   settle before the delete reads no seed); with the store asleep the log says the counters were not settled first.
+   settle before the delete reads no seed); the log does not say the counters were not settled first, the store asleep
+   or awake (the tag comes from `foxy.store.seedtag`, written at the seed's first read or write by this build).
 3. **The counter record's time on real storage**: after a reserve, `foxy-counters-seed.json` names the counter file with
    nine digits of nanoseconds that are not all zeros (`Os.lstat` `st_mtim` on f2fs/ext4), and a second process reserving
    on finds the record matching (no "set aside" in the log). A kill (`adb shell am kill`) between a seed write and its

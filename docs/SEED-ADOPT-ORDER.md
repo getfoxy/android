@@ -18,7 +18,7 @@ reference; this one says where each part is in the Android code and where Androi
 | `parkReach`, `unparkReach`, `putBackLocked` | the same names; `foxy-reach.parked.<tag>.json` |
 | `moveAside` (tagged names, the index copied when it will not move) | `moveAside`; `foxy-counters.replaced.<stamp>.<tag>.json`, `foxy-p2pk.replaced.<stamp>.<tag>.json`, `unknown` the literal word |
 | `SeedActions.seedForCounters`, `settleCounters`, `markSeed` (twice) | the same names |
-| `SeedEnvironment.currentTag` (`StoreSeedTag.current()`) | `SeedEnvironment.currentTag`, wired to `storeSeedTag?.current()` in `FoxyServices` (null while the store sleeps: the counter actions then read the seed, and ERASE skips the settle) |
+| `SeedEnvironment.currentTag` (`StoreSeedTag.current()`) | `SeedEnvironment.currentTag`, wired to `seedTag.current()` in `FoxyServices`: the seed's tag side (`StoreSeedTag` over the note `foxy.store.seedtag`, dated by the seed files' stat) is made with the services, the store awake or asleep, as iOS installs it at every launch; it hears every seed file written or deleted and every seed read, made, replaced or deleted, and reads none itself. Null only where iOS's is: no read or change of the seed in this process and no note the seed files' stat vouches for (the first launch of this build before any seed read, or a seed written by an older build); the counter actions then read the seed, and ERASE skips the settle |
 | `SeedVault.unknownOutcome`, `SeedActions.replacedUnchecked`, `adoptRefusedBeforeWrite` | `SeedVault.UNKNOWN_OUTCOME`, `SeedActions.REPLACED_UNCHECKED`, `SeedActions.ADOPT_REFUSED_BEFORE_WRITE` (held to iOS's `tests/fixtures/native-rules.json` `adoptBeforeWrite`, copied into the fixtures) |
 
 ## Where Android differs, and why
@@ -47,7 +47,11 @@ reference; this one says where each part is in the Android code and where Androi
 - `SeedOrderSweepTest`: the red team's SeqSweep over Android's code: every pair of eleven events (this build's reserve,
   lock key, advance, import, adopt, wipe, create; Build 27's adopt, reserve, lock key, ERASE) cut at every observed
   operation, then two fresh processes. No CROSS (a seed counting on from another seed's numbers) and no BRICK; REUSE only
-  after an older build's event, the documented limits. `-Pfoxy.sweep=triples` runs the triples after a stale record.
+  after an older build's event, the documented limits. Twice: with the seed's tag straight from the words (awake), and
+  as the app knows it (asleep: a `StoreSeedTag` new in each process over a note the seed's writes follow, cut off
+  between the seed's write and the note's, and moved by every older build's seed write; review 2026-11-20 android-2,
+  M1). `-Pfoxy.sweep=triples` runs the triples after a stale record, both ways; `-Pfoxy.sweep=ns` (or `triples,ns`)
+  leaves the fingerprint's clock uncut, so every copy reads as a record behind its files.
 - `SeedOrderVectorsTest`: belongTo's table against iOS's own code. `tools/seed-order-vectors/generate.sh` compiles iOS's
   CounterStore.swift unchanged with swiftc and writes what it does with 976 folders (`fixtures/seed-order-vectors.json`);
   Android builds the same folders and must come to the same refusal, counter, index, reach, record tag and names.
