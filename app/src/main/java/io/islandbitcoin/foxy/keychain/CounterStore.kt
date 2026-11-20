@@ -156,17 +156,21 @@ class CounterStore(
 
     /**
      * Lock held. The reach is the seed's that is going. A file that cannot be deleted is written empty instead: left as
-     * it was, the next launch read the old seed's reach for the new seed (review X2).
+     * it was, the next launch read the old seed's reach for the new seed (review X2). False when it could be neither:
+     * the set-aside then fails, as one whose counters could not go does (review 2026-11-20 Y3).
      */
-    private fun dropReach() {
+    private fun dropReach(): Boolean {
         reachStored = emptyMap()
-        if (!reachFile.exists()) return
-        if (removeFile(reachFile) && !reachFile.exists()) return
+        if (!reachFile.exists()) return true
+        if (removeFile(reachFile) && !reachFile.exists()) return true
         Log.line("[foxy] counters: how far the old seed was read could not be deleted; emptied instead")
-        try {
+        return try {
             AtomicWrite.write(reachFile, "{}".toByteArray(Charsets.UTF_8))
+            true
         } catch (e: IOException) {
             Log.line("[foxy] counters: how far the old seed was read could not be emptied either (${e.message})")
+            reachStored = null
+            false
         }
     }
 
@@ -284,12 +288,16 @@ class CounterStore(
 
     // MARK: Set aside
 
-    /** The seed changed: both files go aside under one stamp, and the store starts empty. */
+    /**
+     * The seed changed: both files go aside under one stamp, the reach goes, and the store starts empty. A reach that
+     * can be neither deleted nor emptied fails it before anything is moved ([Failure.Unwritable]), so the caller's
+     * fallback ([discard]) or refusal follows.
+     */
     fun moveAside(): File? = synchronized(lock) {
+        if (!dropReach()) throw Failure.Unwritable()
         val hasCounters = file.exists()
         val hasIndex = p2pkFile.exists()
         p2pkServedEnd = 0
-        dropReach()
         if (!hasCounters && !hasIndex) {
             counters = emptyMap()
             p2pkStored = 0
@@ -329,8 +337,8 @@ class CounterStore(
     }
 
     /**
-     * The files deleted, when they could not be set aside, and the store empty: true when neither is left
-     * (CounterStore.discard). For a seed already replaced, whose old counters must not count on under the new one.
+     * The files deleted, when they could not be set aside, and the store empty: true when neither is left and the
+     * reach went too (CounterStore.discard). For a seed already replaced, whose old counters must not count on under the new one.
      * Kept, they put the new seed's next ecash at the old seed's high counters, past where any restore from the new
      * words looks; gone, a restore scans from zero and finds it.
      */
@@ -339,11 +347,11 @@ class CounterStore(
             if (f.exists() && !removeFile(f)) Log.line("[foxy] ${f.name}: could not be deleted either")
         }
         p2pkServedEnd = 0
-        dropReach()
+        val reachGone = dropReach()
         val gone = !file.exists() && !p2pkFile.exists()
         counters = if (gone) emptyMap() else null
         p2pkStored = if (gone) 0 else null
-        gone
+        gone && reachGone
     }
 
     // MARK: The file (lock held)

@@ -154,6 +154,36 @@ class SeedAdoptCountersTest {
         assertEquals("the next launch reads no reach from the old seed", 0L, CounterStore(dir).reach(ALIASES[0]))
     }
 
+    /** A reach file in the way of both its delete and its empty write: a directory with a file in it stands in. */
+    private fun reachStuck() {
+        counters.removeFile = { f -> if (f.name == CounterStore.REACH_FILE_NAME) false else f.delete() }
+        val f = java.io.File(dir, CounterStore.REACH_FILE_NAME)
+        f.delete()
+        f.mkdir()
+        java.io.File(f, "pin").writeText("x")
+    }
+
+    @Test
+    fun aReachThatCanBeNeitherDeletedNorEmptiedStopsTheSetAside() {
+        counters.reserve(v00, 0, 7)
+        counters.raiseReach(mapOf(ALIASES[0] to 20_000L))
+        reachStuck()
+        assertEquals(CounterStore.Failure.Unwritable(), runCatching { counters.moveAside() }.exceptionOrNull())
+        assertFalse("and discard says so", counters.discard())
+    }
+
+    @Test
+    fun aReachThatCanBeNeitherDeletedNorEmptiedRefusesTheAdoption() {
+        assertNull(vault.write(TestSupport.SAVED))
+        counters.reserve(v00, 0, 5_000)
+        counters.raiseReach(mapOf(ALIASES[0] to 20_000L))
+        val id = candidates.add(TestSupport.TYPED_OTHER)
+        reachStuck()
+        assertEquals("as discard() refuses for counters: the old seed's reach would widen the new seed's restore window",
+            "the seed was replaced, but its old counters could be neither set aside nor deleted",
+            SeedActions.adopt(id, env) { true }.error)
+    }
+
     @Test
     fun theReachIsRaisedOnlyAndCapped() {
         counters.raiseReach(mapOf(ALIASES[0] to 5_000L))
