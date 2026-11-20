@@ -145,6 +145,23 @@ class StoreNativeOnlyTest {
         assertEquals("and raised where it says less", 3, NativeStore.readHint(folder))
     }
 
+    /**
+     * An old store with no pile, log or words, brought in; an older build then made an on-chain address in it (a
+     * downgrade): its record holds the only copy of the NUT-20 key the mint wants a claim signed with, so the launch
+     * stops rather than open the file and leave the address behind (review 2026-11-20 (e); OldStore.isMoney).
+     */
+    @Test
+    fun anOnChainAddressMadeInTheOldStoreAfterTheBringInStopsTheLaunch() {
+        val old = FakeOldStore("foxy.schema" to "7", "foxy.intro.seen" to "1")
+        val (_, first) = launch(old)
+        assertTrue(first is StoreLaunch.Outcome.Load)
+        old.ls[OnchainCarry.KEY] = "[{\"quote\":\"q1\",\"address\":\"bc1qexample\",\"key\":\"${"ab".repeat(32)}\"}]"
+        val (_, o) = launch(old)
+        assertTrue("$o", o is StoreLaunch.Outcome.Stop)
+        assertEquals(StoreLaunch.stopWords("twoWallets"), (o as StoreLaunch.Outcome.Stop).words)
+        assertTrue(OldStore.isMoney(OnchainCarry.KEY))
+    }
+
     @Test
     fun anOldStoreWrittenAfterTheBringInStopsTheLaunch() {
         val old = wallet()

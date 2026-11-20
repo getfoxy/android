@@ -76,9 +76,15 @@ fun interface OldStore {
             else -> throw IllegalArgumentException("not an argument: ${value::class.java.name}")
         }
 
-        /** A proof pile, the history, or words an older install kept in the page (WebStore.isMoney). */
+        /**
+         * A proof pile, the history, words an older install kept in the page (WebStore.isMoney), or the on-chain address
+         * records: each holds the one copy of the NUT-20 key its address's deposits are claimed with, which the words do
+         * not bring back (OnchainCarry). Counted, an address an older build made after the bring-in stops the launch
+         * (`twoWallets`) instead of being left behind (review 2026-11-20 (e); iOS ca95ad46 brings it in as a round).
+         */
         fun isMoney(name: String): Boolean =
-            name == "foxy.cashu.proofs" || name.startsWith("foxy.cashu.proofs.") || name == "foxy.cashu.log" || name == "foxy.seed.v1"
+            name == "foxy.cashu.proofs" || name.startsWith("foxy.cashu.proofs.") || name == "foxy.cashu.log" || name == "foxy.seed.v1" ||
+                name == OnchainCarry.KEY
 
         /** The export's answer as what the launch decides on, and the old store's items as the wallet sees them. */
         fun exported(r: Map<String, Any?>): Pair<StoreStages.Old, List<Pair<String, String>>> {
