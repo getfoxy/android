@@ -112,8 +112,12 @@ class FakeSocks(var forwardTo: Int = 0) : AutoCloseable {
             target.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), forwardTo), 5_000)
             out.write(byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1, 0, 0))
             out.flush()
-            pipe(input, target.getOutputStream()) { target.shutdownOutput() }
-            pipe(target.getInputStream(), out) { s.shutdownOutput() }
+            // an end that reads to its end half-closes the other, as a stream does; one that fails (its far side gone)
+            // closes both, as Tor ends the stream when the client's socket goes: kept open, the relay's write of a large
+            // message blocked on a reader that had left, and MockWebServer.shutdown gave up after 5 s (RelayFrameCapTest)
+            val both = { listOf(s, target).forEach { c -> try { c.close() } catch (_: IOException) {} } }
+            pipe(input, target.getOutputStream(), both) { target.shutdownOutput() }
+            pipe(target.getInputStream(), out, both) { s.shutdownOutput() }
         } catch (e: IOException) {
             try {
                 s.close()
@@ -122,7 +126,7 @@ class FakeSocks(var forwardTo: Int = 0) : AutoCloseable {
         }
     }
 
-    private fun pipe(from: InputStream, to: OutputStream, end: () -> Unit) {
+    private fun pipe(from: InputStream, to: OutputStream, failed: () -> Unit, end: () -> Unit) {
         thread(isDaemon = true) {
             val buf = ByteArray(8192)
             try {
@@ -133,6 +137,8 @@ class FakeSocks(var forwardTo: Int = 0) : AutoCloseable {
                     to.flush()
                 }
             } catch (_: IOException) {
+                failed()
+                return@thread
             }
             try {
                 end()
