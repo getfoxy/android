@@ -30,6 +30,7 @@ const CardHost = require('./card-host');
 const { makeGate } = require('./card-gate');
 const { nprofile, readNprofile } = require('./nprofile');
 const CONTRACT = require('../contract.json');
+const seedCounters = require('./seed-counters');
 
 const BY_NAME = new Map(CONTRACT.map((e) => [e.name, e]));
 
@@ -226,6 +227,10 @@ function makeHost(o) {
     tillKeys: new Map(), tillOpen: new Set(), cid: { open: false, copies: false, days: [], any: [] },
   };
   if (!['unsupported', 'allowed', 'off', 'denied'].includes(state.bluetooth)) throw new Error('unknown o.bluetooth: ' + state.bluetooth);
+  /* the phone's counter rules for an adoption (lib/seed-counters.js): served ends per candidate, the reach, the slot merge
+   * and the 256 cap. `o.typedOther`: typed words are another seed's (a replace, which sets the counters aside first);
+   * otherwise they are the saved seed's, as this host derives both alike. */
+  state.seedCounters = seedCounters.makeCounters(state.counters);
   const SEED = crypto.createHash('sha256').update(opts.seedLabel || 'conformance seed').digest();
   const derive = (keysetId, counter, what) =>
     crypto.createHmac('sha256', SEED).update(keysetId + '|' + counter + '|' + what).digest('hex');
@@ -331,9 +336,22 @@ function makeHost(o) {
       state.counters.set(k, next);
       return J({ keysetId: k, next });
     },
-    // (b19/money: the reach, how far adopted words were read, by slot; this host adopts nothing it walked, so none)
-    counterSnapshot: () => J({ counters: Object.fromEntries(state.counters), reach: {} }),
-    restoreSecrets: (m) => J(secrets(String(m.keysetId).toLowerCase(), m.start, m.count)),
+    // (b19/money: the reach, how far adopted words were read, by slot)
+    counterSnapshot: () => J({ counters: Object.fromEntries(state.counters), reach: state.seedCounters.snapshot().reach }),
+    /* typed words only as far as SeedCandidates.serve allows (from 0, 1000 past the furthest served, none past 20,000, at
+     * most 256 slots), and the saved seed only 1000 past the counter or the reach (RestoreWindow.savedSeedAllowed) */
+    restoreSecrets: (m) => {
+      const k = String(m.keysetId).toLowerCase();
+      const start = BigInt(m.start), count = BigInt(m.count);
+      if (typeof m.candidate === 'string') {
+        const why = state.seedCounters.serve(m.candidate, k, start, count);
+        if (why) return NO(why);
+      } else {
+        if (!state.seed) return NO('no seed');
+        if (seedCounters.slot(k) === null || !state.seedCounters.savedSeedAllowed(k, start, count)) return NO('outside the restore window');
+      }
+      return J(secrets(k, m.start, m.count));
+    },
     p2pkReserve: (m) => {
       const start = state.p2pkNext;
       state.p2pkNext += m.count;
@@ -342,10 +360,30 @@ function makeHost(o) {
     p2pkPubkeys: (m) => J({ start: m.start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(m.start + i)) }),
     p2pkKey: (m) => J({ index: m.index, privkey: privOf(m.index).toString('hex'), pubkey: pubOf(m.index) }),
     seedShow: () => J({ verified: true, delete: false, revealed: true }),
-    seedEnter: () => { const c = crypto.randomBytes(16).toString('hex'); state.candidates.add(c); return J({ candidate: c }); },
-    seedAdopt: (m) => (state.candidates.has(m.candidate) ? J({ adopted: true }) : NO('unknown candidate')),
-    seedCandidateForget: (m) => { state.candidates.delete(m.candidate); return J({ forgotten: true }); },
-    seedWipe: () => { state.counters.clear(); state.seed = true; return J({ wiped: true, created: true }); },
+    seedEnter: () => {
+      const c = crypto.randomBytes(16).toString('hex');
+      state.candidates.add(c);
+      state.seedCounters.candidates.set(c, new Map());
+      return J({ candidate: c });
+    },
+    /* SeedBridge.seedAdopt then SeedActions.adopt: `counters` and `reach`, where sent, checked as the phone checks them,
+     * then raised to no further than each slot was served */
+    seedAdopt: (m) => {
+      if (!state.candidates.has(m.candidate)) return NO('unknown candidate');
+      let counters, reach;
+      if ('counters' in m) { counters = seedCounters.adoptCheck(m.counters); if (!counters) return NO('bad request'); }
+      if ('reach' in m) { reach = seedCounters.adoptCheck(m.reach); if (!reach) return NO('bad request'); }
+      const same = !opts.typedOther;
+      try {
+        state.seedCounters.adopt(m.candidate, counters, reach, same);
+      } catch (e) {
+        return NO(same ? String(e.message) : 'the seed was replaced, but its counters could not be raised');
+      }
+      if (!same) state.p2pkNext = 0;
+      return J(same ? { adopted: false, same: true } : { adopted: true });
+    },
+    seedCandidateForget: (m) => { state.candidates.delete(m.candidate); state.seedCounters.candidates.delete(m.candidate); return J({ forgotten: true }); },
+    seedWipe: () => { state.seedCounters.setAside(); state.p2pkNext = 0; state.seed = true; return J({ wiped: true, created: true }); },
     seedProtection: () => J({ mode: state.protection, passcode: true }),
     seedProtect: (m) => { if (m.mode !== 'device' && m.mode !== 'none') return NO('bad request'); state.protection = m.mode; return J({ mode: m.mode }); },
     scan: () => ['cashuBconformance', null],
@@ -993,6 +1031,8 @@ function makeHost(o) {
     for (const fn of afterReplies.splice(0)) setTimeout(fn, 0);
   };
 
+  /* the answers themselves, for a test that replays what a lying page would post */
+  host.answer = answer;
   return host;
 }
 

@@ -65,6 +65,8 @@ function fakeMint(w, opts) {
     return Math.floor((Number(m[1]) * msat) / 1000);
   }
   const requests = [];
+  /* `lies.restore`: /v1/restore answers outputs it never signed with made-up signatures (set by a test) */
+  const lies = { restore: false };
   function handle(m) {
     const p = new URL(m.url).pathname.replace(/^\/Bitcoin(?=\/)/, '');
     const body = m.body ? JSON.parse(m.body) : {};
@@ -129,12 +131,17 @@ function fakeMint(w, opts) {
       for (const x of body.outputs || []) {
         const s = signed.get(x.B_);
         if (s) { outputs.push(s.out); signatures.push(s.sig); }
+        else if (lies.restore) {
+          // a mint that answers every output with a signature it never made (review R6): a point, but no proof of it
+          outputs.push({ id, amount: 1, B_: x.B_ });
+          signatures.push({ id, amount: 1, C_: yOf('made up ' + x.B_) });
+        }
       }
       return ok({ outputs, signatures });
     }
     return '404\n' + JSON.stringify({ detail: 'the conformance mint has no ' + (m.method || 'GET') + ' ' + p });
   }
-  return { id, handle, requests };
+  return { id, handle, requests, lies };
 }
 
 module.exports = { fakeMint };
