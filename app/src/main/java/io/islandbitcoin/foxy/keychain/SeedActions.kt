@@ -62,6 +62,8 @@ class SeedEnvironment(
      * stand in one that fails, which is the case `adopt` must survive.
      */
     val setCountersAside: (CounterStore) -> Unit = { it.moveAside() },
+    /** Told each step of a seed change as it is done (SeedActions.STEP_…); the tests stop the "process" there. */
+    val step: (String) -> Unit = {},
 )
 
 /** An action's answer to the page: JSON text, or a plain error. Never both. */
@@ -103,6 +105,15 @@ object SeedActions {
         else -> "the secrets could not be derived"
     }
 
+    /** The steps of a seed change ([SeedEnvironment.step]), for the tests that cut one off at each (SeedAdoptOrderTest). */
+    const val STEP_SEED_CHECKED = "seedChecked"
+    const val STEP_WRITTEN = "written"
+    const val STEP_SET_ASIDE = "setAside"
+    const val STEP_MARKED = "marked"
+    const val STEP_RAISED = "raised"
+    const val STEP_REACHED = "reached"
+    const val STEP_DELETED = "deleted"
+
     /** What a seed read is answered with while the native store's file, the wallet's truth, was made under another seed. */
     const val NOT_THE_STORES_SEED = "the words on this phone are not the ones this wallet's store was made with"
 
@@ -115,6 +126,31 @@ object SeedActions {
         }
         SeedVault.SecretsSeed.Absent -> throw Refusal("no seed")
         SeedVault.SecretsSeed.Failed -> throw Refusal("the seed could not be read")
+    }
+
+    /**
+     * The saved seed, for a use of the counter, lock-key or reach files with it: those files are made the seed's first
+     * ([CounterStore.belongTo]), so files another seed's change left behind are never counted on for this one
+     * (docs/SEED-ADOPT-ORDER.md).
+     */
+    private fun seedForCounters(env: SeedEnvironment): NUT13.Seed {
+        val seed = readSavedSeed(env)
+        env.counters.belongTo(seed)
+        return seed
+    }
+
+    /** The files now count for `words`' seed ([CounterStore.markSeed]); false when that could not be written. */
+    private fun markSeed(env: SeedEnvironment, words: String): Boolean {
+        val seed = try { NUT13.seed(words) } catch (e: NUT13.Failure) { return false }
+        return try {
+            env.counters.markSeed(SeedTag.of(seed) ?: return false)
+            true
+        } catch (e: Exception) {
+            Log.line("[foxy] seed: whose counters these are was not written (${problem(e)}); the first use of the seed sets them right")
+            false
+        } finally {
+            seed.wipe()
+        }
     }
 
     /** The store's side hears a seed made or replaced (words), or deleted (null). */
@@ -159,12 +195,8 @@ object SeedActions {
             SeedVault.SecretsSeed.Absent -> {}
         }
         val wordlist = env.wordlist() ?: return SeedReply.refuse("the wordlist could not be checked")
-        // counters with no seed beside them belong to a seed that is gone; the new one starts from zero
-        val leftover = try {
-            env.counters.snapshot().isNotEmpty()
-        } catch (e: Exception) {
-            true
-        }
+        // counters, a lock-key index or a reach with no seed beside them belong to a seed that is gone; the new one starts from zero
+        val leftover = env.counters.holdsAnything()
         if (leftover) {
             try {
                 env.counters.moveAside()
@@ -178,6 +210,10 @@ object SeedActions {
             return SeedReply.refuse("the seed could not be made")
         }
         env.write(words)?.let { return SeedReply.refuse(it) }
+        env.step(STEP_WRITTEN)
+        // a failure here is mended at the seed's first use: the files are empty, and are set aside again or named then
+        markSeed(env, words)
+        env.step(STEP_MARKED)
         changed(env, words)
         Log.line("[foxy] seed: made on the phone and saved")
         env.closeMigrationWindow("a seed was made on the phone")
@@ -279,7 +315,7 @@ object SeedActions {
             SeedReply.answer(NUT13.reply(request.keysetId, next, emptyList()))
         } else {
             // the seed before the counters: without one, none are used up
-            val seed = readSavedSeed(env)
+            val seed = seedForCounters(env)
             val start = env.counters.reserve(request.keysetId, request.version, request.count)
             val pairs = NUT13.derive(seed, request.keysetId, start, request.count)
             SeedReply.answer(NUT13.reply(request.keysetId, start, pairs))
@@ -293,7 +329,7 @@ object SeedActions {
         val current = env.counters.next(request.keysetId)
         if (current > request.start) throw CounterStore.Failure.AlreadyIssued()
         if (CounterRules.reserveAt(current, request.start) != CounterRules.Move.ALLOWED) throw CounterStore.Failure.TooFarAhead()
-        val seed = readSavedSeed(env)
+        val seed = seedForCounters(env)
         env.counters.reserveAt(request.keysetId, request.version, request.start, request.count)
         val pairs = NUT13.derive(seed, request.keysetId, request.start, request.count)
         SeedReply.answer(NUT13.reply(request.keysetId, request.start, pairs))
@@ -311,9 +347,13 @@ object SeedActions {
                 env.candidates.serve(request.candidate, range.keysetId, range.start, range.count)
             } else {
                 // as far as the counter, or as far as an adopted restore already read (CounterStore.reach)
-                val next = maxOf(env.counters.next(range.keysetId), env.counters.reach(range.keysetId))
-                if (!RestoreWindow.savedSeedAllowed(range.start, range.count, next)) throw Refusal("outside the restore window")
-                readSavedSeed(env)
+                fun inside() = RestoreWindow.savedSeedAllowed(range.start, range.count,
+                    maxOf(env.counters.next(range.keysetId), env.counters.reach(range.keysetId)))
+                if (!inside()) throw Refusal("outside the restore window")
+                // and again once the files are the seed's: another seed's counters and reach widen nothing
+                val seed = seedForCounters(env)
+                if (!inside()) throw Refusal("outside the restore window")
+                seed
             }
             val pairs = NUT13.derive(seed, range.keysetId, range.start, range.count)
             env.counters.noteServed(range.keysetId, range.start + range.count)
@@ -331,7 +371,7 @@ object SeedActions {
             SeedReply.answer(P2PK.pubkeysReply(next, next, emptyList()))
         } else {
             // the seed before the index: without one, no index is used up
-            val seed = readSavedSeed(env)
+            val seed = seedForCounters(env)
             val start = env.counters.p2pkReserve(count)
             val keys = P2PK.publicKeys(seed, start, count)
             SeedReply.answer(P2PK.pubkeysReply(start, start + count, keys))
@@ -342,7 +382,7 @@ object SeedActions {
 
     /** p2pkPubkeys: moving nothing, and not stopped by an index file that cannot be read. */
     fun p2pkPubkeys(range: P2PKRange, env: SeedEnvironment): SeedReply = try {
-        val seed = readSavedSeed(env)
+        val seed = seedForCounters(env)
         val keys = P2PK.publicKeys(seed, range.start, range.count)
         val next = try {
             env.counters.p2pkNext()
@@ -357,12 +397,14 @@ object SeedActions {
 
     /** p2pkKey: the private half, inside the window; a scan's half of it needs no file. */
     fun p2pkKey(index: Long, env: SeedEnvironment): SeedReply = try {
-        val served = env.counters.highestP2PKServed()
-        if (!P2PK.keyAllowed(index, 0, served)) {
-            val next = env.counters.p2pkNext()
-            if (!P2PK.keyAllowed(index, next, served)) throw Refusal("outside the lock-key window")
+        fun inside(): Boolean {
+            val served = env.counters.highestP2PKServed()
+            return P2PK.keyAllowed(index, 0, served) || P2PK.keyAllowed(index, env.counters.p2pkNext(), served)
         }
-        val seed = readSavedSeed(env)
+        if (!inside()) throw Refusal("outside the lock-key window")
+        val seed = seedForCounters(env)
+        // and again once the index is the seed's
+        if (!inside()) throw Refusal("outside the lock-key window")
         val pair = P2PK.key(seed, index)
         try {
             SeedReply.answer(P2PK.keyReply(pair))
@@ -606,10 +648,12 @@ object SeedActions {
         val ends = env.candidates.servedEnds(candidate)
         val reachTo = RestoreWindow.adoptedCounters(ends, reach ?: emptyMap())
         val served = if (counters != null) RestoreWindow.adoptedCounters(ends, counters) else RestoreWindow.adoptedCounters(ends)
-        when (val saved = env.savedSeed()) {
+        val savedNow = env.savedSeed()
+        when (val saved = savedNow) {
             SeedVault.SecretsSeed.Failed -> return SeedReply.refuse("the seed could not be read")
             is SeedVault.SecretsSeed.Found -> if (saved.seed.sameBytes(typed)) {
                 try {
+                    env.counters.belongTo(saved.seed)
                     env.counters.raise(served)
                 } catch (e: Exception) {
                     return SeedReply.refuse(problem(e))
@@ -619,8 +663,19 @@ object SeedActions {
             }
             SeedVault.SecretsSeed.Absent -> {}
         }
+        /* The files named for the seed saved now, before it is replaced: cut off after the write, the next use of the new
+         * seed finds them another seed's and sets them aside (docs/SEED-ADOPT-ORDER.md). An older build's files, named by
+         * nothing, would otherwise be taken as the new seed's. */
+        (savedNow as? SeedVault.SecretsSeed.Found)?.let { saved ->
+            try {
+                env.counters.belongTo(saved.seed)
+            } catch (e: Exception) {
+                return SeedReply.refuse(problem(e))
+            }
+        }
         // SeedVault.write asks only when a different seed is saved; a page script can ask for this, not answer it
         var declined = false
+        env.step(STEP_SEED_CHECKED)
         val written = env.writeReplacing(words, candidate) {
             val yes = confirmReplace()
             declined = !yes
@@ -628,6 +683,7 @@ object SeedActions {
         }
         if (declined) return SeedReply.refuse("Nothing was changed.")
         if (written != null) return SeedReply.refuse(written)
+        env.step(STEP_WRITTEN)
         env.seedChanged?.invoke(typed)
         env.closeMigrationWindow("typed words were adopted")
         /* The old seed's counters must not count on under the new one. Set aside is how they go; when that fails they
@@ -645,12 +701,23 @@ object SeedActions {
             }
             deleted = true
         }
+        env.step(STEP_SET_ASIDE)
+        // only now named for the new seed: from here the files count for it
+        val tag = SeedTag.of(typed)
+        try {
+            env.counters.markSeed(tag ?: throw CounterStore.Failure.Unwritable())
+        } catch (e: Exception) {
+            return SeedReply.refuse("the seed was replaced, but its counters could not be raised")
+        }
+        env.step(STEP_MARKED)
         try {
             env.counters.raise(served)
         } catch (e: Exception) {
             return SeedReply.refuse("the seed was replaced, but its counters could not be raised")
         }
+        env.step(STEP_RAISED)
         env.counters.raiseReach(reachTo)
+        env.step(STEP_REACHED)
         Log.line(
             if (deleted) "[foxy] seed: replaced by typed words; the old counters could not be set aside, so they were deleted, and the new ones raised to what was served"
             else "[foxy] seed: replaced by typed words; the old counters set aside, the new ones raised to what was served"
@@ -672,6 +739,7 @@ object SeedActions {
      */
     fun wipe(env: SeedEnvironment): SeedReply {
         if (!env.delete()) return SeedReply.refuse("the seed could not be deleted")
+        env.step(STEP_DELETED)
         changed(env, null)
         env.candidates.forgetAll()
         try {

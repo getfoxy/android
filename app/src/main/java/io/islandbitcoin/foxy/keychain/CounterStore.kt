@@ -41,8 +41,19 @@ class CounterStore(
         const val P2PK_FILE_NAME = "foxy-p2pk.json"
         /** Per slot, how far typed words were read when they were adopted ([raiseReach]; iOS b19/money 78f609a6). */
         const val REACH_FILE_NAME = "foxy-reach.json"
+        /** The tag of the seed the counter, lock-key and reach files count for ([SeedTag], docs/SEED-ADOPT-ORDER.md). */
+        const val SEED_FILE_NAME = "foxy-counters-seed.json"
         const val IMPORTED_FLAG = "foxy.counters.imported"
+
+        /** The steps of [moveAside], for the tests that cut a seed change off at each (SeedAdoptOrderTest). */
+        const val STEP_REACH_DROPPED = "reachDropped"
+        const val STEP_COUNTERS_MOVED = "countersMoved"
+        const val STEP_INDEX_MOVED = "indexMoved"
         const val LARGEST_NEXT: Long = 1L shl 53
+
+        /** No seed file. */
+        private const val NO_TAG = ""
+        private val TAG_FORM = Regex("^[0-9a-f]{16}$")
 
         fun replacedFile(directory: File, stamp: Long) = File(directory, "foxy-counters.replaced.$stamp.json")
         fun replacedP2PKFile(directory: File, stamp: Long) = File(directory, "foxy-p2pk.replaced.$stamp.json")
@@ -95,6 +106,10 @@ class CounterStore(
 
     /** How a file is deleted ([dropReach], [discard]); the tests make it fail. True when it is gone. */
     @Volatile internal var removeFile: (File) -> Boolean = { it.delete() }
+    /** How a file is set aside ([moveAside]); the tests make it fail. */
+    @Volatile internal var renameFile: (File, File) -> Boolean = { from, to -> from.renameTo(to) }
+    /** Told each step of [moveAside] as it is done; the tests stop the "process" there. */
+    @Volatile internal var step: (String) -> Unit = {}
 
     // MARK: How far a restore read (iOS CounterStore.swift, review W2, 2026-11-19)
 
@@ -174,7 +189,102 @@ class CounterStore(
         }
     }
 
+    // MARK: Whose counters these are (docs/SEED-ADOPT-ORDER.md)
+
+    val seedFile: File get() = File(directory, SEED_FILE_NAME)
+
+    /** `foxy-counters-seed.json` as last read or written: [NO_TAG] for no file; null until first read. */
+    private var seedTagStored: String? = null
+    /** The seed last found to be the files' ([belongTo]), held weakly, and its tag: a tag is not derived again for it. */
+    private var seenSeed: java.lang.ref.WeakReference<NUT13.Seed>? = null
+    private var seenTag: String? = null
+
+    /** The tag of the seed the files count for, or null when no file names one. Throws [Failure.Unreadable]. */
+    fun seedTag(): String? = synchronized(lock) { loadSeedTag().takeIf { it != NO_TAG } }
+
+    /**
+     * The files now count for the seed tagged `tag`: written whole, before anything is counted for that seed. Throws
+     * [Failure.Unwritable]. Called after a seed change has set the old files aside, never before (a cut-off between the
+     * two must leave the old seed's tag beside the old seed's files).
+     */
+    fun markSeed(tag: String) = synchronized(lock) { writeSeedTag(tag) }
+
+    /**
+     * Before the seed `seed` is used with these files: where they count for another seed (a seed change cut off
+     * between its write and the set-aside, or an older build's change), they are set aside first, or deleted where
+     * they cannot be ([discard]), and named for this seed; where no file names a seed (an older build's files), they
+     * are this seed's and are named so. Throws [Failure.Unreadable] for a seed file that cannot be read and
+     * [Failure.Unwritable] when the files of another seed can be neither set aside nor deleted, or the name cannot be
+     * written: nothing is derived then.
+     */
+    fun belongTo(seed: NUT13.Seed) {
+        val known = synchronized(lock) { if (seenSeed?.get() === seed) seenTag else null }
+        val tag = known ?: SeedTag.of(seed) ?: throw Failure.Unreadable()
+        belongTo(tag)
+        synchronized(lock) {
+            seenSeed = java.lang.ref.WeakReference(seed)
+            seenTag = tag
+        }
+    }
+
+    fun belongTo(tag: String) = synchronized(lock) {
+        val stored = loadSeedTag()
+        if (stored == tag) return@synchronized
+        if (stored != NO_TAG) {
+            Log.line("[foxy] counters: counted for another seed; set aside before this seed uses them")
+            try {
+                moveAside()
+            } catch (e: Exception) {
+                if (!discard()) {
+                    Log.line("[foxy] counters: another seed's could be neither set aside nor deleted; none is handed out")
+                    throw Failure.Unwritable()
+                }
+            }
+        }
+        writeSeedTag(tag)
+    }
+
+    /** Lock held. */
+    private fun loadSeedTag(): String {
+        seedTagStored?.let { return it }
+        if (!seedFile.exists()) {
+            seedTagStored = NO_TAG
+            return NO_TAG
+        }
+        val tag = try {
+            (Json.parse(String(seedFile.readBytes(), Charsets.UTF_8)) as? Map<*, *>)?.get("seed") as? String
+        } catch (e: IOException) {
+            null
+        } catch (e: Json.Malformed) {
+            null
+        }
+        if (tag == null || !TAG_FORM.matches(tag)) {
+            Log.line("[foxy] counters: whose they are could not be read; no counter is handed out")
+            throw Failure.Unreadable()
+        }
+        seedTagStored = tag
+        return tag
+    }
+
+    /** Lock held. */
+    private fun writeSeedTag(tag: String) {
+        require(TAG_FORM.matches(tag))
+        try {
+            AtomicWrite.write(seedFile, Json.write(mapOf("seed" to tag)).toByteArray(Charsets.UTF_8))
+        } catch (e: IOException) {
+            seedTagStored = null
+            Log.line("[foxy] counters: whose they are was not saved; no counter is handed out")
+            throw Failure.Unwritable()
+        }
+        seedTagStored = tag
+    }
+
     fun snapshot(): Map<String, Long> = synchronized(lock) { load() }
+
+    /** Whether any file of the seed's is here with anything in it: counters, a lock-key index, a reach. */
+    fun holdsAnything(): Boolean = synchronized(lock) {
+        p2pkFile.exists() || loadReach().isNotEmpty() || try { load().isNotEmpty() } catch (e: Failure) { true }
+    }
 
     fun next(keysetId: String): Long = synchronized(lock) {
         val c = load()
@@ -295,6 +405,7 @@ class CounterStore(
      */
     fun moveAside(): File? = synchronized(lock) {
         if (!dropReach()) throw Failure.Unwritable()
+        step(STEP_REACH_DROPPED)
         val hasCounters = file.exists()
         val hasIndex = p2pkFile.exists()
         p2pkServedEnd = 0
@@ -312,19 +423,21 @@ class CounterStore(
         var moved: File? = null
         if (hasCounters) {
             val target = replacedFile(directory, stamp)
-            if (!file.renameTo(target)) {
+            if (!renameFile(file, target)) {
                 Log.line("[foxy] counters: could not be set aside")
                 throw Failure.Unwritable()
             }
             moved = target
             Log.line("[foxy] counters: set aside as ${target.name}")
+            step(STEP_COUNTERS_MOVED)
         }
         counters = emptyMap()
         if (hasIndex) {
             val target = replacedP2PKFile(directory, stamp)
-            if (p2pkFile.renameTo(target)) {
+            if (renameFile(p2pkFile, target)) {
                 p2pkStored = 0
                 Log.line("[foxy] lock keys: the index set aside as ${target.name}")
+                step(STEP_INDEX_MOVED)
             } else {
                 // left where it is: the same index under a new seed derives a different key
                 Log.line("[foxy] lock keys: the index file could not be set aside; it is kept and counts on, which reuses no key")

@@ -3,9 +3,8 @@ package io.islandbitcoin.foxy.webstore
 import io.islandbitcoin.foxy.bridge.Json
 import io.islandbitcoin.foxy.keychain.AtomicWrite
 import io.islandbitcoin.foxy.keychain.NUT13
-import io.islandbitcoin.foxy.keychain.P2PK
+import io.islandbitcoin.foxy.keychain.SeedTag
 import java.io.File
-import java.security.MessageDigest
 
 /**
  * The seed's fingerprint for the native store (`meta.seedTag` in the file,
@@ -33,16 +32,13 @@ import java.security.MessageDigest
 class StoreSeedTag(private val keychain: Keychain) {
 
     companion object {
-        /** Far past any index a lock key is reserved at, and a normal child. */
-        const val INDEX: Long = 0x7FFF_FF00L
+        /** Far past any index a lock key is reserved at, and a normal child ([SeedTag.INDEX]). */
+        const val INDEX: Long = SeedTag.INDEX
 
-        /** The tag of a seed: SHA-256 of its public key at [INDEX], first 8 bytes, hex. */
-        fun tag(seed: NUT13.Seed): String? {
-            val pub = try { P2PK.publicKeys(seed, INDEX, 1).firstOrNull() } catch (_: Exception) { null } ?: return null
-            return tagOf(pub)
-        }
+        /** The tag of a seed: SHA-256 of its public key at [INDEX], first 8 bytes, hex ([SeedTag], which the counter files share). */
+        fun tag(seed: NUT13.Seed): String? = SeedTag.of(seed)
 
-        fun tagOf(publicKey: ByteArray): String = StoreText.hex(MessageDigest.getInstance("SHA-256").digest(publicKey).copyOf(8))
+        fun tagOf(publicKey: ByteArray): String = SeedTag.ofPublicKey(publicKey)
     }
 
     /** When the seed items were last written, as the seed's storage says without reading them. */
