@@ -348,6 +348,8 @@ class FoxyBridge(
         // the bridge goes with the page on Android, and nothing of its stays published
         delivery.pageGone()
         ids.close()
+        // and a card's box it was looking in, as letGo closes it (review 2026-11-20 (c); iOS closes neither yet)
+        cardMail.close()
         // and no answer is owed to a page that is gone, the tap's included
         inboxAnswers.clear()
         // and nothing it had held at the store's door is run or answered
