@@ -117,3 +117,12 @@ emits exactly those pushes and that `StoreScript` makes exactly its `storeJs`.
 come before the vault's write, word for word, which the page alone takes as "nothing replaced" (iOS round 3, H1-bis):
 `SeedAdoptOrderTest` holds `SeedActions.ADOPT_REFUSED_BEFORE_WRITE` to it in order, as `FoxyTests/NativeRulesTests.swift`
 holds the Swift.
+
+`seed-order-vectors.json`, written by `tools/seed-order-vectors/generate.sh` from getfoxy/iOS's own
+`Foxy/Keychain/CounterStore.swift` and `CounterRules.swift` at the commit in `core/PIN`, compiled unchanged with stand-ins
+for what `belongTo(tag:)` never reaches: 976 folders (a record of each kind naming some of the files, those files set
+aside untagged before, at and far past the record's time, tagged or `unknown`, other set-asides, files written again
+after the record, a reach) and what iOS's `belongTo` came to with each (refusal, counter, index, reach, the record's tag,
+the names). `SeedOrderVectorsTest` builds each folder again and holds Android's `belongTo` to the same. Not compared byte
+for byte: a fingerprint holds a file's time, so generate.sh is run again at a re-pin rather than checked.
+

@@ -48,3 +48,7 @@ reference; this one says where each part is in the Android code and where Androi
   lock key, advance, import, adopt, wipe, create; Build 27's adopt, reserve, lock key, ERASE) cut at every observed
   operation, then two fresh processes. No CROSS (a seed counting on from another seed's numbers) and no BRICK; REUSE only
   after an older build's event, the documented limits. `-Pfoxy.sweep=triples` runs the triples after a stale record.
+- `SeedOrderVectorsTest`: belongTo's table against iOS's own code. `tools/seed-order-vectors/generate.sh` compiles iOS's
+  CounterStore.swift unchanged with swiftc and writes what it does with 976 folders (`fixtures/seed-order-vectors.json`);
+  Android builds the same folders and must come to the same refusal, counter, index, reach, record tag and names.
+
