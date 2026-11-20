@@ -152,8 +152,9 @@ class CardSessionTest {
             assertTrue("$action is in the table", action in bridge.handlers)
             assertTrue("$action is P3", action in FoxyBridge.P3_ACTIONS)
         }
-        // Build 26 adds the batch, cardSendMany (CardSendManyTest); this pinned ENG-667's five
-        assertEquals(setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd"), CardBridge.ACTIONS)
+        // Build 26 adds the batch, cardSendMany (CardSendManyTest), and b19/card-speed a test build's times, cardTimes
+        // (CardTimesBridgeTest); this pinned ENG-667's five
+        assertEquals(setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes"), CardBridge.ACTIONS)
     }
 
     @Test

@@ -184,12 +184,19 @@ class SimCardLink(
         writer = null
     }
 
+    /** As the phone's link has it ([CardTimes]): the card on the Mac's time for each command, in a test build. */
+    override var timed: ((ByteArray, ByteArray?, Double) -> Unit)? = null
+
     override fun send(apdu: ByteArray, done: (ByteArray?, CardLinkError?) -> Unit) {
         if (!connected || ended) return done(null, CardLinkError.LOST)
+        val measure = timed
         io.execute {
+            val began = if (measure == null) 0L else System.nanoTime()
             val answer = ask("apdu " + CardGate.hex(apdu))?.let { CardGate.bytes(it) }?.takeIf { it.size >= 2 }
+            val took = if (measure == null) 0.0 else (System.nanoTime() - began) / 1e9
             if (answer == null) hangUp()
             main.post {
+                measure?.invoke(apdu, answer, took)
                 if (answer == null) {
                     // the card left (the server said "gone"), or its server went
                     connected = false

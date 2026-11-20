@@ -35,6 +35,15 @@ interface CardLink {
     /** The card left part way through: the sheet stays up with `text` and looks for the card again; `found` as [begin]'s. */
     fun again(text: String, found: (CardLinkError?) -> Unit)
 
+    /**
+     * A test build's measure of each command ([CardTimes]): told on the main thread, before `done`, with the command, the
+     * answer (null where the card left) and the seconds the tag took, timed on the thread that carried it. Null in a
+     * release build: nothing is timed. A link that cannot time keeps none.
+     */
+    var timed: ((apdu: ByteArray, answer: ByteArray?, seconds: Double) -> Unit)?
+        get() = null
+        set(@Suppress("UNUSED_PARAMETER") value) {}
+
     /** One command, and the card's answer with its two status bytes on the end; or why there is none. */
     fun send(apdu: ByteArray, done: (answer: ByteArray?, why: CardLinkError?) -> Unit)
 

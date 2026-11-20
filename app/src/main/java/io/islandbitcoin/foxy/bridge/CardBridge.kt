@@ -3,6 +3,7 @@ package io.islandbitcoin.foxy.bridge
 import io.islandbitcoin.foxy.flashcard.CardGate
 import io.islandbitcoin.foxy.flashcard.CardLink
 import io.islandbitcoin.foxy.flashcard.CardLinkError
+import io.islandbitcoin.foxy.flashcard.CardTimes
 
 /**
  * A card that holds ecash, held to the phone: the session actions of
@@ -36,9 +37,17 @@ class CardBridge(
      * unasked is held to what the card itself said.
      */
     private val gate: CardOwnerGate = CardOwnerGate(CardKept.Memory()) { System.nanoTime() / 1_000_000 },
+    /**
+     * Whether this build times a card's commands (`cardTimes`, CardTimes): a test build (debug), as iOS times in Debug
+     * and TestFlight; never a release build, which answers "off" and measures nothing.
+     */
+    private val timedBuild: Boolean = false,
 ) {
     companion object {
-        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd")
+        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes")
+
+        /** `cardTimes` in a release build. */
+        const val TIMES_OFF = "off"
 
         const val NOT_A_COMMAND = "That is not a command for a card."
         const val NOT_FOXYS = "That is not a command Foxy sends to a card."
@@ -46,6 +55,22 @@ class CardBridge(
         /** The sheet's line when the page gives none (FoxyBridge+Flashcard.swift); a phone's antenna is on its back. */
         const val BEGIN_LINE = "Hold the card to the back of the phone"
         const val AGAIN_LINE = "Hold the card here again"
+    }
+
+    /** A test build's time for each command of the session open (CardTimes): begun again at each session. */
+    private var cardTimes = CardTimes()
+
+    /**
+     * {}: the time of each command of the last session, as CardTimes.json gives it, once; begun again empty. Refused
+     * ("off") in a release build, which keeps none (FoxyBridge+Flashcard.swift `handleCardTimes`).
+     */
+    private fun times(id: String) {
+        host.post {
+            if (!timedBuild) return@post resolve(id, null, TIMES_OFF)
+            val text = cardTimes.json()
+            cardTimes = CardTimes()
+            resolve(id, text, null)
+        }
     }
 
     /** The session in hand, and whether its applet has answered that it was chosen. */
@@ -79,6 +104,7 @@ class CardBridge(
             "cardSay" -> say(id, body)
             "cardAgain" -> again(id, body)
             "cardEnd" -> end(id, body)
+            "cardTimes" -> times(id)
             else -> error("not a card action: $action")
         }
     }
@@ -106,6 +132,10 @@ class CardBridge(
             link = made
             unchoose()
             tap++
+            /* A test build times each command for the tap's log line (CardTimes: the instruction, P1, the status word and the
+             * tag's time, never the data). A release build sets no measure on the link, and nothing is timed or kept. */
+            cardTimes = CardTimes()
+            if (timedBuild) made.timed = { apdu, answer, took -> if (link === made) cardTimes.note(apdu, answer, took) }
             // the keeper's yeses given since the last session are for this one (cardOwnerApprove)
             gate.sessionBegan()
             made.onGone = {
@@ -236,6 +266,7 @@ class CardBridge(
             tap++
             // perhaps another card: what the last one said is not this one's
             gate.again()
+            cardTimes.lookedAgain()
             current.again(text.ifEmpty { AGAIN_LINE }) { why ->
                 if (why != null) {
                     if (link === current) {

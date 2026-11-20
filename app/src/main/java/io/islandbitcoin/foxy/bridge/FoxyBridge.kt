@@ -263,7 +263,7 @@ class FoxyBridge(
     /** The answers the page owes for payments it was handed, the onion's and the tap's (FoxyBridge.swift `inboxAnswers`). */
     private val inboxAnswers = InboxAnswers(host, ::resolve)
     private val tap = TapBridge(host, ::resolve, inboxAnswers).also { t -> platform.bluetoothPress = { t.consentFromPress() } }
-    private val cards = CardBridge(host, ::resolve, cardGate)
+    private val cards = CardBridge(host, ::resolve, cardGate, timedBuild = isDebug)
     private val cardSecrets = CardSecrets(cardSecretStore, cardSecretExecutor ?: seedExecutor, ::resolve)
     private val delivery = DeliveryBridge(deliveryEnvironment, host, ::resolve, inboxAnswers)
     private val ids = CashuIdBridge(seedEnvironment, seedExecutor, host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)

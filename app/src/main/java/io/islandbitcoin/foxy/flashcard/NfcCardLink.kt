@@ -194,10 +194,15 @@ class NfcCardLink(
         }
     }
 
+    override var timed: ((ByteArray, ByteArray?, Double) -> Unit)? = null
+
     override fun send(apdu: ByteArray, done: (ByteArray?, CardLinkError?) -> Unit) {
         val tag = card
         if (tag == null || !open) return done(null, CardLinkError.LOST)
+        val measure = timed
+        var took = 0.0
         val answered = { answer: ByteArray? ->
+            measure?.invoke(apdu, answer, took)
             if (answer == null) {
                 if (card === tag) letCardGo()
                 onProgress?.invoke("lost", CardLinkError.LOST.words)
@@ -208,6 +213,7 @@ class NfcCardLink(
         }
         // no io to carry it on: the card is as good as lost
         onIo(instead = { answered(null) }) {
+            val began = if (measure == null) 0L else System.nanoTime()
             val answer = try {
                 tag.transceive(apdu).takeIf { it.size >= 2 }
             } catch (e: IOException) {
@@ -215,6 +221,7 @@ class NfcCardLink(
             } catch (e: RuntimeException) {
                 null
             }
+            if (measure != null) took = (System.nanoTime() - began) / 1e9
             main.post { answered(answer) }
         }
     }
