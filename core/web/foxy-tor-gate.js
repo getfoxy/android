@@ -1852,21 +1852,84 @@
     parkedMs: 8000,
 
     visible: function () { return !!screen || !!intro || !!warning || !!bluetooth; },
+
+    /* The Bluetooth question (`askBluetooth`): asked when it is first needed, not at launch. `bluetoothAnswered`
+     * says whether it has been; `askBluetooth(then)` puts it up if not and runs `then` once it is answered (or at
+     * once, if it was), and says whether it asked. */
+    bluetoothAnswered: function () { return bluetoothAnswered(); },
+    askBluetooth: function (then) { return askBluetooth(then); },
+    bluetoothAsking: function () { return !!bluetooth; },
     hide: function () { takeDown(true, 'the app asked'); },
   };
 
-  /* ---- the warning: once, on the first launch after install ---------------
+  /* ---- the opening screen: once, on the first launch after install ---------
    *
-   * After the fox and before SECURING YOUR CONNECTION: Foxy is risky, in plain
-   * words, with one button. It sits over the connecting screen, whose count
-   * runs on underneath, so reading it is also time for the first circuit to
-   * be built. Written down when PROCEED is pressed, not when shown, so a
-   * launch killed on it shows it again. */
+   * After the fox and before SECURING YOUR CONNECTION: Foxy is in beta, in
+   * plain words, with one button. It sits over the connecting screen, whose
+   * count runs on underneath, so reading it is also time for the first circuit
+   * to be built. Written down when PROCEED is pressed, not when shown, so a
+   * launch killed on it shows it again.
+   *
+   * On a beta build it is also the notice for beta reports (BetaReports.swift,
+   * docs/BETA-REPORTS.md): the middle paragraph says what is sent, and PROCEED
+   * tells the phone it has been seen. Until then the phone keeps and sends
+   * nothing. Which build this is, and whether that notice was already seen, the
+   * phone says before this script runs (`window.__foxyLaunch`, FoxyWebView.swift):
+   * this screen is up before the wallet is, so it cannot wait to ask. A phone
+   * that does not say is not a beta here: no sentence about reports, and no
+   * "seen" sent, so nothing is ever sent from it on this screen's word.
+   *
+   * It comes back once on a beta build whose notice was never seen, though the
+   * opening screen was passed on an earlier build (whose words said nothing of
+   * reports): `foxy.beta.told` is written beside `foxy.warned` when it is. */
   var warning = null;
   var WARNED = 'foxy.warned';
+  var BETA_TOLD = 'foxy.beta.told';
+  function launchFacts() {
+    var L = window.__foxyLaunch;
+    return (L && typeof L === 'object') ? L : {};
+  }
+  function betaBuild() { return launchFacts().beta === true; }
   function warningDue() {
     if (window.FOXY_SHOW_WARNING) return true;     // a debug launch asked to see it again
-    try { return !FoxyStore.getItem(WARNED); } catch (e) { return false; }
+    try {
+      if (!FoxyStore.getItem(WARNED)) return true;
+      var L = launchFacts();
+      return L.beta === true && L.betaSeen === false && !FoxyStore.getItem(BETA_TOLD);
+    } catch (e) { return false; }
+  }
+  /* PROCEED on a beta build: the phone is told the notice was seen, which is
+   * what lets it keep and send reports (`BetaReports.markSeen`). Through the
+   * wallet when it is loaded, so its own view of the switch is current; posted
+   * straight to the phone when the wallet is not loaded yet, and asked again
+   * through the wallet once it is, since no answer comes back to that post.
+   *
+   * `foxy.beta.told` is written only once the phone has answered that the
+   * notice is seen: a "seen" lost on the way (no answer, an error) leaves the
+   * notice due, and it is shown again at the next launch. */
+  function betaConfirmed(answer) {
+    try {
+      Promise.resolve(answer).then(function (v) {
+        if (v && v.seen === true) { try { FoxyStore.setItem(BETA_TOLD, String(Date.now())); } catch (x) {} }
+      }).catch(function () {});
+    } catch (x) {}
+  }
+  function betaAsk(w, op) {
+    try { betaConfirmed(w.betaReports(op)); } catch (x) {}
+  }
+  function betaSeen() {
+    var w = window.FoxyWallet;
+    if (w && typeof w.betaReports === 'function') { betaAsk(w, 'seen'); return; }
+    var mh = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.foxy;
+    if (!mh) return;
+    try { FoxyStore.post({ id: 'beta-' + Date.now(), action: 'betaReports', op: 'seen' }); } catch (x) { return; }
+    // a minute at most for the wallet to load, then the phone's own word at the next launch decides
+    var tries = 0;
+    var wait = setInterval(function () {
+      var later = window.FoxyWallet;
+      if (later && typeof later.betaReports === 'function') { clearInterval(wait); betaAsk(later, 'state'); }
+      else if (++tries >= 120) clearInterval(wait);
+    }, 500);
   }
   var WARNING_CSS =
     '@keyframes ftg-triDraw{from{stroke-dashoffset:101}to{stroke-dashoffset:0}}' +
@@ -1883,6 +1946,14 @@
     '@keyframes ftg-grain{0%,100%{transform:translate(0,0)}50%{transform:translate(-2%,1.5%)}}' +
     '#ftg-warn p{margin:0}' +
     '#ftg-warn-go:active{transform:scale(.98)}';
+  /* The keeper's words (2026-11-19). The middle one only on a beta build: an App Store build sends no reports. */
+  var WARNING_WORDS = {
+    title: 'Foxy is in beta.',
+    young: 'Foxy is young beta software, so expect rough edges. Only keep small amounts in it.',
+    reports: "While we're in beta, Foxy sends us a little data about what worked and what didn't, so we can fix problems " +
+      "quickly. It never includes your money, your keys or who you paid.",
+    agree: 'By continuing, you agree to our Terms and Privacy Policy.',
+  };
   /* The design (risk-warning.html), with the texture as a
    * bundled file rather than a megabyte of base64 in this script. */
   function showWarning() {
@@ -1922,15 +1993,44 @@
             '</div></div></div></div>');
     body.appendChild(sign);
     body.appendChild(el('position:relative;z-index:1;text-align:center;margin:26px 0 0;animation:ftg-rise .5s ease-out 1.5s 1 both',
-      '<div style="font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;text-transform:uppercase">Foxy is risky.</div>'));
-    body.appendChild(el('display:flex;flex-direction:column;gap:16px;margin:20px 0 0;font-family:Figtree,system-ui,sans-serif;' +
-      'font-weight:500;font-size:20px;line-height:1.3;animation:ftg-rise .5s ease-out 1.7s 1 both',
-      '<p>Cashu is an experimental protocol.</p>' +
-      '<p>Foxy is an experimental wallet.</p>' +
-      '<p>Both are doing things that have not been done before at scale.</p>' +
-      '<p>You may lose your money due to a bad Cashu mint or a flaw in the Foxy code or Cashu protocol.</p>' +
-      '<p style="font-weight:700">Never keep more in Foxy than you are willing to lose.</p>' +
-      '<p style="font-weight:700">Never keep money in Foxy for a long time.</p>'));
+      '<div style="font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;text-transform:uppercase">' + WARNING_WORDS.title + '</div>'));
+    var said = el('display:flex;flex-direction:column;gap:16px;margin:20px 0 0;font-family:Figtree,system-ui,sans-serif;' +
+      'font-weight:500;font-size:20px;line-height:1.3;animation:ftg-rise .5s ease-out 1.7s 1 both');
+    var para = function (words) { var p = document.createElement('p'); p.textContent = words; said.appendChild(p); return p; };
+    para(WARNING_WORDS.young);
+    // what beta reports send, where they are sent: a beta build only (`betaBuild`)
+    var betaSaid = betaBuild();
+    if (betaSaid) para(WARNING_WORDS.reports);
+    /* Terms and Privacy Policy open the texts kept in the app (foxy-legal.js), over this screen, with no connection
+     * needed; back from them is this screen again. Without that file, the two addresses are said instead. */
+    var agree = document.createElement('p');
+    var legal = window.FoxyLegal;
+    var link = function (words, which) {
+      var a = document.createElement('span');
+      a.textContent = words;
+      a.id = 'ftg-warn-' + which;
+      a.setAttribute('role', 'link');
+      a.style.cssText = 'font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;' +
+        '-webkit-tap-highlight-color:transparent';
+      a.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (window.FoxyLegal) window.FoxyLegal.show(which);
+      });
+      return a;
+    };
+    if (legal && legal.show) {
+      agree.appendChild(document.createTextNode('By continuing, you agree to our '));
+      agree.appendChild(link('Terms', 'terms'));
+      agree.appendChild(document.createTextNode(' and '));
+      agree.appendChild(link('Privacy Policy', 'privacy'));
+      agree.appendChild(document.createTextNode('.'));
+      said.appendChild(agree);
+    } else {
+      agree.textContent = WARNING_WORDS.agree;
+      said.appendChild(agree);
+      para('getfoxy.io/terms and getfoxy.io/privacy');
+    }
+    body.appendChild(said);
     warning.appendChild(body);
 
     /* The button is the whole bottom band and answers to a touch as well as a
@@ -1950,13 +2050,18 @@
       if (pressed) return;
       pressed = true;
       try { FoxyStore.setItem(WARNED, String(Date.now())); } catch (x) {}
+      // the notice for beta reports was on screen: from now on the phone may keep them (`betaSeen`)
+      if (betaSaid) betaSeen();
+      if (window.FoxyLegal && window.FoxyLegal.hide) window.FoxyLegal.hide();
       var going = warning;
       warning = null;
       going.style.transition = 'opacity .35s linear';
       going.style.opacity = '0';
       setTimeout(function () { if (going.parentNode) going.parentNode.removeChild(going); }, 400);
-      console.log('[foxy] warning: read, proceeding');
-      if (bluetoothDue()) showBluetooth(); else gateChanged();
+      console.log('[foxy] warning: read, proceeding' + (betaSaid ? '; the beta reports notice was seen' : ''));
+      /* No Bluetooth question here any more: it waits for the first RECEIVE, or whatever first needs Bluetooth
+       * (`FoxyGate.askBluetooth`, 26d-tap.js `bluetoothAnswered`). */
+      gateChanged();
     };
     go.addEventListener('touchend', proceed, { passive: false });
     go.addEventListener('click', proceed);
@@ -1966,33 +2071,60 @@
     console.log('[foxy] warning: shown, first launch since install');
   }
 
-  /* ---- the Bluetooth question, once, after the warning ---------------------
+  /* ---- the Bluetooth question, once, the first time Bluetooth is wanted -----
    *
    * Tap to pay needs Bluetooth, and iOS asks for it the first time Foxy
    * makes a Bluetooth manager — which used to be whenever a receive screen
-   * first armed, with no word of why. Now the question comes right after the
-   * warning, with the reason on screen.
+   * first armed, with no word of why. Then the question came right after the
+   * opening screen, with the reason on screen; now (the keeper, 2026-11-19)
+   * it comes the first time it is needed: the first RECEIVE, the first SEND,
+   * or any screen that would go on the air or listen before either
+   * (26d-tap.js, `bluetoothAsk`). Until it is answered nothing in the app
+   * starts Bluetooth, so iOS's own question never comes first.
    * APPROVE asks the phone (`bluetoothAsk`), which puts iOS's own dialog up
    * and says how it was answered — and whatever it was, Foxy moves on. It
    * kept the screen on a refusal at first, but iOS asks its question once
    * per install and never again, so a second APPROVE did nothing and the
    * person was stuck. REJECT moves on without
    * asking, and iOS asks its question later, when Bluetooth is first needed.
-   * Written down when either button is pressed. */
-  var bluetooth = null;
+   * Written down when either button is pressed, and then `then` runs: the
+   * screen the person was on the way to.
+   *
+   * Answered already, and never asked: `foxy.bt.asked` written (this question,
+   * on this build or an older one), or iOS's own answer already given, which
+   * the phone says at load (`__foxyLaunch.bluetooth`, CBManager.authorization,
+   * read without asking) — someone on a build from before this question, who
+   * answered iOS directly. */
+  var bluetooth = null, bluetoothShownHere = false;
   var BT_ASKED = 'foxy.bt.asked';
-  function bluetoothDue() {
-    if (window.FOXY_SHOW_WARNING) return true;
-    try { return !!FoxyStore.getItem(WARNED) && !FoxyStore.getItem(BT_ASKED); } catch (e) { return false; }
+  function bluetoothAnswered() {
+    try { if (FoxyStore.getItem(BT_ASKED)) return true; } catch (e) {}
+    var said = launchFacts().bluetooth;
+    if (typeof said === 'string') return said === 'allowed' || said === 'denied' || said === 'restricted';
+    // no phone said (a browser, a test page): there is no Bluetooth here to start, and nothing to ask first
+    return !(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.foxy);
   }
+  function askBluetooth(then) {
+    // (a debug launch that asked to see the first-launch screens again sees it once more, once)
+    if ((window.FOXY_SHOW_WARNING && !bluetoothShownHere) || !bluetoothAnswered()) { showBluetooth(then); return true; }
+    if (then) { try { then(); } catch (e) {} }
+    return false;
+  }
+  var bluetoothThen = null;
   var BLUETOOTH_CSS =
     '@keyframes ftg-discIn{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1);opacity:1}}' +
     '@keyframes ftg-runeDraw{from{stroke-dashoffset:101}to{stroke-dashoffset:0}}' +
     '@keyframes ftg-waveIn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}' +
     '@keyframes ftg-wavePulse{0%,100%{opacity:.25}30%{opacity:1}60%{opacity:.25}}' +
     '#ftg-bt p{margin:0}#ftg-bt-go:active,#ftg-bt-no:active{transform:scale(.98)}';
-  function showBluetooth() {
-    if (bluetooth) return;
+  function showBluetooth(then) {
+    if (bluetooth) {
+      // asked again while it is up: whoever asked last goes on when it is answered
+      if (then) bluetoothThen = then;
+      return;
+    }
+    bluetoothThen = then || null;
+    bluetoothShownHere = true;
     var sheet = document.createElement('style');
     sheet.textContent = BLUETOOTH_CSS;
     document.head.appendChild(sheet);
@@ -2057,6 +2189,9 @@
       setTimeout(function () { if (going.parentNode) going.parentNode.removeChild(going); }, 400);
       console.log('[foxy] bluetooth screen: ' + why);
       gateChanged();
+      var next = bluetoothThen;
+      bluetoothThen = null;
+      if (next) { try { next(why); } catch (x) { console.warn('[foxy] bluetooth screen: what came next failed', x); } }
     };
     var once = function (fn) {
       return function (e) {
@@ -2308,6 +2443,12 @@
   }
 
   introPlay();
+
+  /* A beta that passed the opening screen on an earlier build, whose words said nothing of beta reports, is shown it
+   * once more now, at load: a phone with a wallet on file opens on home (`homeFirst`) and may never build the
+   * connecting screen that a first launch shows it under. A first launch keeps it where it was, under the fox. */
+  // (it covers everything, so the phone's splash may come off over it: `sayCovered`)
+  try { if (FoxyStore.getItem(WARNED) && warningDue()) { showWarning(); sayCovered(); } } catch (e) {}
 
   window.FoxyGate = FoxyGate;
 })();

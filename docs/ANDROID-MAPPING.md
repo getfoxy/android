@@ -373,7 +373,7 @@ closed on Android by construction, not by a later fix:
    is the JS core's, and it is **already fixed at 5581c96** (and still at 8df0bb1): `payLnurl`
    refuses an invoice whose amount is not exactly the one asked, to the
    millisat, and one whose description hash does not match the metadata
-   (`Web/foxy-wallet.js:41687-41712`; iOS REVIEW.md row 64, `tests/run.js`).
+   (`Web/foxy-wallet.js:41997-42022`; iOS REVIEW.md row 64, `tests/run.js`).
    Android ships that code byte for byte (`tools/verify-core.sh`).
 3. **A failed Tor check left traffic flowing.** Android: there is no page-side
    switch to forget; `Route.available` is false unless Tor is running or the
@@ -382,8 +382,8 @@ closed on Android by construction, not by a later fix:
    falls back to direct. Conformance proves the page asks for nothing that
    needs a route while Tor is connecting or failed (`flows-p1-p2.test.js`).
 4. **Background pollers and the NUT-17 socket were not gated.** At 5581c96 (and 8df0bb1) the
-   page opens no socket (`Web/foxy-wallet.js:39656`) and its sweeps check
-   `routeOpen()` first (`Web/foxy-wallet.js:39963`); and native refuses every
+   page opens no socket (`Web/foxy-wallet.js:39966`) and its sweeps check
+   `routeOpen()` first (`Web/foxy-wallet.js:40273`); and native refuses every
    request without a route, shuts the door while the app is put away, and runs
    no background job. Android adds no `WorkManager`, alarm or foreground service.
 5. **Native price, chart and Tor-check requests had no tunnel precondition.**

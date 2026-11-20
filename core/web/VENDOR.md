@@ -12,7 +12,7 @@ what the libraries are, how that was established, and how to check it again.
 
 | file | bytes | global | upstream |
 |---|---|---|---|
-| `cashu-ts.js` | 270,256 | `CashuTS` | `@cashu/cashu-ts@4.11.0` + bundled deps |
+| `cashu-ts.js` | 283,143 | `CashuTS` | `@cashu/cashu-ts@4.13.1` + bundled deps |
 | `bip39.js` | 30,942 | `FoxyBip39` | `@scure/bip39@2.4.0` + English wordlist |
 | `qrcode.js` | 56,694 | `qrcode` | `qrcode-generator@2.0.4` `dist/qrcode.js` (QR Code Generator for JavaScript, Kazuhiko Arase, MIT) |
 
@@ -42,7 +42,7 @@ node 24.14.0, npm 11.9.0, Go 1.27.1), in the mode the script column names.
 
 | what ships | what it is | script | result |
 |---|---|---|---|
-| `Web/cashu-ts.js` | esbuild 0.25.0 over `@cashu/cashu-ts@4.11.0`, @noble/curves, @noble/hashes, @scure/base, @scure/bip32 2.4.0 | `tools/vendor/verify-cashu-ts.sh --from-source` | **byte-identical** `34c1bdab…3d2e`; 19/19 bundled files identical to builds of their git tags (see below) |
+| `Web/cashu-ts.js` | esbuild 0.25.0 over `@cashu/cashu-ts@4.13.1`, @noble/curves, @noble/hashes, @scure/base, @scure/bip32 2.4.0 | `tools/vendor/verify-cashu-ts.sh --from-source` | **byte-identical** `7cf2cda4…41be`; 19/19 bundled files identical to builds of their git tags (see below) |
 | `Web/bip39.js` | esbuild 0.25.0 over `@scure/bip39@2.4.0` and `@noble/hashes@2.4.0` | `tools/vendor/verify-bip39.sh --from-source` | **byte-identical** `6a329523…dc92`; 9/9 bundled files identical to builds of their git tags |
 | `Web/qrcode.js` | `qrcode-generator@2.0.4` `dist/qrcode.js` | `tools/vendor/verify-qrcode.sh` | **byte-identical** `79ec86f8…791c` to the npm file and to `js/dist/qrcode.js` at tag `js2.0.4` |
 | React in `index.html` | `react@18.3.1` `umd/react.production.min.js` | `tools/vendor/verify-react.sh --rebuild` | **byte-identical** `d949f1c3…c4dd` to the npm file and to React's release build of its signed tag `v18.3.1` |
@@ -164,7 +164,7 @@ place, and `bash tools/rebuild-vendor.sh` on any machine prints IDENTICAL for
 both.
 
     esbuild 0.25.0
-    @cashu/cashu-ts 4.11.0
+    @cashu/cashu-ts 4.13.1
     @scure/bip39 2.4.0
     --bundle --format=iife --platform=browser --target=es2020 --minify
 
@@ -190,17 +190,17 @@ public sources, independently of this repo's history. Details are in
 What it verifies, all passing on the last run:
 
 - `tools/vendor/package-lock.json` pins the inputs by sha512: @cashu/cashu-ts
-  4.11.0, @noble/curves 2.4.0, @noble/hashes 2.4.0, @scure/base 2.4.0,
+  4.13.1, @noble/curves 2.4.0, @noble/hashes 2.4.0, @scure/base 2.4.0,
   @scure/bip32 2.4.0 and esbuild 0.25.0. Each hash equals the npm registry's
   `dist.integrity`, and the cashu-ts tarball is re-hashed with openssl.
 - The four dependencies have the same versions and hashes that cashu-ts's own
-  `package-lock.json` pins at tag `v4.11.0`, commit `05f80b726f5f`.
+  `package-lock.json` pins at tag `v4.13.1`, commit `1e485e3e5df0`.
 - **esbuild 0.25.0 over those inputs outputs `Web/cashu-ts.js` byte for byte**
-  (`34c1bdab…3d2e`). So the bundle contains nothing but those six packages'
+  (`7cf2cda4…41be`). So the bundle contains nothing but those six packages'
   code, plus esbuild's own wrapper.
 - With `--from-source`, every one of the 19 files esbuild reads (taken from its
   metafile) is byte-identical to a build of its git tag using that repo's own
-  lockfile. That is cashu-ts `v4.11.0` with vite 8.0.10, and noble-curves,
+  lockfile. That is cashu-ts `v4.13.1` with vite 8.0.10, and noble-curves,
   noble-hashes, scure-base and scure-bip32 `2.4.0` with tsc. The bundle
   therefore traces to public source without trusting npm publishers.
 
@@ -209,25 +209,124 @@ network: the lockfile still pins those six inputs and hashes, and the bundle's
 license footer names only @noble/@scure modules.
 
 cashu-ts's own unit tests, run against the shipped bytes by
-`tools/vendor/test-cashu-ts-bundle.sh` (measured for 4.11.0):
-**2,524 tests, 2,444 pass against the bundle.** The 23 test files that import
-only public API pass **631/631 with no cashu-ts source file loaded at all** —
+`tools/vendor/test-cashu-ts-bundle.sh` (measured for 4.13.1):
+**2,713 tests, 2,604 pass against the bundle** (2,713 of 2,713 against the
+source). The 21 test files that import
+only public API pass **623/623 with no cashu-ts source file loaded at all** —
 that is the group that means something, because nothing in it can be passing
 because of a source module standing in for the bundle.
 
-Of the 80 failures, 78 are in the 29 files that mix bundle objects with
+Of the 109 failures, 107 are in the 31 files that mix bundle objects with
 cashu-ts internals imported from `src/`, and 2 are in one file that mixes the
 bundle with its own copy of noble (`test/crypto/NUT28.test.ts`): two copies of
 a class meeting, not a behaviour difference. The README has the breakdown.
 
-The 4.10.2 figures this replaced were 2,458 total and 704/704 in group A. Group
-A got *smaller* while the suite grew: upstream added test files that reach into
-`src/` for names that used to be read off the public API, which moves them from
-A to C. The invariant is unchanged — group A fails nothing with zero source
-modules loaded — and the failure count fell from 119 to 80.
+The 4.11.0 figures this replaced were 2,524 total, 631/631 in group A and 80
+failures (4.10.2: 2,458, 704/704, 119). The invariant is unchanged: group A
+fails nothing with zero source modules loaded.
 
 Still not established: that upstream code is correct, and anything about the
 esbuild binary beyond npm's integrity check.
+
+### What 4.13.1 changed for Foxy
+
+30 commits on the v4 line (4.12.0, 4.13.0, 4.13.1), almost all `fix(…)`. No
+dependency moved: the upstream lockfile diff is the two version lines, and
+@noble/curves, @noble/hashes, @scure/base and @scure/bip32 are still 2.4.0 with
+the same hashes. `Amount`, `OutputData`, the output creator, `KeyChain`,
+NUT-12/13/28, proof selection and `restore` are unchanged, so what a restore
+sends and which signatures count as proved are as before.
+
+Two change what `send()` does, and neither reaches a Foxy send:
+
+- **A normal `send()` swaps locked inputs** instead of forwarding an exact
+  match of them as they are (#1404), and **`sendOffline()` keeps each proof's
+  DLEQ** where it used to strip it unless asked (#1387). Both are on the
+  offline exact-match path, which `send()` takes only for a wallet whose
+  default outputs are random. Not every wallet Foxy builds is seeded: the
+  till's mint and keys (`08d-till.js`), a move between mints
+  (`14-moving-between-mints.js`), a card's quotes at another mint
+  (`08a-flashcard.js`) and a fee quote (`16b-two-balances.js`) use wallets
+  built with no seed and random outputs. None of them sends. Every `send()` Foxy makes is on the connected wallet or its
+  dollar twin, both built on the placeholder seed (`newWallet` marks them
+  `foxySeeded`), so it always swapped and still does; Foxy never calls
+  `sendOffline()`. `tests/seeded-send.js` holds this: it reads the wallet's
+  source for a `send()` on a wallet built with no seed and for any
+  `sendOffline()`, and lists every `send()` so a new one is looked at; and
+  every test page (`loadReal`) refuses `send()` and `sendOffline()` on a
+  wallet not marked `foxySeeded`. Tap and offline payments do not use
+  `send()` at all: they pick pieces themselves, sign locked ones locally
+  (`forwardLocked`) and encode with `getEncodedToken`, which did not change.
+  Checked by running the same calls on both bundles: a seeded wallet's
+  `send()` makes the same one swap with the same inputs and outputs, the
+  token it makes carries the same DLEQs, `getFeesForProofs` answers the same
+  at 0 and 100 ppk, and `selectProofsToSend` is the same code.
+
+The rest, each safe for Foxy:
+
+- **NUT-11 lock times** (#1324): `locktime` 0 is an expired lock (it read as
+  permanent), and a lock is still active during its own locktime second. Foxy
+  writes a locktime only when it is above zero, and its own reader
+  (`locktimeOf`) already took 0 as a time that has passed; `spendableBy` now
+  agrees with it, naming nobody for such a lock instead of its key.
+- **Stricter reading** of what others send: a P2PK secret must name its key
+  (#1394), an integer tag must carry a value (#1414), a v4 token's mint, unit,
+  memo, secret and witness must be text (#1308), a payment request's `s`,
+  `mp` and `sm` must be well formed and an incomplete DLEQ in a NUT-18 payload
+  is dropped (#1345, #1386, #1396), an HTLC hash compares in either case
+  (#1416), and a 12-character legacy keyset id that happens to be all hex is
+  read as legacy (#1402). A malformed token or request is now refused where it
+  used to slip through.
+- **A melt's `payment_preimage`** that is not text is read as none (#1339).
+- **Logs** no longer carry request paths, whole quote ids, proofs or response
+  bodies (#1351, #1375, #1378, #1390), and consumer callbacks (events,
+  websockets, progress) can no longer break the library when they throw
+  (#1363, #1366, #1368, #1381).
+- **New, unused by Foxy:** NUT-18 payment-request paying and checking
+  (`ops.sendToRequest`, `isPaymentRequestSatisfied`) and
+  `verifyMintSignatures`, which deprecates `hasValidDleq` ahead of v5. Foxy
+  still calls `hasValidDleq`, which 4.13.1 keeps unchanged.
+- The "not enough funds" error now names the amount, the balance and the
+  input fee (#1259), as bare numbers: in a dollar wallet they are cents. So
+  `FoxyWallet.reason` no longer passes it to the screen; it says Foxy's own
+  sentence for a short balance instead, without the figures
+  (`tests/amount-coercion.js` gets the real refusal from cashu-ts).
+
+One Foxy change came with it: `formatAmount` read its argument with `Number()`,
+and the melt's log line passed it the quote's `Amount`, the coercion cashu-ts
+warns is deprecated and will throw in v5. It goes through `satsOf` now, and
+`tests/amount-coercion.js` runs a top-up, a payment, a token and its receipt
+with every numeric coercion of an `Amount` recorded, and fails on any.
+`sendToken` read its amount with `Math.round(Number(sats))`; it uses `satsOf`
+too, and the same suite makes a token for an `Amount`.
+
+### Before cashu-ts v5
+
+Every node suite run with each numeric coercion of an `Amount` recorded
+(the independent review of 2026-11-20) found the wallet itself clean once
+`sendToken` was fixed, and 41 places **in the tests** that still call
+`Number()` (or `+`, `Math.*`) on an `Amount`. They pass under 4.x, which only
+warns; under v5 each throws and its suite fails. None is in what ships. Change
+them to `satsOf`-style reads (`toNumber()`) before moving to v5:
+
+- `tests/card-dropoff-redteam.js` 372, 807, 820, 821, 829, 937
+- `tests/change-leg.js` 202
+- `tests/flashcard-usd.js` 60, 231
+- `tests/forward-locked.js` 267
+- `tests/hostile-mint.js` 124 (two), 147 (two)
+- `tests/interleave.js` 279 (`books`)
+- `tests/locked-send-lost.js` 139, 191 (two), 192, 210, 251, 286, 369
+- `tests/mint-answers.js` 147
+- `tests/nut-vectors.js` 124
+- `tests/pile-merge-recovery.js` 37, 558, 560 (`partOneSpent`)
+- `tests/spend-offline.js` 143, 208, 220, 221, 334, 339, 396, 403
+- `tests/store-bring-in.js` 100
+- `tests/store-full.js` 600
+- `tests/store-leftovers.js` 441
+- `tests/store-prefix.js` 110 (two, `take`)
+
+(Lines as of the 4.13.1 update. Recording `Amount`'s coercions as
+`tests/amount-coercion.js` does, in each suite, finds any that move.)
 
 ### What 4.11.0 changed for Foxy
 
@@ -264,7 +363,7 @@ ports of its own, and non-sat sending is unimplemented anyway (`TODO-LATER.md`).
 SHA-256 of what ships today:
 
 ```
-34c1bdabdbb6440ce8d9b18291b95ac8515ec54737d8e17a12e0d43451553d2e  cashu-ts.js
+7cf2cda444e573d6a7a0fe96a3606e38310009fd1ce7684d9fe0a17ebaa441be  cashu-ts.js
 6a32952398760a90536a33a836e533273251ec3ef334de8bb2ec0c1993a4dc92  bip39.js
 79ec86f82856005b1c887905cfccfcfbec3821ca61c7fd5a952faa5f778f791c  qrcode.js
 ```

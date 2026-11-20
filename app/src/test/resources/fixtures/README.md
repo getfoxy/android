@@ -78,14 +78,22 @@ still what the iOS code writes.
 `money-vectors.json`, written by `tools/money-vectors/generate.sh` from
 getfoxy/iOS's own `Foxy/Keychain/CounterRules.swift`, the `RestoreWindow` enum of
 `SeedCandidates.swift` and NUT13.swift's `keysetVersion` and `derivationIndex`
-at the commit in `core/PIN` (b19/money), unchanged, compiled with a driver of
+at the commit in `core/PIN` (2dd2b216, with b19/money's rules and the tie rule iOS took from Android in
+46263506), unchanged, compiled with a driver of
 Android's (`tools/money-vectors/Vectors.swift`) over one fixed pseudorandom
 stream: 301 cases of the page's counters merged by slot and capped
 (`countersBySlot`), 400 of what seedAdopt raises the counters and the reach to
 (`adoptedCounters`, with and without the page's proved counters) and 1,500 of
 the saved seed's and typed words' restore windows at next = max(counter, reach).
 `MoneyVectorsTest` replays them; `generate.sh <ios-clone> --check` says whether
-the file is still what the iOS code writes.
+the file is still what the iOS code writes. iOS keeps a copy of this file as its own
+`tests/fixtures/money-vectors.json` and replays it in `FoxyTests/MoneyVectorsTests.swift`.
+
+`money-ties.json` (sha256 `7831cc2f…6076ce46`) is copied unchanged from iOS's `tests/fixtures/` at the commit in
+`core/PIN` (written by its `tools/gen-money-ties.js`): `countersBySlot` where two ids of one slot tie, by Android's
+rule (the smaller id is kept; at the 256 cap the highest values, then the smaller ids), which iOS took in 46263506.
+`MoneyVectorsTest` replays every case, repeats the 256-cap tie 200 times with the pairs in either order, and holds
+`raiseReach` at its cap to the smaller id, as `FoxyTests/MoneyVectorsTests.swift` does.
 
 `native-store.json` (sha256 `1c0142ff…1280507ce`) comes from the iOS tree with
 the native store work (`tests/fixtures/native-store.json`, not yet at a commit
