@@ -127,7 +127,9 @@ class FieldLogTest {
     /** iOS d7a00a41: a test build keeps a card tap's lines, the requests and the seed's across a restart; a release keeps none of them. */
     @Test
     fun aTestBuildKeepsTheCardsLinesAcrossARestart() {
-        val lines = listOf("[foxy] card: set-limit signed unasked", "[foxy] card tap: told the page", "[foxy] net: POST mint.example · 120 ms · 200",
+        val lines = listOf("[foxy] card: set-limit signed unasked", "[foxy] card tap: told the page",
+            "[foxy] card sheet: shown 3 ms; card after 1830 ms; held 2104 ms (to its last answer 1950, then 154 to the tick); gone 1220 ms after the tick; 23 commands; looked again 0; ended ok",
+            "[foxy] net: POST mint.example · 120 ms · 200",
             "[foxy] seed: the key would not start", "[foxy] page hash 55c09b5a")
         for (testing in listOf(true, false)) {
             FieldLog.resetForTests()
@@ -139,6 +141,24 @@ class FieldLogTest {
             for (line in lines.dropLast(1)) assertEquals("$testing: $line", testing, saved.contains(line))
             assertTrue("which page ran, in every build", saved.contains("[foxy] page hash"))
             assertTrue("the kind of build", saved.contains(if (testing) " Debug on Android 16, " else " Release on Android 16, "))
+        }
+    }
+
+    /** FieldLog.swift `keepPrefixes`: what the phone was on and when Foxy was put away are kept in every build. */
+    @Test
+    fun theNetworkAndTheAppsComingsAndGoingsAreKeptInEveryBuild() {
+        for (testing in listOf(true, false)) {
+            FieldLog.resetForTests()
+            File(dir, FieldLog.LAST_RUN_FILE).delete()
+            FieldLog.begin(dir, FieldLog.banner("0.1.0", 1, testing, "16"), testing)
+            FieldLog.write("[foxy] network: wifi")
+            FieldLog.write("[foxy] app: put away")
+            FieldLog.write("[foxy] something else entirely")
+            FieldLog.saveForNextRun()
+            val saved = File(dir, FieldLog.LAST_RUN_FILE).readText()
+            assertTrue("$testing: network", saved.contains("[foxy] network: wifi"))
+            assertTrue("$testing: app", saved.contains("[foxy] app: put away"))
+            assertFalse("$testing: not every line", saved.contains("something else entirely"))
         }
     }
 

@@ -47,6 +47,8 @@ object FieldLog {
     private val keepPrefixes = listOf(
         "[foxy] tor:", "[foxy] tor gate:", "[foxy] orbot:",
         "[foxy] tunnel:", "[foxy] tor guards",
+        // what the phone was on, and when Foxy was put away (FieldLog.swift `keepPrefixes`): no mint is in either
+        "[foxy] network:", "[foxy] app:",
         "[tap] ", "[foxy] tap:",
         "[foxy] pay steps:", "[foxy] a request was paid",
         "[foxy] a payment for a request",
@@ -64,7 +66,7 @@ object FieldLog {
      * restart, and the buffer that held its lines went with it.
      */
     private val keepInTesting = listOf(
-        // the card's taps: matches "card:", "card tap:" and "card clock"
+        // the card's taps: matches "card:", "card tap:", "card clock" and "card sheet:" (SheetClock)
         "[foxy] card",
         // each request: where, how long, and the answer
         "[foxy] net:",
