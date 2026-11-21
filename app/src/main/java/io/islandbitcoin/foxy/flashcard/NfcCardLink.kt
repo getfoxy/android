@@ -56,6 +56,12 @@ interface CardSheet {
 
     /** Gone now, with nothing said (cancelled, timed out, the card lost, Foxy put away). */
     fun dismiss()
+
+    /**
+     * `action` once the sheet is off the screen: after [finish]'s or [fail]'s hold, or at once when nothing is up (a
+     * test build's [SheetClock], iOS's `didInvalidateWithError`). A sheet with no view of its own calls it at once.
+     */
+    fun whenGone(action: () -> Unit) = action()
 }
 
 /** The main looper, as [NfcCardLink] needs it: a post, and a post later that can be taken back. */
@@ -88,12 +94,18 @@ interface CardMain {
  * the renderer gone, or Foxy put away and destroyed at once); work it then
  * refuses is not done, and a card is let go here instead (closing is safe on
  * any thread), never a RejectedExecutionException on the main thread.
+ *
+ * In a test build ([clocked]) each sheet writes one line as it goes, how long it took to show, how long the card was
+ * held to the tick and how long the sheet took to go ([SheetClock], CardLink.swift at iOS 94ad8e11). A release build
+ * measures nothing.
  */
 class NfcCardLink(
     private val radio: CardRadio,
     private val sheet: CardSheet,
     private val main: CardMain,
     private val io: Executor,
+    private val clocked: Boolean = false,
+    private val clockSource: () -> Long = System::nanoTime,
 ) : CardLink {
     companion object {
         /** How long the sheet waits for a card. */
@@ -122,6 +134,9 @@ class NfcCardLink(
     /** Which look this is: a card found by an earlier one, or after the session ended, is let go. */
     private var look = 0
 
+    /** This sheet's moments ([SheetClock]), a test build only. */
+    private var clock = SheetClock(clockSource)
+
     override fun begin(text: String, found: (CardLinkError?) -> Unit) {
         this.found = found
         if (!radio.available()) {
@@ -130,6 +145,7 @@ class NfcCardLink(
             return
         }
         open = true
+        if (clocked) clock = SheetClock(clockSource).also { it.open() }
         sheet.open(text) { invalidate(CardLinkError.CANCELLED, "cancelled on the sheet") }
         Log.line("[card] sheet: open")
         looking()
@@ -141,6 +157,7 @@ class NfcCardLink(
         this.found = found
         sheet.show(text)
         Log.line("[card] sheet: looking for the card again")
+        if (clocked) clock.lookedAgain()
         // off and on: a card still in the field is found afresh, as iOS's restartPolling finds it
         radio.stop()
         looking()
@@ -152,11 +169,17 @@ class NfcCardLink(
         stopWaiting = main.later(WAIT_MS) {
             if (mine == look && open && card == null) invalidate(CardLinkError.TIMED_OUT, "nobody held a card up")
         }
-        val started = radio.start { tag -> main.post { tagFound(tag, mine) } }
+        // the card felt: reader mode's callback, on the radio's thread, before the hop to the main thread
+        val started = radio.start { tag ->
+            val felt = if (clocked) clockSource() else 0L
+            main.post { tagFound(tag, mine, felt) }
+        }
         if (!started) invalidate(CardLinkError.UNAVAILABLE, "reader mode would not start")
+        // Android has no system sheet to slide up: Foxy's own is drawn already, and this is reader mode switched on
+        else if (clocked) clock.becameShown()
     }
 
-    private fun tagFound(tag: CardTag, mine: Int) {
+    private fun tagFound(tag: CardTag, mine: Int, felt: Long = 0L) {
         if (mine != look || !open || card != null || found == null) {
             // not this look's, or no one is waiting for a card: it is let go, and the page asks again (cardAgain) if it wants it
             release(tag)
@@ -184,6 +207,7 @@ class NfcCardLink(
                     Log.line("[card] sheet: a card that would not connect; still looking")
                 } else {
                     card = tag
+                    if (clocked && felt > 0) clock.cardFelt(felt)
                     stopWaiting?.invoke()
                     stopWaiting = null
                     sheet.show(CardGate.SCANNING)
@@ -201,8 +225,10 @@ class NfcCardLink(
         if (tag == null || !open) return done(null, CardLinkError.LOST)
         val measure = timed
         var took = 0.0
+        var answeredAt = 0L
         val answered = { answer: ByteArray? ->
             measure?.invoke(apdu, answer, took)
+            if (clocked && answer != null && answeredAt > 0) clock.answered(answeredAt)
             if (answer == null) {
                 if (card === tag) letCardGo()
                 onProgress?.invoke("lost", CardLinkError.LOST.words)
@@ -222,6 +248,7 @@ class NfcCardLink(
                 null
             }
             if (measure != null) took = (System.nanoTime() - began) / 1e9
+            if (clocked) answeredAt = clockSource()
             main.post { answered(answer) }
         }
     }
@@ -238,6 +265,7 @@ class NfcCardLink(
             tell(CardLinkError.CANCELLED)
             return
         }
+        if (clocked) clock.closing(if (error.isNullOrEmpty()) "ok" else if (error == PUT_AWAY) "put away" else "error")
         close()
         // a sheet still waiting for a card is told it is over here, as iOS's `end` tells it
         tell(CardLinkError.CANCELLED)
@@ -249,6 +277,7 @@ class NfcCardLink(
             sheet.finish(text ?: "")
         }
         Log.line("[card] sheet: closed by the page")
+        clockLine(null)
         gone()
     }
 
@@ -268,6 +297,7 @@ class NfcCardLink(
         close()
         sheet.dismiss()
         Log.line("[card] sheet: ended, $note")
+        clockLine(note)
         onProgress?.invoke("lost", why.words)
         tell(why)
         gone()
@@ -308,6 +338,18 @@ class NfcCardLink(
         } catch (e: RejectedExecutionException) {
             instead()
         }
+    }
+
+    /**
+     * The sheet's one line ([SheetClock]), written once the sheet is off the screen; `why` when the page did not close
+     * it. The clock is begun again, so a sheet is written once.
+     */
+    private fun clockLine(why: String?) {
+        if (!clocked) return
+        val c = clock
+        clock = SheetClock(clockSource)
+        if (c.opened == 0L) return
+        sheet.whenGone { Log.line(c.line(clockSource(), why)) }
     }
 
     private fun tell(why: CardLinkError?) {

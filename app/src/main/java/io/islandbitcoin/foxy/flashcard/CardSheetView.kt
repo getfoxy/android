@@ -71,6 +71,13 @@ class CardSheetView(
 
     override fun dismiss() = remove()
 
+    /** What waits for this sheet to be off the screen ([CardSheet.whenGone]). */
+    private var goneActions = ArrayList<() -> Unit>()
+
+    override fun whenGone(action: () -> Unit) {
+        if (root == null) action() else goneActions.add(action)
+    }
+
     private fun closing(next: CardSheetModel?) {
         if (next == null) return
         cancel = null
@@ -179,5 +186,8 @@ class CardSheetView(
         line = null
         cancelButton = null
         model = null
+        val waiting = goneActions
+        goneActions = ArrayList()
+        waiting.forEach { it() }
     }
 }

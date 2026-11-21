@@ -590,7 +590,8 @@ class WebHost(
         radio = r
         val sheet = cardSheet ?: CardSheetView(activity, container, activity.onBackPressedDispatcher).also { cardSheet = it }
         val io = cardIo ?: java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "foxy-card") }.also { cardIo = it }
-        return NfcCardLink(r, sheet, cardMain, io)
+        // a debug build writes each sheet's one line of how long it was held (SheetClock); a release measures nothing
+        return NfcCardLink(r, sheet, cardMain, io, clocked = BuildConfig.DEBUG)
     }
 
     /** Foxy is in front again: a sheet still looking for a card looks again (Android turned reader mode off on the pause). */
