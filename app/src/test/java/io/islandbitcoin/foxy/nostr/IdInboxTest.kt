@@ -196,6 +196,134 @@ class IdInboxTest {
         inbox.close()
     }
 
+    /**
+     * The week after a restore, a phone's first listen of a day is 2,816 REQs ([CashuID.listenAsks], a thousand IDs whole
+     * windows at a seventh each): made on the main thread, every REQ's 48 keys at once froze Foxy for seconds (iOS review
+     * of 2026-11-20, 10.4 s on a Mac). Only the sixteen that go at once are built when the inbox is made; each other one
+     * when it goes, and a wrap to a key of one that went is opened as before (iOS testAListenOfThousandsOfREQsBuildsOnlyTheOnesThatGo).
+     */
+    @Test
+    fun aListenOfThousandsOfReqsBuildsOnlyTheOnesThatGo() {
+        val today = 20_400
+        val qs = (0 until 143).map { NostrCrypto.newKey() }
+        val plan = CashuID.listenAsks((0 until 143).map { CashuID.ListenID(it.toLong(), today - 32) }, today)
+        assertTrue(plan.size > 1_000)
+        val wanted = plan.map { ask ->
+            val secrets = mutableListOf<ByteArray>()
+            val whose = mutableListOf<Int>()
+            for (pair in ask.pairs) {
+                val made = CashuID.dropSecrets(qs[pair.index.toInt()], listOf(pair.day.toLong()))
+                secrets += made
+                whose += List(made.size) { pair.index.toInt() }
+            }
+            IdInbox.Wanted(secrets, ask.since, whose)
+        }
+        val t0 = System.nanoTime()
+        val inbox = IdInbox.make(wanted, "test ids", pages = 8, mostOpen = IdInbox.MOST_OPEN_ASKS, onPayment = {},
+            connect = relays.connect, main = relays.main, after = relays.after)!!
+        val took = (System.nanoTime() - t0) / 1e9
+        println("[timing] IdInbox.make of ${plan.size} REQs: $took s")
+        assertTrue("making the inbox took $took s on the main thread", took < 0.5)
+        assertEquals(plan.size, inbox.asks.size)
+        assertEquals("only the sixteen that go at once", IdInbox.MOST_OPEN_ASKS, inbox.asks.count { it.pubkeys.isNotEmpty() })
+        val from = mutableListOf<Int>()
+        inbox.onPaymentFrom = { _, index -> from.add(index) }
+        inbox.open {}
+        val sent = relays.sockets[0].sent
+        relays.sockets[0].listener.opened()
+        assertEquals(16, sent.size)
+        eose(inbox, 0, 0)
+        assertEquals(18, sent.size)
+        val next = parts(sent[17])
+        assertEquals(inbox.asks[16].subscription, next.sub)
+        assertEquals("built as it went: 48 keys", IdInbox.ASK_KEYS, next.keys.size)
+        assertEquals(17, inbox.asks.count { it.pubkeys.isNotEmpty() })
+        // the first REQ with real keys (the oldest groups' filler goes first), reached by ends: each end sends one more,
+        // built as it goes, and a wrap to one of its keys opens, naming its ID
+        val j = plan.indexOfFirst { it.pairs.isNotEmpty() }
+        assertTrue(j >= 0)
+        if (j > 16) for (i in 1..(j - 16)) eose(inbox, i, 0)
+        assertEquals("built only as far as sent", maxOf(17, j + 1), inbox.asks.count { it.pubkeys.isNotEmpty() })
+        val pair = plan[j].pairs.first()
+        val to = CashuID.dropKey(NostrCrypto.publicKey(qs[pair.index.toInt()]), pair.day.toLong(), 0)
+        inbox.took(relayMessage(NostrEvent.giftWrapped("{\"n\":1}", to), inbox.asks[j].subscription), 0)
+        assertEquals(listOf(pair.index.toInt()), from)
+        inbox.close()
+    }
+
+    /**
+     * A relay may answer this inbox's own CLOSE with CLOSED, or with a NOTICE (NIP-01): that is not a refusal, and the
+     * relay is kept (iOS review of 2026-11-20: every phone with two IDs or more sends CLOSE, and the answer dropped the
+     * relay). A CLOSED for a REQ that is open is still a refusal, and the next relay is asked; so is a NOTICE that names
+     * none of ours and comes more than [IdInbox.CLOSE_ANSWER_MS] after the last CLOSE (iOS testTheRelaysAnswerToOurOwnCloseKeepsTheRelay).
+     */
+    @Test
+    fun theRelaysAnswerToOurOwnCloseKeepsTheRelay() {
+        val today = 20_400
+        val qs = (0 until 50).map { NostrCrypto.newKey() }
+        val plan = CashuID.listenAsks((0 until 50).map { CashuID.ListenID((49 - it).toLong(), today) }, today)
+        val wanted = plan.map { ask ->
+            IdInbox.Wanted(ask.pairs.flatMap { CashuID.dropSecrets(qs[it.index.toInt()], listOf(it.day.toLong())) }, ask.since)
+        }
+        val inbox = IdInbox.make(wanted, "test ids", pages = 8, mostOpen = IdInbox.MOST_OPEN_ASKS, onPayment = {},
+            connect = relays.connect, main = relays.main, after = relays.after)!!
+        var now = 1_000_000L
+        inbox.clock = { now }
+        var answer: Boolean? = null
+        inbox.open { answer = it }
+        relays.sockets[0].listener.opened()
+        for (i in 0 until 2) eose(inbox, i, 0)
+        assertEquals(2, relays.sockets[0].sent.count { it.startsWith("[\"CLOSE\"") })
+        inbox.took("[\"CLOSED\",\"${inbox.asks[0].subscription}\",\"\"]", 0)
+        inbox.took("[\"NOTICE\",\"subscription ${inbox.asks[1].subscription} closed\"]", 0)
+        inbox.took("[\"NOTICE\",\"closed\"]", 0)
+        assertEquals("the relay's answer to our CLOSE moved the listen to another relay", 1, relays.sockets.size)
+        assertFalse(relays.sockets[0].closed)
+        // a NOTICE naming a REQ we closed is the CLOSE's answer however late it comes
+        now += IdInbox.CLOSE_ANSWER_MS + 1
+        inbox.took("[\"NOTICE\",\"CLOSE: no such subscription ${inbox.asks[0].subscription}\"]", 0)
+        assertEquals(1, relays.sockets.size)
+        // the relay closing a REQ that is still open: a refusal
+        inbox.took("[\"CLOSED\",\"${inbox.asks[5].subscription}\",\"error: too many\"]", 0)
+        assertTrue("a CLOSED for an open REQ is a refusal", relays.sockets[0].closed)
+        assertEquals(2, relays.sockets.size)
+        // at the next relay: a NOTICE long after its last CLOSE, naming none of ours, is a refusal again
+        relays.sockets[1].listener.opened()
+        eose(inbox, 0, 1)
+        now += IdInbox.CLOSE_ANSWER_MS + 1
+        inbox.took("[\"NOTICE\",\"ERROR: too many concurrent REQs\"]", 1)
+        assertTrue(relays.sockets[1].closed)
+        assertEquals(3, relays.sockets.size)
+        assertNull(answer)
+        inbox.close()
+    }
+
+    /**
+     * A REQ whose keys cannot be made when it goes (a secret that is not a key: never one of the seed's) goes as filler
+     * alone, and its end hears nobody: no `onAskEnded` for it, and the listen does not say every REQ was asked
+     * (iOS testAREQWhoseKeysCannotBeMadeHearsNobody).
+     */
+    @Test
+    fun aReqWhoseKeysCannotBeMadeHearsNobody() {
+        val wanted = (0 until 20).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), 1_700_000_000, listOf(3)) }.toMutableList()
+        wanted[18] = IdInbox.Wanted(listOf(ByteArray(32)), 1_700_000_000, listOf(7))
+        val inbox = IdInbox.make(wanted, "test ids", mostOpen = IdInbox.MOST_OPEN_ASKS, onPayment = {},
+            connect = relays.connect, main = relays.main, after = relays.after)!!
+        val ended = mutableListOf<Int>()
+        inbox.onAskEnded = { ended.add(it) }
+        var answer: Boolean? = null
+        inbox.open { answer = it }
+        relays.sockets[0].listener.opened()
+        for (i in 0 until 20) eose(inbox, i, 0)
+        val req = relays.sockets[0].sent.last { it.startsWith("[\"REQ\"") && it.contains(inbox.asks[18].subscription) }
+        assertEquals("sent all the same, as filler", IdInbox.ASK_KEYS, parts(req).keys.size)
+        assertFalse("its end was taken for its ID heard", 18 in ended)
+        assertEquals(19, ended.size)
+        assertFalse(inbox.everyAskAsked)
+        assertEquals("the relay ended every REQ: listening", true, answer)
+        inbox.close()
+    }
+
     /** One relay picked at random; one that fails is let go and the next asked, on a circuit of its own; a CLOSED moves it on again. */
     @Test
     fun theIdsInboxAsksOneRelayAtRandomAndMovesOnWhenItFails() {

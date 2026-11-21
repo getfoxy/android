@@ -34,12 +34,21 @@ import io.islandbitcoin.foxy.network.RelaySocket
  *
  * Made, opened, fed and closed on the main thread; the sockets' callbacks are
  * posted there through `main`. The secrets are copies, wiped on [close].
+ *
+ * Only the REQs that go at once (`mostOpen`) are built when the inbox is made;
+ * each other one's keys are worked out when it is about to go ([built]): the
+ * week after a restore one listen is 2,816 REQs of 48 keys, and every public key
+ * a multiplication on the curve, which built at once on the main thread froze
+ * Foxy (iOS NostrInbox.swift `init(asks:)`, review of 2026-11-20).
  */
 class IdInbox private constructor(
     /** The REQs, in the order sent. Internal for a test. */
     internal val asks: List<Ask>,
     private val secrets: HashMap<String, ByteArray>,
     private val whose: HashMap<String, Int>,
+    /** The REQs not built yet, by their place in [asks], with copies of their secrets (wiped once built, or at [close]). */
+    private val unbuilt: HashMap<Int, Wanted>,
+    private val pad: Boolean,
     private val label: String,
     private val pages: Int,
     private val oneRelay: Boolean,
@@ -64,6 +73,9 @@ class IdInbox private constructor(
 
         /** How long the one relay has to end its next REQ, or send the next wrap, before it is let go. */
         const val RELAY_DEADLINE_MS = 30_000L
+
+        /** How long after its own CLOSE a NOTICE from that relay is taken for the CLOSE's answer. */
+        const val CLOSE_ANSWER_MS = 10_000L
 
         /** One REQ for gift wraps addressed to `pubkeys`, from `since`, and up to `until` for a page after the first. */
         fun ask(subscription: String, pubkeys: List<ByteArray>, since: Long, until: Long?, limit: Int): String {
@@ -109,35 +121,68 @@ class IdInbox private constructor(
             wanted: List<Wanted>, pad: Boolean, label: String, pages: Int, oneRelay: Boolean, mostOpen: Int,
             onPayment: (String) -> Unit, connect: RelayConnect, main: (Runnable) -> Unit, after: (Long, () -> Unit) -> Unit,
         ): IdInbox? {
-            if (wanted.isEmpty() || wanted.none { it.secrets.isNotEmpty() } || wanted.any { it.secrets.size > ASK_KEYS }) return null
+            if (wanted.isEmpty() || wanted.none { it.secrets.isNotEmpty() } || wanted.any { it.secrets.size > ASK_KEYS } ||
+                wanted.any { w -> w.secrets.any { it.size != 32 } }) return null
+            /* Only the REQs that go at once are built now (`mostOpen` of them); the rest when each is about to go
+             * ([built]), from copies of their secrets held until then. */
+            val now = minOf(wanted.size, maxOf(1, mostOpen))
             val held = HashMap<String, ByteArray>()
             val byKey = HashMap<String, Int>()
+            val later = HashMap<Int, Wanted>()
             val made = ArrayList<Ask>()
-            try {
-                for (one in wanted) {
-                    val keys = ArrayList<ByteArray>()
-                    for ((at, secret) in one.secrets.withIndex()) {
-                        if (secret.size != 32) throw NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_KEY)
-                        val p = NostrCrypto.publicKey(secret)
-                        held[Bytes.hex(p)] = secret.copyOf()
-                        one.whose.getOrNull(at)?.let { byKey[Bytes.hex(p)] = it }
-                        keys.add(p)
+            for ((at, one) in wanted.withIndex()) {
+                if (at < now) {
+                    val b = reqKeys(one, pad)
+                    if (b == null) {
+                        held.values.forEach { Bytes.wipe(it) }
+                        return null
                     }
-                    if (pad) {
-                        while (keys.size < ASK_KEYS) {
-                            val filler = NostrCrypto.newKey()
+                    held.putAll(b.held)
+                    byKey.putAll(b.byKey)
+                    made.add(Ask(newSubscription(), b.keys, one.since, one.until))
+                } else {
+                    later[at] = Wanted(one.secrets.map { it.copyOf() }, one.since, one.whose, one.until)
+                    made.add(Ask(newSubscription(), emptyList(), one.since, one.until))
+                }
+            }
+            return IdInbox(made, held, byKey, later, pad, label, maxOf(1, pages), oneRelay, maxOf(1, mostOpen), onPayment, connect, main, after)
+        }
+
+        /** One REQ's keys, with copies of its secrets by key and whose each is. */
+        private class Built(val keys: List<ByteArray>, val held: HashMap<String, ByteArray>, val byKey: HashMap<String, Int>)
+
+        /**
+         * One REQ's keys from its secrets: the real ones' public halves, in order, then (with `pad`) fresh filler to
+         * [ASK_KEYS], shuffled; with copies of the secrets by key, and whose each is. Null for a secret that is not a key.
+         */
+        private fun reqKeys(one: Wanted, pad: Boolean): Built? {
+            val keys = ArrayList<ByteArray>()
+            val held = HashMap<String, ByteArray>()
+            val byKey = HashMap<String, Int>()
+            try {
+                for ((at, secret) in one.secrets.withIndex()) {
+                    if (secret.size != 32) throw NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_KEY)
+                    val p = NostrCrypto.publicKey(secret)
+                    held[Bytes.hex(p)] = secret.copyOf()
+                    one.whose.getOrNull(at)?.let { byKey[Bytes.hex(p)] = it }
+                    keys.add(p)
+                }
+                if (pad) {
+                    while (keys.size < ASK_KEYS) {
+                        val filler = NostrCrypto.newKey()
+                        try {
                             keys.add(NostrCrypto.publicKey(filler))
+                        } finally {
                             Bytes.wipe(filler)
                         }
-                        keys.shuffle(java.security.SecureRandom())
                     }
-                    made.add(Ask(newSubscription(), keys, one.since, one.until))
+                    keys.shuffle(java.security.SecureRandom())
                 }
             } catch (e: NostrCrypto.Failure) {
                 held.values.forEach { Bytes.wipe(it) }
                 return null
             }
-            return IdInbox(made, held, byKey, label, maxOf(1, pages), oneRelay, maxOf(1, mostOpen), onPayment, connect, main, after)
+            return Built(keys, held, byKey)
         }
     }
 
@@ -148,7 +193,11 @@ class IdInbox private constructor(
     class Wanted(val secrets: List<ByteArray>, val since: Long, val whose: List<Int> = emptyList(), val until: Long? = null)
 
     /** One REQ: its subscription, the keys it names in the order sent, how far back it reaches, and the newest second it asks for. */
-    class Ask(val subscription: String, val pubkeys: List<ByteArray>, val since: Long, val until: Long? = null)
+    class Ask(val subscription: String, pubkeys: List<ByteArray>, val since: Long, val until: Long? = null) {
+        /** Empty for a REQ not built yet: its keys are worked out when it is about to go ([built]). */
+        var pubkeys: List<ByteArray> = pubkeys
+            internal set
+    }
 
     /** A delivery and the index of the ID whose key its wrap opened with, in place of `onPayment`. */
     var onPaymentFrom: ((body: String, index: Int) -> Unit)? = null
@@ -161,6 +210,26 @@ class IdInbox private constructor(
 
     private var closed = false
     private val seen = HashSet<String>()
+
+    /** REQs that went as filler alone because their keys could not be made: their ends hear nobody. */
+    private val unasked = HashSet<Int>()
+
+    /**
+     * Whether every REQ went with its own keys: false once one went as filler alone, so a listen that ended is not taken
+     * for every ID in it heard (CashuIdBridge answers the page 0, and the page asks those days again).
+     */
+    val everyAskAsked: Boolean get() = unasked.isEmpty()
+
+    /**
+     * The REQs this inbox closed itself at each relay place ([sendNextAsk]), and when it last sent a CLOSE there: a relay's
+     * CLOSED for one of them, or a NOTICE just after one, is that relay answering the CLOSE, not refusing (iOS review of
+     * 2026-11-20: every phone with two IDs or more sends CLOSE, and the answer dropped the relay).
+     */
+    private val closedByUs = HashMap<Int, HashSet<String>>()
+    private val closeSentAt = HashMap<Int, Long>()
+
+    /** The clock a NOTICE's nearness to a CLOSE is read by, in milliseconds (monotonic). Internal for a test. */
+    internal var clock: () -> Long = { System.nanoTime() / 1_000_000 }
 
     /**
      * [seen] in the order it was filled, so a full one lets its oldest go rather than all at once: under a flood of
@@ -348,7 +417,35 @@ class IdInbox private constructor(
         for (i in asks.indices) paging[place to i] = Paging()
         val first = minOf(asks.size, mostOpen)
         sentAsks[place] = first
-        for (i in 0 until first) made.send(ask(asks[i].subscription, asks[i].pubkeys, asks[i].since, asks[i].until, LIMIT))
+        for (i in 0 until first) {
+            val a = built(i)
+            made.send(ask(a.subscription, a.pubkeys, a.since, a.until, LIMIT))
+        }
+    }
+
+    /**
+     * REQ `index`, built now if it was left for later: its keys worked out, its secrets held from here on. One whose
+     * secret is not a key (it never is: they are the seed's) goes as filler alone, its IDs not heard, and the log says so.
+     */
+    private fun built(index: Int): Ask {
+        val one = unbuilt.remove(index) ?: return asks[index]
+        try {
+            val b = reqKeys(one, pad)
+            if (b == null) {
+                // its keys were not asked: its end is no end for the IDs it was to carry (`onAskEnded` is not called)
+                unasked.add(index)
+                Log.line("[foxy] $label: a REQ's keys could not be made; sent as filler, its IDs not heard")
+            }
+            val made = b ?: reqKeys(Wanted(emptyList(), one.since, until = one.until), pad)
+            if (made != null) {
+                secrets.putAll(made.held)
+                whose.putAll(made.byKey)
+                asks[index].pubkeys = made.keys
+            }
+        } finally {
+            one.secrets.forEach { Bytes.wipe(it) }
+        }
+        return asks[index]
     }
 
     /** Let go of one relay's socket for the rest of this listen. */
@@ -416,9 +513,23 @@ class IdInbox private constructor(
         val sent = sentAsks[relay] ?: asks.size
         if (sent >= asks.size || sockets[relay] == null) return
         sentAsks[relay] = sent + 1
-        val next = asks[sent]
+        val next = built(sent)
+        closedByUs.getOrPut(relay) { HashSet() }.add(asks[after].subscription)
+        closeSentAt[relay] = clock()
         send(relay, "[\"CLOSE\",\"${asks[after].subscription}\"]")
         send(relay, ask(next.subscription, next.pubkeys, next.since, next.until, LIMIT))
+    }
+
+    /**
+     * Whether a NOTICE from `relay` is its answer to a CLOSE this inbox sent there: it names one of the REQs this inbox
+     * closed, or it came within [CLOSE_ANSWER_MS] of the last CLOSE. Relays word these as they like ("subscription
+     * closed", "CLOSE: no such subscription"), so the words are not read beyond a subscription's name.
+     */
+    private fun noticeAnswersClose(parts: List<*>, relay: Int): Boolean {
+        val at = closeSentAt[relay] ?: return false
+        val text = parts.getOrNull(1)?.toString() ?: ""
+        if (closedByUs[relay]?.any { text.contains(it) } == true) return true
+        return clock() - at < CLOSE_ANSWER_MS
     }
 
     /**
@@ -435,6 +546,8 @@ class IdInbox private constructor(
         } catch (e: Json.Malformed) {
             null
         } ?: return
+        // a NOTICE answering this inbox's own CLOSE is no refusal
+        if (parts.firstOrNull() == "NOTICE" && relay >= 0 && noticeAnswersClose(parts, relay)) return
         // a NOTICE while an ID's listen waits for its REQs' ends is a refusal (a relay over its limits says so)
         if (parts.firstOrNull() == "NOTICE" && oneRelay && relay >= 0 && answer != null && sockets[relay] != null) {
             Log.line("[foxy] $label: the relay sent a notice before ending every REQ; trying another")
@@ -454,7 +567,7 @@ class IdInbox private constructor(
                 if (oneRelay && answer != null) armDeadline(relay)
                 if (more) return
                 if (!finished.getOrPut(relay) { HashSet() }.add(index)) return
-                if (oneRelay) onAskEnded?.invoke(index)
+                if (oneRelay && index !in unasked) onAskEnded?.invoke(index)
                 sendNextAsk(index, relay)
                 if (finished[relay]?.size != asks.size) return
                 if (oneRelay) {
@@ -486,6 +599,8 @@ class IdInbox private constructor(
                 return
             }
             "CLOSED" -> {
+                // the answer to this inbox's own CLOSE, or a CLOSED for a REQ this relay was not sent: nothing refused
+                if (relay >= 0 && (closedByUs[relay]?.contains(sub) == true || index >= (sentAsks[relay] ?: asks.size))) return
                 if (relay >= 0) relayLost(relay)
                 return
             }
@@ -539,6 +654,8 @@ class IdInbox private constructor(
         whose.clear()
         secrets.values.forEach { Bytes.wipe(it) }
         secrets.clear()
+        for (one in unbuilt.values) one.secrets.forEach { Bytes.wipe(it) }
+        unbuilt.clear()
         Log.line("[foxy] $label closed")
     }
 }
