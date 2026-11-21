@@ -1,8 +1,10 @@
 package io.islandbitcoin.foxy.flashcard
 
 import io.islandbitcoin.foxy.TestSupport
+import io.islandbitcoin.foxy.keychain.CardOwner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,6 +52,23 @@ class CardGate30ReplayTest {
         assertTrue("everything carried is one of the 36", CardGate.INSTRUCTIONS.containsAll(carried))
         // 3.0's REFRESH, LOAD_CHANGE and KEYSET_KEYS are in the recording, and carried
         assertTrue(carried.containsAll(listOf(0x53, 0x27, 0x38)))
+    }
+
+    /**
+     * The owner key's rule reads a card's GET_INFO by its length (CardOwner.limitsSeen): every answer of the 3.0
+     * recording is one of the lengths it knows, the limits read from each long one, and a short one (the day's
+     * alone, for a card before 1.3) read as nothing, since 3.0 says 03 in its first byte (NEXT-PIN.md, b20 item 5).
+     */
+    @Test
+    fun theThreeZeroCardsInfoIsReadAsTwoThreesIs() {
+        val transcript = TestSupport.fixture("flashcard-transcript-30.json") as List<Map<String, Any?>>
+        val infos = transcript.filter { (it["apdu"] as String).startsWith("b001") && it["sw"] == "9000" }.map { bytes(it["data"] as String) }
+        assertTrue(infos.size > 50)
+        for (info in infos) {
+            assertTrue("a GET_INFO of ${info.size} bytes", info.size in setOf(30, 42, 43, 51, 55, 59))
+            assertEquals("its version", 0x03, info[0].toInt() and 0xff)
+            if (info.size == 30) assertNull(CardOwner.limitsSeen(info, granted = true)) else assertNotNull(CardOwner.limitsSeen(info, granted = true))
+        }
     }
 
     @Test

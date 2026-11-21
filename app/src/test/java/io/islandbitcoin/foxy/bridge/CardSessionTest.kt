@@ -212,17 +212,24 @@ class CardSessionTest {
         assertEquals(listOf(select, "b011000004"), link.carried)
     }
 
-    /** Build 27: only a card that says 02 03 or later is chosen; 02 00 to 02 02, the opener's bare 9000 and any other major are not. */
+    /**
+     * Build 27: only a card that says 02 03 or later is chosen, and since iOS 34c5ee64 one of software 3.0 (03 and any
+     * minor); 02 00 to 02 02, the opener's bare 9000 and any other major are not.
+     */
     @Test
     fun aCardOfOlderSoftwareIsNotChosen() {
         val link = open()
-        for (said in listOf("9000", "02009000", "02029000", "01199000", "03039000")) {
+        for (said in listOf("9000", "02009000", "02029000", "01199000", "04009000")) {
             link.answer = { a -> if ((a[1].toInt() and 0xff) == 0xA4) CardGate.bytes(said) else byteArrayOf(0x90.toByte(), 0x00) }
             assertEquals(said to null, reply(ask("cardSend", mapOf("apdu" to select))))
             assertEquals(said, null to CardBridge.NOT_FOXYS, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
         }
         link.answer = CHOSEN_THEN_OK
         assertEquals("02039000" to null, reply(ask("cardSend", mapOf("apdu" to select))))
+        assertEquals("9000" to null, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
+        // a card of 3.0 is chosen and carried the same
+        link.answer = { a -> if ((a[1].toInt() and 0xff) == 0xA4) byteArrayOf(0x03, 0x00, 0x90.toByte(), 0x00) else byteArrayOf(0x90.toByte(), 0x00) }
+        assertEquals("03009000" to null, reply(ask("cardSend", mapOf("apdu" to select))))
         assertEquals("9000" to null, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
     }
 
