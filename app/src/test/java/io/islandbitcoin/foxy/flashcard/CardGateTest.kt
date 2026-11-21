@@ -55,13 +55,14 @@ class CardGateTest {
     }
 
     /**
-     * Build 27: a card is chosen only when it answers 02 and a minor of 03 or more, then 9000 (CardGate.swift `chosen`):
-     * 02 00 to 02 02 need an update, the opener answers a bare 9000, and any other major is no card this phone speaks to.
+     * A card is chosen only when it answers 02 and a minor of 03 or more, or 03 and any minor (3.0, iOS 34c5ee64),
+     * then 9000 (CardGate.swift `chosen`): 02 00 to 02 02 need an update, the opener answers a bare 9000, and any
+     * other major is no card this phone speaks to.
      */
     @Test
     fun onlyACardOf23OrLaterIsChosen() {
-        for (yes in listOf("02039000", "02049000", "02e19000", "02ff9000")) assertTrue(yes, CardGate.chosen(bytes(yes)))
-        for (no in listOf("9000", "02009000", "02019000", "02029000", "01199000", "03039000", "00039000", "02036a82", "020390", "0203900000", "6a82")) {
+        for (yes in listOf("02039000", "02049000", "02e19000", "02ff9000", "03009000", "03039000", "03ff9000")) assertTrue(yes, CardGate.chosen(bytes(yes)))
+        for (no in listOf("9000", "02009000", "02019000", "02029000", "01199000", "04009000", "00039000", "02036a82", "020390", "0203900000", "6a82")) {
             assertFalse(no, CardGate.chosen(bytes(no)))
         }
         assertEquals(0x03, CardGate.LEAST_MINOR)

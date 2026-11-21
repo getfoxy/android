@@ -36,16 +36,23 @@ object CardGate {
     val APPLETS: List<ByteArray> = listOf(CASHU_APPLET)
 
     /**
-     * The least minor a card may say on being chosen: 02 03, the first that finishes its own change.
+     * The least minor a card of major 02 may say on being chosen: 02 03, the first that finishes its own change.
      * A later minor adds to the commands and takes none away, so any is read.
      */
     const val LEAST_MINOR: Int = 0x03
+
+    /**
+     * Software 3.0 (the card program's D205): major 03, and a reader takes every minor of it. Its instructions are
+     * 2.3's: no command is added that this app sends, and none is taken away (CardGate.swift at iOS 34c5ee64).
+     */
+    const val MAJOR_THREE: Int = 0x03
 
     /** The applet's class byte. */
     const val APPLET_CLASS: Int = 0xB0
 
     /**
-     * The instructions a phone uses with a card of 2.3, and no others the applet has:
+     * The instructions a phone uses with a card of 2.3 or 3.0 (the same thirty-six: 3.0 changed answers, not
+     * instructions), and no others the applet has:
      * thirty-six, CardGate.swift's at ca41d6c9 (Build 27) byte for byte. Those the applet
      * has and the page does not send stay out, so the phone will not carry them for a
      * page that had been got at: the count of proofs (12), the record a reader keeps to
@@ -149,11 +156,14 @@ object CardGate {
 
     /**
      * Whether the card's answer to the choosing says it is a card this phone speaks to: two bytes, 02 and a minor of
-     * [LEAST_MINOR] or more, then 9000. A card of 02 00 to 02 02, the card's opener (9000 with no version) and
-     * anything else is not chosen, and is carried nothing but the choosing.
+     * [LEAST_MINOR] or more, or 03 ([MAJOR_THREE]) and any minor, then 9000. A card of 02 00 to 02 02, the card's
+     * opener (9000 with no version) and anything else is not chosen, and is carried nothing but the choosing.
      */
-    fun chosen(answer: ByteArray): Boolean = answer.size == 4 && answer[0] == 0x02.toByte() &&
-        (answer[1].toInt() and 0xff) >= LEAST_MINOR && answer[2] == 0x90.toByte() && answer[3] == 0x00.toByte()
+    fun chosen(answer: ByteArray): Boolean {
+        if (answer.size != 4 || answer[2] != 0x90.toByte() || answer[3] != 0x00.toByte()) return false
+        val major = answer[0].toInt() and 0xff
+        return (major == 0x02 && (answer[1].toInt() and 0xff) >= LEAST_MINOR) || major == MAJOR_THREE
+    }
 
     /** Whether to carry it now. Until the applet has answered that it was chosen ([chosen]), the only thing said to a card is the choosing. */
     fun allows(apdu: ByteArray, selected: Boolean): Boolean = when (read(apdu)) {

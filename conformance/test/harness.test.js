@@ -729,11 +729,13 @@ test('card-host.js: the gate is CardGate.kt\'s and the page\'s, every byte, and 
   assert.deepEqual([...pageIns].filter((x) => !kotlin.has(x)), [], 'the phone carries every instruction the page sends');
   // and carries one ahead of the page, as iOS does: the card's inbox (1E), for the pickup of money sent to a card
   assert.deepEqual([...kotlin].filter((x) => !pageIns.has(x)), [0x1e], 'the one carried ahead of the page');
-  // only a card that says 02 03 or later is chosen (CardGate.chosen)
-  for (const [a, ok] of [['02039000', true], ['02ff9000', true], ['02029000', false], ['03039000', false], ['9000', false], ['020390', false], ['02036a82', false]]) {
+  // only a card that says 02 03 or later, or 03 at any minor (3.0, iOS 34c5ee64), is chosen (CardGate.chosen)
+  for (const [a, ok] of [['02039000', true], ['02ff9000', true], ['03009000', true], ['03039000', true], ['03ff9000', true], ['02029000', false],
+    ['04009000', false], ['9000', false], ['020390', false], ['02036a82', false], ['03006a82', false], ['0300900000', false]]) {
     assert.equal(CardHost.chosen(a), ok, a);
   }
   assert.match(gateKt, /const val LEAST_MINOR: Int = 0x03/);
+  assert.match(gateKt, /const val MAJOR_THREE: Int = 0x03/);
   assert.ok(!kotlin.has(0x35), 'SET_TIME (35) left with Build 26');
   for (const [word, kt] of [['unavailable', 'UNAVAILABLE'], ['cancelled', 'CANCELLED'], ['timedOut', 'TIMED_OUT'], ['lost', 'LOST']]) {
     assert.ok(linkKt.includes(kt + '("' + CardHost.WORDS[word] + '")'), kt + ': ' + CardHost.WORDS[word]);

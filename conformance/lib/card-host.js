@@ -6,7 +6,7 @@
  * (FoxyBridge+Flashcard.swift and CardGate.swift at the pin): one session at a
  * time; the page's line cut to one printable line of 120; every command read
  * by the gate before it is carried (the Cashu Card's applet chosen by its whole
- * name first, and only a card that answers 02 03 or later is chosen; then only
+ * name first, and only a card that answers 02 03 or later, or 03 at any minor, is chosen; then only
  * the 36 instructions under class B0: CardGate.swift's at Build 27); the
  * applet chosen again after a card comes back; progress pushed only from the
  * session in hand, before the reply it goes with; and the link's words for
@@ -24,6 +24,8 @@ const CASHU_APPLET = 'f043415348554341524401';
 const APPLETS = [CASHU_APPLET];
 const APPLET_CLASS = 0xb0;
 const LEAST_MINOR = 0x03;
+/* flashcard/CardGate.kt: MAJOR_THREE, software 3.0 at any minor (iOS 34c5ee64, D205) */
+const MAJOR_THREE = 0x03;
 const INSTRUCTIONS = new Set([0x01, 0x10, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27,
   0x30, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x51, 0x53]);
 /* cardEnd's outcomes that end the sheet with the tick (CardGate.END_MARKS); every other is the "!" */
@@ -62,8 +64,12 @@ function read(b) {
 
 const allows = (b, selected) => { const c = read(b); return c === 'select' || (c !== null && selected); };
 const succeeded = (answer) => /9000$/i.test(answer);
-/* CardGate.chosen: 02, a minor of LEAST_MINOR or more, 9000 */
-const chosen = (answer) => { const b = Buffer.from(String(answer), 'hex'); return b.length === 4 && b[0] === 2 && b[1] >= LEAST_MINOR && b[2] === 0x90 && b[3] === 0; };
+/* CardGate.chosen: 02 and a minor of LEAST_MINOR or more, or MAJOR_THREE and any minor, then 9000 */
+const chosen = (answer) => {
+  const b = Buffer.from(String(answer), 'hex');
+  if (b.length !== 4 || b[2] !== 0x90 || b[3] !== 0) return false;
+  return (b[0] === 2 && b[1] >= LEAST_MINOR) || b[0] === MAJOR_THREE;
+};
 
 /* CardGate.line: control and format characters and line breaks out, then 120 characters as a person counts them */
 function line(text) {
@@ -228,4 +234,4 @@ function cardAnswers(host) {
   return { cardBegin, cardSend, cardSendMany, cardSay, cardAgain, cardEnd, cardTimes };
 }
 
-module.exports = { cardAnswers, read, allows, chosen, line, bytes, INSTRUCTIONS, BATCH_MOST, APPLETS, CASHU_APPLET, CHECK_OUTCOMES, WORDS, NOT_A_COMMAND, NOT_FOXYS, SCANNING };
+module.exports = { cardAnswers, read, allows, chosen, MAJOR_THREE, line, bytes, INSTRUCTIONS, BATCH_MOST, APPLETS, CASHU_APPLET, CHECK_OUTCOMES, WORDS, NOT_A_COMMAND, NOT_FOXYS, SCANNING };

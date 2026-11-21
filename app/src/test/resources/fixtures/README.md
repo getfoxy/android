@@ -132,3 +132,10 @@ after the record, a reach) and what iOS's `belongTo` came to with each (refusal,
 the names). `SeedOrderVectorsTest` builds each folder again and holds Android's `belongTo` to the same. Not compared byte
 for byte: a fingerprint holds a file's time, so generate.sh is run again at a re-pin rather than checked.
 
+Three from the iOS tree at `b84eb1307ded974f80df1b5df69cc43dc145a98a` (main, card software 3.0, not yet at a commit `core/PIN`
+names; the same bytes on b23/review-fixes and b28/build2), copied unchanged ahead of the re-pin, and held by
+`CardGate30ReplayTest`: `flashcard-transcript-30.json` (sha256 `786bdca3…725965360`), the 3.0 applet's own recording
+(the card repository's merge-3.0 bbd283c `spec/vectors/transcript.json`); `cashucard-vectors-30.json` (sha256
+`14d5e344…2a58dd66`), the card libraries' 832 shared vectors for 3.0 (the exchanges a receiver sends or reads, and the
+rotating tag's three addresses); and `flashcard-counts-23.json` (sha256 `e2a23d62…1f8b85dc`), what the page says to a
+2.3 card in its common flows, command by command (iOS `tests/flashcard-counts.js`).
