@@ -17,22 +17,26 @@ import java.nio.file.attribute.FileTime
 import java.util.concurrent.TimeUnit
 
 /**
- * The red team's sequence sweep (iOS Local/reports/redteam-2026-11-20/seed-order-round2 SeqSweep.swift, run again in
- * round 3), over Android's code: two events (and, with -Pfoxy.sweep=triples, three after a stale record), each cut off
- * at every observed operation (every file operation of the counter store through its `fileOp` hook, every step, the
- * keychain's write and delete) or not at all, then two fresh processes that reserve a counter and a lock index for the
- * saved seed.
+ * The red team's sequence sweeps over Android's code, as iOS's FoxyTests/SeedOrderSweepTests.swift has them (b21/seed-claim
+ * 1da57312, after review 2026-11-20 android-2 M2): the traced four-event sequence, a record of no files, and a sample of
+ * 3,000 four-event sequences every run; every pair with -Pfoxy.sweep=pairs and the triples from a write cut between its
+ * record and its rename with -Pfoxy.sweep=triples. Each event is cut off at an observed operation (every file operation
+ * of the counter store through its `fileOp` hook, before each change and after each temporary file and each rename,
+ * every step, the keychain's write and delete) or not at all, then two fresh processes reserve a counter and a lock
+ * index for the saved seed.
  *
  * Oracle, per seed (A, B, C): `end`, the end of what was handed out (answered) for it by any build; `bound`, the most
  * its own files could hold (end plus every reservation tried for it, cut off or not). A reserve answering more than the
  * bound is CROSS (a seed counting on from another seed's numbers: money a restore from the words does not find); a
- * refusal with a seed saved, in a fresh process, is BRICK. Neither may happen. A reserve below `end` is REUSE: the
+ * refusal with a seed saved, in a fresh process, is BRICK. Neither may happen, but for the older build's own hole
+ * ([olderBuildsOwnHole]). A reserve below `end` is REUSE: the
  * documented limits (docs/SEED-ADOPT-ORDER.md "Limits": an older build counting for a new seed on the old seed's files
  * after a cut seed change; the new seed restarts at 0, refused-as-signed outputs are skipped, lock keys may repeat:
  * privacy, no loss) allow it only after an older build's event, and this checks it is never seen otherwise.
  *
- * Events named "old…" play Build 26/27 at the file level: untagged set-aside names, no record, temp-and-rename writes,
- * the keychain written before the set-aside.
+ * Events named "old…" play Build 26/27 at the file level: untagged set-aside names stamped with the clock (set back an
+ * hour, or in the record's own second, in the …Back and …Tie events), no record, temp-and-rename writes, the keychain
+ * written before the set-aside; Build 27's ERASE as its code runs, its create and its migrate with no seed saved.
  *
  * The folder is copied between states. A copy keeps a file's time to the microsecond only, so the fingerprint's clock
  * here is cut to the microsecond (CounterStore.mtime): the comparison is the same, and a copy reads as the file it is.
@@ -77,8 +81,12 @@ class SeedOrderSweepTest {
 
     private class Killed(val label: String) : Error(label)
 
+    /** Where a run lists its observed operations, when asked. */
+    private var opLabels: MutableList<String>? = null
+
     private fun observe(label: String) {
         ops++
+        opLabels?.add(label)
         if (killAt != null && ops == killAt && killedLabel == null) {
             killedLabel = label
             throw Killed(label)
@@ -231,11 +239,20 @@ class SeedOrderSweepTest {
 
     // Build 26/27, at the file level
     private var stampSalt = 0L
+    /** 0: the clock as it is (after the record); -1: set back an hour since the record; 2: the record file's own second. */
+    private var stampMode = 0
 
-    private fun oldMoveAside() {
-        val stamp = System.currentTimeMillis() / 1000 + (++stampSalt) * 7
+    private fun recordSecond(): Long? = CounterStore.liveMTime(File(folder, CounterStore.SEED_FILE_NAME))?.seconds
+
+    /** Build 26/27's moveAside: counters, then index, under one stamp, and the reach deleted. `onlyIfCounters`: its create's. */
+    private fun oldMoveAside(onlyIfCounters: Boolean = false) {
+        var stamp = System.currentTimeMillis() / 1000 + (++stampSalt) * 7
+        if (stampMode != 0) recordSecond()?.let { r -> stamp = if (stampMode == -1) r - 3600 - stampSalt else r }
+        while (File(folder, "foxy-counters.replaced.$stamp.json").exists() || File(folder, "foxy-p2pk.replaced.$stamp.json").exists()) stamp++
         val c = File(folder, CounterStore.FILE_NAME)
         val i = File(folder, CounterStore.P2PK_FILE_NAME)
+        // Build 27's create sets aside only a counter file with counters in it
+        if (onlyIfCounters && oldRead(CounterStore.FILE_NAME).isEmpty()) return
         if (c.exists()) { c.renameTo(File(folder, "foxy-counters.replaced.$stamp.json")); observe("old:countersMoved") }
         if (i.exists()) { i.renameTo(File(folder, "foxy-p2pk.replaced.$stamp.json")); observe("old:indexMoved") }
         val r = File(folder, CounterStore.REACH_FILE_NAME)
@@ -258,10 +275,15 @@ class SeedOrderSweepTest {
         emptyMap()
     }
 
-    private fun evOldAdopt(@Suppress("UNUSED_PARAMETER") p: Proc) {
-        keychain = words.getValue(other())
+    /** An older build's keychain write: the seed files' stamp moves, and no note follows. */
+    private fun oldKeychain(w: String?) {
+        keychain = w
         seedStamp++
-        observe("old:keychainWritten")
+        observe(if (w == null) "old:keychainDeleted" else "old:keychainWritten")
+    }
+
+    private fun evOldAdopt(@Suppress("UNUSED_PARAMETER") p: Proc) {
+        oldKeychain(words.getValue(other()))
         oldMoveAside()
     }
 
@@ -283,22 +305,49 @@ class SeedOrderSweepTest {
         ledger[s] = l(s).let { it.copy(lEnd = maxOf(it.lEnd, v + 1)) }
     }
 
-    /** Build 27's ERASE and new wallet: delete, set aside, create C. */
+    /** ERASE and a new wallet: delete, set aside, write C. */
     private fun evOldWipe(@Suppress("UNUSED_PARAMETER") p: Proc) {
-        keychain = null
-        seedStamp++
-        observe("old:keychainDeleted")
+        oldKeychain(null)
         oldMoveAside()
-        keychain = words.getValue("C")
-        seedStamp++
-        observe("old:keychainWritten")
+        oldKeychain(words.getValue("C"))
     }
 
+    /** Build 26/27's ERASE as its code runs: delete, set aside both, then create, which sets aside again only a counter file with counters in it, then writes C. */
+    private fun evOldWipe27(@Suppress("UNUSED_PARAMETER") p: Proc) {
+        oldKeychain(null)
+        oldMoveAside()
+        oldMoveAside(onlyIfCounters = true)
+        oldKeychain(words.getValue("C"))
+    }
+
+    /** Its create where no seed is saved (after an ERASE cut off after its delete), and its migrate there. */
+    private fun evOldCreate(@Suppress("UNUSED_PARAMETER") p: Proc) {
+        if (keychain != null) return
+        oldMoveAside(onlyIfCounters = true)
+        oldKeychain(words.getValue("C"))
+    }
+
+    private fun evOldMigrate(@Suppress("UNUSED_PARAMETER") p: Proc) {
+        if (keychain != null) return
+        oldKeychain(words.getValue("B"))
+    }
+
+    private fun clocked(mode: Int, body: (Proc) -> Unit): (Proc) -> Unit = { p ->
+        stampMode = mode
+        try { body(p) } finally { stampMode = 0 }
+    }
+
+    /** iOS SeedOrderSweepTests' eighteen events, in its order (the four-event sample draws from them by index). */
     private val events: List<Pair<String, (Proc) -> Unit>> = listOf(
         "res" to ::evReserve, "lock" to ::evLock, "adv" to ::evAdvance, "imp" to ::evImport, "adopt" to ::evAdopt,
         "wipe" to ::evWipe, "create" to ::evCreate, "oldAdopt" to ::evOldAdopt, "oldRes" to ::evOldReserve,
         "oldLock" to ::evOldLock, "oldWipe" to ::evOldWipe,
+        "oldAdoptBack" to clocked(-1, ::evOldAdopt), "oldAdoptTie" to clocked(2, ::evOldAdopt),
+        "oldWipeBack" to clocked(-1, ::evOldWipe), "oldWipeTie" to clocked(2, ::evOldWipe), "oldWipe27" to ::evOldWipe27,
+        "oldCreate" to ::evOldCreate, "oldMigrate" to ::evOldMigrate,
     )
+
+    private fun event(name: String) = events.first { it.first == name }
 
     // MARK: States
 
@@ -348,16 +397,19 @@ class SeedOrderSweepTest {
     private fun drop(s: State) { s.dir.deleteRecursively() }
 
     /** Runs `ev` from `s`, cut off at the k-th observed operation (null: not cut). The state after, and the operations it observed. */
-    private fun run(s: State, ev: Pair<String, (Proc) -> Unit>, kill: Int?): Pair<State, Int> {
+    private fun run(s: State, ev: Pair<String, (Proc) -> Unit>, kill: Int?, labels: MutableList<String>? = null): Pair<State, Int> {
         load(s)
         ops = 0
         killAt = kill
         killedLabel = null
+        opLabels = labels
         try {
             ev.second(Proc(observed = true))
         } catch (k: Killed) {
             // a cut event answered nothing: the ledger took only its bounds
             ctx += "!" + k.label
+        } finally {
+            opLabels = null
         }
         val n = ops
         killAt = null
@@ -405,29 +457,211 @@ class SeedOrderSweepTest {
 
     private fun cuts(n: Int, most: Int = Int.MAX_VALUE): List<Int?> = listOf<Int?>(null) + (1..maxOf(1, minOf(n, most))).toList()
 
-    /** The verdict: no CROSS and no BRICK anywhere; REUSE only after an older build's event (the documented limits). */
+    /** The events of a path ("adopt@7!cs:x > oldAdopt > …"), by name. */
+    private fun pathEvents(v: String): List<String> =
+        v.substringAfter("[").substringBeforeLast("]").split(" > ").map { it.substringBefore("@").substringBefore("!").substringBefore("(") }
+
+    /**
+     * The older build's own hole (docs/SEED-ADOPT-ORDER.md "Limits", iOS b21/seed-claim: 1 or 2 in 5,000 there too): a
+     * counter CROSS whose path holds two older builds' events or more and a cut just after an older build's keychain
+     * write. An older build cannot be made to follow the record; its seed change cut there counts the next seed on in
+     * place, as that build itself would.
+     */
+    private fun olderBuildsOwnHole(v: String): Boolean =
+        v.startsWith("CROSS counter") && pathEvents(v).count { it.startsWith("old") } >= 2 && v.contains("!old:keychainWritten")
+
+    /**
+     * The verdict: no BRICK; no counter CROSS but the older build's own hole ([olderBuildsOwnHole]); REUSE and a lock-key
+     * CROSS (an index too high for its seed: indices wasted, the safe side) only after an older build's event.
+     */
     private fun verdict(states: Int, what: String) {
         val kinds = violations.groupBy { it.substringBefore(":") + " | " + it.substringAfter("[").substringBefore("]").replace(Regex("[@!][^ >]*"), "") }
-        println("SWEEP $what: $states end states, ${violations.size} violations")
+        val crossCounter = violations.filter { it.startsWith("CROSS counter") }
+        val hole = crossCounter.filter(::olderBuildsOwnHole)
+        val crossLock = violations.filter { it.startsWith("CROSS lock") }
+        val brick = violations.filter { it.startsWith("BRICK") }
+        val reuse = violations.filter { it.startsWith("REUSE") }
+        val unexplained = (reuse + crossLock).filter { v -> pathEvents(v).none { it.startsWith("old") } }
+        println("SWEEP $what: $states end states, ${violations.size} violations; CROSS counter ${crossCounter.size} (the older build's own hole ${hole.size}), " +
+            "CROSS lock ${crossLock.size}, BRICK ${brick.size}, REUSE ${reuse.size}, with no older build's event before ${unexplained.size}")
         for ((k, v) in kinds.toSortedMap()) println("  ${v.size}x $k\n      e.g. ${v.first()}")
-        val bad = violations.filter { it.startsWith("CROSS") || it.startsWith("BRICK") }
-        assertEquals("no seed counts on from another seed's numbers, and none is stopped:\n" + bad.take(20).joinToString("\n"), 0, bad.size)
-        val reuse = violations.filter { it.startsWith("REUSE") && !it.substringAfter("[").contains("old") }
-        assertEquals("a number handed out again only after an older build's event:\n" + reuse.take(20).joinToString("\n"), 0, reuse.size)
+        assertEquals("$what: a seed counted on from another seed's numbers:\n" + (crossCounter - hole.toSet()).take(20).joinToString("\n"), 0, crossCounter.size - hole.size)
+        assertEquals("$what: a seed saved and no counter handed out:\n" + brick.take(20).joinToString("\n"), 0, brick.size)
+        assertEquals("$what: REUSE or a lock-key CROSS no older build's event explains:\n" + unexplained.take(20).joinToString("\n"), 0, unexplained.size)
         assertTrue(states > 0)
     }
 
-    @Test
-    fun everyPairOfEventsCutAnywhereLeavesNoSeedCountingOnFromAnotherAndNoneStopped() = pairs("pairs")
+    private fun label(what: String) = (if (asleep) "$what asleep" else what) + (if ("ns" in sweep) " ns" else "")
 
-    /** The same, the tag known as the app knows it, its native store asleep or awake (M1: ERASE settles a record behind). */
+    // MARK: The sequences (iOS FoxyTests/SeedOrderSweepTests.swift, b21/seed-claim 1da57312)
+
+    /**
+     * android-2 M2, the traced sequence: this build's A→B cut after the reach dropped (B saved, A's files and record); an
+     * older build adopts A (A's files aside, untagged); this build's next use of A names them for A and brings A's numbers
+     * back, cut at every operation; an older build adopts B, whole or cut after its keychain write. Before the record was
+     * written ahead of each write, B then took A's brought-back 5,000 and lock key 10 as its own.
+     */
     @Test
-    fun everyPairOfEventsCutAnywhereAsTheAppKnowsTheTagLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
+    fun theTracedFourEventSequenceCountsNoSeedOnFromAnothersNumbers() = traced()
+
+    @Test
+    fun theTracedFourEventSequenceAsTheAppKnowsTheTag() {
         asleep = true
-        pairs("pairs asleep")
+        traced()
     }
 
-    private fun pairs(what: String) {
+    private fun traced() {
+        val s0 = start()
+        fun cut(s: State, name: String, at: String): Int {
+            val labels = ArrayList<String>()
+            val (t, _) = run(s, event(name), null, labels)
+            drop(t)
+            val i = labels.indexOf(at)
+            assertTrue("$name has no $at: $labels", i >= 0)
+            return i + 1
+        }
+        val k1 = cut(s0, "adopt", "cs:" + CounterStore.STEP_REACH_DROPPED)
+        ctx = "adopt@$k1"
+        val (s1, _) = run(s0, event("adopt"), k1)
+        ctx += " > oldAdopt"
+        val (s2, _) = run(s1, event("oldAdopt"), null)
+        val labels = ArrayList<String>()
+        val (t3, n3) = run(s2, event("res"), null, labels)
+        drop(t3)
+        assertTrue("the record is written ahead: $labels", labels.contains("op:tmpWritten " + CounterStore.SEED_FILE_NAME))
+        val base = ctx
+        var states = 0
+        for (k3 in cuts(n3)) {
+            ctx = base + " > res" + (k3?.let { "@$it" } ?: "")
+            val base3 = ctx
+            val (s3, _) = run(s2, event("res"), k3)
+            for (k4 in listOf<Int?>(null, 1)) {
+                ctx = base3 + " > oldAdopt" + (k4?.let { "@$it" } ?: "")
+                val (s4, _) = run(s3, event("oldAdopt"), k4)
+                load(s4)
+                finalChecks()
+                drop(s4)
+                states++
+            }
+            drop(s3)
+        }
+        drop(s1)
+        drop(s2)
+        verdict(states, label("traced"))
+    }
+
+    /**
+     * The same hole through a record that names no files (`{}`, a seed just made): this build's write cut after its
+     * rename, then an older build's adoption of other words cut after its keychain write. Before the record was written
+     * ahead, the `{}` rule took the made seed's file for the adopted words (they counted on from 5). Now the record names
+     * the file before it lands: another seed's, set aside.
+     */
+    @Test
+    fun aWriteUnderARecordOfNoFilesIsNeverTakenForTheNextSeed() = noFiles()
+
+    @Test
+    fun aWriteUnderARecordOfNoFilesAsTheAppKnowsTheTag() {
+        asleep = true
+        noFiles()
+    }
+
+    private fun noFiles() {
+        val otherWords = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        folder.deleteRecursively()
+        flagsDir.deleteRecursively()
+        folder.mkdirs()
+        flagsDir.mkdirs()
+        keychain = null
+        note = null
+        seedStamp = 0
+        ledger = HashMap()
+        val made = SeedActions.create(Proc(observed = false).env)
+        assertEquals(null, made.error)
+        val s0 = snap()
+        val labels = ArrayList<String>()
+        val (t, _) = run(s0, event("res"), null, labels)
+        drop(t)
+        val landed = labels.indexOf("op:renamed " + CounterStore.FILE_NAME)
+        assertTrue("$labels", landed >= 0)
+        val (s1, _) = run(s0, event("res"), landed + 1)
+        load(s1)
+        // the older build's write; its set-aside never came
+        keychain = otherWords
+        seedStamp++
+        assertEquals("the adopted words count from 0, not from the made seed's 5", 0L, startOf(reserve(Proc(observed = false), 1)))
+        assertEquals(0L, startOf(lock(Proc(observed = false))))
+        drop(s0)
+        drop(s1)
+    }
+
+    /** SplitMix64: the four-event sample's fixed sequence, the red team's (iOS SplitMix). */
+    private class SplitMix(private var state: ULong) {
+        fun next(): ULong {
+            state += 0x9e3779b97f4a7c15uL
+            var z = state
+            z = (z xor (z shr 30)) * 0xbf58476d1ce4e5b9uL
+            z = (z xor (z shr 27)) * 0x94d049bb133111ebuL
+            return z xor (z shr 31)
+        }
+    }
+
+    /**
+     * Four events, each cut off nowhere (one time in three) or at a random observed operation, sampled with the red
+     * team's fixed seed: 3,000 sequences (-Dfoxy.sweepFour, or FOXY_SEED_SWEEP_FOUR, to change it).
+     */
+    @Test
+    fun aFourEventSampleCountsNoSeedOnFromAnothersNumbers() = four()
+
+    @Test
+    fun aFourEventSampleAsTheAppKnowsTheTag() {
+        asleep = true
+        four()
+    }
+
+    private fun four() {
+        val samples = (System.getenv("FOXY_SEED_SWEEP_FOUR") ?: "").toIntOrNull() ?: 3_000
+        val s0 = start()
+        val rng = SplitMix(0x5eed_2026_1120uL)
+        for (i in 0 until samples) {
+            var s = s0
+            val path = ArrayList<String>()
+            val keep = ArrayList<State>()
+            ctx = ""
+            repeat(4) {
+                val e = events[(rng.next() % events.size.toULong()).toInt()]
+                val (t, n) = run(s, e, null)
+                drop(t)
+                val k: Int? = if (rng.next() % 3uL == 0uL || n == 0) null else (rng.next() % n.toULong()).toInt() + 1
+                ctx = path.joinToString(" > ") + (if (path.isEmpty()) "" else " > ") + e.first + (k?.let { "@$it" } ?: "")
+                val (s2, _) = run(s, e, k)
+                path.add(e.first + (k?.let { "@$it" } ?: ""))
+                keep.add(s2)
+                s = s2
+            }
+            load(s)
+            finalChecks()
+            keep.forEach(::drop)
+        }
+        drop(s0)
+        verdict(samples, label("four-event sample"))
+    }
+
+    /** Every pair of events, each cut off at every operation or not at all. Long: -Pfoxy.sweep=pairs. */
+    @Test
+    fun everyPairOfEventsCutAnywhereLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
+        assumeTrue("pairs" in sweep)
+        pairs()
+    }
+
+    /** The same, the tag known as the app knows it, its native store asleep or awake (M1). Long: -Pfoxy.sweep=pairs. */
+    @Test
+    fun everyPairOfEventsCutAnywhereAsTheAppKnowsTheTagLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
+        assumeTrue("pairs" in sweep)
+        asleep = true
+        pairs()
+    }
+
+    private fun pairs() {
         val s0 = start()
         var states = 0
         for (e1 in events) {
@@ -453,14 +687,18 @@ class SeedOrderSweepTest {
                 drop(s1)
             }
         }
-        verdict(states, if ("ns" in sweep) "$what ns" else what)
+        verdict(states, label("pairs"))
     }
 
-    /** A counter write whose record did not follow (cut between them), then every event cut anywhere, then every event cut at its first 12 operations. Long: -Pfoxy.sweep=triples. */
+    /**
+     * A counter or index write cut off in the window where its record and its file disagree (after the record written
+     * ahead of it, before the file's rename), then every event cut off anywhere, then every event cut off at any of its
+     * first 12 operations. Long: -Pfoxy.sweep=triples.
+     */
     @Test
     fun everyTripleAfterAStaleRecordLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
         assumeTrue("triples" in sweep)
-        triples("triples after a stale record")
+        triples()
     }
 
     /** The same, the tag known as the app knows it (M1). Long: -Pfoxy.sweep=triples. */
@@ -468,30 +706,23 @@ class SeedOrderSweepTest {
     fun everyTripleAfterAStaleRecordAsTheAppKnowsTheTagLeavesNoSeedCountingOnFromAnotherAndNoneStopped() {
         assumeTrue("triples" in sweep)
         asleep = true
-        triples("triples after a stale record, asleep")
+        triples()
     }
 
-    private fun triples(what: String) {
+    private fun triples() {
         val s0 = start()
         var states = 0
         for (e1 in events.filter { it.first in setOf("res", "lock", "adv", "imp") }) {
-            // the cut right after the counter or index file's write, before the record's
             val labels = ArrayList<String>()
-            val keep = killAt
-            load(s0)
-            ops = 0
-            killAt = null
-            val p = Proc(observed = true)
-            p.counters.fileOp = { labels.add("op:$it"); observe("op:$it") }
-            e1.second(p)
-            killAt = keep
-            val i = labels.indexOfFirst { it == "op:write ${CounterStore.FILE_NAME}" || it == "op:write ${CounterStore.P2PK_FILE_NAME}" }
-            if (i < 0) continue
-            // the record's write is the next file operation: cut there
-            val k1 = labels.withIndex().first { it.index > i && it.value == "op:write ${CounterStore.SEED_FILE_NAME}" }.index + 1
-            ctx = "${e1.first}@$k1(stale record)"
+            val (t, _) = run(s0, e1, null, labels)
+            drop(t)
+            val files = setOf("op:renamed " + CounterStore.FILE_NAME, "op:renamed " + CounterStore.P2PK_FILE_NAME)
+            val first = labels.indexOfFirst { it in files }
+            val record = if (first < 0) -1 else labels.subList(0, first).lastIndexOf("op:renamed " + CounterStore.SEED_FILE_NAME)
+            assertTrue("${e1.first}: no record written ahead of its write: $labels", record >= 0)
+            ctx = "${e1.first}@${record + 1}(stale record)"
             val base1 = ctx
-            val (s1, _) = run(s0, e1, k1)
+            val (s1, _) = run(s0, e1, record + 1)
             for (e2 in events) {
                 val (t2, n2) = run(s1, e2, null)
                 drop(t2)
@@ -517,6 +748,6 @@ class SeedOrderSweepTest {
             }
             drop(s1)
         }
-        verdict(states, if ("ns" in sweep) "$what ns" else what)
+        verdict(states, label("triples after a stale record"))
     }
 }

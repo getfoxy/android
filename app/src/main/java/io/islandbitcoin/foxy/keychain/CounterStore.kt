@@ -30,10 +30,11 @@ import java.util.concurrent.TimeUnit
  * A third, `foxy-counters-seed.json`, `{"files": {…}, "seed": "<tag>"}`: which
  * seed the counter, lock-key and reach files count for ([SeedTag]), and the
  * counter and lock-key files as this build last left them ([fingerprint]),
- * rewritten after every write of either. Every counter action first calls
- * [belongTo], which sets another seed's files aside before anything is derived
- * (docs/SEED-ADOPT-ORDER.md, iOS's at 2dd2b216, ported exactly). It is never
- * deleted.
+ * written again ahead of every write of either, naming it as it will land
+ * ([precedeRecordLocked]). Every counter action first calls [belongTo], which
+ * sets another seed's files aside before anything is derived
+ * (docs/SEED-ADOPT-ORDER.md, iOS's at 2dd2b216 with b21/seed-claim 1da57312,
+ * ported exactly). It is never deleted.
  */
 class CounterStore(
     val directory: File,
@@ -269,14 +270,27 @@ class CounterStore(
     /** Told each step of a seed change as it is done; the tests stop the "process" there. */
     @Volatile internal var step: (String) -> Unit = {}
     /**
-     * Told before every change this store makes to the folder ("write <name>", "rename <from> <to>", "delete <name>"):
-     * the sequence sweep (SeedOrderSweepTest) stops the "process" before each one in turn.
+     * Told before every change this store makes to the folder ("write <name>", "rename <from> <to>", "delete <name>"),
+     * and within a write after its temporary file is written ("tmpWritten <name>") and after its rename ("renamed
+     * <name>"): the sequence sweep (SeedOrderSweepTest) stops the "process" at each one in turn, as iOS's
+     * SeedOrderSweepTests does at its file operations.
      */
     @Volatile internal var fileOp: (String) -> Unit = {}
 
-    private fun writeFile(f: File, bytes: ByteArray) {
+    /**
+     * A temporary file written, flushed and renamed over `f`. `beforeRename`, given the temporary file's fingerprint,
+     * runs between the flush and the rename (the counter and index files' record is written there,
+     * [precedeRecordLocked]); a rename keeps the bytes and the time, so the file renamed has that fingerprint. A
+     * fingerprint that cannot be made refuses the write ([Failure.Unwritable]); so does anything `beforeRename` throws,
+     * and nothing is renamed.
+     */
+    private fun writeFile(f: File, bytes: ByteArray, beforeRename: ((String) -> Unit)? = null) {
         fileOp("write ${f.name}")
-        AtomicWrite.write(f, bytes)
+        AtomicWrite.write(f, bytes) { tmp ->
+            fileOp("tmpWritten ${f.name}")
+            if (beforeRename != null) beforeRename(fingerprint(tmp) ?: throw Failure.Unwritable())
+        }
+        fileOp("renamed ${f.name}")
     }
 
     private fun rename(from: File, to: File): Boolean {
@@ -544,22 +558,27 @@ class CounterStore(
     }
 
     /**
-     * Lock held. Re-tag, then whatever was set aside under `tag` brought back ([bringBackLocked]), then the record naming
-     * `tag` with the files as they are now, then a reach parked under `tag` put back. The bring-back is written before
-     * the record on purpose: a kill between the two leaves files the record does not name, which the next [belongTo]
-     * takes as counted for the seed saved, which is this one.
+     * Lock held. Re-tag, then the record naming `tag` with the files as they are now, then whatever was set aside under
+     * `tag` brought back ([bringBackLocked]), each write named by the record before it lands as every write is, then a
+     * reach parked under `tag` put back. The record comes first (review 2026-11-20 android-2, M2, iOS b21/seed-claim):
+     * brought back before it, a kill between the two left this seed's numbers under a record of the last seed, naming
+     * files since set aside, and an older build's seed change cut off after that had them taken for its seed.
      */
     private fun claimLocked(tag: String) {
         if (!isTag(tag)) throw Failure.Unwritable()
         retagOlderAsidesLocked()
+        writeRecordLocked(tag, currentFilesLocked())
         bringBackLocked(tag)
         step(STEP_BROUGHT_BACK)
-        writeRecordLocked(tag, currentFilesLocked())
         restoreParkedReachLocked(tag)
         settledTag = tag
     }
 
-    /** Lock held. The record of `tag` rewritten when the files are no longer as it names them. */
+    /**
+     * Lock held. The record of `tag` rewritten when the files are no longer as it names them: a write of this build cut
+     * off between its record and its rename (the record names a file that never landed), or an older build counting on
+     * for this same seed.
+     */
     private fun refreshRecordLocked(tag: String) {
         val files = currentFilesLocked()
         val r = seedRecordStored
@@ -568,17 +587,25 @@ class CounterStore(
     }
 
     /**
-     * Lock held. After this build wrote the counter file or the index file for the seed the record names, the record
-     * follows, so this build's own write is never taken for an older build's. Not after a bring-back. A failure is
-     * logged: the next [belongTo] brings the record up to date.
+     * Lock held. Before this build's write of the counter file or the index file (`name`) lands, the record names it:
+     * the same tag, the other file as it is now, and this one by `fingerprint`, its temporary file's, which the rename
+     * keeps (review 2026-11-20 android-2, M2; iOS `precedeRecordLocked`, b21/seed-claim). So every file this build
+     * leaves is one the record names, and a file the record does not name is an older build's (or a hand-made one). A
+     * kill between the two leaves the record naming a file that never landed beside the file before it: a record just
+     * written, naming nothing that was ever set aside.
+     *
+     * Nothing for no record, a malformed one, or one that cannot be read now (nothing for them to name). Rewritten only
+     * when it differs from the record as last read or written ([seedRecordStored], which a failed record write clears).
+     * The other file that cannot be read refuses the write ([currentFilesLocked]'s [Failure.Unreadable]), and so does a
+     * record that cannot be written ([Failure.Unwritable]): the file stays as it was.
      */
-    private fun followRecordLocked() {
+    private fun precedeRecordLocked(name: String, fingerprint: String) {
         val r = (try { loadSeedRecord() } catch (e: Failure) { null }) as? SeedRecord.Record ?: return
-        try {
-            refreshRecordLocked(r.tag)
-        } catch (e: Failure) {
-            Log.line("[foxy] counters: the record of whose they are did not follow a write (${e.text}); the next use brings it up to date")
-        }
+        val files = HashMap(currentFilesLocked())
+        files[name] = fingerprint
+        val stored = seedRecordStored
+        if (stored is SeedRecord.Record && stored.tag == r.tag && stored.files == files) return
+        writeRecordLocked(r.tag, files)
     }
 
     /** Lock held. Whether the counter file or the index file is there and is not as `recorded` names it. */
@@ -694,7 +721,7 @@ class CounterStore(
             if (here == null) {
                 Log.line("[foxy] lock keys: the index here cannot be read; the one set aside was not brought back")
             } else if (n > here) {
-                saveP2PK(n, follow = false)
+                saveP2PK(n)
                 Log.line("[foxy] lock keys: this seed was here before; its index brought back to $n")
             }
         }
@@ -718,7 +745,7 @@ class CounterStore(
                 }
             }
             if (c != before) {
-                save(c, follow = false)
+                save(c)
                 Log.line("[foxy] counters: this seed was here before; its counters brought back where higher")
             }
         }
@@ -1050,16 +1077,18 @@ class CounterStore(
         return merged
     }
 
-    /** Memory changes only once the file has. The record of whose they are follows, except for a bring-back. */
-    private fun save(c: Map<String, Long>, follow: Boolean = true) {
+    /** Memory changes only once the file has. The record of whose they are names the new file before it lands ([precedeRecordLocked]). */
+    private fun save(c: Map<String, Long>) {
         try {
-            writeFile(file, Json.write(c).toByteArray(Charsets.UTF_8))
+            writeFile(file, Json.write(c).toByteArray(Charsets.UTF_8)) { fp -> precedeRecordLocked(FILE_NAME, fp) }
         } catch (e: IOException) {
             Log.line("[foxy] counters: not saved; no counter is handed out")
             throw Failure.Unwritable()
+        } catch (e: Failure) {
+            Log.line("[foxy] counters: not saved (${e.text}); no counter is handed out")
+            throw Failure.Unwritable()
         }
         counters = HashMap(c)
-        if (follow) followRecordLocked()
     }
 
     private fun loadP2PK(): Long {
@@ -1081,14 +1110,17 @@ class CounterStore(
         return parsed
     }
 
-    private fun saveP2PK(next: Long, follow: Boolean = true) {
+    /** The record names the new index before it lands ([precedeRecordLocked]). */
+    private fun saveP2PK(next: Long) {
         try {
-            writeFile(p2pkFile, Json.write(mapOf("next" to next)).toByteArray(Charsets.UTF_8))
+            writeFile(p2pkFile, Json.write(mapOf("next" to next)).toByteArray(Charsets.UTF_8)) { fp -> precedeRecordLocked(P2PK_FILE_NAME, fp) }
         } catch (e: IOException) {
             Log.line("[foxy] lock keys: the index was not saved; no lock key is handed out")
             throw Failure.Unwritable()
+        } catch (e: Failure) {
+            Log.line("[foxy] lock keys: the index was not saved (${e.text}); no lock key is handed out")
+            throw Failure.Unwritable()
         }
         p2pkStored = next
-        if (follow) followRecordLocked()
     }
 }

@@ -161,7 +161,8 @@ class StoreSeedHooksTest {
     /**
      * M1: the counter actions that derive nothing (counterSnapshot, both peeks, counterAdvance, countersImport) read no
      * seed in a new process, as 968c019's did: the tag is the note's, which the seed files' stat vouches for. And ERASE
-     * settles a write whose record did not follow before it deletes, so the same words restored take their numbers back.
+     * settles a record that is not as the files are (a write cut between its record and its rename) before it deletes,
+     * so the same words restored take their numbers back.
      */
     @Test
     fun withTheStoreAsleepTheCounterActionsThatDeriveNothingReadNoSeedAndEraseSettles() {
@@ -184,10 +185,14 @@ class StoreSeedHooksTest {
         assertNull(SeedActions.counterAdvance(SeedActions.AdvanceRequest(ks, 40), e).error)
         assertNull(SeedActions.countersImport(mapOf(ks to 50L), e).error)
         assertEquals("no seed read where 968c019 read none", 0, reads[0])
-        // the counter written and its record not following (cut off between them), then a new process and ERASE
+        // a counter write cut off between its record (written ahead, naming the file as it would land) and its rename,
+        // then a new process and ERASE: the record names a file that never landed, the counter is what it was before
+        val before = CounterStore(folder).also { it.belongTo(tagOf(TestSupport.SAVED)) }.next(ks)
         val c = CounterStore(folder)
-        c.fileOp = { op -> if (op == "write ${CounterStore.SEED_FILE_NAME}") throw Error("killed") }
+        c.belongTo(tagOf(TestSupport.SAVED))
+        c.fileOp = { op -> if (op == "renamed ${CounterStore.SEED_FILE_NAME}") throw Error("killed") }
         try { c.raise(mapOf(ks to 5_000L)) } catch (_: Error) {}
+        assertTrue("the record went ahead and the counter did not land", before > 0 && CounterStore(folder).next(ks) == before)
         tag.forget()
         vault.pageWillLoad()
         reads[0] = 0
@@ -207,6 +212,6 @@ class StoreSeedHooksTest {
         assertNull(SeedActions.adopt(back.add(TestSupport.SAVED), again) { true }.error)
         val next = SeedActions.counterReserve(SeedActions.CounterRequest(ks, 0, 0, 1), again)
         assertNull(next.error)
-        assertTrue(next.text!!, next.text!!.contains("\"start\":5000"))
+        assertTrue("the same words take their own numbers back, never 0: ${next.text}", next.text!!.contains("\"start\":$before,"))
     }
 }

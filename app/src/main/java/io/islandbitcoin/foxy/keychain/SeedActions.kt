@@ -730,7 +730,8 @@ object SeedActions {
                 /* The files named for the seed saved now, and the record brought up to them as they are, before it is
                  * replaced: cut off after the write, the next use of the new seed finds them another seed's, unchanged
                  * since, and sets them aside (docs/SEED-ADOPT-ORDER.md). An older build's files, named by nothing, would
-                 * otherwise be taken as the new seed's, and so would a write whose record had not followed it. */
+                 * otherwise be taken as the new seed's, and so would the file a write cut off between its record and its
+                 * rename left. */
                 try {
                     env.counters.belongTo(saved.seed)
                 } catch (e: Exception) {
@@ -838,7 +839,9 @@ object SeedActions {
      * before anything else moves.
      */
     fun wipe(env: SeedEnvironment): SeedReply {
-        /* The files settled for the saved seed first, as seedAdopt does before its write (round 2, M2). Only with the
+        /* The files settled for the saved seed first, as seedAdopt does before its write (round 2, M2): a record not as
+         * the files are (a write cut off between its record and its rename, or an older build's write) left them named
+         * `unknown` by the set-aside below, and the seed, restored later, never had them back. Only with the
          * seed's tag known without a prompt (StoreSeedTag.current): an ERASE asks for the biometric or the screen lock
          * once, and reading the seed here would ask again (round 3, L-b). And never a refusal (round 3, L-a): a tag not
          * known, a record that cannot be written, a file that cannot be read, a full disk: logged, and the ERASE goes

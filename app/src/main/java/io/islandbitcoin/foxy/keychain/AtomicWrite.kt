@@ -25,8 +25,13 @@ object AtomicWrite {
     /** False only in the long sweep tests (SeedOrderSweepTest): no flush to the disk, which they never pull the power on. */
     @Volatile internal var flush: Boolean = true
 
+    /**
+     * `beforeRename`, given the temporary file once it is written and flushed, runs before the rename (CounterStore
+     * writes the counter files' record there, naming the temporary file's fingerprint, which the rename keeps). If it
+     * throws, the temporary file is deleted and nothing is renamed: the file stays as it was.
+     */
     @Throws(IOException::class)
-    fun write(target: File, bytes: ByteArray) {
+    fun write(target: File, bytes: ByteArray, beforeRename: ((File) -> Unit)? = null) {
         val dir = target.absoluteFile.parentFile ?: throw IOException("no folder for ${target.name}")
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("the folder could not be made")
         val temporary = File(dir, ".${target.name}.${UUID.randomUUID()}.tmp")
@@ -36,6 +41,7 @@ object AtomicWrite {
                 out.flush()
                 if (flush) out.fd.sync()
             }
+            beforeRename?.invoke(temporary)
             Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } catch (e: IOException) {
             temporary.delete()
@@ -43,6 +49,10 @@ object AtomicWrite {
         } catch (e: RuntimeException) {
             temporary.delete()
             throw IOException(e)
+        } catch (e: Exception) {
+            // beforeRename's own refusal (CounterStore.Failure), as it is
+            temporary.delete()
+            throw e
         }
         if (flush) syncFolder(dir)
         afterRename?.invoke(target)

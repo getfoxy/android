@@ -58,16 +58,12 @@ expected words moved.
 
 ## Also waiting
 
-- **M2, to port from iOS** (review 2026-11-20 android-2, M2; a scheme-level change being made on iOS first, the same
-  hole on both). A counter CROSS in a four-event sample, after a downgrade: `adopt@7 > oldAdopt > res@5 (cut at the
-  record's write) > oldAdopt@1` leaves seed B counting on from A's numbers (Local/reports/redteam-2026-11-20/android-2
-  `trace-cross.log`). It needs two older-build events after one of this build's. In `CounterStore.kt`, the
-  "moved since" evidence (`movedSinceLocked`) counts a set-aside tagged with the record's own tag; the fix named by the
-  review is that it must not, or that the record is written before the brought-back files. Port exactly what iOS's
-  `CounterStore.swift` and `docs/SEED-ADOPT-ORDER.md` settle on, with its tests, and add the four-event random sample
-  (the review's `SweepVariantTest.aRandomSampleOfFourEventsCutAnywhere`) to `SeedOrderSweepTest`, awake and asleep:
-  zero CROSS, zero BRICK. Not done here, so the two platforms stay one scheme.
-
+- **M2, ported ahead of the pin** (review 2026-11-20 android-2, M2). iOS b21/seed-claim (1da57312, reviewed READY)
+  writes the counter files' record ahead of every write of them and a claim's record before its bring-back; Android
+  carries it already (`CounterStore.precedeRecordLocked`, `AtomicWrite`'s `beforeRename`, `claimLocked`;
+  docs/SEED-ADOPT-ORDER.md), with iOS's `SeedOrderSweepTests` in `SeedOrderSweepTest`. When b21/seed-claim reaches
+  main, the re-pin brings its page and docs only: check `git diff <pin>...<main> -- Foxy/Keychain/CounterStore.swift`
+  against what was ported from 1da57312, and run the differential again if it moved.
 - **Beta reports**: `betaReports` is the contract's stub (`beta: false`), and `window.__foxyLaunch.beta` is false on
   every Android build (web/LaunchFacts.kt; the build refuses `-Pfoxy.beta=true`). A closed-testing build that sends
   reports needs iOS's `Foxy/Debug/BetaReports.swift` ported first (the queue, the notice's "seen", the collector's onion

@@ -1,7 +1,8 @@
 # Seed changes and the counters: whose counters these are (Android)
 
-The scheme is iOS's `docs/SEED-ADOPT-ORDER.md` at 2dd2b216 (the commit in `core/PIN`), ported exactly: its section
-"What Android must change to match", points 1 to 12, with the three review rounds' fixes. Android wrote the first form
+The scheme is iOS's `docs/SEED-ADOPT-ORDER.md` at 2dd2b216 (the commit in `core/PIN`) with b21/seed-claim (1da57312,
+android-2 M2: the record written ahead of every write, a claim's record before its bring-back), ported exactly: its
+section "What Android must change to match", points 1 to 12, with the three review rounds' fixes. Android wrote the first form
 (968c019: `{"seed":"<tag>"}` alone); iOS's review added the record of the files, the tagged set-aside names, the
 bring-back, the parked reach, the "moved since" rule, the settle before ERASE and the bounds. That document is the
 reference; this one says where each part is in the Android code and where Android differs.
@@ -14,7 +15,7 @@ reference; this one says where each part is in the Android code and where Androi
 | `Application Support/foxy-counters-seed.json` | `noBackupFilesDir/foxy-counters-seed.json`, `{"files":{…},"seed":"<tag>"}`, keys sorted (`Json.write`), written by `AtomicWrite` |
 | `CounterStore.fingerprint` (`lstat` `st_mtimespec`) | `CounterStore.fingerprint`: `<sha256 hex> <size> <mtime s>.<9-digit ns>`, the time from `Os.lstat(path).st_mtim` on a phone (`CounterStore.liveMTime`; never `File.lastModified` or `Files.getLastModifiedTime`), from the `unix:lastModifiedTime` attribute (nanoseconds on macOS and Linux) in the JVM tests |
 | `parseSeedRecord`, `loadSeedRecord` | the same names; `SeedRecord.Absent`, `Malformed`, `Record(tag, files)` (`files` null for the first form) |
-| `belongTo(tag:)`, `movedSinceLocked`, `retagOlderAsidesLocked`, `claimLocked`, `bringBackLocked`, `refreshRecordLocked`, `followRecordLocked`, `asideTagsLocked` | the same names, the same table in the same order |
+| `belongTo(tag:)`, `movedSinceLocked`, `retagOlderAsidesLocked`, `claimLocked`, `bringBackLocked`, `refreshRecordLocked`, `precedeRecordLocked`, `asideTagsLocked` | the same names, the same table in the same order |
 | `parkReach`, `unparkReach`, `putBackLocked` | the same names; `foxy-reach.parked.<tag>.json` |
 | `moveAside` (tagged names, the index copied when it will not move) | `moveAside`; `foxy-counters.replaced.<stamp>.<tag>.json`, `foxy-p2pk.replaced.<stamp>.<tag>.json`, `unknown` the literal word |
 | `SeedActions.seedForCounters`, `settleCounters`, `markSeed` (twice) | the same names |
@@ -22,6 +23,15 @@ reference; this one says where each part is in the Android code and where Androi
 | `SeedVault.unknownOutcome`, `SeedActions.replacedUnchecked`, `adoptRefusedBeforeWrite` | `SeedVault.UNKNOWN_OUTCOME`, `SeedActions.REPLACED_UNCHECKED`, `SeedActions.ADOPT_REFUSED_BEFORE_WRITE` (held to iOS's `tests/fixtures/native-rules.json` `adoptBeforeWrite`, copied into the fixtures) |
 
 ## Where Android differs, and why
+
+- **The write ahead** (point 2): `AtomicWrite.write`'s `beforeRename`, given the temporary file once written and flushed,
+  runs `CounterStore.precedeRecordLocked` with that file's fingerprint (`Os.lstat`, as every fingerprint), then the
+  rename. Nothing touches the file after the rename but the folder's flush: there is no per-file backup exclusion on
+  Android (the folder is `noBackupFilesDir`), so the file lands with the fingerprint the record names
+  (`CounterStoreTest`). As on iOS: an unreadable record skips the write ahead; the other file that cannot be read, a
+  temporary file whose fingerprint cannot be made, or a record that cannot be written refuses the write, the temporary
+  file deleted; "only if it differs" compares with the record as last read or written, which a failed record write
+  forgets.
 
 - **A throwable part way through seedAdopt** (`SeedBridge.guarded`) is answered "the change to the seed stopped part
   way", not "the seed could not be read": the second is on the page's before-the-write list, and something thrown after
@@ -44,14 +54,21 @@ reference; this one says where each part is in the Android code and where Androi
   hole, the old untagged set-aside from before the record, re-tagging, the ERASE after a stale record, the index that
   will not move, the bounds, seedMigrate's set-aside, round 3's L-a, L-b, L-d and H1-bis, the refusal list against
   `native-rules.json`), the first-form record, and iOS `SeedActionsTests`' reach and settle cases.
-- `SeedOrderSweepTest`: the red team's SeqSweep over Android's code: every pair of eleven events (this build's reserve,
-  lock key, advance, import, adopt, wipe, create; Build 27's adopt, reserve, lock key, ERASE) cut at every observed
-  operation, then two fresh processes. No CROSS (a seed counting on from another seed's numbers) and no BRICK; REUSE only
-  after an older build's event, the documented limits. Twice: with the seed's tag straight from the words (awake), and
+- `SeedOrderSweepTest`: iOS `SeedOrderSweepTests` (b21/seed-claim) over Android's code, its eighteen events (this
+  build's reserve, lock key, advance, import, adopt, wipe, create; the older builds' adopt, reserve, lock key, ERASE, the
+  same with the clock set back or in the record's second, Build 27's ERASE as its code runs, its create and migrate),
+  each cut at an observed operation (before every change, after every temporary file and every rename, every step, the
+  keychain's write and delete), then two fresh processes. Every run: android-2 M2's traced sequence (its third event cut
+  at every operation, its fourth whole or cut after its keychain write), a write under a record of no files, and 3,000
+  four-event sequences (SplitMix64 seed `0x5eed_2026_1120`). `-Pfoxy.sweep=pairs`: every pair; `-Pfoxy.sweep=triples`:
+  the triples from a write cut between its record and its rename. No BRICK; no counter CROSS (a seed counting on from
+  another seed's numbers) but the older build's own hole (two older builds' events or more, and one cut just after its
+  keychain write: that build cannot be made to follow the record); REUSE and a lock-key CROSS only after an older build's
+  event, the documented limits. Twice: with the seed's tag straight from the words (awake), and
   as the app knows it (asleep: a `StoreSeedTag` new in each process over a note the seed's writes follow, cut off
   between the seed's write and the note's, and moved by every older build's seed write; review 2026-11-20 android-2,
-  M1). `-Pfoxy.sweep=triples` runs the triples after a stale record, both ways; `-Pfoxy.sweep=ns` (or `triples,ns`)
-  leaves the fingerprint's clock uncut, so every copy reads as a record behind its files.
+  M1). `-Pfoxy.sweep=ns` (with `pairs` or `triples`, comma-separated) leaves the fingerprint's clock uncut, so every
+  copy reads as a record behind its files.
 - `SeedOrderVectorsTest`: belongTo's table against iOS's own code. `tools/seed-order-vectors/generate.sh` compiles iOS's
   CounterStore.swift unchanged with swiftc and writes what it does with 976 folders (`fixtures/seed-order-vectors.json`);
   Android builds the same folders and must come to the same refusal, counter, index, reach, record tag and names.
