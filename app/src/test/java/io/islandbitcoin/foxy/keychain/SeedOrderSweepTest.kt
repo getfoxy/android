@@ -463,12 +463,21 @@ class SeedOrderSweepTest {
 
     /**
      * The older build's own hole (docs/SEED-ADOPT-ORDER.md "Limits", iOS b21/seed-claim: 1 or 2 in 5,000 there too): a
-     * counter CROSS whose path holds two older builds' events or more and a cut just after an older build's keychain
-     * write. An older build cannot be made to follow the record; its seed change cut there counts the next seed on in
-     * place, as that build itself would.
+     * counter CROSS whose path holds two older builds' events or more, one of them cut just after its keychain write,
+     * and no event of this build from the first of them on (iOS 2e8f8a00 `judge`: the files are the older build's
+     * doing). An older build cannot be made to follow the record; its seed change cut there counts the next seed on in
+     * place, as that build itself would. A path with this build's event between two older ones (android-2 M2's traced
+     * sequence) is no hole of the older build's, and stays a failure.
      */
-    private fun olderBuildsOwnHole(v: String): Boolean =
-        v.startsWith("CROSS counter") && pathEvents(v).count { it.startsWith("old") } >= 2 && v.contains("!old:keychainWritten")
+    private fun olderBuildsOwnHole(v: String): Boolean {
+        if (!v.startsWith("CROSS counter")) return false
+        val raw = v.substringAfter("[").substringBeforeLast("]").split(" > ")
+        val names = pathEvents(v)
+        val first = names.indexOfFirst { it.startsWith("old") }
+        if (first < 0) return false
+        val older = first until names.size
+        return older.all { names[it].startsWith("old") } && older.count() >= 2 && older.any { raw[it].contains("!old:keychainWritten") }
+    }
 
     /**
      * The verdict: no BRICK; no counter CROSS but the older build's own hole ([olderBuildsOwnHole]); REUSE and a lock-key
@@ -621,7 +630,8 @@ class SeedOrderSweepTest {
     private fun four() {
         val samples = (System.getenv("FOXY_SEED_SWEEP_FOUR") ?: "").toIntOrNull() ?: 3_000
         val s0 = start()
-        val rng = SplitMix(0x5eed_2026_1120uL)
+        // the random seed in hex, FOXY_SEED_SWEEP_SEED, to sample other sequences (iOS 2e8f8a00)
+        val rng = SplitMix(System.getenv("FOXY_SEED_SWEEP_SEED")?.toULongOrNull(16) ?: 0x5eed_2026_1120uL)
         for (i in 0 until samples) {
             var s = s0
             val path = ArrayList<String>()
