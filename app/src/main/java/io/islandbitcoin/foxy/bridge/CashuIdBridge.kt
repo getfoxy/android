@@ -207,6 +207,8 @@ class CashuIdBridge(
         for (ask in plan) for (pair in ask.pairs) if (pair.index !in indexes) indexes.add(pair.index)
         if (0L !in indexes) indexes.add(0L)
         val keys = SeedActions.cashuIdDeliverySecrets(environment(), indexes)
+        // every secret made so far, wiped if a later one fails: a listen that throws leaves no copy behind
+        val madeSoFar = ArrayList<ByteArray>()
         try {
             val at = indexes.withIndex().associate { it.value to it.index }
             val days = plan.map { ask ->
@@ -214,14 +216,19 @@ class CashuIdBridge(
                 val whose = ArrayList<Int>()
                 for (pair in ask.pairs) {
                     val made = CashuID.dropSecrets(keys[at.getValue(pair.index)], listOf(pair.day.toLong()))
+                    madeSoFar += made
                     secrets += made
                     whose += List(made.size) { pair.index.toInt() }
                 }
                 IdInbox.Wanted(secrets, ask.since, whose)
             }
-            // the ANY WALLET codes are keys moved from ID 0's delivery key
+            // the ANY WALLET codes are keys moved from ID 0's delivery key (read in place: `keys` is wiped below)
             val lasting = CashuID.anySecrets(keys[at.getValue(0L)], any).chunked(IdInbox.ASK_KEYS).map { IdInbox.Wanted(it, lastingSince) }
+            madeSoFar.clear()
             return Read(days, lasting)
+        } catch (e: Throwable) {
+            madeSoFar.forEach { Bytes.wipe(it) }
+            throw e
         } finally {
             keys.forEach { Bytes.wipe(it) }
         }
@@ -268,9 +275,13 @@ class CashuIdBridge(
                     inbox = null
                 }
                 Log.line("[foxy] ecash id inbox: " + if (ok) "every REQ answered; listening" else "not listening: no relay answered every REQ")
+                /* A REQ that went as filler alone (its keys could not be made) heard nobody: answered 0, so the page does
+                 * not mark every ID of the listen heard and asks their days again; the IDs whose REQs all went are marked
+                 * as they ended (`_cashuIdHeard`), and the inbox listens on (iOS FoxyBridge+CashuID.swift). */
+                if (ok && !made.everyAskAsked) Log.line("[foxy] ecash id inbox: a REQ went without its keys; the page asks again")
                 val waiting = answer
                 answer = null
-                waiting?.invoke(if (ok) 1 else 0)
+                waiting?.invoke(if (ok && made.everyAskAsked) 1 else 0)
             }
             if (later == null) return
             /* Not in the same REQ, nor on the same circuit, nor at the same moment: an ANY WALLET key

@@ -314,6 +314,16 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
 | 39cbd8e2: Drop Off's words after the store settles | page only | carried |
 | BridgeTests: the page going closes a card's box and the Ecash ID inboxes | `FoxyBridge.pageGone` | already so (493f87b) |
 
+## iOS b22/ecash-ids (271896e6, 1761fd6b): the Ecash ID's inbox, native half only
+
+| iOS (branch, commit) | Android | State |
+|---|---|---|
+| NostrInbox `init(asks:)` builds only the REQs that go at once (`mostOpen`, 16), each other one's keys when it is about to go (`built`), the held copies wiped at close | `nostr/IdInbox.kt` (`build`, `reqKeys`, `built`, `unbuilt`) | ported: 2,816 REQs made in 0.03 s on the JVM, 1.76 s before (`IdInboxTest.aListenOfThousandsOfReqsBuildsOnlyTheOnesThatGo`) |
+| a relay's CLOSED for a REQ the inbox closed itself, or for one this relay was not sent, and a NOTICE naming one it closed or within 10 s of its last CLOSE there, keep the relay | `IdInbox.took`, `noticeAnswersClose`, `CLOSE_ANSWER_MS` | ported (`theRelaysAnswerToOurOwnCloseKeepsTheRelay`) |
+| a REQ whose keys cannot be made goes as filler alone, its end hears nobody, and the listen answers 0 (`everyAskAsked`) | `IdInbox.everyAskAsked`, `CashuIdBridge.listen` | ported (`aReqWhoseKeysCannotBeMadeHearsNobody`) |
+| no unwiped copy of ID 0's delivery secret | `CashuIdBridge.readKeys` | already read in place; the drop secrets made before a failing one are now wiped too |
+| the page's half (copy timing, the cap's order, ECASH-ID.md) | none | waits for the re-pin: Android's page is still the single-ID page |
+
 ## Decisions still open for the architect
 
 1. **Per-job Tor circuits from OkHttp.** iOS passes the circuit label as the
