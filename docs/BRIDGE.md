@@ -21,9 +21,11 @@ they drift. Every `file:line` cited is checked against the pinned commit by
 which CI fetches).
 
 **Counts:** 99 actions and 2 actionless messages the page
-posts (the native store's `storePut` among them, phase STORE); 35 pushes and reads native makes into the running page
-plus 13 scripts and globals it injects before the page runs (48 native → page items); 149
-contract entries in all. Every entry cites the pinned commit, the eight STORE entries included.
+posts (the native store's `storePut` among them, phase STORE); 36 pushes and reads native makes into the running page
+plus 13 scripts and globals it injects before the page runs (49 native → page items); 150
+contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but one built ahead of
+the pin and marked `nextPin` (`_cashuIdHeard`, the several-IDs page's), whose refs are at the iOS commit it names and
+which the pin checks pass over until the re-pin takes the mark away (docs/NEXT-PIN.md).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -1946,6 +1948,14 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Native:** One of this phone's own copies of a payment it made, read back on the recovery key after a restore (cashuIdCopiesOpen). The page believes it only where this seed made it: "rebuilt", "seen", "collected" or "refused". Android (Ecash ID): CashuIdBridge, guarded as iOS pushes it.
 - **iOS:** `Foxy/Bridge/FoxyBridge+CashuID.swift:319-323`
 
+#### `_cashuIdHeard` — P3
+
+- **Shape:** native → page, push: `window.FoxyWallet._cashuIdHeard(day, ids)`
+- **Payload:** `day`: integer, `ids`: string
+- **Called from:** `Web/foxy-wallet.js` (`_cashuIdHeard`) at iOS 2a3383df, the next pin
+- **Native:** Several Ecash IDs (cashuIdInboxOpen with `ids`): each ID whose REQs have all ended at the relay listening, handed back as heard on that UTC day, the indexes comma-separated ("0,3,7"), so a listen cut short keeps what it finished. A REQ that went as filler alone (its keys could not be made) is no end for the IDs it was to carry. A move to another relay keeps the count. Pushed guarded (`window.FoxyWallet._cashuIdHeard && ...`). Android: CashuIdBridge, built (P3); the page that defines it is iOS's several-IDs page, not pinned yet: `nextPin` names the iOS commit its refs are read at, and the contract's pin checks pass over it until the re-pin takes the field away.
+- **iOS:** `Foxy/Bridge/FoxyBridge+CashuID.swift` (`_cashuIdHeard`) at iOS 2a3383df, the next pin
+
 #### `_cashuIdAnyHeard` — P3
 
 - **Shape:** native → page, push: `window.FoxyWallet._cashuIdAnyHeard(ids)`
@@ -2309,6 +2319,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `_cashuIdArrived` | native → page | push | P3 | `body`: string, `index`: integer? | none | Foxy/Bridge/FoxyBridge+CashuID.swift:311-315 |
 | `_cashuIdCopy` | native → page | push | P3 | `body`: string | none | Foxy/Bridge/FoxyBridge+CashuID.swift:319-323 |
 | `_cardMail` | native → page | push | P3 | `body`: string | none | Foxy/Bridge/FoxyBridge+CardMail.swift:98-100 |
+| `_cashuIdHeard` | native → page | push | P3 | `day`: integer, `ids`: string | none | the next pin |
 | `_cashuIdAnyHeard` | native → page | push | P3 | `ids`: string | none | Foxy/Bridge/FoxyBridge+CashuID.swift:165-169 |
 | `storePut` | page → native | action | STORE | `gen`: integer, `seq`: integer, `ops`: array | none | Foxy/Bridge/FoxyBridge.swift:551 |
 | `_durable` | native → page | push | STORE | `gen`: integer, `seq`: integer | none | Foxy/WebStore/StoreGate.swift:369 |

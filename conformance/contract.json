@@ -4905,6 +4905,33 @@
     },
     "payloadSchema": {
       "fields": {
+        "day": "integer",
+        "ids": "string"
+      }
+    },
+    "name": "_cashuIdHeard",
+    "domain": "cashuid",
+    "phase": "P3",
+    "nextPin": "2a3383df7373f56c232745b6e740ed8971154a87",
+    "target": "window.FoxyWallet._cashuIdHeard(day, ids)",
+    "behaviour": "Several Ecash IDs (cashuIdInboxOpen with `ids`): each ID whose REQs have all ended at the relay listening, handed back as heard on that UTC day, the indexes comma-separated (\"0,3,7\"), so a listen cut short keeps what it finished. A REQ that went as filler alone (its keys could not be made) is no end for the IDs it was to carry. A move to another relay keeps the count. Pushed guarded (`window.FoxyWallet._cashuIdHeard && ...`). Android: CashuIdBridge, built (P3); the page that defines it is iOS's several-IDs page, not pinned yet: `nextPin` names the iOS commit its refs are read at, and the contract's pin checks pass over it until the re-pin takes the field away.",
+    "pageRef": [
+      "Web/foxy-wallet.js:56387@_cashuIdHeard"
+    ],
+    "iosRef": [
+      "Foxy/Bridge/FoxyBridge+CashuID.swift:229@_cashuIdHeard"
+    ]
+  },
+  {
+    "direction": "native->page",
+    "kind": "push",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "payloadSchema": {
+      "fields": {
         "ids": "string"
       }
     },

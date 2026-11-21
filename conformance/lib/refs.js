@@ -53,6 +53,8 @@ function checkRefs(contract, iosClone) {
   const problems = [];
   let checked = 0, skipped = 0;
   for (const e of contract) {
+    // built ahead of the pin (`nextPin`): its refs are at that iOS commit, read again at the re-pin
+    if (e.nextPin) { skipped += (e.iosRef || []).length + (e.pageRef || []).length; continue; }
     for (const key of ['iosRef', 'pageRef']) {
       for (const ref of e[key] || []) {
         const r = parse(ref);

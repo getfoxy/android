@@ -27,7 +27,10 @@ const PHASES = new Set(['P1', 'P2', 'P3', 'LATER', 'STORE']);
  * Web/foxy-store.js, and iOS serves them at the pin, so these entries cite the pin like every other. This build keeps
  * the store asleep (webstore/StoreHost.WAKES): no `.store.js` is served, the page's store object is plain localStorage,
  * and none of these is ever posted or pushed (store-asleep.test.js). */
-const atPin = () => true;
+/* An entry marked `nextPin` (an iOS commit) is native work built ahead of the page that uses it: its refs are that
+ * commit's, and the checks that hold the contract to the pinned page and the pinned iOS source pass over it until the
+ * re-pin takes the field away (docs/NEXT-PIN.md). */
+const atPin = (e) => !(e && e.nextPin);
 const KINDS = { 'page->native': new Set(['action', 'message']), 'native->page': new Set(['push', 'global', 'script', 'read']) };
 const FORMATS = new Set(['text', 'json', 'json-array', 'json-or-text', 'status-body', 'none']);
 
