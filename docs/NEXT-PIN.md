@@ -1,12 +1,45 @@
 # What the next re-pin needs natively
 
-Android is pinned to iOS main at 2dd2b216 (`core/PIN`). iOS main has since moved to c32cffca (six commits: the small cut
-of b20/appbugs merged at aa620c3c, and the Privacy text on beta reports), none of them native: `git diff 2dd2b216 c32cffca
--- Foxy FoxyTests tests/fixtures` is empty. Three iOS branches are under review and will reach main after it; each comes
-to Android with a later re-pin (`tools/sync-core.sh <sha> ~/Desktop/Foxy`, the line references moved,
-`tools/money-vectors` and `tools/tap-vectors` regenerated, `tools/verify-core.sh`). What each needs beyond the page
-bytes, read from `git diff main...<branch> -- Foxy FoxyTests tests/fixtures`, checked again against main c32cffca on
-2026-11-20 (after the review of 2026-11-20, android-2, I1):
+Android is pinned to iOS main at 2dd2b216 (`core/PIN`). iOS is about to ship **build 2** from `b28/build2` (2a3383df on
+2026-11-21), which carries main (b84eb130: card 3.0, b21/seed-claim, mint codes, HISTORY), b22/ecash-ids (several Ecash
+IDs) and b23/card-hold-times (SheetClock); b23/review-fixes, b24/tap-animations and b26/first-load-sets add nothing
+native beyond SheetClock. Every native (Swift) change from the pin to those branches, from
+`git log --stat 2dd2b216..<branch> -- Foxy/ FoxyTests/ tools/nativetests/`, and where Android stands
+(branch `catch-up-build2`, 2026-11-21):
+
+| iOS commit | What | Android |
+|---|---|---|
+| 34c5ee64 | `CardGate.chosen` takes software 3.0 (03 and any minor, `majorThree`), the same 36 instructions; `CardGateVersionTests` | **ported**: `CardGate.MAJOR_THREE`, `CardGateVersionTest`, `CardGateTest`'s two lines, `CardGate30ReplayTest` (the fixtures below), conformance `lib/card-host.js` and `harness.test.js` |
+| 1da57312, 2e8f8a00, 0376e4b1 | the counter files' record written ahead (b21/seed-claim, android-2 M2); the sweep's hole rule narrowed; the test hooks in every build | **ported** (1da57312 ahead of the pin, 23c8cbb); 2e8f8a00's narrower hole (no event of this build from the older build's first on) and `FOXY_SEED_SWEEP_SEED` in `SeedOrderSweepTest`; 0376e4b1 is comments and hook placement only (Kotlin has no `#if`) |
+| 94ad8e11 | the card sheet's one line in a test build (SheetClock, wired into `NFCCardLink`) | **ported**: `flashcard/SheetClock.kt`, `NfcCardLink(clocked)`, `CardSheet.whenGone`; `SheetClockTest`. Android's moments are in docs/ANDROID-MAPPING.md |
+| 29f02f26 | several Ecash IDs: an `index` on every Ecash ID action, `ids` on `cashuIdInboxOpen`, `_cashuIdArrived(body, index)`, `_cashuIdHeard` | **built already** (Android's native side was the model; the contract has `index` and `ids`); `_cashuIdHeard` added to contract.json marked `nextPin` |
+| 271896e6, 1761fd6b | the inbox builds REQ keys lazily, CLOSED/NOTICE to its own CLOSE keeps the relay, a filler REQ is no ID heard, wiping | **ported** (b22/id-inbox-lazy, 80ac404, merged) |
+| (none) | the tag's address (CardAddress.swift, CardTag.swift) and FieldLog's keep rules | no change since the pin (d7a00a41, 95de5c27, 2cafe445 are in it; Android has `CardAddress.kt`, `RotatingTag.kt`); FieldLog's `[foxy] network:` and `[foxy] app:` kept in every build, which Android had missed, **ported** |
+
+No bridge action is added or removed: the build-2 page (`b28/build2` Web/) asks exactly the contract's actions, and its
+one new push is `_cashuIdHeard`.
+
+Fixtures copied ahead of the pin from iOS main b84eb130 (the same bytes on b23 and b28; fixtures/README.md):
+`flashcard-transcript-30.json`, `cashucard-vectors-30.json`, `flashcard-counts-23.json`. Not copied:
+`flashcard-transcript-keys-30.json` (the simulated card's scalars; nothing native reads it).
+
+## The re-pin, once build 2 is final
+
+1. `tools/sync-core.sh <final 40-char commit> ~/Desktop/Foxy`, then `tools/verify-core.sh`.
+2. `git -C ~/Desktop/Foxy log --stat 2a3383df..<final> -- Foxy/ FoxyTests/ tools/nativetests/`: anything native after
+   2a3383df is ported first (none was, at the time of writing).
+3. contract.json: take `nextPin` off `_cashuIdHeard` and move its two refs to the final lines; move every other ref
+   that moved (`FOXY_IOS_REF=~/Desktop/Foxy npm test` in conformance names each one); `node conformance/tools/contract-table.js
+   --write`, and in docs/BRIDGE.md drop the sentence about the one `nextPin` entry.
+4. `cmp` the three 3.0 fixtures with the final commit's `tests/fixtures` (recopy and rehash in fixtures/README.md if
+   they moved); recopy `card-gate-flows.json` if iOS recorded it again.
+5. Regenerate `tools/money-vectors` and `tools/tap-vectors`.
+6. Conformance for the new page: the card model (`lib/flashcard-card.js`) answers as 3.0 where a flow asks (iOS
+   `tests/flashcard-model-30.js`, `version: '3.0'`), the flows' words that moved (`flows-card.test.js`), the several-IDs
+   screens (`_cashuIdHeard` is then pushed into a page that defines it), and `lib/mint.js`'s `FOXY_MINT_CODES` (optional).
+7. `./gradlew` unit tests, lint, debug build; conformance; a word scan of the diff.
+
+The sections below are the branch-by-branch reading of 2026-11-20, kept for what each needs beyond the page bytes.
 
 ## b21/mint-codes (122cc3b2): nothing native
 
@@ -28,6 +61,8 @@ never saw is asked for by its payment's digest), and since 67eb9a6d the review's
 asked as the money in them needs, a 3.0 card refused room for its paid list read and emptied by its owner, a payment the
 card would refuse to make change in begun again with the change made here). The money fixes are page-only: the native
 diff at 59a47ab2 is the one at 67eb9a6d. Native:
+
+(Items 1 to 3 and 4's gate half are done ahead of the pin on `catch-up-build2`, above.)
 
 1. **`CardGate.chosen`** (flashcard/CardGate.kt) takes major `03` with any minor beside `02` with a minor of
    `LEAST_MINOR` or more: `(b0 == 0x02 && b1 >= 0x03) || b0 == 0x03`, still four bytes ending 9000. Add
