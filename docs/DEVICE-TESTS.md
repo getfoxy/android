@@ -1448,3 +1448,17 @@ Not provable off a phone; run on a real device before a release:
    set-aside, then a restart, gives the new seed counters from 0 (the log: "counted for another seed; set aside").
 4. **Card command times**: a debug build's card tap logs "[foxy] card: commands this sheet: …" with the card's time per
    command (`cardTimes`); a release build logs none. Compare the work times with the iPhone's for the same card.
+
+## The c5754036 pin (build 2)
+
+Not provable off a phone; run on a real device before a release:
+
+1. **The card sheet's line, once a sheet**: a debug build writes exactly one "[foxy] card sheet: …" line for every sheet,
+   whichever way it ends: the tick, the "!", Cancel, the minute's wait, Foxy put away mid-sheet, and a load's second
+   sheet ("Tap the card again.") opened right after the first. Putting Foxy away (or turning the screen off) during the
+   tick's 1.2 s hold writes the line "gone not seen" about six seconds later with "[card] sheet: Foxy's sheet said
+   nothing of its end in 6 s" before it; a release build writes neither.
+2. **A load is two taps**: ADD FUNDS onto a card reads it on one sheet, lets it go, and writes on a second sheet
+   ("Tap the card again."); the first sheet is gone before the wait for the mint (no sheet stays up through the
+   mint's answer), on a 2.3 card and on a 3.0 or 3.1 card where one is at hand.
+

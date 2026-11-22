@@ -324,7 +324,16 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
 | a relay's CLOSED for a REQ the inbox closed itself, or for one this relay was not sent, and a NOTICE naming one it closed or within 10 s of its last CLOSE there, keep the relay | `IdInbox.took`, `noticeAnswersClose`, `CLOSE_ANSWER_MS` | ported (`theRelaysAnswerToOurOwnCloseKeepsTheRelay`) |
 | a REQ whose keys cannot be made goes as filler alone, its end hears nobody, and the listen answers 0 (`everyAskAsked`) | `IdInbox.everyAskAsked`, `CashuIdBridge.listen` | ported (`aReqWhoseKeysCannotBeMadeHearsNobody`) |
 | no unwiped copy of ID 0's delivery secret | `CashuIdBridge.readKeys` | already read in place; the drop secrets made before a failing one are now wiped too |
-| the page's half (copy timing, the cap's order, ECASH-ID.md) | none | waits for the re-pin: Android's page is still the single-ID page |
+| the page's half (copy timing, the cap's order, ECASH-ID.md) | `core/web` | carried at the build-2 pin (c5754036) |
+
+## iOS build 2 (main c5754036): the pin
+
+| iOS (branch, commit) | Android | State |
+|---|---|---|
+| the page: card 3.0 and 3.1, the load in two taps and the pickup order (no card held while the mint is asked), NOT ON THE CARD YET, the tap animations, several Ecash IDs and their HISTORY, mint codes | `core/web` at c5754036 | carried; the page asks exactly the contract's actions, and its one new push, `_cashuIdHeard`, was built ahead (`CashuIdBridge`) |
+| 09536b0b: the card sheet's line written once for every sheet (`SheetClock.take`), the link kept until iOS says the sheet has gone and "gone not seen" after 6 s, the line of a sheet replaced by a new one written first | `SheetClock.take(seen)`, `NfcCardLink.KEPT_MS` (6 s: written "gone not seen" when Foxy's sheet never says it has gone, its view thrown away with the activity before its hold ended), `begin` writing an unended sheet's line "a new sheet opened"; `SheetClockTest` | ported. Android's link is not let go under its sheet as iOS's was (the line's clock is handed to `CardSheet.whenGone`), so the hole iOS fixed was the sheet view going without its hold ending, not the link |
+| 09536b0b: `NFCCardLink.sessionOpen` is the link whose sheet is up (the app-switcher cover) | none | nothing to port: Android has no app-switcher cover tied to the card sheet (`FLAG_SECURE` on the window) |
+| the card software 3.1 recording (`tests/fixtures/flashcard-transcript-31.json`) | `CardGate30ReplayTest` | its SELECT answer 03 01 chosen, every command one of the 36 but the card repository's own test commands, every GET_INFO one of the owner key's lengths |
 
 ## Decisions still open for the architect
 

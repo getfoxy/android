@@ -480,3 +480,35 @@ test('P3 (Android, stage 3): a text saved outside Foxy, where the person chooses
     assert.ok(s.host.asked.get('exportText') >= 3);
   });
 });
+
+test('several Ecash IDs (iOS build 2): each ID asked by its index, and a listen cut short keeps the IDs heard (_cashuIdHeard): the next listen asks them from then on, not the whole window', async () => {
+  // no relay finishes a whole listen (the inbox answers "0"), so the page marks nothing itself: only the push does
+  await flow({ seed: true, tor: 'up', storage: STORAGE, nostrDeaf: true }, async (s) => {
+    const W = s.W;
+    await s.until(() => W.connected === true, 30000, 'connected');
+    // MY ECASH ID twice: a fresh ID at each visit, each its own index, each asked of native by it
+    const first = await W.cashuIdNext();
+    const second = await W.cashuIdNext();
+    assert.notEqual(first.index, second.index, 'a fresh index at each visit');
+    assert.notEqual(first.id, second.id, 'each index its own ID');
+    const top = Math.max(first.index, second.index);
+    assert.ok(top > 0, 'an ID past ID 0: ' + top);
+    // CHECK NOW: every known ID asked at once, [index, oldest day] each; ID 0, never heard to the end, over the whole window
+    const today = Math.floor(Date.now() / 86400000);
+    const run = await W.cashuIdCheckNow();
+    assert.equal(run.got, 0, 'no relay listened to the end');
+    const asked = new Map(s.host.state.cid.ids.map(([k, d]) => [k, d]));
+    assert.ok(asked.has(0) && asked.has(top), 'IDs 0 and ' + top + ' asked: ' + JSON.stringify(s.host.state.cid.ids));
+    assert.ok(asked.get(0) < today - 7, 'ID 0 over the whole window: ' + JSON.stringify(s.host.state.cid.ids));
+    // the relay ended both IDs' REQs before the listen was cut: heard today; the push answers how many IDs past ID 0 it marked
+    assert.equal(await s.host.cashuId.heard(today, '0,' + top), 1, 'ID ' + top + ' marked heard');
+    assert.equal(await s.host.cashuId.heard(today, String(top)), 0, 'heard twice is marked once');
+    assert.equal(await s.host.cashuId.heard(today, 'not,ids'), 0, 'what is no index is passed over');
+    assert.ok(s.host.pushes.includes('_cashuIdHeard'), 'pushed into a page that defines it');
+    // the next listen asks ID 0 from today on, not the whole window again
+    await W.cashuIdCheckNow();
+    const again = new Map(s.host.state.cid.ids.map(([k, d]) => [k, d]));
+    assert.equal(again.get(0), today, 'ID 0 asked from today: ' + JSON.stringify(s.host.state.cid.ids));
+    assert.equal(again.get(top), today, 'ID ' + top + ' too');
+  });
+});

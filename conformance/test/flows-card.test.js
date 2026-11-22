@@ -75,13 +75,17 @@ test('the card actions on a P2 host are a violation: Android serves them from P3
 const { makeCard } = require('../lib/flashcard-card');
 const CardHost = require('../lib/card-host');
 
-test('P3 (ENG-667): a card is set up, loaded, read and paid from through the card session, every command through the gate', async () => {
+/* The same tap by tap for a card of each software the page speaks at the build-2 pin: 2.3, 3.0 and 3.1 (the model's
+ * `version`, iOS tests/flashcard-model-30.js and -31.js hold it to each applet's own recording), each chosen by the
+ * gate Android has (CardGate.chosen: 02 03 or later, 03 at any minor). */
+for (const version of ['2.3', '3.0', '3.1']) test('P3 (ENG-667): a card of ' + version + ' is set up, loaded, read and paid from through the card session, every command through the gate', async () => {
   // the intro film never ends in jsdom, and the custody notice would sit over home: both as already seen
   const storage = { 'foxy.intro.seen': '2026-10-12', 'foxy.custody.told': JSON.stringify({ Minibits: true }) };
   const s = await flow({ seed: true, tor: 'up', phase: 'P3', storage, p2pk: true }, async (s) => {
     const W = s.W;
     await fundedWallet(s, 3000);
-    const card = makeCard({ window: s.window });
+    const card = makeCard({ window: s.window, version });
+    assert.equal(card.protocol, version, 'the model answers as ' + version);
     s.host.state.card = card;
     const tap = (fn) => W.cardSession('Tap behind the phone.', fn);
     // set up: an owner (this phone's key for it), a PIN, the record of this mint
@@ -95,10 +99,15 @@ test('P3 (ENG-667): a card is set up, loaded, read and paid from through the car
     const seen = await tap((link) => link.say('Keep the card there').then(() => W.cardLook(link)));
     assert.ok(s.host.cardSheet.includes('say: Keep the card there'));
     assert.equal(seen.balance, 1000, 'and the page reads it back through the gate');
-    // a payment from it, taken by this phone at the mint
+    // the pickup order (iOS build 2, the keeper's rule of 2026-11-21): set up, loaded in two taps and read, and no mint asked
+    // while a card sheet was up
+    assert.deepEqual(s.host.mintWhileHeld, [], 'the mint asked with a card held: ' + s.host.mintWhileHeld.join(' '));
+    // a payment from it, taken by this phone at the mint; `hold` is the page's one exception, the card kept in the field
+    // while the mint is asked (a renewal writes to it next, a move reads it last): its swap alone
     const paid = await tap((link) => W.cardPay(link, { sats: 300, pin: '1234', hold: true }));
     assert.equal(paid.sats, 300);
     assert.equal(card.balance(), 700, 'what left the card is what was paid');
+    assert.deepEqual(s.host.mintWhileHeld, ['/v1/swap'], 'only the held payment\'s swap: ' + s.host.mintWhileHeld.join(' '));
     // what native saw: every command carried was the applet's choosing or one of its 32, after the choosing
     const carried = s.host.cardCarried;
     assert.ok(carried.length > 20, carried.length + ' commands carried');
@@ -110,9 +119,12 @@ test('P3 (ENG-667): a card is set up, loaded, read and paid from through the car
     }
     assert.ok(!carried.some((h) => /^b052/.test(h) || /^b050/.test(h) || /^b035/.test(h)), 'no SET_TAG, lock or SET_TIME reached the card');
     const sheet = s.host.cardSheet;
-    assert.equal(sheet.filter((l) => l.startsWith('begin: ')).length, 4, 'four sheets: ' + sheet.join(' | '));
-    assert.equal(sheet.filter((l) => l.startsWith('connected: Reading the card')).length, 4, 'each told connected');
-    assert.equal(sheet.filter((l) => l.startsWith('end: ')).length, 4, 'and each closed');
+    // five sheets: the set-up, the load's two (the read, then "Tap the card again." for the write, the mint asked with no card
+    // held between them: cardAdd at the build-2 pin, the keeper's rule of 2026-11-21), the look and the payment
+    assert.equal(sheet.filter((l) => l.startsWith('begin: ')).length, 5, 'five sheets: ' + sheet.join(' | '));
+    assert.equal(sheet.filter((l) => l === 'begin: Tap the card again.').length, 1, 'the load\'s second tap: ' + sheet.join(' | '));
+    assert.equal(sheet.filter((l) => l.startsWith('connected: Reading the card')).length, 5, 'each told connected');
+    assert.equal(sheet.filter((l) => l.startsWith('end: ')).length, 5, 'and each closed');
     assert.ok(s.host.asked.get('cardSay') > 0, 'the page said how the tap went on the sheet');
     assert.ok(s.host.pushes.includes('_card'), 'progress pushed');
 

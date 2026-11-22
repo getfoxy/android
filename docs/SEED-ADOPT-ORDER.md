@@ -1,6 +1,6 @@
 # Seed changes and the counters: whose counters these are (Android)
 
-The scheme is iOS's `docs/SEED-ADOPT-ORDER.md` at 2dd2b216 (the commit in `core/PIN`) with b21/seed-claim (1da57312,
+The scheme is iOS's `docs/SEED-ADOPT-ORDER.md` at c5754036 (the commit in `core/PIN`, build 2, which carries b21/seed-claim) (1da57312,
 android-2 M2: the record written ahead of every write, a claim's record before its bring-back), ported exactly: its
 section "What Android must change to match", points 1 to 12, with the three review rounds' fixes. Android wrote the first form
 (968c019: `{"seed":"<tag>"}` alone); iOS's review added the record of the files, the tagged set-aside names, the

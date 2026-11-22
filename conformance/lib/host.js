@@ -224,7 +224,7 @@ function makeHost(o) {
     notifications: opts.notifications || 'notDetermined', reminderOn: false,
     exportAnswer: 'saved', cardYes: true,
     cardSecrets: new Map(),
-    tillKeys: new Map(), tillOpen: new Set(), cid: { open: false, copies: false, days: [], any: [] },
+    tillKeys: new Map(), tillOpen: new Set(), cid: { open: false, copies: false, days: [], any: [], ids: [] },
   };
   if (!['unsupported', 'allowed', 'off', 'denied'].includes(state.bluetooth)) throw new Error('unknown o.bluetooth: ' + state.bluetooth);
   /* the phone's counter rules for an adoption (lib/seed-counters.js): served ends per candidate, the reach, the slot merge
@@ -245,6 +245,8 @@ function makeHost(o) {
     mint: null,
     posted: [],          // every message, as carried
     asked: new Map(),    // action/message name -> count
+    cardHeld: false,     // a card session is open (cardBegin to cardEnd, lib/card-host.js)
+    mintWhileHeld: [],   // the path of every mintRequest asked while one was
     violations: [],
     answered: [],        // [name, text, error]
     replyProblems: [],
@@ -302,6 +304,8 @@ function makeHost(o) {
     mintRequest: (m) => {
       if (!routeOk()) return NO('Foxy is not connected to Tor.');
       const u = new URL(m.url);
+      // the pickup order (iOS build 2, the keeper's rule of 2026-11-21): the page asks no mint while a card sheet is up
+      if (host.cardHeld) host.mintWhileHeld.push(u.pathname);
       if (/\.onion$/.test(u.hostname) || /^(mempool\.space|blockstream\.info)$/.test(u.hostname)) return ['404\n{}', null];
       if (!host.mint) return ['503\n{"detail":"no mint yet"}', null];
       return [host.mint.handle(m), null];
@@ -624,9 +628,12 @@ function makeHost(o) {
      * the paying key are HMACs of this phone's made-up seed, made into secp256k1 keys; the binding is a real BIP-340
      * signature (the page's own CashuTS signs it, as the page's cidBound checks it), the tag a real x(d·peer), the
      * base a real HMAC as CashuID.payBase makes it. What the one-time keys sign is made up, as the secrets are. */
-    cashuIdPublic: () => {
+    cashuIdPublic: (m = {}) => {
+      // several IDs (iOS 29f02f26): `index`, a whole number, ID 0 where none is given
+      const index = m.index === undefined ? 0 : m.index;
+      if (!Number.isInteger(index) || index < 0 || index > 0x7fffffff) return NO('bad request');
       if (!state.seed) return NO('no seed');
-      const k = cid();
+      const k = cid(index);
       return J({ id: k.id.toString('hex'), nostr: k.nostr.toString('hex'), sig: k.sig(), recovery: k.recovery.toString('hex') });
     },
     cashuIdSign: (m) => {
@@ -663,6 +670,8 @@ function makeHost(o) {
       if (!state.seed) return NO('no seed');
       state.cid.open = !opts.nostrDeaf;
       state.cid.days = Array.isArray(m.days) ? m.days : [];
+      // several IDs: [[index, oldest day], …] (CashuIdBridge.listenIds)
+      state.cid.ids = Array.isArray(m.ids) ? m.ids.filter((x) => Array.isArray(x) && x.length === 2 && x.every(Number.isInteger)) : [];
       state.cid.any = Array.isArray(m.any) ? m.any.filter((x) => /^[0-9a-fA-F]{8}$/.test(String(x))) : [];
       return [state.cid.open ? '1' : '0', null];
     },
@@ -697,16 +706,18 @@ function makeHost(o) {
     tillInboxClose: () => { state.tillOpen = new Set(); return ['ok', null]; },
   };
 
-  /* The Ecash ID's keys, made once from this phone's made-up seed. */
-  let cidKeys = null;
-  function cid() {
-    if (cidKeys) return cidKeys;
-    const key = (what) => secpScalar(crypto.createHmac('sha256', SEED).update('cashu id|' + what).digest());
+  /* The Ecash ID's keys, made once from this phone's made-up seed: ID 0's as before there were several, each other index's
+   * its own. */
+  const cidKeysAt = new Map();
+  function cid(index = 0) {
+    if (cidKeysAt.has(index)) return cidKeysAt.get(index);
+    const key = (what) => secpScalar(crypto.createHmac('sha256', SEED).update('cashu id|' + (index ? index + '|' : '') + what).digest());
     const d = key('id'), q = key('delivery'), r = key('recovery');
     const id = secpPublic(d), nostr = secpPublic(q).subarray(1), recovery = secpPublic(r).subarray(1);
     const digest = crypto.createHash('sha256').update(Buffer.concat([Buffer.from('foxy-cashu-id-bind-v1'), id, nostr])).digest('hex');
-    cidKeys = { d, id, nostr, recovery, pay: key('pay'), sig: () => host.window.CashuTS.schnorrSignDigest(digest, d.toString('hex')) };
-    return cidKeys;
+    const keys = { d, id, nostr, recovery, pay: key('pay'), sig: () => host.window.CashuTS.schnorrSignDigest(digest, d.toString('hex')) };
+    cidKeysAt.set(index, keys);
+    return keys;
   }
   const madeUp = (what, bytes) => {
     let out = Buffer.alloc(0), i = 0;
@@ -751,6 +762,8 @@ function makeHost(o) {
     arrive: (body) => (state.cid.open ? host.pushAs('_cashuIdArrived', body) : undefined),
     copy: (body) => (state.cid.copies ? host.pushAs('_cashuIdCopy', body) : undefined),
     anyHeard: () => (state.cid.open ? host.pushAs('_cashuIdAnyHeard', state.cid.any.join(',')) : undefined),
+    // the IDs whose REQs have all ended at the relay listening, on UTC day `day` (several IDs, CashuIdBridge `_cashuIdHeard`)
+    heard: (day, ids) => host.pushAs('_cashuIdHeard', day, ids),
   };
   host.till = { arrive: (id, body) => (state.tillOpen.has(id) ? host.pushAs('_tillArrived', id, body) : undefined) };
   /* A shake (Build 26, FoxyBridge+Tap.swift `shaken`): TAP while the receive screen armed it, else `_shaken()`. */

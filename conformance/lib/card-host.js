@@ -113,12 +113,13 @@ function cardAnswers(host) {
 
   const cardBegin = (m) => {
     const text = line(m.text);
-    if (session) { const old = session; session = null; old.open = false; gate().end(); }
+    if (session) { const old = session; session = null; host.cardHeld = false; old.open = false; gate().end(); }
     const card = state.card;
     if (!card) return [null, WORDS.unavailable];
     if (card === 'away') return [null, WORDS.timedOut];
     const s = { card, selected: false, open: true };
     session = s;
+    host.cardHeld = true;
     times = { looks: 0, c: [] };
     gate().begin();
     host.cardSheet.push('begin: ' + (text || BEGIN_LINE));
@@ -206,7 +207,7 @@ function cardAnswers(host) {
     gate().again();
     times.looks += 1;
     host.cardSheet.push('again: ' + (line(m.text) || AGAIN_LINE));
-    if (!state.card || state.card === 'away') { session = null; gate().end(); return [null, WORDS.timedOut]; }
+    if (!state.card || state.card === 'away') { session = null; host.cardHeld = false; gate().end(); return [null, WORDS.timedOut]; }
     s.card = state.card;
     s.gone = false;
     host.cardAgainAt.push(host.cardCarried.length);
@@ -227,6 +228,7 @@ function cardAnswers(host) {
       host.cardSheet.push(error ? 'error: ' + error : 'done: ' + said);
     }
     session = null;
+    host.cardHeld = false;
     gate().end();
     return ['ok', null];
   };

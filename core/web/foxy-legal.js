@@ -80,7 +80,7 @@ var TEXTS = {
       ["h2", "While Foxy is in beta"],
       ["p", "We collect a little to make Foxy better:"],
       ["li", "Questions asked in the chat on this site, with sensitive details stripped out. We keep them for 30 days, with no IP address and nothing that says who asked."],
-      ["li", "From beta builds of the app: how long the app's steps take and whether they worked, such as Tor reliability and payment speed. These are sent over Tor, and never include amounts, addresses, keys or names."],
+      ["li", "From beta builds of the app: how long the app's steps take and whether they worked, such as Tor reliability and payment speed. Each report carries the Foxy build, iOS version, phone model, network type, timings, how each step ended, and a random tag that changes every week. These are sent over Tor, and never include amounts, addresses, keys or names."],
       ["h2", "You can opt out at any time"],
       ["li", ["In the chat, tap the ", ["b", "!"], " button and turn on ", ["b", "Don't keep my questions"], "."]],
       ["li", ["In the app, open the menu and turn off ", ["b", "SHARE BETA REPORTS"], "."]],

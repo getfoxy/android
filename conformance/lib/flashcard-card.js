@@ -56,11 +56,11 @@
  */
 const crypto = require('crypto');
 /* Android's conformance suite: this file is getfoxy/iOS tests/flashcard-card.js at the commit in core/PIN
- * (ca41d6c9, Build 27: the Cashu Card of 2.3; unchanged at d7a00a41), byte for byte but for this one change: p256Verify, which iOS takes from
- * its tests/harness.js, is that function copied here (harness.js:1279-1286), so the model needs nothing else of iOS's
- * harness. lib/card-host.js puts it behind the fake host's card session, which carries the page's commands to it
- * through the gate Android has (flashcard/CardGate.kt). The model stays iOS's: refreshed with the pin, never edited
- * for a test of ours. */
+ * (c5754036, build 2: the Cashu Card of 2.3, and of 3.0 and 3.1 where a flow asks, `version` or FOXY_CARD_VERSION), byte for
+ * byte but for this one change: p256Verify, which iOS takes from its tests/harness.js, is that function copied here
+ * (harness.js:1416-1423), so the model needs nothing else of iOS's harness. lib/card-host.js puts it behind the fake host's
+ * card session, which carries the page's commands to it through the gate Android has (flashcard/CardGate.kt). The model
+ * stays iOS's: refreshed with the pin, never edited for a test of ours. */
 function p256Verify(pubHex, message, sig) {
   try {
     const pub = Buffer.from(pubHex, 'hex');
@@ -74,6 +74,32 @@ function p256Verify(pubHex, message, sig) {
 const BUILT = '2.3';
 const AID = 'f043415348554341524401';
 const VERSION = '0203';
+/* Software 3.0 (the card repository's merge-3.0 branch, tip bbd283c), where a test asks for it: `makeCard({ version: '3.0' })`, or
+ * every card of a run where FOXY_CARD_VERSION=3.0 is set (tests/flashcard-30-runs.js runs the card suites so). The 3.0 wire is
+ * this 2.3 one with the changes marked `3.0:` below, each from that branch's spec/APDU.md and CashuApplet.java (the same patch
+ * as the card libraries' 3.0 model, card-ts test/vendor/cashucard-card.js):
+ *   - SELECT and GET_INFO answer 03 00 (D205); only the whole AID selects the applet, a part of the package's name reaches the
+ *     opener (9000 with no version, then 6D00);
+ *   - GET_INFO P1 = 4 byte 55 is 7F on a card whose record is set and whose first SET_CARD was refused the paid list (D210);
+ *   - VERIFY_PIN arms nothing; a held tap completed on a card with no owner arms the allowance (D208);
+ *   - SPEND_ALL_OUTPUTS and SPEND_ALL_CHANGE after the payment's first SPEND_ALL_SIGN give the payment up, 6985 (D225);
+ *   - SPEND_ALL_SIGN refuses 6AA0 a payment that makes the card's own change in a shape that leaves no settlement record:
+ *     more than 32 pieces, or (on a card with the record's room) a seventeenth output or an output of 0 (D224);
+ *   - `failSignature()`: the next signing SPEND_ALL_SIGN answers 6F00, nothing burned and the payment given up, as a signature
+ *     that fails the card's own check does (D207);
+ *   - a claim right after the first set-up's record, written under its PIN in the same time in the field, is one asking (D221);
+ *   - a teaching's table entry is made at its end, KEYSET_KEYS P1 = 2 (D220).
+ * Not modelled of 3.0: the keyset table's internal bits of D223 and D226 (a till's made-up keyset let go after its tap, the
+ * set-up bit), 6A9D (keys already taught replaced only under the holder's say), AUTH's and GET_NONCE's 6F00, the rotating tag
+ * (D222, another applet). */
+const VERSION_30 = '0300';
+/* Software 3.1 (the card repository's wait-per-second branch: D228 and D229), where a test asks for it (`version: '3.1'`, or
+ * FOXY_CARD_VERSION=3.1): the 3.0 wire answering 03 01, with the wait over the limit on one payment two askings for each limit's worth
+ * past the first and no larger first step, a second payment in the tap at least two, the change's credit one for every two outputs, and
+ * the held taps of a card with no owner shorter: the history three askings, the reset by the PIN four. */
+const VERSION_31 = '0301';
+const WAIT_STEP_31 = 2, WAIT_SECOND_31 = 2, HISTORY_ASKINGS_31 = 3, RESET_ASKINGS_31 = 4;
+const OPENER_AID = 'f04341534855434152444d';
 const SLOTS = 128;
 const PAGE_MAX = 255;
 const DAY = 86400;
@@ -164,8 +190,13 @@ const freshMarks = () => ({ wrong: 0, owed: 0, first: false, loadDay: 0, loads: 
 
 function makeCard(opts) {
   const o = opts || {};
+  // 3.0: the software this card answers as (`version`, or FOXY_CARD_VERSION for a whole run); 2.3 where neither says
+  const SOFTWARE = o.version || process.env.FOXY_CARD_VERSION || '2.3';
+  const V31 = SOFTWARE === '3.1';
+  const V30 = SOFTWARE === '3.0' || V31;
+  const MY_VERSION = V31 ? VERSION_31 : V30 ? VERSION_30 : VERSION;
   const WAIT_FLOOR = o.legacy ? WAIT_FLOOR_OLD : WAIT_FLOOR_NEW;
-  const CLAIM_ASKINGS = o.legacy ? CLAIM_ASKINGS_OLD : CLAIM_ASKINGS_NEW, HISTORY_ASKINGS = o.legacy ? HISTORY_ASKINGS_OLD : HISTORY_ASKINGS_NEW, RESET_ASKINGS = o.legacy ? RESET_ASKINGS_OLD : RESET_ASKINGS_NEW;
+  const CLAIM_ASKINGS = o.legacy ? CLAIM_ASKINGS_OLD : CLAIM_ASKINGS_NEW, HISTORY_ASKINGS = V31 ? HISTORY_ASKINGS_31 : o.legacy ? HISTORY_ASKINGS_OLD : HISTORY_ASKINGS_NEW, RESET_ASKINGS = V31 ? RESET_ASKINGS_31 : o.legacy ? RESET_ASKINGS_OLD : RESET_ASKINGS_NEW;
   if (o.software !== undefined || (o.format !== undefined && o.format !== 4) || (o.places !== undefined && o.places !== SLOTS) || o.burnMost !== undefined) {
     throw new Error('flashcard-card.js models the Cashu Card 2.3 only: `software`, `format: 3`, `places` and `burnMost` are cards before it (the suite that asks waits to be moved to 2.3)');
   }
@@ -233,6 +264,7 @@ function makeCard(opts) {
      * claimed (no payment after it); the history of a card with no owner held for and read (the holder's say, and no payment); the
      * time the terminal told */
     tapOpen: false, tapPaid: false, paidThenReset: false, tapArmed: false, tapClaimed: false, tapRead: false, told: 0,
+    opener: false, tapSetup: false,
   };
   let leaveIn = -1, gone = false;
   let leaveAt = null;        // { ins, nth }: gone when the nth command of that instruction arrives
@@ -240,6 +272,7 @@ function makeCard(opts) {
   // { nth, lose }: the nth SPEND_ALL_SIGN that signs (not a "not yet") is carried out and its answer lost, or (lose false) not carried out
   let signAt = null;
   let nextChange = null;     // { nonce, r } (hex): what the next change the card makes is made of, where a test says
+  let failNext = false;      // 3.0: the next signing SPEND_ALL_SIGN answers 6F00 (D207)
   const sent = [];
 
   const amountOf = (slot) => parseInt(slot.data.substr(16, 8), 16);
@@ -549,6 +582,15 @@ function makeCard(opts) {
    * limit's worth and WAIT_MORE for each after, a part counting as one; a second payment in the time in the field at least one limit's
    * worth over; a sum that wrapped waits the most. SPEND_ALL_SIGN adds the floor and takes off two for every three change outputs. */
   const waitsFor = (net, carry, second) => {
+    if (V31) {
+      // 3.1 (D228, D229): two a limit's worth past the first, a second payment at least two
+      if (s.tapLimit === 0) return second ? WAIT_SECOND_31 : 0;
+      if (carry) return WAIT_STEP_31 * (UNITS_MOST - 1);
+      const most1 = s.tapLimit + Math.floor(s.tapLimit / 32);
+      const u = most1 > TOP32 || net <= most1 ? 1 : Math.min(UNITS_MOST, Math.ceil(net / s.tapLimit));
+      const w = WAIT_STEP_31 * (u - 1);
+      return second ? Math.max(w, WAIT_SECOND_31) : w;
+    }
     if (s.tapLimit === 0) return second ? WAIT_OVER : 0;
     if (carry) return WAIT_MOST;
     const most = s.tapLimit + Math.floor(s.tapLimit / 32);
@@ -760,6 +802,8 @@ function makeCard(opts) {
     const data = b.length > 5 ? b.subarray(5, 5 + b[4]) : Buffer.alloc(0);
 
     if (s.pinState === 1 && s.tries === 0) s.pinState = 2;
+    // 3.1 (D231): whether the card had a PIN when this time in the field began, read at its first command
+    if (!s.tapBegun) { s.tapBegun = true; s.tapHadPin = s.pinState !== 0; }
     // a held tap is the same command asked again: anything else begins its count again
     const holding = { 0x43: 0, 0x18: HELD_HISTORY, 0x40: HELD_PIN, 0x51: HELD_RESET }[ins];
     if (s.held.mark !== holding) s.held = { count: 0, mark: 0 };
@@ -767,12 +811,24 @@ function makeCard(opts) {
     if (!(cla === 0xb0 && ins === 0x43 && p1 === 0)) s.ownerS = null;
 
     if (cla === 0x00 && ins === 0xa4) {
+      if (V30) {
+        /* 3.0: only the card's whole AID selects the card's applet. A part of the package's name (five bytes or more), or the
+         * opener's own AID, reaches the opener: 9000 with no version, and 6D00 to every command after. Any other name is 6A82. */
+        const named = hex(data);
+        const toOpener = data.length >= 5 && OPENER_AID.indexOf(named) === 0;
+        if (named !== AID && !toOpener) return '6a82';
+        s.verified = false; s.nonce = null; s.grant = false; s.selected = !toOpener; s.opener = toOpener; s.all = null; s.allNet = 0; s.teach = null; s.lastList = null;
+        s.held = { count: 0, mark: 0 }; s.claimHash = null; s.marks.first = false;
+        if (toOpener) return '9000';
+        return (o.answerVersion || MY_VERSION) + '9000';
+      }
       if (!data.length || AID.indexOf(hex(data)) !== 0) return '6a82';
       // a SELECT is a new selection: the PIN given, the sixteen bytes, the grant, a payment or a teaching in hand, a held count; the first set-up ends
       s.verified = false; s.nonce = null; s.grant = false; s.selected = true; s.all = null; s.allNet = 0; s.teach = null; s.lastList = null;
       s.held = { count: 0, mark: 0 }; s.claimHash = null; s.marks.first = false;
-      return VERSION + '9000';
+      return (o.answerVersion || VERSION) + '9000';
     }
+    if (s.opener) return '6d00';
     if (!s.selected) return '6999';
     if (cla !== 0xb0) return '6e00';
     // a payment begun is given up by anything that is not its next step; a teaching of keyset keys by anything that is not KEYSET_KEYS
@@ -788,7 +844,7 @@ function makeCard(opts) {
       case 0x01: {
         const n = (st) => s.slots.filter((x) => x.status === st).length;
         const told = readerTold();
-        let out = [2, 3, SLOTS, n(1), n(2), n(0), 0xff, s.pinState, cardFormat(), s.tries, s.locked ? 1 : 0, s.record.set ? 1 : 0].map(byte).join('')
+        let out = [parseInt(MY_VERSION.slice(0, 2), 16), parseInt(MY_VERSION.slice(2), 16), SLOTS, n(1), n(2), n(0), 0xff, s.pinState, cardFormat(), s.tries, s.locked ? 1 : 0, s.record.set ? 1 : 0].map(byte).join('')
           + u32(s.record.limit) + (s.owner ? '01' : '00') + u32(s.now) + (told ? u32(s.windowStart) + u32(s.spent) : '00'.repeat(8))
           + (s.openings.some((x) => x.state === 'pending') ? '01' : '00');
         if (p1 >= 1 && p1 <= 4) {
@@ -802,7 +858,8 @@ function makeCard(opts) {
               + byte(s.book && told ? s.book.last : 0);
           }
           // P1 = 4: when the no-PIN window that runs began, the profiles (the certificate and keys per load), the loads left today
-          if (p1 === 4) out += u32(told && s.noPinSpent !== 0 ? s.noPinStart : 0) + 'ff03' + u16(told ? loadsLeft() : 0);
+          // 3.0: byte 55 is 7F on a card whose record is set and that was refused its paid list (D210)
+          if (p1 === 4) out += u32(told && s.noPinSpent !== 0 ? s.noPinStart : 0) + ((V30 && s.record.set && !s.paid) ? '7f03' : 'ff03') + u16(told ? loadsLeft() : 0);
         }
         return out + '9000';
       }
@@ -921,6 +978,8 @@ function makeCard(opts) {
           const hold = holdOn(HISTORY_ASKINGS, HELD_HISTORY);
           if (hold) return hold;
           s.tapRead = true;
+          // 3.0: a held tap completed arms the allowance (D208, the applet's armAllowance); it ends no window
+          if (V30) s.armed = 1;
           return null;
         };
         if (p1 === 1 || p1 === 3) {
@@ -1057,6 +1116,8 @@ function makeCard(opts) {
       case 0x23: {
         // SPEND_ALL_OUTPUTS: the swap's outputs, 37 bytes each, hashed as the mint reads them; with P1 = 1 their keyset first
         if (!s.all) return '6985';
+        // 3.0: none once the payment's first SIGN has been asked (D225)
+        if (V30 && s.all.waits !== null) { s.all = null; return '6985'; }
         if (s.all.changes > 0) { s.all = null; return '6985'; }
         const named = p1 === 1;
         const outs = named ? data.subarray(8) : data;
@@ -1079,6 +1140,8 @@ function makeCard(opts) {
          * in, one the card holds and was taught, of the payment's unit (45 bytes). The card draws the nonce and r; the opening keeps them,
          * bound to K and not yet shown. Answers B_. */
         if (!s.all) return '6985';
+        // 3.0: none once the payment's first SIGN has been asked (D225)
+        if (V30 && s.all.waits !== null) { s.all = null; return '6985'; }
         if (data.length !== 45) { s.all = null; return '6700'; }
         const amount = data.readUInt32BE(0);
         s.all.net += amount;
@@ -1110,6 +1173,8 @@ function makeCard(opts) {
         if (pay.waits === null || pay.waits === 0) {
           fig = inCardUnit();
           if (fig.sw) return fig.sw;
+          // 3.0: D224, a payment that makes the card's own change in a shape that leaves no record: given up, nothing written
+          if (V30 && pay.changes > 0 && (pay.list.length > OUT_IN_MOST || (s.outStage && s.outStage.count > OUT_OUT_MOST))) { s.all = null; return '6aa0'; }
         }
         if (pay.waits === null) {
           const gate = allowanceOrPin(fig.whole);
@@ -1118,7 +1183,7 @@ function makeCard(opts) {
           if (under.sw) { s.all = null; return under.sw; }
           const past = waitsFor(fig.net, pay.carry, tapSigned() && !s.grant);
           pay.waited = past > 0;
-          pay.waits = Math.max(0, past + WAIT_FLOOR - 1 - Math.floor(2 * pay.changes / 3));
+          pay.waits = Math.max(0, past + WAIT_FLOOR - 1 - (V31 ? Math.floor(pay.changes / 2) : Math.floor(2 * pay.changes / 3)));
         }
         if (pay.waits > 0) {
           pay.waits -= 1;
@@ -1139,6 +1204,8 @@ function makeCard(opts) {
         const unit = logUnit(paymentUnit());
         const newDay = limited && windowRolls(fig.net);
         const first = windowNotBegun();
+        // 3.0: D207, a signature that fails the card's own check: nothing burned, counted or kept, the payment given up
+        if (V30 && failNext) { failNext = false; return '6f00'; }
         const sig = sign(sha256(Buffer.from(pay.text, 'utf8')), pay.date);
         let counted = 0;
         s.openings.forEach((x, k) => { if (x.state === 'draft') counted |= 1 << k; });
@@ -1328,6 +1395,8 @@ function makeCard(opts) {
         }
         s.record = { set: true, unit: rec[0], limit: s.record.limit, refund: hex(refund), mint: rec.subarray(100, 100 + mintLen).toString('latin1'), design };
         // a new record keeps the clock and the hardest difficulty taken (D203)
+        // 3.0: the claim of this first set-up is then one asking (D221)
+        if (V30 && !s.owner && s.pinState !== 0) s.tapSetup = true;
         return '9000';
       }
       case 0x33: {
@@ -1385,6 +1454,7 @@ function makeCard(opts) {
               : (data.length >= 17 && data.subarray(8, 17).toString('latin1') === '|unit:usd' ? '|unit:usd' : '|unit:sat');
             if (data.length < 17 || data.subarray(8, 17).toString('latin1') !== unitTail || (data.length > 17 && data[17] !== 0x7c)) return '6a80';
           }
+          let made = 0;
           if (e < 0) {
             const unit = version === 1 && data.subarray(8, 17).toString('latin1') === '|unit:usd' ? 1 : (version === 1 ? 0 : s.record.unit);
             const mayEnter = holderSays();
@@ -1392,9 +1462,12 @@ function makeCard(opts) {
             if (!mayEnter && unit !== s.record.unit && unit !== last) return '6a9d';
             e = freeEntry(mayEnter);
             if (e < 0) { reclaim(); e = freeEntry(mayEnter); if (e < 0) return '6a9c'; }
-            enter(e, hex(data.subarray(0, 8)), ENTRY_USED | unit | (mayEnter ? ENTRY_MARK : 0));
+            /* 3.0 (D220): only the room is held, the keyset's eight bytes in a free entry (state 00, which nothing reads); the
+             * entry is made at the end (P1 = 2) with its keys, so that a teaching cut or refused leaves nothing */
+            if (V30) { enter(e, hex(data.subarray(0, 8)), 0); made = ENTRY_USED | unit | (mayEnter ? ENTRY_MARK : 0); }
+            else enter(e, hex(data.subarray(0, 8)), ENTRY_USED | unit | (mayEnter ? ENTRY_MARK : 0));
           }
-          s.teach = { e, version, tail: hex(data.subarray(8)), n: 0, last: 0n, id: [], leaves: [] };
+          s.teach = { e, version, tail: hex(data.subarray(8)), n: 0, last: 0n, id: [], leaves: [], made };
           return '9000';
         }
         const t = s.teach;
@@ -1419,7 +1492,7 @@ function makeCard(opts) {
         const entry = s.book.table[t.e];
         if (id.slice(0, 16) !== entry.keyset) return '6a80';
         entry.top = hex(treeTop(t.leaves.map((x) => Buffer.from(x, 'hex'))));
-        entry.state |= ENTRY_KEYS;
+        entry.state |= (t.made || 0) | ENTRY_KEYS;
         return (t.version === 0 ? id.slice(0, 16) : id.slice(0, 66)) + '9000';
       }
       case 0x40: {
@@ -1445,7 +1518,8 @@ function makeCard(opts) {
         if (s.marks.wrong !== 0) { s.marks.wrong = 0; s.marks.owed = 0; }
         s.verified = true;
         // it arms the allowance only in a time in the field that signed no payment, and only where it was not armed
-        if (!tapSigned() && s.armed !== 1) { s.armed = 1; s.tapArmed = true; }
+        // (3.0: the PIN alone arms nothing, D208)
+        if (!V30 && !tapSigned() && s.armed !== 1) { s.armed = 1; s.tapArmed = true; }
         return '9000';
       }
       case 0x41: {
@@ -1471,9 +1545,12 @@ function makeCard(opts) {
         if (pin.length < 4 || pin.length > 8) return '6700';
         s.pin = hex(pin); s.pinState = 1; s.tries = 3; s.hadPin = true;
         if (first) s.marks.first = true;
+        // 3.0: a set-up it begins has no record written under it yet (D221)
+        if (first) s.tapSetup = false;
         s.marks.wrong = 0; s.marks.owed = 0;
         if (forgotten) s.marks.forget = FORGET_HISTORY;
-        s.verified = false;
+        // 3.1 (D232): a card's first PIN stands as given for the selection that set it
+        s.verified = V31 && first;
         forgetOwed();
         return '9000';
       }
@@ -1553,7 +1630,9 @@ function makeCard(opts) {
         if (!replacing) {
           const asked = hex(sha256(key));
           if (s.held.count === 0 || s.claimHash !== asked) { s.claimHash = asked; s.held = { count: 0, mark: 0 }; }
-          const hold = holdOn(CLAIM_ASKINGS, 0);
+          // 3.0: one asking right after this set-up's record written under its PIN in this time in the field (D221)
+          // (3.1, D231: one asking for a card that had no PIN when the tap began, a blank card, alone)
+          const hold = holdOn(V30 && s.tapSetup && !(V31 && s.tapHadPin) ? 1 : CLAIM_ASKINGS, 0);
           if (hold) return hold;
         }
         try {
@@ -1832,7 +1911,8 @@ function makeCard(opts) {
   }
 
   const tapState = { verified: false, nonce: null, grant: false, selected: false, all: null, allNet: 0, teach: null, held: { count: 0, mark: 0 }, claimHash: null, ownerS: null,
-    tapOpen: false, tapPaid: false, paidThenReset: false, tapArmed: false, tapClaimed: false, tapRead: false, told: 0, lastList: null };
+    tapOpen: false, tapPaid: false, paidThenReset: false, tapArmed: false, tapClaimed: false, tapRead: false, told: 0, lastList: null, opener: false, tapSetup: false,
+    tapBegun: false, tapHadPin: false };
   const hex64 = (h, what) => {
     const v = String(h).toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(v)) throw new Error(what + ' is 32 bytes');
@@ -1890,7 +1970,7 @@ function makeCard(opts) {
     leaveAfter(n) { leaveIn = n; },
     /* Another card with this one's keys and everything on it as it is now: what a copied card would be. */
     copy() {
-      const twin = makeCard({ legacy: o.legacy, teachNoEntry: o.teachNoEntry, window: o.window, key: priv, pinKey: pinPriv, c: s.c, install: s.install, floorBits: FLOOR_BITS, room });
+      const twin = makeCard({ legacy: o.legacy, teachNoEntry: o.teachNoEntry, version: V31 ? '3.1' : V30 ? '3.0' : '2.3', answerVersion: o.answerVersion, window: o.window, key: priv, pinKey: pinPriv, c: s.c, install: s.install, floorBits: FLOOR_BITS, room });
       Object.assign(twin.state, JSON.parse(JSON.stringify(s)), JSON.parse(JSON.stringify(tapState)));
       return twin;
     },
@@ -1917,8 +1997,10 @@ function makeCard(opts) {
     groupKeys: (date) => Object.assign({}, groupKeys(Number(date) >>> 0)),
     secretOf: (i) => secretOf(s.slots[i]),
     format: 4,
-    protocol: '2.3',
-    built: BUILT,
+    protocol: V31 ? '3.1' : V30 ? '3.0' : '2.3',
+    // 3.0: the next SPEND_ALL_SIGN that would sign answers 6F00 instead, nothing burned (D207)
+    failSignature() { failNext = true; },
+    built: V31 ? '3.1' : V30 ? '3.0' : BUILT,
     balance: () => s.slots.reduce((a, x) => (x.status === 1 ? a + amountOf(x) : a), 0),
   };
 }
@@ -1942,4 +2024,4 @@ function seal(pinKey, nonce, ins, clearHex, ephHex) {
   return hex(Buffer.concat([E, ct, block(0, ct).subarray(0, 16)]));
 }
 
-module.exports = { makeCard, seal, AID, VERSION, BUILT };
+module.exports = { makeCard, seal, AID, VERSION, VERSION_30, VERSION_31, OPENER_AID, BUILT };

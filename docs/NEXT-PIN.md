@@ -1,6 +1,40 @@
-# What the next re-pin needs natively
+# The build-2 re-pin (done) and what the next one needs
 
-Android is pinned to iOS main at 2dd2b216 (`core/PIN`). iOS is about to ship **build 2** from `b28/build2` (2a3383df on
+Android is pinned to iOS **build 2**, main at c5754036 (`core/PIN`, 2026-11-22). The steps below were run on
+`catch-up-build2`; what each found:
+
+1. `tools/sync-core.sh c5754036… ~/Desktop/Foxy`, `tools/verify-core.sh`: 31 files (two new card pictures), page hash
+   `1361d8c5…677364ea`.
+2. Native after the groundwork (`git log --stat 2a3383df..c5754036 -- Foxy/ FoxyTests/ tools/nativetests/`): one commit,
+   09536b0b (the card sheet's line once a sheet, "gone not seen" after 6 s, `sessionOpen` as the link whose sheet is up),
+   **ported** as `SheetClock.take` and `NfcCardLink.KEPT_MS` (docs/ANDROID-MAPPING.md, "iOS build 2"); `sessionOpen` has
+   nothing on Android to match. Every other native commit from 2dd2b216 to c5754036 was ported ahead (the table below).
+3. contract.json: `nextPin` off `_cashuIdHeard`; 225 refs moved to c5754036 by git's line mapping from each ref's commit,
+   one re-found by its token (`cashuIdPublic`, which now passes `ask`); no action or push added or removed (the page asks
+   exactly the contract's actions and defines every push); BRIDGE.md regenerated, its `nextPin` sentence gone. The
+   `nextPin` mechanism (lib/refs.js, tools/contract-table.js) stays for the next entry built ahead.
+4. Fixtures: `card-gate-flows.json` (recorded again with 3.1's waits), `flashcard-counts-23.json` (the card's own work at
+   set-up, the PIN first for SEND > FOXY CARD) and `cashu-id-vectors.json` (its "about" only) copied again;
+   `flashcard-transcript-31.json` added; every other copied fixture the same bytes at c5754036 but `native-store.json`,
+   which is the native store's later copy (Android's is ahead of iOS main's).
+5. `tools/money-vectors`, `tools/tap-vectors` and `tools/seed-order-vectors` run again: only their source line moved.
+6. Conformance: `lib/flashcard-card.js` refreshed from iOS's at c5754036 (2.3, 3.0 and 3.1 by `version`); the card flow
+   run for each of the three, the load's second sheet ("Tap the card again.") counted, and no mint request while a card
+   session is open (the pickup order; a payment with `hold` is the page's one exception); the fake host answers each
+   Ecash ID by its index and records `ids`, and a several-IDs flow pushes `_cashuIdHeard`.
+
+The rest of the page's new card flows (NOT ON THE CARD YET with TRY AGAIN and LATER, the simple card's three taps, a
+stranger's load with the PIN first, the change pickup between two tills) and the tap animations are page logic that asks
+no new bridge action: iOS's own suites run them (tests/flashcard-not-yet-pin.js, flashcard-pickup.js,
+flashcard-setup-holds.js); conformance holds the native side they rest on (the card session, the gate, the sheet's
+order against the mint).
+
+Left for later: `lib/mint.js`'s `FOXY_MINT_CODES` (iOS's fake mint answering refusals in the new NUT error tables) is
+not ported; the refusal suites are page logic iOS runs, and nothing native reads a mint's codes.
+
+## The re-pin before this one (written 2026-11-21, kept)
+
+Android was pinned to iOS main at 2dd2b216. iOS was about to ship **build 2** from `b28/build2` (2a3383df on
 2026-11-21), which carries main (b84eb130: card 3.0, b21/seed-claim, mint codes, HISTORY), b22/ecash-ids (several Ecash
 IDs) and b23/card-hold-times (SheetClock); b23/review-fixes, b24/tap-animations and b26/first-load-sets add nothing
 native beyond SheetClock. Every native (Swift) change from the pin to those branches, from
@@ -23,7 +57,7 @@ Fixtures copied ahead of the pin from iOS main b84eb130 (the same bytes on b23 a
 `flashcard-transcript-30.json`, `cashucard-vectors-30.json`, `flashcard-counts-23.json`. Not copied:
 `flashcard-transcript-keys-30.json` (the simulated card's scalars; nothing native reads it).
 
-## The re-pin, once build 2 is final
+### The steps, as written before build 2 was final
 
 1. `tools/sync-core.sh <final 40-char commit> ~/Desktop/Foxy`, then `tools/verify-core.sh`.
 2. `git -C ~/Desktop/Foxy log --stat 2a3383df..<final> -- Foxy/ FoxyTests/ tools/nativetests/`: anything native after
