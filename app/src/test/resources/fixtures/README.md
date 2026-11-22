@@ -139,3 +139,9 @@ the build-2 re-pin (the first two the same bytes at c5754036, the third copied a
 rotating tag's three addresses); and `flashcard-counts-23.json` (sha256 `eaec3471…97ffc1a3`, copied again at the build-2 pin c5754036, after the card's
 own work at set-up and the PIN first for SEND > FOXY CARD), what the page says to a
 2.3 card in its common flows, command by command (iOS `tests/flashcard-counts.js`).
+
+`flashcard-transcript-31.json` (sha256 `30d48570…85c6d550`) is copied unchanged from iOS's `tests/fixtures/` at the commit
+in `core/PIN` (c5754036): the 3.1 applet's own recording (the card repository's wait-per-second branch
+`spec/vectors/transcript.json`, 855 exchanges), which `CardGate30ReplayTest` replays as it does 3.0's: the answer 03 01
+chosen, every command one the gate carries but the card repository's own test commands, every GET_INFO one of the
+lengths the owner key's rule reads.
