@@ -120,6 +120,13 @@ class NfcCardLink(
 
         /** What a sheet still waiting for a card ends with when Foxy is put away (CardLink.swift `wentAway`). */
         const val PUT_AWAY = "Foxy was put away"
+
+        /**
+         * How long a test build's sheet line waits for Foxy's sheet to say it has gone ([CardSheet.whenGone]) before it
+         * is written "gone not seen" (CardLink.swift `keptFor`, iOS 09536b0b): longer than the sheet's longest hold
+         * ([CardSheetModel.FAIL_MS]).
+         */
+        const val KEPT_MS = 6_000L
     }
 
     override var onGone: (() -> Unit)? = null
@@ -145,7 +152,11 @@ class NfcCardLink(
             return
         }
         open = true
-        if (clocked) clock = SheetClock(clockSource).also { it.open() }
+        if (clocked) {
+            // a sheet before this one on the same link whose line was never written is written first
+            clock.take(clockSource(), "a new sheet opened", seen = false)?.let { Log.line(it) }
+            clock = SheetClock(clockSource).also { it.open() }
+        }
         sheet.open(text) { invalidate(CardLinkError.CANCELLED, "cancelled on the sheet") }
         Log.line("[card] sheet: open")
         looking()
@@ -342,14 +353,25 @@ class NfcCardLink(
 
     /**
      * The sheet's one line ([SheetClock]), written once the sheet is off the screen; `why` when the page did not close
-     * it. The clock is begun again, so a sheet is written once.
+     * it. The clock is begun again, so a sheet is written once. A sheet that never says it has gone (its view thrown
+     * away with the activity before its hold ended) is written "gone not seen" after [KEPT_MS], as iOS's link kept for
+     * its end (CardLink.swift, iOS 09536b0b); whichever comes first takes the line ([SheetClock.take]).
      */
     private fun clockLine(why: String?) {
         if (!clocked) return
         val c = clock
         clock = SheetClock(clockSource)
         if (c.opened == 0L) return
-        sheet.whenGone { Log.line(c.line(clockSource(), why)) }
+        val fallback = main.later(KEPT_MS) {
+            c.take(clockSource(), why, seen = false)?.let {
+                Log.line("[card] sheet: Foxy's sheet said nothing of its end in ${KEPT_MS / 1000} s")
+                Log.line(it)
+            }
+        }
+        sheet.whenGone {
+            fallback()
+            c.take(clockSource(), why)?.let { Log.line(it) }
+        }
     }
 
     private fun tell(why: CardLinkError?) {

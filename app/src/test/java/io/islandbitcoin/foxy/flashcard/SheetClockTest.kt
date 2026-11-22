@@ -76,14 +76,68 @@ class SheetClockTest {
         assertEquals(100 * ms, c.opened)
     }
 
+    // ---- taken once (SheetClockTests.swift, iOS 09536b0b)
+
+    private fun closedByThePage(): SheetClock {
+        val c = SheetClock { 0L }
+        c.open(at = 1_000 * ms)
+        c.becameShown(at = 1_412 * ms)
+        c.cardFelt(at = 3_242 * ms)
+        c.answered(at = 4_000 * ms)
+        c.answered(at = 5_192 * ms)
+        c.closing("ok", at = 5_346 * ms)
+        return c
+    }
+
+    @Test
+    fun theLineIsTakenOnce() {
+        val c = closedByThePage()
+        assertEquals(
+            "[foxy] card sheet: shown 412 ms; card after 1830 ms; held 2104 ms (to its last answer 1950, then 154 to the tick); " +
+                "gone 1220 ms after the tick; 2 commands; looked again 0; ended ok",
+            c.take(gone = 6_566 * ms),
+        )
+        // the fallback and a new sheet after it: nothing more
+        assertEquals(null, c.take(gone = 7_000 * ms))
+        assertEquals(null, c.take(why = "a new sheet opened", seen = false))
+        assertEquals(0L, c.opened)
+        assertEquals(null, SheetClock { 0L }.take())
+    }
+
+    @Test
+    fun goneNotSeenHasNoGoneFigure() {
+        val line = closedByThePage().take(gone = 11_346 * ms, seen = false) ?: ""
+        assertTrue(line, line.contains("held 2104 ms"))
+        assertTrue(line, line.contains("; gone not seen;"))
+        assertFalse(line, line.contains("after the tick;"))
+        assertTrue(line, line.endsWith("ended ok"))
+    }
+
+    @Test
+    fun closingIsTheFirstWord() {
+        val c = SheetClock { 0L }
+        c.open(at = 1_000 * ms)
+        c.closing("put away", at = 2_000 * ms)
+        c.closing("ok", at = 3_000 * ms)
+        assertTrue((c.take(gone = 3_500 * ms) ?: "").endsWith("ended put away"))
+    }
+
     // ---- the moments on Android's link
 
     private class Main : CardMain {
         val posted = ArrayDeque<Runnable>()
+        val waiting = ArrayList<Pair<Long, Runnable>>()
         override fun post(action: Runnable) {
             posted.add(action)
         }
-        override fun later(ms: Long, action: Runnable): () -> Unit = {}
+        override fun later(ms: Long, action: Runnable): () -> Unit {
+            val entry = ms to action
+            waiting.add(entry)
+            return { waiting.remove(entry) }
+        }
+        fun runLater(ms: Long) {
+            waiting.filter { it.first == ms }.forEach { waiting.remove(it); it.second.run() }
+        }
         fun drain() {
             while (posted.isNotEmpty()) posted.removeFirst().run()
         }
@@ -193,5 +247,52 @@ class SheetClockTest {
         val (lines, sheet) = session(clocked = false) { it.end(null, "Done.") }
         assertEquals(emptyList<String>(), lines)
         assertEquals("nothing waits for the sheet to go", null, sheet.waiting)
+    }
+
+    @Test
+    fun aSheetThatNeverSaysItHasGoneIsWrittenGoneNotSeen() {
+        val lines = ArrayList<String>()
+        Log.console = { lines.add(it) }
+        val main = Main()
+        val sheet = Sheet()
+        val link = NfcCardLink(Radio(), sheet, main, Executor { it.run() }, clocked = true)
+        link.begin("x") {}
+        link.end(null, "Done.")
+        assertFalse(lines.any { it.startsWith("[foxy] card sheet:") })
+        // Foxy's sheet thrown away before its hold ended: whenGone never comes
+        main.runLater(NfcCardLink.KEPT_MS)
+        val line = lines.single { it.startsWith("[foxy] card sheet:") }
+        assertTrue(line, line.contains("; gone not seen;"))
+        assertTrue(line, line.endsWith("ended ok"))
+        assertTrue(lines.contains("[card] sheet: Foxy's sheet said nothing of its end in 6 s"))
+        // and the sheet going after all writes nothing more
+        sheet.go()
+        assertEquals(1, lines.count { it.startsWith("[foxy] card sheet:") })
+    }
+
+    @Test
+    fun theSheetGoingStopsTheFallback() {
+        val lines = ArrayList<String>()
+        Log.console = { lines.add(it) }
+        val main = Main()
+        val sheet = Sheet()
+        val link = NfcCardLink(Radio(), sheet, main, Executor { it.run() }, clocked = true)
+        link.begin("x") {}
+        link.end(null, "Done.")
+        sheet.go()
+        assertTrue("the fallback is taken back", main.waiting.none { it.first == NfcCardLink.KEPT_MS })
+        val line = lines.single { it.startsWith("[foxy] card sheet:") }
+        assertFalse(line, line.contains("gone not seen"))
+    }
+
+    @Test
+    fun aNewSheetOverAnUnendedOneWritesTheOldOneFirst() {
+        val lines = ArrayList<String>()
+        Log.console = { lines.add(it) }
+        val link = NfcCardLink(Radio(), Sheet(), Main(), Executor { it.run() }, clocked = true)
+        link.begin("x") {}
+        link.begin("y") {}
+        val line = lines.single { it.startsWith("[foxy] card sheet:") }
+        assertTrue(line, line.endsWith("gone not seen; 0 commands; looked again 0; ended a new sheet opened"))
     }
 }

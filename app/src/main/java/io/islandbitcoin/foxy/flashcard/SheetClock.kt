@@ -27,6 +27,11 @@ package io.islandbitcoin.foxy.flashcard
  * - gone: Foxy's sheet off the screen, after its tick or reason is held ([CardSheetModel.FINISH_MS],
  *   [CardSheetModel.FAIL_MS]) or at once when dismissed. iOS's is `didInvalidateWithError`, the system sheet gone.
  *   A sheet ended under the page (Cancel, the minute's wait, no radio) has no tick: "ended" names why.
+ *
+ * The line is taken once ([take], iOS 09536b0b): whichever way the sheet ends (the page's tick or "!", Cancel, the
+ * wait, Foxy put away, a new sheet over it, or a sheet that never says it has gone), the first to take it writes it and
+ * the clock is empty after. "gone not seen" is a sheet whose going was never seen: Foxy's sheet thrown away with its
+ * activity before its hold ended, so [CardSheet.whenGone] never came; NfcCardLink waits [NfcCardLink.KEPT_MS] for it.
  */
 class SheetClock(private val clock: () -> Long = System::nanoTime) {
     var opened = 0L
@@ -78,8 +83,19 @@ class SheetClock(private val clock: () -> Long = System::nanoTime) {
         }
     }
 
-    /** The line, written when the sheet has gone (`gone`); `why` is the reason when the page did not close it. */
-    fun line(gone: Long = now(), why: String? = null): String {
+    /** The line, once: null when there is no sheet on the clock or its line has been taken. The clock is empty after. */
+    fun take(gone: Long = now(), why: String? = null, seen: Boolean = true): String? {
+        if (opened <= 0L) return null
+        val out = line(gone, why, seen)
+        open(at = 0L)
+        return out
+    }
+
+    /**
+     * The line, written when the sheet has gone (`gone`); `why` is the reason when the page did not close it. `seen`
+     * false: the sheet's going was never seen, so there is no "gone" figure, only that it was not seen.
+     */
+    fun line(gone: Long = now(), why: String? = null, seen: Boolean = true): String {
         val parts = ArrayList<String>()
         parts.add(ms(opened, shown)?.let { "shown $it ms" } ?: "never shown")
         parts.add(ms(if (shown > 0) shown else opened, felt)?.let { "card after $it ms" } ?: "no card")
@@ -94,7 +110,7 @@ class SheetClock(private val clock: () -> Long = System::nanoTime) {
                 parts.add(held)
             }
         }
-        ms(told, gone)?.let { parts.add("gone $it ms after the tick") }
+        if (!seen) parts.add("gone not seen") else ms(told, gone)?.let { parts.add("gone $it ms after the tick") }
         parts.add("$commands commands")
         parts.add("looked again $looks")
         parts.add("ended " + if (told > 0) how else (why ?: "by Android"))
