@@ -11,6 +11,11 @@ object ClearAddress {
         if (address.size == 16) {
             val b = address.map { it.toInt() and 0xff }
             if ((0 until 10).all { b[it] == 0 } && b[10] == 0xff && b[11] == 0xff) return isPublic(address.copyOfRange(12, 16))
+            // IPv4-compatible (::a.b.c.d, not ::1 or ::) and NAT64 (64:ff9b::/96) carry an IPv4 address in their last four
+            if ((0 until 12).all { b[it] == 0 } && (b[12] != 0 || b[13] != 0 || b[14] != 0 || b[15] > 1)) return isPublic(address.copyOfRange(12, 16))
+            if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && (4 until 12).all { b[it] == 0 }) return isPublic(address.copyOfRange(12, 16))
+            // 6to4 (2002::/16) carries one in bytes 2 to 5
+            if (b[0] == 0x20 && b[1] == 0x02) return isPublic(address.copyOfRange(2, 6))
             if (b.all { it == 0 }) return false // ::
             if ((0 until 15).all { b[it] == 0 } && b[15] == 1) return false // ::1
             if (b[0] and 0xfe == 0xfc) return false // fc00::/7, unique local
@@ -28,6 +33,8 @@ object ClearAddress {
             a == 169 && c == 254 -> false
             a == 172 && c in 16..31 -> false
             a == 192 && c == 168 -> false
+            a == 192 && c == 0 && (address[2].toInt() and 0xff) == 0 -> false // 192.0.0.0/24
+            a == 198 && (c == 18 || c == 19) -> false // 198.18.0.0/15
             a >= 224 -> false // multicast and reserved
             else -> true
         }

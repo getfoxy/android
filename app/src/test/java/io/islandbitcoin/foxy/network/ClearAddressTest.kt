@@ -26,6 +26,17 @@ class ClearAddressTest {
         val mapped = v6(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 192, 168, 0, 1)
         assertFalse("an IPv4-mapped private one", ClearAddress.isPublic(mapped))
         assertFalse(ClearAddress.isPublic(ByteArray(5)))
+        // review of 2026-11-23: IPv6 forms that carry a private IPv4, and two more reserved IPv4 ranges
+        assertFalse("::192.168.0.1", ClearAddress.isPublic(v6(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 192, 168, 0, 1)))
+        assertFalse("::127.0.0.1", ClearAddress.isPublic(v6(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 127, 0, 0, 1)))
+        assertFalse("64:ff9b::10.0.0.1", ClearAddress.isPublic(v6(0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 1)))
+        assertTrue("64:ff9b::1.1.1.1", ClearAddress.isPublic(v6(0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1)))
+        assertFalse("2002:c0a8:0101::", ClearAddress.isPublic(v6(0x20, 0x02, 192, 168, 1, 1)))
+        assertTrue("2002:0101:0101::", ClearAddress.isPublic(v6(0x20, 0x02, 1, 1, 1, 1)))
+        assertFalse(ClearAddress.isPublic(v4(192, 0, 0, 8)))
+        assertFalse(ClearAddress.isPublic(v4(198, 18, 0, 1)))
+        assertFalse(ClearAddress.isPublic(v4(198, 19, 255, 1)))
+        assertTrue(ClearAddress.isPublic(v4(198, 20, 0, 1)))
         val src = java.io.File("src/main/java/io/islandbitcoin/foxy/network/RouteHttp.kt").readText()
         assertTrue("the open connection's DNS keeps only these", "Dns.SYSTEM.lookup(hostname).filter { ClearAddress.isPublic(it.address) }" in src)
     }
