@@ -510,7 +510,20 @@ class SeedVault(
         } catch (e: Exception) {
             return Answer.Failed("the keystore did not answer: ${e.javaClass.simpleName}")
         }
-        if (devicePresent) return deviceStore!!.read(reason, credential, fresh)
+        if (devicePresent) {
+            val behind = deviceStore!!.read(reason, credential, fresh)
+            /* The copy behind the lock can never open again, and a copy outside it (a move whose delete failed) still
+             * reads: that one is the seed (review of 2026-11-23, AND-H6). */
+            if (behind is Answer.Failed && behind.invalidated) {
+                val outside = try {
+                    plainStore.present()
+                } catch (e: Exception) {
+                    false
+                }
+                if (outside) (plainStore.read(reason, credential) as? Answer.Found)?.let { return it }
+            }
+            return behind
+        }
         return plainStore.read(reason, credential)
     }
 
@@ -565,6 +578,8 @@ class SeedVault(
              * copy once the new one is in, and the protection said is none, as it now is. The person can put the lock
              * back in front from the SECURE FOXY card. */
             val wantDevice = deviceStore != null && protection() == DEVICE
+            // the copy behind the lock gone for good (read through the one outside it): written outside, and said so
+            if (!overInvalidated && lockRemoved()) overInvalidated = true
             val toDevice = !overInvalidated && wantDevice && passcodeSet()
             val attempt = if (toDevice) protect(words, SAVE_REASON) else writePlain(words)
             if (overInvalidated && attempt == null) {

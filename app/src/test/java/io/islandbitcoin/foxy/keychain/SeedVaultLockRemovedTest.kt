@@ -140,4 +140,28 @@ class SeedVaultLockRemovedTest {
         val said = vault.write(other, replace = true) { true }
         assertTrue("not written: $said", said != null && !said.startsWith(SeedVault.UNKNOWN_OUTCOME))
     }
+
+    /** Review of 2026-11-23: the copy behind a lock taken off is gone for good, and the one a failed move left outside still reads: it is the seed. */
+    @Test
+    fun aCopyLeftOutsideTheLockIsReadWhenTheOneBehindItIsGone() {
+        assertNull(vault.write(words))
+        vault.afterWriteBeforeDelete = { throw IllegalStateException("cut off before the outside copy went") }
+        try {
+            vault.setProtection(SeedVault.DEVICE)
+        } catch (e: IllegalStateException) {
+        }
+        vault.afterWriteBeforeDelete = null
+        assertTrue(File(dir, SeedVault.FILE_NAME).exists())
+        assertTrue(File(dir, SeedVault.DEVICE_FILE_NAME).exists())
+        passcode = false
+        gate.answer = "unavailable"
+        deviceKeys.invalidated = true
+        assertEquals("the outside copy, not INVALIDATED", SeedVault.Answer.Found(words), vault.read())
+        assertTrue(vault.seedForSecrets() is SeedVault.SecretsSeed.Found)
+        // and a write goes outside the lock, the copy no key opens removed
+        assertNull(vault.write(other, replace = true) { true })
+        assertEquals(SeedVault.Answer.Found(other), vault.read())
+        assertFalse(File(dir, SeedVault.DEVICE_FILE_NAME).exists())
+        assertEquals(SeedVault.NONE, vault.protection())
+    }
 }
