@@ -202,8 +202,14 @@ As built in P2 (ENG-648). Kotlin paths are under
   `network/Socks5SocketFactory.kt`, and a socket is listened on only in
   `network/OnionInbox.kt` (the onion inbox, ENG-672: bound to 127.0.0.1, where
   only Tor's onion service forwards from outside the phone; it dials nothing).
+  `network/RouteHttp.kt` names `SSLSocketFactory` only for each circuit
+  label's own TLS context (three lines, checked one by one; it makes no socket).
   `tools/check-no-network.sh` greps the sources for each and fails the build
   (its self-test plants every case).
+- **The open connection's resolver** (CONTINUE WITHOUT TOR only): the phone's
+  DNS, never for an `.onion`, and only addresses on the internet are taken
+  from its answer (`network/ClearAddress.kt`): not this phone, its network,
+  a link-local, unspecified, multicast or carrier-grade NAT address.
 - **A payment posted to another phone's onion (ENG-672).** `onionPost` does
   not go through OkHttp: `network/OnionPost.kt` writes iOS's one HTTP/1.1 POST
   byte for byte down a `Socks5SocketFactory` socket (the circuit label as the
@@ -337,7 +343,9 @@ As built in P2 (ENG-648). Kotlin paths are under
   when Foxy is put away, and none opens while it is.
 - **The door and backgrounding.** `onStop` starts the putting-away sequence of
   `BRIDGE.md` §2: it waits up to 20 s while a swap, melt, mint or restore is
-  out (the bridge's money in flight) or the change top-up runs, 3 s for any
+  out, or a payment sent to another wallet (`onionPost`, `nostrSend`,
+  `httpsPost`) is unanswered (the bridge's money in flight), or the change
+  top-up runs, 3 s for any
   other request, then shuts the door and parks Tor (`DisableNetwork 1`: Tor has
   no connection to lose and holds nothing against its guards). The 20 s is a
   ceiling the page cannot hold open: a read of `_tidying` that has not

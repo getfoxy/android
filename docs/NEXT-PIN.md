@@ -44,6 +44,15 @@ over it (the page locks for each that is a put-away); a host dialog, a seed or c
 per-circuit TLS against real mints over Tor (resumption within a label, none across labels); a card chosen twice in one
 tap and a top-up after it.
 
+## Ahead of the next pin: the 2026-11-23 audit's fixes (android-b3-fixes)
+
+Native changes made on Android before iOS build 3 is pinned. What each does, and what the pin must bring with it:
+
+- **AND-H10 (the owner key's limits).** `CardOwner.repegged` holds a limit written with nobody asked to the figures kept for the card (`Peg`, now with `held`: the card's figures at its first owner's read here, for both units), never to what GET_INFO said in the tap; a yes's figures are kept for both units; a GET_KEY that changes mid-tap starts the seen card afresh; only SET_OWNER P1 = 0 notes a card as set up. This follows iOS build 3's rule as it stood uncommitted on b30/postfix-native (59903a56). `card-rate-vectors.json` was copied from that working tree (23,230 cases); copy it again, and `card-gate-flows.json`, from the pin that takes build 3, and drop `CardOwnerGateTest`'s `H10_SIGNS` and `H10_REFUSES` once the recording agrees.
+- **AND-H11.** A SELECT on its way chooses nothing and drops the grant; a command with no answer drops what the card said (`CardBridge.lost`). Compare with build 3's nil-SELECT clear at the pin.
+- **The Nostr inbox's close** answers an open still waiting with no, once (as iOS 9274f963).
+- **Android only:** the store reads values over 1 MiB in pieces (AND-C1); a seed behind a screen lock that was taken off reads invalidated and REPLACE AND RESTORE may write typed words over it (AND-H6); Tor's control link given up relaunches Tor; the relay frame counter ends a reply head at a bare line feed (AND-H13); `onionPost`, `nostrSend` and `httpsPost` count as money in flight; a page whose process ended is not made again after its activity went; questions are taken down with the page and answered no while Foxy is away; clipboard, header, DNS and animated-code limits; release builds keep no payment steps on disk.
+
 ## The build-2 re-pin (2026-11-22, kept)
 
 Android was pinned to iOS **build 2**, main at c5754036. The steps below were run on `catch-up-build2`; what each found:
