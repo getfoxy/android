@@ -623,6 +623,31 @@ class TapProtocolTest {
     }
 
     /**
+     * iOS 367dd1ed: a stop after the link let the session go and put the receiver back on the air, so a second payer's
+     * payment was dropped while the first one's answer went to it. Only before the link does a stop give the place back.
+     */
+    @Test
+    fun aStopGivesThePlaceBackOnlyBeforeTheLink() {
+        assertTrue(TapPlace.givenBackByStop(linked = false, paymentHeard = false, resultSent = false, changeOwed = false))
+        assertFalse("a code on both screens: the link's session is kept", TapPlace.givenBackByStop(true, false, false, false))
+        assertFalse(TapPlace.givenBackByStop(linked = true, paymentHeard = true, resultSent = false, changeOwed = false))
+        assertFalse(TapPlace.givenBackByStop(linked = true, paymentHeard = true, resultSent = true, changeOwed = true))
+        assertFalse(TapPlace.givenBackByStop(linked = false, paymentHeard = true, resultSent = false, changeOwed = false))
+    }
+
+    /** iOS 367dd1ed: the answer to a payment goes to the session that heard it, and to that phone. */
+    @Test
+    fun aPaymentsAnswerGoesOnlyToTheSessionThatHeardIt() {
+        val first = Any()
+        val second = Any()
+        assertTrue(TapPlace.answerGoesTo(heard = first, from = a, now = first, talkingTo = a))
+        assertFalse("another session since", TapPlace.answerGoesTo(first, a, second, b))
+        assertFalse("another phone", TapPlace.answerGoesTo(first, a, first, b))
+        assertFalse("nobody left", TapPlace.answerGoesTo(first, a, null, null))
+        assertFalse("heard by nobody", TapPlace.answerGoesTo(null, a, null, a))
+    }
+
+    /**
      * Foxy comes back with the last pieces of a payment still to go and asks
      * its question behind them. The pieces go and the question's does not:
      * that failure is the question's, and the payment is not lost.

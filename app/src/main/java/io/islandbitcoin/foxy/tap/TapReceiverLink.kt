@@ -527,10 +527,13 @@ class TapReceiverLink(
                 expecting = 0
                 arrivedBefore = 0
                 arrivedSaid = TapProgress()
+                // the answer is this session's and this payer's alone (TapPlace.answerGoesTo, iOS 367dd1ed)
+                val heardBy = made
+                val heardFrom = talkingTo
                 // the page's word drives M6; nothing is sealed until it comes
                 resultTimer?.cancel()
-                resultTimer = clock.after(RESULT_WAIT) { sealResult(504, "Their wallet did not answer in time.") }
-                onPaid(step.text) { status, why -> clock.after(0.0) { sealResult(status, why) } }
+                resultTimer = clock.after(RESULT_WAIT) { sealResult(504, "Their wallet did not answer in time.", heardBy, heardFrom) }
+                onPaid(step.text) { status, why -> clock.after(0.0) { sealResult(status, why, heardBy, heardFrom) } }
             }
             is TapSession.Step.Again -> {
                 val frames = made.framesSince(step.from)
@@ -545,6 +548,14 @@ class TapReceiverLink(
             }
             is TapSession.Step.Stop -> {
                 made.stopped(step.why)
+                /* After the link the session is that link's: a stop neither clears it nor puts this phone back on the air for
+                 * another payer, whose payment would be dropped while the first one's answer went to it. The page is told the
+                 * payer has gone where nothing reached it yet, as for a payer that leaves (iOS 367dd1ed). */
+                if (!TapPlace.givenBackByStop(linked, paymentHeard, resultSent, changeOwed)) {
+                    say("the payer said stop after the link was made; this session is kept and nothing else is let in")
+                    if (!paymentHeard && !resultSent) onEvent(TapStage.GONE, null)
+                    return
+                }
                 letSessionGo()
                 talkingTo = null
                 linked = false
@@ -577,10 +588,17 @@ class TapReceiverLink(
     }
 
     /** What became of the payment, sealed as M6. Said once: the page's answer and the clock race. */
-    private fun sealResult(code: Int, why: String) {
+    private fun sealResult(code: Int, why: String, heard: TapSession? = null, from: String? = null) {
         if (resultSent) return
         resultTimer?.cancel()
         resultTimer = null
+        /* A payment's answer, to the session that heard it and that payer: another session since is somebody else, and told
+         * "paid" it would let go of money this phone never received (iOS 367dd1ed). */
+        if (heard != null && !TapPlace.answerGoesTo(heard, from, session, talkingTo)) {
+            resultSent = true
+            say("the page answered $code for a payer whose session is over; nobody else is told")
+            return
+        }
         val made = session
         val central = payerCentral()
         if (made == null || central == null) {
