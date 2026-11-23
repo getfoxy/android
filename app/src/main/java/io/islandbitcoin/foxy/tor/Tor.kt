@@ -47,6 +47,9 @@ object Tor : TorRoute, OnionServices {
     /** The page is told on every change (the bridge's _privacy push). Main thread. */
     @Volatile var onChange: (() -> Unit)? = null
 
+    /** Whether the page's bridge has money out (its moneyInFlight), set by the page's host: a relaunch waits for it. */
+    @Volatile var moneyOut: () -> Boolean = { false }
+
     override val isRunning: Boolean get() = machine?.isRunning == true
     override val socksPort: Int get() = machine?.socksPort ?: 0
 
@@ -78,6 +81,7 @@ object Tor : TorRoute, OnionServices {
         m.forced = forced
         if (forced != null) Log.line("[foxy] tor: the transport is forced to ${forced.wire} (debug)")
         m.onChange = { onChange?.invoke() }
+        m.moneyOut = { moneyOut() }
         machine = m
         Route.tor = this
         // any host answering through the route: Tor carries, so the second stage of torRebuild is off for this return

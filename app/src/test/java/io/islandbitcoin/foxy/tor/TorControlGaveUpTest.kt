@@ -80,6 +80,37 @@ class TorControlGaveUpTest {
         assertEquals("the old link let go", 1, closed)
     }
 
+    /** Review of 2026-11-23: a link that hangs while Tor is up is given up too, and Tor launched again once no money is out. */
+    @Test
+    fun aLinkWedgedWhileUpIsRelaunchedOnceNoMoneyIsOut() {
+        val m = machine()
+        val control = FakeControl(sched)
+        m.start()
+        m.controlReady(control)
+        sched.drain()
+        m.statusEvent("NOTICE CIRCUIT_ESTABLISHED")
+        sched.drain()
+        assertEquals("up", m.state)
+        var money = true
+        m.moneyOut = { money }
+        m.controlWedged(control)
+        assertTrue("not up any more", m.state != "up")
+        sched.advance(3_000)
+        assertEquals("waits while money is out", 1, daemon.torrcs.size)
+        money = false
+        sched.advance(1_000)
+        assertEquals("then launched again", 2, daemon.torrcs.size)
+        // and never waits past the ceiling
+        val m2 = TorMachine(sched, daemon, transports, memory, false, { true })
+        val c2 = FakeControl(sched)
+        m2.start(); m2.controlReady(c2); sched.drain(); m2.statusEvent("NOTICE CIRCUIT_ESTABLISHED"); sched.drain()
+        m2.moneyOut = { true }
+        val before = daemon.torrcs.size
+        m2.controlWedged(c2)
+        sched.advance(TorMachine.WEDGED_MONEY_WAIT_MS + 1_000)
+        assertEquals(before + 1, daemon.torrcs.size)
+    }
+
     /** A control link that takes the command and never answers it (Tor hung, or the socket half-dead). */
     private fun silentLink(): TorControlConnection {
         val answers = PipedOutputStream()

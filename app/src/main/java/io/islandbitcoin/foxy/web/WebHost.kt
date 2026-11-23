@@ -687,6 +687,7 @@ class WebHost(
         }.also { if (inFront) it.enable() }
         // every change of Tor's or of the network is pushed to the page (_privacy), and Tor up warms an onion address
         Tor.onChange = { bridge?.torChanged() }
+        Tor.moneyOut = { (bridge?.moneyInFlight ?: 0) > 0 }
         // a seed written or deleted closes every seed screen, so none shows words from before (L4)
         services.vault.onChanged = { main.post { bridge?.seedChanged() } }
         WebViewCompat.addWebMessageListener(view, Scripts.NATIVE_OBJECT, ALLOWED_ORIGINS) { _, message, sourceOrigin, isMainFrame, _ ->
@@ -879,6 +880,7 @@ class WebHost(
         paste = null
         destroyed = true
         Tor.onChange = null
+        Tor.moneyOut = { false }
         services.vault.onChanged = {}
         services.vault.forgetNativeSeed()
         webView?.let {

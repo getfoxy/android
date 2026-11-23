@@ -99,6 +99,8 @@ class TorMachine(
     private val onPortForgotten: () -> Unit = {},
 ) {
     companion object {
+        /** The longest a relaunch for a control link given up while Tor was up waits for money out over it. */
+        const val WEDGED_MONEY_WAIT_MS: Long = 20_000
         const val SOCKS_READS = 20
         const val STALL_AFTER_MS: Long = 5_000
         const val DIRECT_TRIES_MAX = 2
@@ -408,7 +410,26 @@ class TorMachine(
         if (ctrl !== control || controlGaveUp) return
         Log.line("[foxy] tor: a call on the control link never came back; giving the link up")
         controlGaveUp = true
-        if (!ready) fail()
+        if (!ready) return fail()
+        /* Up, but with no control link Tor cannot be set up, parked or asked for a circuit again, and start/restart return
+         * while ready (review of 2026-11-23): it is taken as not up, and launched again once no money is out over it,
+         * [WEDGED_MONEY_WAIT_MS] at the most. */
+        ready = false
+        circuitUp = false
+        changed()
+        relaunchWhenQuiet(sched.now())
+    }
+
+    /** Whether money is out over the route now (the bridge's money in flight); set by Tor. */
+    var moneyOut: () -> Boolean = { false }
+
+    private fun relaunchWhenQuiet(since: Long) {
+        if (!controlGaveUp || stopped || !launched) return
+        if (moneyOut() && sched.now() - since < WEDGED_MONEY_WAIT_MS) {
+            sched.after(1_000) { relaunchWhenQuiet(since) }
+            return
+        }
+        relaunch("Tor's control link was given up while it was up")
     }
 
     /** Tor's thread ended, or it never started. */
