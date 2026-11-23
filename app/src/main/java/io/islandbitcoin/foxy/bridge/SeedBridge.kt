@@ -813,10 +813,17 @@ class SeedBridge(
         h.ask(asked) { yes ->
             if (!yes) return@ask endSeedChange(id, SeedReply.refuse("Nothing was erased."))
             executor.execute {
-                // the words are recoverable only from paper once they are gone: the device owner too, as for a replace
-                if (!h.deviceOwnerApproves(DELETE_REASON)) return@execute endSeedChange(id, SeedReply.refuse("Nothing was erased."))
-                val reply = guarded { SeedActions.wipe(environment()) }
-                endSeedChange(id, reply)
+                // the seed change always ends, whatever throws: a throw left seedChanging set, and every seed change BUSY until restart (audit 2026-11-23)
+                var reply = SeedReply.refuse("Nothing was erased.")
+                try {
+                    // the words are recoverable only from paper once they are gone: the device owner too, as for a replace
+                    if (h.deviceOwnerApproves(DELETE_REASON)) reply = guarded { SeedActions.wipe(environment()) }
+                } catch (e: RuntimeException) {
+                    // only the owner's question can throw here (guarded catches the wipe's own): nothing was erased
+                    Log.line("[foxy] seed wipe: the owner's question failed (${e.javaClass.simpleName}); nothing erased")
+                } finally {
+                    endSeedChange(id, reply)
+                }
             }
         }
     }

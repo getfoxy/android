@@ -117,4 +117,27 @@ class SeedVaultLockRemovedTest {
         val other = candidates.add(TestSupport.TYPED_OTHER)
         assertEquals("the seed could not be read", SeedActions.adopt(other, env) { true }.error)
     }
+
+    /** Audit 2026-11-23 (STORE.md): asked for behind the lock with no lock now, written outside it and said so. */
+    @Test
+    fun aSeedWrittenOutsideTheLockIsSaidToBe() {
+        assertNull(vault.setProtection(SeedVault.DEVICE))
+        assertEquals("the choice stands for the seed to come", SeedVault.DEVICE, vault.protection())
+        passcode = false
+        assertNull(vault.write(words))
+        assertTrue(File(dir, SeedVault.FILE_NAME).exists())
+        assertEquals("written outside the lock: protection none, as it is", SeedVault.NONE, vault.protection())
+    }
+
+    /** Audit 2026-11-23 (STORE.md): a write the person said no to is not read again, which asked them a second time. */
+    @Test
+    fun aWriteSaidNoToIsNotWrittenAndNotAskedTwice() {
+        assertNull(vault.write(words))
+        assertNull(vault.setProtection(SeedVault.DEVICE))
+        gate.answer = "no"
+        gate.asked.clear()
+        assertEquals(SeedVault.DECLINED, SeedVault.writeOutcome(SeedVault.DECLINED, other) { error("read again") })
+        val said = vault.write(other, replace = true) { true }
+        assertTrue("not written: $said", said != null && !said.startsWith(SeedVault.UNKNOWN_OUTCOME))
+    }
 }

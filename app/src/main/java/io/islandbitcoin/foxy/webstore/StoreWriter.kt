@@ -202,6 +202,18 @@ class StoreWriter(private val store: NativeStore) {
         thread.shutdown()
     }
 
+    /** One retry waits at a time (store thread): each put during a failing disk started a chain of its own (audit 2026-11-23). */
+    private var retryScheduled = false
+
+    private fun retryLater() {
+        if (retryScheduled) return
+        retryScheduled = true
+        thread.schedule({
+            retryScheduled = false
+            drain()
+        }, retryAfterMs, TimeUnit.MILLISECONDS)
+    }
+
     private fun drain() {
         val taken: List<Batch>
         val isStopped: Boolean
@@ -226,14 +238,14 @@ class StoreWriter(private val store: NativeStore) {
             } else {
                 carried = group
                 callbacks.execute { failed(e, true) }
-                thread.schedule({ drain() }, retryAfterMs, TimeUnit.MILLISECONDS)
+                retryLater()
             }
             return
         } catch (e: Exception) {
             carried = group
             val err = NativeStore.PutError.Sqlite(StoreFailure.ERROR, e.toString())
             callbacks.execute { failed(err, true) }
-            thread.schedule({ drain() }, retryAfterMs, TimeUnit.MILLISECONDS)
+            retryLater()
             return
         }
         carried = emptyList()

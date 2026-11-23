@@ -345,6 +345,8 @@ class StoreHost(
         override fun readSeed(answer: (StoreStop.Read) -> Unit) = page.readSeed(answer)
         override fun noSeed() = page.noSeed()
         override fun markStale(then: () -> Unit) {
+            // a host closed (its activity gone) starts nothing, nor makes its worker again (audit 2026-11-23)
+            if (closed) return
             val l = launch ?: return
             l.log("the spare stops following: START EMPTY")
             worker().execute {
@@ -370,6 +372,7 @@ class StoreHost(
             start()
         }
         override fun work(job: () -> Boolean, then: (Boolean) -> Unit) {
+            if (closed) return
             worker().execute {
                 val ok = try { job() } catch (_: Exception) { false }
                 page.main { then(ok) }

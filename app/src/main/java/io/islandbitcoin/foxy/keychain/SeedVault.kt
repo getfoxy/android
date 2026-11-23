@@ -189,6 +189,8 @@ class SeedVault(
          */
         fun writeOutcome(problem: String?, words: String, readAgain: () -> Answer): String? {
             if (problem == null) return null
+            // the person said no to the write: nothing was written, and reading again would only ask them a second time (audit 2026-11-23)
+            if (problem == DECLINED) return problem
             return when (val again = readAgain()) {
                 is Answer.Found -> if (again.words == words) null else problem
                 else -> UNKNOWN_OUTCOME + problem
@@ -562,11 +564,17 @@ class SeedVault(
             /* Over a copy whose screen-lock key is gone for good (AND-H6): written outside the lock, which removes that
              * copy once the new one is in, and the protection said is none, as it now is. The person can put the lock
              * back in front from the SECURE FOXY card. */
-            val toDevice = !overInvalidated && deviceStore != null && protection() == DEVICE && passcodeSet()
+            val wantDevice = deviceStore != null && protection() == DEVICE
+            val toDevice = !overInvalidated && wantDevice && passcodeSet()
             val attempt = if (toDevice) protect(words, SAVE_REASON) else writePlain(words)
             if (overInvalidated && attempt == null) {
                 recordProtection(NONE)?.let { Log.line("[foxy] seed: written over a copy whose screen-lock key was gone; protection none could not be saved") }
                 Log.line("[foxy] seed: written over a copy whose screen-lock key was gone; protection none")
+            } else if (wantDevice && !toDevice && attempt == null) {
+                /* asked for behind the screen lock, written outside it (no screen lock now): said as it is, so the security
+                 * card does not call the words protected (audit 2026-11-23; iOS SeedStore.swift:885 is the same) */
+                recordProtection(NONE)?.let { Log.line("[foxy] seed: written outside the screen lock; protection none could not be saved") }
+                Log.line("[foxy] seed: no screen lock, so written outside it; protection none")
             }
             // secrets from the words replaced would be the old wallet's, and a write that failed may still have landed
             forgetNativeSeed(keepCandidate)

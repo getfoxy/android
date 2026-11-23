@@ -183,6 +183,28 @@ class StoreWriterTest {
         assertEquals(1, w.checkpointTimes.size)
     }
 
+    /** Audit 2026-11-23: each put during a failing disk started a retry chain of its own; one waits at a time now. */
+    @Test
+    fun oneRetryWaitsAtATimeHoweverManyPutsCome() {
+        w.retryAfterMs = 300
+        val failures = java.util.concurrent.atomic.AtomicInteger()
+        w.failed = { _, _ -> failures.incrementAndGet() }
+        FakeDisk.refuseWrites.add(NativeStore.file(folder).path)
+        for (i in 1..10) {
+            w.put(batch(1, i, "foxy.a" to "$i"))
+            w.settle()
+        }
+        val afterPuts = failures.get()
+        Thread.sleep(1_000)
+        w.settle()
+        val retries = failures.get() - afterPuts
+        assertTrue("one chain, about every 300 ms: $retries", retries in 1..5)
+        // the retry still waiting takes nothing once stopped (a delayed task outlives the executor's shutdown)
+        w.stop()
+        w.settle()
+        FakeDisk.refuseWrites.clear()
+    }
+
     @Test
     fun putAwayFoldsOnlyWhenNothingIsCarried() {
         val answers = CopyOnWriteArrayList<Boolean>()
