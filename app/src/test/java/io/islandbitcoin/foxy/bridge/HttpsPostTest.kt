@@ -28,7 +28,8 @@ class HttpsPostTest {
     private class Sent(val request: RouteRequest, val circuit: String, val done: (RouteAnswer) -> Unit)
 
     private val host = FakeHost()
-    private val prompts = PromptQueue(PromptQueueTest.Screen().show)
+    private val screen = PromptQueueTest.Screen()
+    private val prompts = PromptQueue(screen.show)
     private val sent = mutableListOf<Sent>()
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private var tor = true
@@ -57,6 +58,9 @@ class HttpsPostTest {
     )
     private val replies = mutableListOf<Triple<String, String?, String?>>()
     private val net = NetBridge(env, host) { id, text, error -> replies.add(Triple(id, text, error)) }
+
+    // the website every post below goes to has been contacted before: no dialog (the new one is asked: [aNewWebsiteIsAskedAboutFirst])
+    init { env.approvals.carryOver(listOf("shop.example.com")) }
 
     private fun post(id: String, json: String) = net.handle("httpsPost", id, io.islandbitcoin.foxy.TestSupport.body(json))
 
@@ -214,6 +218,38 @@ class HttpsPostTest {
         assertEquals(listOf(Triple("big", null, "The answer from shop.example.com was too large.")), replies)
     }
 
+    /** iOS ecc4d0c3 (red team 2026-11-22 NET-H2): a website Foxy has not contacted is asked about first, as a mint is. */
+    @Test
+    fun aNewWebsiteIsAskedAboutFirst() {
+        postTo("a", "https://pay.other.example/pay")
+        assertTrue("nothing is posted while the dialog is up", sent.isEmpty())
+        assertTrue(replies.isEmpty())
+        val title = HostApprovals.title("pay.other.example")
+        assertEquals(listOf(title), screen.shown)
+        screen.tap(title, false)
+        assertEquals(listOf(Triple("a", null, "You did not allow Foxy to contact pay.other.example.")), replies)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun anAllowedNewWebsiteIsPostedToOnceAndNotAskedAgain() {
+        postTo("a", "https://pay.other.example/pay")
+        screen.tap(HostApprovals.title("pay.other.example"), true)
+        assertEquals(1, sent.size)
+        postTo("b", "https://pay.other.example/pay")
+        assertEquals("allowed once, posted to again with no dialog", 1, screen.shown.size)
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun torGoneWhileTheDialogWasUpSendsNothing() {
+        postTo("a", "https://pay.other.example/pay")
+        tor = false
+        screen.tap(HostApprovals.title("pay.other.example"), true)
+        assertEquals(listOf(Triple("a", null, Route.REFUSAL)), replies)
+        assertTrue(sent.isEmpty())
+    }
+
     @Test
     fun everyErrorIsOneTheContractLists() {
         val e = io.islandbitcoin.foxy.TestSupport.contractEntries().single { it["name"] == "httpsPost" }
@@ -223,6 +259,7 @@ class HttpsPostTest {
             assertTrue(w, w in errors)
         }
         assertTrue("The answer from <host> was too large." in errors)
+        assertTrue("You did not allow Foxy to contact <host>." in errors)
         assertEquals("P3", e["phase"])
     }
 }

@@ -118,9 +118,9 @@ class DeliveryBridge(
 
         const val NO_ADDRESS = "No address: Tor is not ready."
         const val NO_ONION = "No onion address: Tor is not ready."
-        const val TOO_LARGE = "That payment is too large to send."
+        const val TOO_LARGE = DeliveryRules.TOO_LARGE
         const val NO_NOSTR_ADDRESS = "That request names no Nostr address."
-        const val TOO_LARGE_FOR_NOSTR = "That payment is too large to send over Nostr."
+        const val TOO_LARGE_FOR_NOSTR = DeliveryRules.TOO_LARGE_FOR_NOSTR
         const val NOSTR_FAILED = "The payment could not be sent over Nostr."
         const val NO_RELAY_TOOK_IT = "No relay took the payment: "
 
@@ -426,7 +426,9 @@ class DeliveryBridge(
     private fun onionPost(id: String, body: Map<String, Any?>) {
         val url = body["url"] as? String ?: return resolve(id, null, OnionPost.Failure.NotOnion.text)
         val payment = (body["body"] as? String ?: "").toByteArray(Charsets.UTF_8)
-        if (payment.isEmpty() || payment.size > OnionInbox.LARGEST_PAYMENT) return resolve(id, null, TOO_LARGE)
+        // no dialog (every first payment between two Foxys would have one): one payment, as the receiver reads one, and
+        // nothing else, no larger than its inbox takes (DeliveryRules, iOS ecc4d0c3, red team 2026-11-22 NET-H2)
+        DeliveryRules.onionPaymentProblem(payment)?.let { return resolve(id, null, it) }
         env.post(url, payment, MintCircuit.label(body["circuit"]), postCeilingMs(body["timeout"])) { result ->
             when (result) {
                 is OnionPost.Result.Done -> resolve(id, "${result.status}\n" + result.body, null)
@@ -448,9 +450,8 @@ class DeliveryBridge(
     private fun nostrSend(id: String, body: Map<String, Any?>) {
         val target = (body["target"] as? String)?.takeIf { it.isNotEmpty() } ?: return resolve(id, null, NO_NOSTR_ADDRESS)
         val payload = body["body"] as? String ?: ""
-        if (payload.isEmpty() || payload.toByteArray(Charsets.UTF_8).size > NostrCrypto.LONGEST_MESSAGE / 2) {
-            return resolve(id, null, TOO_LARGE_FOR_NOSTR)
-        }
+        // no dialog: a size no larger than the page ever sends (DeliveryRules, NET-H2)
+        DeliveryRules.nostrProblem(payload)?.let { return resolve(id, null, it) }
         env.nostrSend(payload, target) { result ->
             when (result) {
                 is NostrDelivery.Result.Sent -> {

@@ -470,6 +470,20 @@ class NetBridge(
         val host = url.host
         // Tor or nowhere: the route would take the open connection when the person chose it, and this never does
         if (!env.torRunning()) return resolve(id, null, Route.REFUSAL)
+        /* A website Foxy has not contacted is asked about first, in a native dialog (HostApprovals), as a mint is in
+         * `mintRequest`: a script that ran in the page cannot answer it (DeliveryRules, iOS ecc4d0c3, red team 2026-11-22 NET-H2). */
+        DeliveryRules.askBeforePosting(
+            host, HostApprovals.normal(host), env.approvals::isApproved, env.approvals::ask,
+            send = { postPayment(id, body, url, payment) },
+            refuse = { words -> resolve(id, null, words) },
+        )
+    }
+
+    /** The post itself, once the website is one Foxy may contact ([httpsPost]). */
+    private fun postPayment(id: String, body: Map<String, Any?>, url: RouteUrl, payment: ByteArray) {
+        val host = url.host
+        // checked again after any dialog: Tor may have gone while it was up
+        if (!env.torRunning()) return resolve(id, null, Route.REFUSAL)
         val request = RouteRequest(
             url, "POST", mapOf("Content-Type" to "application/json"), payment,
             timeoutMs = postTimeoutMs(body["timeout"]), followRedirects = false, torOnly = true,

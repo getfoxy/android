@@ -388,11 +388,11 @@ class DeliveryBridgeTest {
     @Test
     fun onionPostAnswersStatusAndBodyAndPassesTheCircuitAndCeiling() {
         val url = "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd.onion/0123456789abcdef0123456789abcdef"
-        send("""{"action":"onionPost","id":"p1","url":"$url","body":"{\"proofs\":[]}","timeout":28500,"circuit":"00112233445566778899aabbccddeeff"}""")
+        send("""{"action":"onionPost","id":"p1","url":"$url","body":"$PAYMENT_JSON","timeout":28500,"circuit":"00112233445566778899aabbccddeeff"}""")
         assertEquals(Triple("p1", "200\n{\"ok\":true}", null), reply("p1"))
-        assertEquals(listOf<Any>(url, "{\"proofs\":[]}", "00112233445566778899aabbccddeeff", 28_500L), posts.single())
+        assertEquals(listOf<Any>(url, PAYMENT, "00112233445566778899aabbccddeeff", 28_500L), posts.single())
         // an unlabelled post gets a circuit of its own
-        send("""{"action":"onionPost","id":"p2","url":"$url","body":"x"}""")
+        send("""{"action":"onionPost","id":"p2","url":"$url","body":"$PAYMENT_JSON"}""")
         assertTrue(Regex("^[0-9a-f]{32}$").matches(posts[1][2] as String))
         assertEquals("no timeout given: 120 s", 120_000L, posts[1][3])
     }
@@ -420,9 +420,22 @@ class DeliveryBridgeTest {
         for ((n, f) in listOf(OnionPost.Failure.NotOnion, OnionPost.Failure.NoTor, OnionPost.Failure.Unreachable(0xF0),
             OnionPost.Failure.RefusedBySocks, OnionPost.Failure.TimedOut, OnionPost.Failure.Broken).withIndex()) {
             postAnswer = OnionPost.Result.Failed(f)
-            send("""{"action":"onionPost","id":"f$n","url":"$url","body":"x"}""")
+            send("""{"action":"onionPost","id":"f$n","url":"$url","body":"$PAYMENT_JSON"}""")
             assertEquals(Triple("f$n", null, f.text), reply("f$n"))
         }
+    }
+
+    /** iOS ecc4d0c3 (red team 2026-11-22 NET-H2): an onion post is one payment and nothing else, refused before anything is posted. */
+    @Test
+    fun onionPostSendsOnlyAPaymentAsThePageMakesIt() {
+        val url = "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd.onion/0123456789abcdef0123456789abcdef"
+        for ((n, bad) in listOf("x", """{"seed":"abandon about"}""", """{"proofs":[]}""", "[1,2,3]").withIndex()) {
+            send("""{"action":"onionPost","id":"b$n","url":"$url","body":${Json.quote(bad)}}""")
+            assertEquals(bad, Triple("b$n", null, DeliveryRules.NOT_A_PAYMENT), reply("b$n"))
+        }
+        assertTrue("nothing was posted", posts.isEmpty())
+        send("""{"action":"onionPost","id":"ok","url":"$url","body":"$PAYMENT_JSON"}""")
+        assertEquals(1, posts.size)
     }
 
     @Test
@@ -431,8 +444,15 @@ class DeliveryBridgeTest {
         host.evaluated.clear()
         plain.onMessage("""{"action":"inboxOpen","id":"n1"}""", true, FoxyBridge.ORIGIN)
         plain.onMessage("""{"action":"inboxClose","id":"n2","hold":0}""", true, FoxyBridge.ORIGIN)
-        plain.onMessage("""{"action":"onionPost","id":"n3","url":"http://x.onion/","body":"x"}""", true, FoxyBridge.ORIGIN)
+        plain.onMessage("""{"action":"onionPost","id":"n3","url":"http://x.onion/","body":"$PAYMENT_JSON"}""", true, FoxyBridge.ORIGIN)
         assertEquals(listOf(Triple("n1", null, DeliveryBridge.NO_ONION), Triple("n2", "ok", null), Triple("n3", null, "Foxy is not connected to Tor.")),
             replies())
+    }
+
+    private companion object {
+        /** One payment as the page makes it: a proofs list of proofs with an id, a secret and a C. */
+        const val PAYMENT = """{"proofs":[{"id":"00ad268c4d1f5826","amount":1,"secret":"s","C":"02bb"}]}"""
+        /** The same, as it sits inside the bridge message's JSON string. */
+        val PAYMENT_JSON = PAYMENT.replace("\"", "\\\"")
     }
 }

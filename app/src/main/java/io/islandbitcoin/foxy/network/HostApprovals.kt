@@ -69,7 +69,8 @@ class HostApprovals(
         fun title(host: String) = "Allow Foxy to contact $host?"
 
         fun message(host: String) = "Foxy has not contacted this address before. It happens when you add a mint, " +
-            "receive a token from one, or pay a lightning address. If you did not just do one of those, tap Don't Allow. " +
+            "receive a token from one, pay a lightning address, or pay a request that names a website. " +
+            "If you did not just do one of those, tap Don't Allow. " +
             "Allowing it also allows addresses under it, such as pay.$host."
 
         private fun list(text: String): Set<String> =
