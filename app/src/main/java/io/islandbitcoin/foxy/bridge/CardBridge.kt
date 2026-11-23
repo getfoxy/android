@@ -82,6 +82,16 @@ class CardBridge(
         selected = false
     }
 
+    /**
+     * A command came back with no answer (the card left, LOST): the applet is not chosen any more, and what the card
+     * said in this tap (its grant, limits, key) is not kept for a signature asked before the page looks again
+     * (audit 2026-11-23, AND-H11; NfcCardLink drops the card itself).
+     */
+    private fun lost() {
+        unchoose()
+        gate.again()
+    }
+
     /** Whether an answer to `current` in tap `mine` is one the owner key's rule may read: the card still in hand. */
     private fun readable(current: CardLink, mine: Int) = link === current && tap == mine
 
@@ -184,8 +194,17 @@ class CardBridge(
             }
             val choosing = CardGate.read(apdu) == CardGate.Command.Select
             val mine = tap
+            /* A SELECT on its way: nothing is chosen until it answers, and the card drops its owner's grant whatever it
+             * answers, so a command sent behind it (the page timed out and sent another) never runs as chosen and
+             * granted on what the last SELECT left (audit 2026-11-23, AND-H11; iOS build 3's nil-SELECT clear). */
+            if (choosing) {
+                unchoose()
+                gate.selected(true)
+            }
             current.send(apdu) { answer, why ->
                 if (answer == null) {
+                    // the card left mid-command: nothing chosen and nothing it said kept, until the page looks again (AND-H11)
+                    if (readable(current, mine)) lost()
                     resolve(id, null, (why ?: CardLinkError.LOST).words)
                 } else {
                     // chosen, or chosen again and refused, or a card whose software this phone does not read: what the
@@ -238,6 +257,7 @@ class CardBridge(
                 }
                 current.send(apdus[i]) { answer, why ->
                     if (answer == null) {
+                        if (readable(current, mine)) lost()
                         if (answers.isEmpty()) resolve(id, null, (why ?: CardLinkError.LOST).words)
                         else resolve(id, CardGate.batchAnswer(answers, lost = true), null)
                         return@send
