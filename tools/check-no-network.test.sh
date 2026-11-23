@@ -176,6 +176,22 @@ plant "$relay" 'private class CappedPlain(private val inner: SocketFactory) : So
 expect pass "a socket factory wrapper declared in network/RouteSocket.kt"
 plant "$relay" 'import javax.net.ssl.SSLSocketFactory'
 expect pass "a socket factory imported in network/RouteSocket.kt"
+# the HTTP client's per-circuit TLS context: three named lines only (RouteHttp.kt)
+rh="$net/RouteHttp.kt"
+plant "$rh" 'import javax.net.ssl.SSLSocketFactory'
+expect pass "SSLSocketFactory imported in network/RouteHttp.kt"
+plant "$rh" '        val tls: Pair<SSLSocketFactory, X509TrustManager> by lazy { ownTls() }'
+expect pass "a circuit's own TLS context in network/RouteHttp.kt"
+plant "$rh" '    private fun ownTls(): Pair<SSLSocketFactory, X509TrustManager> {'
+expect pass "ownTls() in network/RouteHttp.kt"
+plant "$rh" 'val f = SSLSocketFactory.getDefault()'
+expect fail "the default TLS factory taken in network/RouteHttp.kt"
+plant "$rh" 'val s = tls.first.createSocket(raw, host, 443, true)'
+expect fail "a TLS socket made in network/RouteHttp.kt"
+plant "$rh" 'val s = Socket("mint.example", 443)'
+expect fail "a socket dialled in network/RouteHttp.kt"
+plant "$rh" 'val a = InetSocketAddress("mint.example", 443)'
+expect fail "an address made in network/RouteHttp.kt"
 plant "$relay" 'val s = Socket("relay.example", 443)'
 expect fail "a socket dialled in network/RouteSocket.kt"
 plant "$relay" 'val s = SSLSocketFactory.getDefault().createSocket("relay.example", 443)'

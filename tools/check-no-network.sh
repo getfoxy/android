@@ -42,6 +42,7 @@ network='main/java/io/islandbitcoin/foxy/network/'
 socks='main/java/io/islandbitcoin/foxy/network/Socks5SocketFactory.kt'
 inbox='main/java/io/islandbitcoin/foxy/network/OnionInbox.kt'
 relaySocket='main/java/io/islandbitcoin/foxy/network/RouteSocket.kt'
+routeHttp='main/java/io/islandbitcoin/foxy/network/RouteHttp.kt'
 networkTests='test/java/io/islandbitcoin/foxy/network/'
 listener='androidTest/java/io/islandbitcoin/foxy/ListenerService.java'
 cardsim='debug/java/io/islandbitcoin/foxy/flashcard/SimCardLink.kt'
@@ -99,9 +100,9 @@ rule "a unix socket outside the onion inbox" 'android\.net\.Local|(^|[^A-Za-z])L
 rule "InetAddress" 'InetAddress' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$relaySocket"
 # a JavaScript `new WebSocket(` inside a test's page script is the page's attempt, not a socket of the app's;
 # Socks5SocketFactory is Foxy's own SOCKS-to-Tor factory, named (not opened) in network/
-rule "sockets" '(^|[^A-Za-z])(Server|SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$inbox" "$relaySocket"
+rule "sockets" '(^|[^A-Za-z])(Server|SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$inbox" "$relaySocket" "$routeHttp"
 # the onion inbox only listens: no client socket, datagram, channel, factory or TLS listener there either
-rule "a socket other than a listener in the onion inbox" '(^|[^A-Za-z])(SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory|SSLServerSocket' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$relaySocket"
+rule "a socket other than a listener in the onion inbox" '(^|[^A-Za-z])(SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory|SSLServerSocket' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$relaySocket" "$routeHttp"
 
 # a WebSocket: network/RouteSocket.kt only (OkHttp's on the Tor client), and the network/ JVM tests.
 # A comment line, and a JavaScript `new WebSocket(` inside a test's page script, are not code of the app's.
@@ -130,6 +131,22 @@ if [ -f "$rs" ]; then
   wild="$(grep -nE 'getBy|getLoopbackAddress|getLocalHost|InetSocketAddress|\.bind\(|\.connect\(' "$rs" \
     | grep -vE '^[0-9]+:[[:space:]]*override fun connect\(endpoint: SocketAddress(, timeout: Int)?\) = s\.connect\(endpoint(, timeout)?\)$' || true)"
   if [ -n "$wild" ]; then report "an address or a connection in the relay socket's file ($relaySocket)" "$wild"; fi
+fi
+
+# the HTTP client's per-circuit TLS context (RouteHttp.kt, ported from iOS 7747850a):
+# every line there naming a socket or a factory is the import of SSLSocketFactory,
+# or the Pair<SSLSocketFactory, X509TrustManager> a circuit keeps and ownTls()
+# returns (made from SSLContext.socketFactory). No socket is made, dialled or
+# listened on there, and no address made or looked up.
+rh="$src/$routeHttp"
+if [ -f "$rh" ]; then
+  wild="$(grep -nE '(^|[^A-Za-z])(Server|SSL)?Socket\(|DatagramSocket|SocketChannel|ServerSocket|(^|[^A-Za-z0-9])(SSL)?SocketFactory' "$rh" \
+    | grep -vE '^[0-9]+:import javax\.net\.ssl\.SSLSocketFactory$' \
+    | grep -vE '^[0-9]+:[[:space:]]*val tls: Pair<SSLSocketFactory, X509TrustManager> by lazy \{ ownTls\(\) \}$' \
+    | grep -vE '^[0-9]+:[[:space:]]*private fun ownTls\(\): Pair<SSLSocketFactory, X509TrustManager> \{$' || true)"
+  if [ -n "$wild" ]; then report "a socket made in the HTTP client's file ($routeHttp)" "$wild"; fi
+  wild="$(grep -nE 'getBy|getLoopbackAddress|getLocalHost|InetSocketAddress|\.bind\(|\.connect\(|createSocket' "$rh" || true)"
+  if [ -n "$wild" ]; then report "an address or a connection in the HTTP client's file ($routeHttp)" "$wild"; fi
 fi
 
 # the onion inbox's listener: 127.0.0.1 only. Every line of it that makes a
