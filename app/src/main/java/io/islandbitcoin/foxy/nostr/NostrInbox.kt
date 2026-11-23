@@ -104,6 +104,9 @@ class NostrInbox(
      */
     override val isOpen: Boolean get() = !closed && (live > 0 || (pending && sockets.isNotEmpty()))
 
+    /** The open still waiting on its relays, answered no by a [close]. */
+    private var waitingOpen: (() -> Unit)? = null
+
     /** The subscription: gift wraps addressed to this key, as far back as NIP-59's backdating reaches. */
     internal fun ask(): String {
         /* `since` has to cover the whole of NIP-59's backdating, not the moment
@@ -127,11 +130,19 @@ class NostrInbox(
         var answered = false
         var left = urls.size
         pending = true
+        // a close while this open waits answers it no, once (audit 2026-11-23; iOS NostrInbox close): the page no longer waits out its own 25 s
+        waitingOpen = {
+            if (!answered) {
+                answered = true
+                done(false)
+            }
+        }
         fun report(ok: Boolean) {
             if (closed) return
             if (ok && !answered) {
                 answered = true
                 pending = false
+                waitingOpen = null
                 return done(true)
             }
             if (ok) return
@@ -139,6 +150,7 @@ class NostrInbox(
             if (left == 0 && !answered) {
                 answered = true
                 pending = false
+                waitingOpen = null
                 done(false)
             }
         }
@@ -222,6 +234,7 @@ class NostrInbox(
     override fun close() {
         if (closed) return
         closed = true
+        waitingOpen?.let { waitingOpen = null; it() }
         sockets.forEach { it.close() }
         sockets.clear()
         live = 0

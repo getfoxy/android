@@ -330,11 +330,33 @@ class NostrInboxTest {
         i.close()
         assertFalse("a closed key is not open, even with its open unanswered", i.isOpen)
         relays.sockets[0].listener.opened()
-        assertNull("closed before a relay answered: no answer at all", opened)
+        // answered no by the close, once, as iOS's close answers it now (audit 2026-11-23; iOS NostrInbox close): a relay after it changes nothing
+        assertEquals("closed before a relay answered: no, once", false, opened)
         val again = mutableListOf<Boolean>()
         val count = relays.sockets.size
         i.open { again.add(it) }
         assertEquals(listOf(false), again)
         assertEquals("nothing new connects once closed", count, relays.sockets.size)
+    }
+
+    /** Audit 2026-11-23 (iOS NostrInbox close): an open still waiting on its relays is answered no, once, when the inbox closes. */
+    @Test
+    fun aCloseAnswersAnOpenStillWaiting() {
+        val box = inbox()
+        val heard = mutableListOf<Boolean>()
+        box.open { heard.add(it) }
+        assertTrue("no relay has answered yet", heard.isEmpty())
+        box.close()
+        assertEquals(listOf(false), heard)
+        // a relay that opens after it changes nothing
+        relays.sockets.forEach { it.listener.opened() }
+        assertEquals(listOf(false), heard)
+        // an open answered before the close is not answered again
+        val other = inbox()
+        val again = mutableListOf<Boolean>()
+        other.open { again.add(it) }
+        relays.sockets.last().listener.opened()
+        other.close()
+        assertEquals(listOf(true), again)
     }
 }
