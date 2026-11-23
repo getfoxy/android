@@ -18,9 +18,14 @@ import java.io.InterruptedIOException
 import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 /** One request as Route sends it: the URL (already checked), GET or POST, the only headers kept, the body. */
 class RouteRequest(
@@ -185,10 +190,26 @@ class RouteCall internal constructor(private val client: OkHttpClient, private v
  * connections live in its own pool and are never handed to another.
  */
 object RouteHttp {
-    /** One label's way out: its SOCKS login and its own connections. */
+    /**
+     * One label's way out: its SOCKS login, its own connections, and its own TLS session cache. One cache shared by
+     * every label would let a server tie requests made over different circuits together by the session ticket they
+     * resumed with (iOS 7747850a made Tor's per-request sessions ephemeral for the same); a TLS context per label keeps
+     * each label's sessions to it. Nothing is kept on disk: OkHttp has no lasting HSTS list and no credential store here.
+     */
     private class Circuit(label: String) {
         val factory = Socks5SocketFactory(label, { torPort() })
         val pool = ConnectionPool(4, 2, TimeUnit.MINUTES)
+        val tls: Pair<SSLSocketFactory, X509TrustManager> by lazy { ownTls() }
+    }
+
+    /** A TLS context of its own, with the system's trust (the network security config's: system anchors only). */
+    private fun ownTls(): Pair<SSLSocketFactory, X509TrustManager> {
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        tmf.init(null as KeyStore?)
+        val trust = tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
+        val context = SSLContext.getInstance("TLS")
+        context.init(null, arrayOf(trust), null)
+        return context.socketFactory to trust
     }
 
     private val base: OkHttpClient by lazy {
@@ -223,10 +244,12 @@ object RouteHttp {
 
     fun torClient(label: String): OkHttpClient {
         val c = circuit(label)
+        val (tls, trust) = c.tls
         return base.newBuilder()
             .proxy(Proxy.NO_PROXY)
             .dns(TorDns)
             .socketFactory(c.factory)
+            .sslSocketFactory(tls, trust)
             .connectionPool(c.pool)
             .build()
     }

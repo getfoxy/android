@@ -66,10 +66,11 @@ class RouteClientTest {
 
     /**
      * Tor dropped between the URL check and the send, with the person's
-     * CONTINUE WITHOUT TOR set: the request falls to the open connection,
-     * whose resolver refuses an onion (S11 "never for onion") before any
-     * lookup or socket. Without that refusal the name would go to the phone's
-     * resolver in the clear.
+     * CONTINUE WITHOUT TOR set: the route checks the URL again as it would
+     * leave in the clear and sends nothing for an onion (iOS 67acc35c,
+     * Route.clearPathProblem), before any lookup or socket. Without that
+     * refusal the name would go to the phone's resolver in the clear; the open
+     * connection's resolver (RouteHttp's ClearDns) refuses one as well, behind it.
      */
     private fun sendOnionUnprotected(host: String) {
         Route.tor = object : TorRoute {
@@ -80,22 +81,33 @@ class RouteClientTest {
         Route.unprotected = true
         try {
             val url = Route.parse("http://$host:${mint.port}/v1/keys")!!
-            val got = AtomicReference<RouteAnswer>()
-            val done = CountDownLatch(1)
-            val call = Route.start(RouteRequest(url), "0123456789abcdef") {
-                got.set(it)
-                done.countDown()
-            }
-            assertTrue("the open connection took the request", call != null)
-            assertTrue("an answer within 20 s", done.await(20, TimeUnit.SECONDS))
-            val a = got.get()
-            assertTrue("failed, not answered: $a", a is RouteAnswer.Failed)
-            a as RouteAnswer.Failed
-            assertTrue("the resolver's refusal: ${a.error}", a.error is java.net.UnknownHostException)
-            assertEquals("an onion needs Tor", a.error.message)
-            assertFalse("not a SOCKS handshake failure", a.beforeRequest)
+            assertEquals(Route.ONION_NEEDS_TOR, Route.clearPathProblem(url))
+            val call = Route.start(RouteRequest(url), "0123456789abcdef") { fail("answered: $it") }
+            assertNull("not sent on the open connection", call)
             assertEquals("no socket reached the server", 0, mint.requestCount)
             assertEquals("no SOCKS handshake either", 0, socks.connections.get())
+        } finally {
+            Route.unprotected = false
+        }
+    }
+
+    /** iOS 67acc35c: whatever a caller checked before a wait, the open connection takes no address Foxy would not ask for. */
+    @Test
+    fun theOpenConnectionChecksTheAddressAgainAsItWouldLeave() {
+        Route.tor = object : TorRoute {
+            override val isRunning = false
+            override val socksPort = 0
+        }
+        Route.openDoor()
+        Route.unprotected = true
+        try {
+            for (raw in listOf("http://mint.example.com/v1/keys", "https://localhost/v1/keys", "https://192.168.1.1/v1/keys", "https://printer.local/v1/keys")) {
+                val url = Route.parse(raw)!!
+                assertEquals(raw, Route.NOT_A_MINT, Route.clearPathProblem(url))
+                assertNull(raw, Route.start(RouteRequest(url), "0123456789abcdef") { fail("answered: $it") })
+            }
+            assertNull(Route.clearPathProblem(Route.parse("https://mint.example.com/v1/keys")!!))
+            assertEquals(0, mint.requestCount)
         } finally {
             Route.unprotected = false
         }

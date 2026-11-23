@@ -150,7 +150,16 @@ object Route {
         }
         val call = when {
             tor.isRunning -> RouteHttp.torCall(request, circuit)
-            unprotected && !request.torOnly -> RouteHttp.clearCall(request)
+            unprotected && !request.torOnly -> {
+                /* Checked again here, at the moment it would leave in the clear: a caller's check was made before a wait (the
+                 * person's Allow, a retry), and Tor may have gone and the open connection been chosen since. An .onion never
+                 * goes this way, whatever was checked before (iOS 67acc35c, Route.clearPathProblem); ClearDns refuses one too. */
+                if (clearPathProblem(request.url) != null) {
+                    Log.line("[foxy] route: a request to ${request.url.host} not sent on the open connection")
+                    return null
+                }
+                RouteHttp.clearCall(request)
+            }
             else -> return null
         }
         traffic.incrementAndGet()
@@ -211,6 +220,12 @@ object Route {
         if (h.endsWith(".onion")) return if (torRunning) null else ONION_NEEDS_TOR
         return null
     }
+
+    /**
+     * Whether a request may leave on the open connection ([start]): a URL Foxy asks for at all ([urlProblem]), and never
+     * an .onion, which only Tor reaches and the phone's resolver would be asked for in the clear (iOS 67acc35c).
+     */
+    fun clearPathProblem(url: HttpUrl): String? = urlProblem(url, torRunning = false)
 
     /** https, or http only to a `.onion`, and a host that passes [hostProblem] (Route.swift:318-324). */
     fun urlProblem(raw: String?, torRunning: Boolean = tor.isRunning): String? {
