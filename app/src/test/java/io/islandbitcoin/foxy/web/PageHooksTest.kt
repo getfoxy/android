@@ -18,8 +18,21 @@ class PageHooksTest {
         val order = mutableListOf<String>()
         val hooks = PageHooks()
         hooks.gone = { order.add("gone") }
-        hooks.processEnded(destroy = { order.add("destroy") }, create = { order.add("create") })
+        hooks.processEnded(usable = true, destroy = { order.add("destroy") }, create = { order.add("create") })
         assertEquals(listOf("gone", "destroy", "create"), order)
+    }
+
+    /**
+     * A renderer that died just as the activity went (audit 2026-11-23): the posted reload finds
+     * the host destroyed and makes nothing, so no second page opens the wallet's store.
+     */
+    @Test
+    fun aReloadAfterTheActivityWentMakesNothing() {
+        val order = mutableListOf<String>()
+        val hooks = PageHooks()
+        hooks.gone = { order.add("gone") }
+        hooks.processEnded(usable = false, destroy = { order.add("destroy") }, create = { order.add("create") })
+        assertEquals(emptyList<String>(), order)
     }
 
     /** Wired as MainActivity wires it: a question out across the reload is asked once more of the new page. */
@@ -36,7 +49,7 @@ class PageHooksTest {
         delivery.cardTapped()
         assertEquals(1, held.size)
         // the new page loads only after create, as onPageFinished comes later
-        hooks.processEnded(destroy = {}, create = {})
+        hooks.processEnded(usable = true, destroy = {}, create = {})
         hooks.loaded()
         assertEquals("the new page is asked", 2, held.size)
         held[0](true)
@@ -54,7 +67,7 @@ class PageHooksTest {
     fun theHooksAreWiredWhereTheJvmCannotRunThem() {
         val host = File("src/main/java/io/islandbitcoin/foxy/web/WebHost.kt").readText()
         val recreate = host.substringAfter("private fun recreate()").substringBefore("\n    }")
-        assertTrue("recreate reloads through the hooks", "hooks.processEnded(::destroy, ::create)" in recreate)
+        assertTrue("recreate reloads through the hooks", "hooks.processEnded(usable(), ::destroy, ::create)" in recreate)
         val finished = host.substringAfter("override fun onPageFinished").substringBefore("\n        }")
         assertTrue("a finished page is said to be loaded", "hooks.loaded()" in finished)
         assertTrue("reader mode going off is said", "ReaderModeRadio(activity) { hooks.readerOff() }" in host)

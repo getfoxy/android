@@ -902,7 +902,7 @@ class WebHost(
         // the store's session goes on across a page made again
         recreating = true
         try {
-            hooks.processEnded(::destroy, ::create)
+            hooks.processEnded(usable(), ::destroy, ::create)
         } finally {
             recreating = false
         }

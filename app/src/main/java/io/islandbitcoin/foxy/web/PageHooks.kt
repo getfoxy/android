@@ -15,8 +15,15 @@ class PageHooks {
     var gone: () -> Unit = {}
     var readerOff: () -> Unit = {}
 
-    /** The page's process ended: heard as [gone], then [destroy] and [create], in that order. */
-    fun processEnded(destroy: () -> Unit, create: () -> Unit) {
+    /**
+     * The page's process ended: heard as [gone], then [destroy] and [create], in that order.
+     * Not when the activity has gone meanwhile ([usable] false: the host was destroyed, or the
+     * activity is finishing or destroyed): onRenderProcessGone posts this, and a Back or a
+     * destroyed activity between the post and the run would otherwise make a WebView on a dead
+     * activity and open the wallet's store a second time (audit 2026-11-23, WebHost Tier 1).
+     */
+    fun processEnded(usable: Boolean, destroy: () -> Unit, create: () -> Unit) {
+        if (!usable) return
         gone()
         destroy()
         create()
