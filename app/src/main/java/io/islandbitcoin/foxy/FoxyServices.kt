@@ -221,6 +221,7 @@ class FoxyServices(context: Context) {
         protection = { vault.protection() },
         setProtection = { vault.setProtection(it) },
         wordsForScreen = { vault.wordsForScreen() },
+        seedLockRemoved = { vault.lockRemoved() },
         unlock = { reason, credential -> vault.unlock(reason, credential) },
         counters = counters,
         candidates = candidates,

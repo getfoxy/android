@@ -331,10 +331,16 @@ class FakeHost : PageHost {
 }
 
 /** The Keystore as SeedVault's rules see it, in memory, with every failure it can have. */
+/** Android's KeyPermanentlyInvalidatedException, by its name (the vault knows it by name, SeedVault.invalidatedKey). */
+class KeyPermanentlyInvalidatedException : java.security.InvalidKeyException("Key permanently invalidated")
+
 class FakeKeys : SeedKeys {
     var key: SecretKey? = null
     var failExists = false
     var failGet = false
+
+    /** The key invalidated with the screen lock (AND-H6): it is there, and every use of it throws. */
+    var invalidated = false
     var failCreate = false
     var created = 0
 
@@ -345,6 +351,7 @@ class FakeKeys : SeedKeys {
 
     override fun get(): SecretKey? {
         if (failGet) throw java.security.UnrecoverableKeyException("the key could not be read")
+        if (invalidated && key != null) throw KeyPermanentlyInvalidatedException()
         return key
     }
 

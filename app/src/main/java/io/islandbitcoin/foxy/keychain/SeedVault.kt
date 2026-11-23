@@ -86,7 +86,12 @@ class SeedVault(
             override fun toString() = "Absent"
         }
 
-        data class Failed(val why: String) : Answer()
+        /**
+         * `invalidated`: the copy behind the screen lock can never be opened again on this phone (its key was
+         * invalidated when the screen lock was taken off, or the system deleted it), audit 2026-11-23 AND-H6. Still
+         * failed, never absent: only typed words, after the Replace dialog, are written over it ([writeStep]).
+         */
+        data class Failed(val why: String, val invalidated: Boolean = false) : Answer()
     }
 
     sealed class SecretsSeed {
@@ -142,6 +147,14 @@ class SeedVault(
 
         const val NO_PASSCODE = "This phone has no screen lock, so there is no fingerprint, face or screen lock to ask for."
 
+        /** AND-H6: the seed behind the screen lock after the lock was taken off; the words are needed. */
+        const val INVALIDATED = "the screen lock that guarded the seed was taken off, so this phone can no longer open it; " +
+            "restore the wallet from its words"
+
+        /** Whether a Keystore failure is the key gone for good (KeyPermanentlyInvalidatedException, anywhere in its causes). */
+        fun invalidatedKey(e: Throwable): Boolean =
+            generateSequence(e) { it.cause }.take(8).any { it.javaClass.simpleName == "KeyPermanentlyInvalidatedException" }
+
         /**
          * The vault's refusal to write blind, as the page knows it (core/web foxy-wallet.js KEYCHAIN_DID_NOT_ANSWER,
          * `^The keychain did not answer \([^)]*\), so nothing was written\.$`): the reason inside carries no bracket, or
@@ -153,6 +166,8 @@ class SeedVault(
 
         /** The write rules: a vault that did not answer is never written blind; a different seed only on a yes. */
         fun writeStep(current: Answer, words: String, replace: Boolean): WriteStep = when {
+            // the copy behind a screen lock that was taken off: never readable again, so typed words may go over it, asked
+            current is Answer.Failed && current.invalidated && replace -> WriteStep.AskToReplace
             current is Answer.Failed -> WriteStep.Refuse(nothingWritten(current.why))
             current is Answer.Found && current.words != words && !replace -> WriteStep.Refuse(DIFFERENT_SEED)
             current is Answer.Found && current.words != words -> WriteStep.AskToReplace
@@ -249,6 +264,21 @@ class SeedVault(
             creating.delete()
         }
 
+        /** Whether this copy is here with a key that is gone for good (AND-H6); no one is asked and nothing is decrypted. */
+        fun invalidated(): Boolean {
+            if (!gated || !file.exists()) return false
+            if (!storeKeys.exists()) return true
+            return try {
+                val key = storeKeys.get() ?: return false
+                val sealed = file.readBytes()
+                if (sealed.size < 2 + IV_BYTES + 16) return false
+                Cipher.getInstance("AES/GCM/NoPadding").init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 2, IV_BYTES))
+                false
+            } catch (e: Exception) {
+                invalidatedKey(e)
+            }
+        }
+
         /** The three-way read of this copy; [present] has been asked. `fresh`: see [SeedGate.open]. */
         fun read(reason: String, credential: Boolean, fresh: Boolean = false): Answer {
             val hasFile: Boolean
@@ -260,11 +290,13 @@ class SeedVault(
                 return Answer.Failed("the keystore did not answer: ${e.javaClass.simpleName}")
             }
             if (!hasFile && !hasKey) return Answer.Absent
-            if (!hasKey) return Answer.Failed("the seed is here and its key is not")
+            // behind the screen lock, the system deletes the key when the lock is taken off (AND-H6)
+            if (!hasKey) return if (gated) Answer.Failed(INVALIDATED, invalidated = true) else Answer.Failed("the seed is here and its key is not")
             if (!hasFile) return Answer.Failed("the seed's key is here and the seed is not")
             val key = try {
                 storeKeys.get() ?: return Answer.Failed("the seed's key could not be read")
             } catch (e: Exception) {
+                if (gated && invalidatedKey(e)) return Answer.Failed(INVALIDATED, invalidated = true)
                 return Answer.Failed("the keystore did not answer: ${e.javaClass.simpleName}")
             }
             val sealed = try {
@@ -282,6 +314,16 @@ class SeedVault(
                         init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 2, IV_BYTES))
                     }
                 }
+                if (gated) {
+                    /* A key invalidated with the screen lock refuses to be set up at all, before anyone could be asked; a
+                     * key that only waits for the person sets up (or, time-bound, says it waits) and is asked below. Without
+                     * this, a phone with no screen lock answered "nothing to ask with" for good (AND-H6). */
+                    try {
+                        make()
+                    } catch (e: Exception) {
+                        if (invalidatedKey(e)) return Answer.Failed(INVALIDATED, invalidated = true)
+                    }
+                }
                 val cipher = if (!gated) make() else when (val a = gate.open(reason, credential, fresh, make)) {
                     is SeedGate.Answer.Opened -> a.cipher
                     SeedGate.Answer.No -> return Answer.Failed(DECLINED)
@@ -292,6 +334,7 @@ class SeedVault(
                 val words = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(plain)).toString()
                 return Answer.Found(words)
             } catch (e: GeneralSecurityException) {
+                if (gated && invalidatedKey(e)) return Answer.Failed(INVALIDATED, invalidated = true)
                 return Answer.Failed("the seed could not be opened: ${e.javaClass.simpleName}")
             } catch (e: java.nio.charset.CharacterCodingException) {
                 return Answer.Failed("the seed is not text")
@@ -469,6 +512,22 @@ class SeedVault(
         return plainStore.read(reason, credential)
     }
 
+    /**
+     * AND-H6, without asking anyone or opening the words: whether the copy behind the screen lock can never be opened
+     * again (its key invalidated with the lock, or deleted by the system). seedAdopt then lets typed words go over it,
+     * after the Replace dialog.
+     */
+    fun lockRemoved(): Boolean {
+        onSeedThread()
+        val device = deviceStore ?: return false
+        return try {
+            device.clearCutOff()
+            device.invalidated()
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     /** The words for Foxy's own seed screen (seedShow), and only for it: `device` always asks. */
     fun wordsForScreen(): Answer = read(SHOW_REASON)
 
@@ -484,7 +543,12 @@ class SeedVault(
      */
     fun write(words: String, replace: Boolean = false, keepCandidate: String? = null, confirmReplace: () -> Boolean = { false }): String? {
         try {
-            when (val step = keptStep(words, replace) ?: writeStep(read(SAVE_REASON), words, replace)) {
+            var overInvalidated = false
+            val step = keptStep(words, replace) ?: read(SAVE_REASON).let { current ->
+                overInvalidated = current is Answer.Failed && current.invalidated
+                writeStep(current, words, replace)
+            }
+            when (step) {
                 is WriteStep.Refuse -> {
                     if (step.why == DIFFERENT_SEED) Log.line("[foxy] seed write refused: a different seed is already saved")
                     return step.why
@@ -495,8 +559,15 @@ class SeedVault(
                 }
                 WriteStep.Write -> {}
             }
-            val toDevice = deviceStore != null && protection() == DEVICE && passcodeSet()
+            /* Over a copy whose screen-lock key is gone for good (AND-H6): written outside the lock, which removes that
+             * copy once the new one is in, and the protection said is none, as it now is. The person can put the lock
+             * back in front from the SECURE FOXY card. */
+            val toDevice = !overInvalidated && deviceStore != null && protection() == DEVICE && passcodeSet()
             val attempt = if (toDevice) protect(words, SAVE_REASON) else writePlain(words)
+            if (overInvalidated && attempt == null) {
+                recordProtection(NONE)?.let { Log.line("[foxy] seed: written over a copy whose screen-lock key was gone; protection none could not be saved") }
+                Log.line("[foxy] seed: written over a copy whose screen-lock key was gone; protection none")
+            }
             // secrets from the words replaced would be the old wallet's, and a write that failed may still have landed
             forgetNativeSeed(keepCandidate)
             val problem = writeOutcome(attempt, words) { read(SAVE_REASON) }

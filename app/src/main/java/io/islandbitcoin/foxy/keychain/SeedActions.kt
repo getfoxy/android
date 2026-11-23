@@ -40,6 +40,8 @@ class SeedEnvironment(
     val setProtection: (mode: String) -> String? = { "the seed could not be read" },
     /** SeedVault.wordsForScreen: the words for seedShow's own screen, never the page. */
     val wordsForScreen: () -> SeedVault.Answer = { SeedVault.Answer.Failed("there is no vault") },
+    /** AND-H6: the saved seed is behind a screen lock that was taken off, and can never be read here again (SeedVault.lockRemoved). */
+    val seedLockRemoved: () -> Boolean = { false },
     /** SeedVault.unlock: the PIN lock's biometric opening a `device` seed; null when there is none to open. */
     val unlock: (reason: String, credential: Boolean) -> String? = { _, _ -> null },
     /**
@@ -716,7 +718,10 @@ object SeedActions {
         val served = if (counters != null) RestoreWindow.adoptedCounters(ends, counters) else RestoreWindow.adoptedCounters(ends)
         val savedNow = env.savedSeed()
         when (val saved = savedNow) {
-            SeedVault.SecretsSeed.Failed -> return SeedReply.refuse("the seed could not be read")
+            /* The seed behind a screen lock that was taken off (AND-H6) can never be read again here: the typed words may
+             * go over it, after the Replace dialog and the device owner, as over a different seed. Its counters, named for
+             * a seed this phone cannot read, are set aside after the write as another seed's are. */
+            SeedVault.SecretsSeed.Failed -> if (!env.seedLockRemoved()) return SeedReply.refuse("the seed could not be read")
             is SeedVault.SecretsSeed.Found -> if (saved.seed.sameBytes(typed)) {
                 try {
                     env.counters.belongTo(saved.seed)
