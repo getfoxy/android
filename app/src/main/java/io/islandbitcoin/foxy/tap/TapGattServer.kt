@@ -110,6 +110,12 @@ class TapGattServer(
     private var lastWasDoor = false
     // the service or the advertisement failed once: tried again, and the next failure is told the page
     private var offAirTried = false
+    private var offAirTimer: TapClock.Timer? = null
+    /**
+     * Per phone, callbacks still owed for pieces the stall clock gave up on: Android's onNotificationSent names no piece,
+     * so the next one from that phone is the old piece's, never the new one's (review of 2026-11-23, T3).
+     */
+    private val staleSent = HashMap<String, Int>()
     private var stallTimer: TapClock.Timer? = null
     private var retryTimer: TapClock.Timer? = null
 
@@ -161,6 +167,10 @@ class TapGattServer(
      * every central has unsubscribed, and the service has to go up again.
      */
     fun radioDown() {
+        // nothing of the old radio is tried again on the new one (review T7)
+        offAirTimer?.cancel()
+        offAirTimer = null
+        staleSent.clear()
         val p = peripheral ?: return
         peripheral = null
         p.close()
@@ -187,6 +197,8 @@ class TapGattServer(
             if (!p.addService(layout)) {
                 adding = false
                 say("the service would not go up")
+                // refused at once: tried again, then the page is told, as a refusal by callback (review T5)
+                offAirFailed()
             }
             return
         }
@@ -228,6 +240,8 @@ class TapGattServer(
     override fun close() {
         if (closed) return
         closed = true
+        offAirTimer?.cancel()
+        offAirTimer = null
         wantOnAir = false
         clearInFlight()
         retryTimer?.cancel()
@@ -296,7 +310,11 @@ class TapGattServer(
     private fun offAirFailed() {
         if (!offAirTried) {
             offAirTried = true
-            clock.after(OFF_AIR_RETRY) { if (!closed && wantOnAir) advertise() }
+            offAirTimer?.cancel()
+            offAirTimer = clock.after(OFF_AIR_RETRY) {
+                offAirTimer = null
+                if (!closed && wantOnAir) advertise()
+            }
             return
         }
         offAirTried = false
@@ -315,6 +333,7 @@ class TapGattServer(
         if (closed) return
         prepared.remove(device)
         preparedBytes.remove(device)
+        staleSent.remove(device)
         val held = subscriptions.remove(device).orEmpty()
         mtu.remove(device)
         if (inFlightTo == device) {
@@ -433,6 +452,12 @@ class TapGattServer(
     /** onNotificationSent: the radio can take the next notification. */
     fun notificationSent(device: String, status: Int) {
         if (closed) return
+        // a callback for a piece the stall clock already gave up on: not the piece in the air now
+        val stale = staleSent[device] ?: 0
+        if (stale > 0) {
+            if (stale == 1) staleSent.remove(device) else staleSent[device] = stale - 1
+            return
+        }
         // only the one in the air: another phone's late word frees nothing (TAP-H3 c)
         if (inFlightTo == null || device != inFlightTo) return
         if (status != TapGatt.SUCCESS) {
@@ -448,6 +473,12 @@ class TapGattServer(
                     inFlightTries = tries
                     return
                 }
+            }
+            // lost for good: a piece of the link's message fails the message, never sent with a hole (review T4)
+            if (door == layout.out.uuid) {
+                clearInFlight()
+                link.pieceLost(device)
+                return ready()
             }
         }
         clearInFlight()
@@ -467,6 +498,7 @@ class TapGattServer(
             stallTimer = null
             if (inFlightTo == null || closed) return@after
             say("Android said nothing of the last notification in ${NOTIFY_STALL}s; going on")
+            inFlightTo?.let { staleSent[it] = (staleSent[it] ?: 0) + 1 }
             clearInFlight()
             ready()
         }

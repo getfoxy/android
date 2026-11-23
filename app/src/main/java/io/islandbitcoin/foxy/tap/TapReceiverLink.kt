@@ -95,7 +95,13 @@ class TapReceiverLink(
         private set
     private var talkingTo: String? = null
     private var arriving = TapProtocol.Bytes()
-    private val queued = ArrayDeque<Pair<String, ByteArray>>()
+    /** The pieces to notify, each with its central and the message it is part of. */
+    private val queued = ArrayDeque<Triple<String, ByteArray, Int>>()
+    private var messages = 0
+    /** The message each central's last piece taken was part of ([pieceLost]). */
+    private val lastTaken = HashMap<String, Int>()
+    /** Which change leg is the latest: an earlier leg's clock clears nothing of a later one's (review of 2026-11-23, T7). */
+    private var changeLeg = 0
     private var armed = false
     private var radioOn = false
     private var linked = false
@@ -290,6 +296,7 @@ class TapReceiverLink(
     fun handOverChange(token: String, tell: (ChangeHandover.Word) -> Unit): Boolean {
         if (token.isEmpty()) return false
         val wait = ChangeHandover()
+        val leg = ++changeLeg
         val answer: (Boolean) -> Unit = { kept -> wait.heard(kept)?.let(tell) }
         onChangeAnswered = answer
         if (!sendChange(token)) {
@@ -300,8 +307,9 @@ class TapReceiverLink(
         clock.after(CHANGE_ANSWER_WAIT) {
             if (wait.answered) return@after
             answer(false)
-            // the leg is over: owed no longer, so a stop is not held for it while the payer stays near (audit 2026-11-23)
-            changeOwed = false
+            // the leg is over: owed no longer, so a stop is not held for it while the payer stays near (audit 2026-11-23);
+            // only this leg's, never a later one's
+            if (leg == changeLeg) changeOwed = false
             // still listening: a late "kept" comes through the same door
             onChangeAnswered = answer
         }
@@ -651,16 +659,29 @@ class TapReceiverLink(
             say("a message too long to frame")
             return
         }
-        for (piece in TapProtocol.pieces(frame, radio.notifyLength(central))) queued.addLast(central to piece)
+        val id = ++messages
+        for (piece in TapProtocol.pieces(frame, radio.notifyLength(central))) queued.addLast(Triple(central, piece, id))
         pump()
     }
 
     private fun pump() {
         while (queued.isNotEmpty()) {
-            val (central, piece) = queued.first()
+            val (central, piece, id) = queued.first()
             if (!radio.notify(central, piece)) return
             queued.removeFirst()
+            lastTaken[central] = id
         }
+    }
+
+    /**
+     * A piece of a message to `central` was lost for good (the radio would not send it again): the rest of that message
+     * is not sent, as a message with a hole read as a whole one would be worse (review of 2026-11-23, T4).
+     */
+    fun pieceLost(central: String) {
+        val id = lastTaken[central] ?: return
+        val before = queued.size
+        queued.removeAll { it.first == central && it.third == id }
+        say("a piece did not go; the rest of that message (${before - queued.size} piece(s)) is not sent")
     }
 
     /** The radio can take notifications again. */

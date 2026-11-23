@@ -132,8 +132,117 @@ class TapAuditFixesTest {
         assertEquals(before + 1, p.notifications.size)
         assertEquals(inAir.first, p.notifications.last().first)
         assertArrayEquals(inAir.third, p.notifications.last().third)
-        // (the fake stack delivered the first copy anyway, so what the payer makes of two is not this test's)
-        assertTrue(how == null || how is TapPayerLink.Handover)
+        // (review of 2026-11-23, T4) still failing after the resends: the rest of that message is not sent with a hole in it
+        repeat(TapGattServer.MOST_RESENDS - 1) {
+            p.sentSays("payer-1", 257)
+            air.settle()
+        }
+        assertEquals("resent ${TapGattServer.MOST_RESENDS} times in all", before + TapGattServer.MOST_RESENDS, p.notifications.size)
+        val whole = p.notifications.size
+        p.sentSays("payer-1", 257)
+        air.settle()
+        assertEquals("nothing more of that message", whole, p.notifications.size)
+        assertTrue(air.diary.any { it.contains("the rest of that message") })
+        assertTrue("the payer was not told it whole", how !is TapPayerLink.Handover.Answered)
+    }
+
+    /** Review T3: a late callback for a piece the stall clock gave up on is not taken for the piece in the air now. */
+    @Test
+    fun aLateCallbackForAnAbandonedPieceResendsNothing() {
+        val air = GattAir(mtu = 23)
+        air.link()
+        val p = air.bluetooth.peripheral
+        p.holdSent = true
+        air.paid = { _, answer -> answer(200, "") }
+        air.payer.send("{\"proofs\":[]}") {}
+        air.settle()
+        // the stack never answers: the stall clock goes on to the next piece
+        // the stack says nothing of the first piece; the stall clock goes on, and the next piece goes
+        p.forgetSent()
+        air.advance(TapGattServer.NOTIFY_STALL + 0.2)
+        val now = p.notifications.size
+        // then the first piece's failure comes, late: it is not the piece in the air now
+        p.sentSays("payer-1", 257)
+        air.settle()
+        assertEquals("the late failure resends nothing: it was the abandoned piece's", now, p.notifications.size)
+        assertTrue(air.diary.none { it.contains("the rest of that message") })
+    }
+
+    /** Review T5: a service Android refuses at once is tried again, then the page is told. */
+    @Test
+    fun aServiceRefusedAtOnceIsTriedAgainThenThePageIsTold() {
+        val air = GattAir()
+        air.receiver.start()
+        air.bluetooth.peripheral.addRefused = true
+        air.receiver.arm()
+        air.settle()
+        assertTrue(air.stages.isEmpty())
+        air.advance(TapGattServer.OFF_AIR_RETRY + 0.1)
+        assertEquals(2, air.bluetooth.peripheral.addCalls)
+        assertEquals(listOf(TapStage.UNSUPPORTED), air.stages)
+    }
+
+    /** Review T7: an earlier change leg's clock does not clear a later leg's change owed. */
+    @Test
+    fun anEarlierChangeLegsClockLeavesALaterOneOwed() {
+        val air = TapAir()
+        air.keepChange = { _, _ -> }
+        air.link()
+        air.pay("{\"proofs\":[{\"amount\":32}]}")
+        air.receiver.handOverChange("cashuBfirst") {}
+        air.advance(TapReceiverLink.CHANGE_ANSWER_WAIT - 1.0)
+        air.receiver.handOverChange("cashuBsecond") {}
+        air.advance(1.1)
+        assertTrue("the second leg is still owed", air.receiver.busy)
+    }
+
+    /** Review T1: a held link that ends with the word that the change was kept still going out sends it first. */
+    @Test
+    fun aHeldLinkEndingSendsTheChangeKeptFirst() {
+        val air = TapAir()
+        var keepLater: ((Boolean) -> Unit)? = null
+        air.keepChange = { _, keep -> keepLater = keep }
+        air.link()
+        air.pay("{\"proofs\":[{\"amount\":32}]}")
+        val words = ArrayList<ChangeHandover.Word>()
+        air.receiver.handOverChange("cashuBchange") { words.add(it) }
+        air.settle()
+        // the receiver says something that will not read while the page is still writing the change down
+        air.payer.notified(byteArrayOf(0, 0))
+        assertNull("not let go yet", air.gaveUp)
+        keepLater!!(true)
+        air.settle()
+        assertEquals("the receiver heard the change was kept", listOf(ChangeHandover.Word.KEPT), words)
+        assertEquals("then the link is let go", "a message that would not read", air.gaveUp)
+    }
+
+    /** Review T2: a held link whose receiver went is let go, so the payer looks again. */
+    @Test
+    fun aHeldLinkWhoseReceiverWentIsLetGo() {
+        val air = TapAir()
+        air.link()
+        air.connected = false
+        air.payer.disconnected("gone")
+        assertEquals("disconnected", air.gaveUp)
+        assertEquals(listOf(TapStage.GONE, TapStage.SEARCHING), air.payerStages.takeLast(2))
+    }
+
+    /** Review T6: the payment's answer wait starts at its first piece written, not at send. */
+    @Test
+    fun theAnswerWaitStartsAtTheFirstPieceWritten() {
+        val air = TapAir()
+        air.paid = { _, _ -> }
+        air.link()
+        air.payerAway = true
+        // a word of the price leg is in the air and not yet acknowledged: the payment waits behind it
+        air.holdWrites = true
+        assertTrue(air.payer.sendQuote("{\"v\":2}"))
+        var how: TapPayerLink.Handover? = null
+        val body = "{\"proofs\":[]}"
+        air.payer.send(body) { how = it }
+        // none of the payment written yet: no clock yet
+        air.advance(TapPayerLink.resultWait(body) + 1.0)
+        assertNull(how)
     }
 
     @Test

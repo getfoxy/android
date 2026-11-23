@@ -96,6 +96,9 @@ class TapPayerLink(
          */
         const val RESULT_WAIT = 35.0
 
+        /** The longest a held link that is ending waits for a word still going out ([endHeld]). */
+        const val HELD_END_WAIT = 5.0
+
         fun resultWait(body: String): Double = RESULT_WAIT + Math.ceil(body.length / 2000.0)
     }
 
@@ -118,6 +121,12 @@ class TapPayerLink(
     private var againOut = false
     private var ackOut = false
     private var closingAfterWrites = false
+    /** A held link ending ([endHeld]) once the word going out has gone: why it ends. */
+    private var ending: String? = null
+    /** Change handed to the page, whose word that it was kept is still to go back. */
+    private var changePending = false
+    /** The payment's answer wait, armed as its first piece is written. */
+    private var resultWaitDue: Double? = null
     private var sendPieces = 0
     private var sentSaid = TapProgress()
 
@@ -206,6 +215,7 @@ class TapPayerLink(
             is TapSession.Step.Change -> {
                 // money: the page answers when it has written it down, and only then does M8 go back
                 say("change arrived, handing it to the page")
+                changePending = true
                 onChange(step.text) { kept -> clock.after(0.0) { ackChange(kept) } }
             }
             TapSession.Step.Asking -> {
@@ -272,15 +282,32 @@ class TapPayerLink(
      * is let go so the payer looks again.
      */
     private fun endHeld(why: String) {
+        if (finished || spent || ending != null) return
         say("gave up on the held link ($why)")
         giveUpTimer?.cancel()
         giveUpTimer = null
         againTimer?.cancel()
         againTimer = null
-        outgoing.drop()
-        writing = false
         closingAfterWrites = false
         finishSend(Handover.Lost("That phone stopped answering before it said what became of the payment."))
+        ending = why
+        /* A word still going out (the word that the change was kept, above all), or one the page is still to answer for
+         * (change being written down): the link ends once it has gone, CLOSE_WAIT seconds at the most, so a receiver
+         * told nothing does not take its change back (review of 2026-11-23, T1). */
+        if (radio.connected && (writing || !outgoing.isEmpty || changePending)) {
+            say("a word is still going out; the held link ends once it has")
+            clock.after(HELD_END_WAIT) { if (ending != null) letHeldGo() }
+            return
+        }
+        letHeldGo()
+    }
+
+    /** The held link let go, and the payer looks again ([endHeld]). */
+    private fun letHeldGo() {
+        val why = ending ?: return
+        ending = null
+        outgoing.drop()
+        writing = false
         linked = false
         spent = true
         finished = true
@@ -303,10 +330,13 @@ class TapPayerLink(
 
     /** M8, once the page has the change written down. A refusal is not sent: the receiver's clock answers it. */
     private fun ackChange(kept: Boolean) {
+        changePending = false
         val made = session
         val sealed = if (kept && !finished && made != null) made.sealChangeTaken() else null
         if (sealed == null) {
             if (!kept) say("the page could not keep the change")
+            // a held link ending waited for this word; there is none to send
+            if (ending != null && !writing && outgoing.isEmpty) letHeldGo()
             return
         }
         say("change written down; telling the receiver")
@@ -353,12 +383,15 @@ class TapPayerLink(
 
     /** The receiver went. Mid-payment that is said now rather than waited out. */
     fun disconnected(error: String? = null) {
-        if (sendDone != null) {
-            finishSend(Handover.Lost("That phone went away before it said what became of the payment."))
+        if (sendDone != null) finishSend(Handover.Lost("That phone went away before it said what became of the payment."))
+        if (nearNow) say("the link closed" + (error?.let { " — $it" } ?: ""))
+        if (finished) return
+        // a held link gone: let go, so the payer looks again (review of 2026-11-23, T2); nothing more can go over it
+        if (linked) {
+            if (ending != null) letHeldGo() else endHeld("disconnected")
             return
         }
-        if (nearNow) say("the link closed" + (error?.let { " — $it" } ?: ""))
-        if (!finished && !linked) retry("disconnected")
+        retry("disconnected")
     }
 
     // MARK: writes, one at a time and the next only when the last is acknowledged
@@ -377,6 +410,11 @@ class TapPayerLink(
         if (writing || outgoing.isEmpty || !radio.connected) return
         val piece = outgoing.take() ?: return
         writing = true
+        resultWaitDue?.let { wait ->
+            resultWaitDue = null
+            giveUpTimer?.cancel()
+            giveUpTimer = clock.after(wait) { if (sendDone != null) retry("no answer to the payment") }
+        }
         // the question is out only once one of its own pieces is
         againOut = outgoing.questionInFlight
         radio.write(piece)
@@ -385,6 +423,17 @@ class TapPayerLink(
     /** The last write was acknowledged, or failed with [error]. */
     fun wrote(error: String? = null) {
         writing = false
+        if (ending != null) {
+            // a held link ending: once what was going out has gone (or would not), it is let go
+            if (error != null) return letHeldGo()
+            if (ackOut && outgoing.isEmpty) {
+                ackOut = false
+                say("the receiver was told the change was kept")
+            }
+            outgoing.written()
+            if (outgoing.isEmpty && !changePending) return letHeldGo()
+            return pumpWrites()
+        }
         if (error != null) {
             say("a piece would not go — $error")
             outgoing.drop()
@@ -468,9 +517,9 @@ class TapPayerLink(
         paymentSent = true
         size?.let { write(it) }
         frames.forEach { write(it) }
-        // the receiver's answer (M6) is waited for, not forever (TAP-C1 b)
-        giveUpTimer?.cancel()
-        giveUpTimer = clock.after(resultWait(body)) { if (sendDone != null) retry("no answer to the payment") }
+        // the receiver's answer (M6) is waited for, not forever (TAP-C1 b), counted from its first piece written (review T6)
+        resultWaitDue = resultWait(body)
+        pumpWrites()
         sendPieces = outgoing.count
         progress = 0
         sentSaid = TapProgress()
@@ -505,6 +554,8 @@ class TapPayerLink(
             if (sendDone == null) return@after
             say("the receiver did not say what became of it after Foxy came back")
             finishSend(Handover.Lost("That phone did not answer after Foxy came back."))
+            // and the held link with it, so the payer looks again (review of 2026-11-23, T2)
+            endHeld("no answer after Foxy came back")
         }
     }
 }
