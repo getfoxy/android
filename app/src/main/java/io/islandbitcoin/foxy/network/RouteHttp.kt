@@ -304,7 +304,10 @@ object RouteHttp {
     /** The open connection's resolver: the phone's, except for a name only Tor can resolve. */
     private object ClearDns : Dns {
         override fun lookup(hostname: String) =
-            if (hostname.lowercase().trimEnd('.').endsWith(".onion")) throw UnknownHostException("an onion needs Tor") else Dns.SYSTEM.lookup(hostname)
+            if (hostname.lowercase().trimEnd('.').endsWith(".onion")) throw UnknownHostException("an onion needs Tor")
+            // a name that answers with this phone, its network or a link-local address is no host on the internet (audit 2026-11-23)
+            else Dns.SYSTEM.lookup(hostname).filter { ClearAddress.isPublic(it.address) }
+                .ifEmpty { throw UnknownHostException("no public address") }
     }
 
     /** Tor's own refusal of a stream (its SOCKS reply), in words; null when Tor gave none. */

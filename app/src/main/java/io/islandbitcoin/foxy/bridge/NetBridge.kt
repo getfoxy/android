@@ -198,7 +198,9 @@ class NetBridge(
         fun passedHeaders(given: Any?, hasBody: Boolean): Map<String, String> {
             val out = LinkedHashMap<String, String>()
             (given as? Map<*, *>)?.forEach { (k, v) ->
-                if (k is String && v is String && k.lowercase() in setOf("content-type", "accept") && '\n' !in v && '\r' !in v) out[k] = v
+                // only printable ASCII and tab, as OkHttp takes a header value: a control or non-ASCII character threw on the main
+                // thread and ended Foxy (audit 2026-11-23)
+                if (k is String && v is String && k.lowercase() in setOf("content-type", "accept") && v.all { it == '\t' || it in ' '..'~' }) out[k] = v
             }
             if (hasBody && out.keys.none { it.lowercase() == "content-type" }) out["Content-Type"] = "application/json"
             return out
