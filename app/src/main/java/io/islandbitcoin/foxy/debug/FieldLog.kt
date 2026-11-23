@@ -50,7 +50,6 @@ object FieldLog {
         // what the phone was on, and when Foxy was put away (FieldLog.swift `keepPrefixes`): no mint is in either
         "[foxy] network:", "[foxy] app:",
         "[tap] ", "[foxy] tap:",
-        "[foxy] pay steps:", "[foxy] a request was paid",
         "[foxy] a payment for a request",
         "[foxy] screen ", "[foxy] paste control",
         "[foxy] Foxy ",
@@ -70,6 +69,9 @@ object FieldLog {
         "[foxy] card",
         // each request: where, how long, and the answer
         "[foxy] net:",
+        // a payment's steps and a request paid: they name a mint and an amount, which FieldLog keeps on disk only in a
+        // test build (audit 2026-11-23, AND-H15c; its header says never a mint, an amount or a token)
+        "[foxy] pay steps:", "[foxy] a request was paid",
         // the seed and the keystore
         "[foxy] keychain", "[foxy] seed:",
     )
@@ -192,9 +194,12 @@ object FieldLog {
     // it is delivered to and a Lightning address among them, as LogRedaction.swift),
     // an onion address, a nostr key and long hex. Mint hosts and sat amounts stay.
     private val secrets: List<Pair<Regex, String>> = listOf(
-        Regex("cashu[AB][A-Za-z0-9_=-]{20,}", RegexOption.IGNORE_CASE) to "cashu token",
+        // standard base64 as well as URL-safe: a token cut at its first + or / left the rest readable (AND-H15a)
+        Regex("cashu[AB][A-Za-z0-9_=+/-]{20,}", RegexOption.IGNORE_CASE) to "cashu token",
         Regex("ln(bc|tb|bcrt)[0-9][a-z0-9]{30,}", RegexOption.IGNORE_CASE) to "lightning invoice",
-        Regex("creq[A-Za-z0-9_=-]{20,}", RegexOption.IGNORE_CASE) to "payment request",
+        Regex("creq[A-Za-z0-9_=+/-]{20,}", RegexOption.IGNORE_CASE) to "payment request",
+        // an LNURL names the payee's server (AND-H15b)
+        Regex("\\blnurl1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "lnurl",
         // an Ecash ID in either spelling: `ecashid1…` (shown since the rename) and `foxyid1…` (Build 27 and before, still read)
         Regex("(?:ecash|foxy)id1[A-Za-z0-9_-]{20,}", RegexOption.IGNORE_CASE) to "ecash id",
         Regex("\\bnprofile1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr profile",

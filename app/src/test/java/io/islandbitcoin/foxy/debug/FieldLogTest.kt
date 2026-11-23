@@ -144,6 +144,31 @@ class FieldLogTest {
         }
     }
 
+    /**
+     * Audit 2026-11-23, AND-H15: a standard-base64 token or request was hidden only up to its first + or /; an LNURL was not
+     * hidden; and a release build kept a payment's steps and a request paid (a mint and an amount) on disk.
+     */
+    @Test
+    fun aWholeTokenAnLnurlAndNoPaymentStepsInARelease() {
+        val token = "cashuB" + "o2FteCJodHRwczovL21pbnQ".repeat(2) + "+/OiAiaHR0cHM6Ly9taW50" + "/x+y"
+        val said = FieldLog.redact("got $token now")
+        assertEquals("got <cashu token, ${token.length} chars, not logged> now", said)
+        assertFalse(FieldLog.redact("creqA" + "b".repeat(30) + "+/c+/d").contains("+/c"))
+        val lnurl = "lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns"
+        assertEquals("pay <lnurl, ${lnurl.length} chars, not logged>", FieldLog.redact("pay $lnurl"))
+        for (testing in listOf(true, false)) {
+            FieldLog.resetForTests()
+            File(dir, FieldLog.LAST_RUN_FILE).delete()
+            FieldLog.begin(dir, FieldLog.banner("0.1.0", 1, testing, "16"), testing)
+            FieldLog.write("[foxy] pay steps: crossing to mint.example 2100 sats")
+            FieldLog.write("[foxy] a request was paid: 2100 sats")
+            FieldLog.saveForNextRun()
+            val saved = File(dir, FieldLog.LAST_RUN_FILE).readText()
+            assertEquals("$testing: pay steps", testing, saved.contains("pay steps"))
+            assertEquals("$testing: a request was paid", testing, saved.contains("a request was paid"))
+        }
+    }
+
     /** FieldLog.swift `keepPrefixes`: what the phone was on and when Foxy was put away are kept in every build. */
     @Test
     fun theNetworkAndTheAppsComingsAndGoingsAreKeptInEveryBuild() {
