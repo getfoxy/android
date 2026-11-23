@@ -188,7 +188,7 @@ internal class FrameCap(input: InputStream, private val limit: Int = RouteSocket
     private enum class At { HEAD, B0, B1, LENGTH, MASK, PAYLOAD, OTHER }
 
     private var at = At.HEAD
-    private var tail = 0 // the last four bytes of the head, to find its end
+    private var tail = 0 // the last bytes of the head, to find its end
     private var headBytes = 0
     private val status = StringBuilder()
     private var opcode = 0
@@ -259,7 +259,10 @@ internal class FrameCap(input: InputStream, private val limit: Int = RouteSocket
                     if (headBytes > HEAD_LIMIT) refuse("an answer head over ${HEAD_LIMIT / 1024} KiB")
                     if (status.length < 16 && headBytes <= 16) status.append(c.toChar())
                     tail = (tail shl 8) or c
-                    if (tail == 0x0D0A0D0A) {
+                    // the head ends where OkHttp's reader ends it (Okio's readUtf8LineStrict): at an empty line,
+                    // "\r\n" or a bare "\n" alike, so a relay ending its 101 with "\n\n" cannot move the frames out
+                    // from under the count (audit 2026-11-23, AND-H13)
+                    if (c == 0x0A && ((tail and 0xFFFF) == 0x0A0A || (tail and 0xFFFFFF) == 0x0A0D0A)) {
                         val upgraded = status.startsWith("HTTP/1.1 101") || status.startsWith("HTTP/1.0 101")
                         at = if (upgraded) At.B0 else At.OTHER
                         otherLeft = limit.toLong()

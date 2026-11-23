@@ -239,6 +239,72 @@ class RelayFrameCapTest {
         assertEquals(notFound.size, r3.readBytes().size)
     }
 
+    /**
+     * Audit 2026-11-23, AND-H13: OkHttp reads the 101 head with Okio's readUtf8LineStrict, which takes a bare
+     * line feed as a line's end. A relay ending its head with "\n\n" left the counter in the head, so a frame
+     * announced at 3 MiB whose payload began with "\r\n\r\n" was counted as small frames and reached the page.
+     * End to end, as the validation found it (its scratch test, made real): the socket ends, nothing is read.
+     */
+    @Test
+    fun andH13_aBareLineFeedHeadDoesNotMoveTheFramesOutFromUnderTheCount() {
+        val k = (3 * 1024 * 1024) / 127
+        val chunk = byteArrayOf(0x01, 0x7D) + ByteArray(125) { 'A'.code.toByte() }
+        val payloadLen = 4L + 127L * k
+        val server = ServerSocket(0, 1, lo)
+        socks.forwardTo = server.localPort
+        thread(isDaemon = true) {
+            try {
+                server.accept().use { c ->
+                    val inp = c.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                    var key = ""
+                    while (true) {
+                        val line = inp.readLine() ?: return@thread
+                        if (line.isEmpty()) break
+                        if (line.startsWith("Sec-WebSocket-Key:", ignoreCase = true)) key = line.substringAfter(":").trim()
+                    }
+                    val accept = java.util.Base64.getEncoder().encodeToString(
+                        java.security.MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray()),
+                    )
+                    val out = java.io.BufferedOutputStream(c.getOutputStream())
+                    out.write("HTTP/1.1 101 Switching Protocols\nUpgrade: websocket\nConnection: Upgrade\nSec-WebSocket-Accept: $accept\n\n".toByteArray())
+                    out.write(frameHead(fin = true, opcode = 1, length = payloadLen))
+                    out.write("\r\n\r\n".toByteArray())
+                    repeat(k) { out.write(chunk) }
+                    out.flush()
+                    Thread.sleep(10_000)
+                }
+            } catch (_: Exception) {
+            }
+        }
+        val heard = Heard()
+        RouteSocket.open(RouteHttp.torClient("0123456789abcdef"), "ws://relayrelay.example:${server.localPort}/", heard)
+        assertEquals("opened", heard.next())
+        val then = heard.next()
+        assertTrue("the over-cap frame ends the socket unread, got $then", then.startsWith("ended:"))
+        server.close()
+    }
+
+    /** The same at the counter: a head ended "\n\n" or "\r\n\n" is a head ended, as it is to OkHttp. */
+    @Test
+    fun theCounterEndsTheHeadWhereOkHttpDoes() {
+        for (head in listOf(
+            "HTTP/1.1 101 Switching Protocols\nUpgrade: websocket\n\n",
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\n",
+            "HTTP/1.1 101 Switching Protocols\nUpgrade: websocket\r\n\r\n",
+        )) {
+            val all = head.toByteArray() + frameHead(fin = true, opcode = 2, length = cap + 1L) + "\r\n\r\n".toByteArray()
+            val r = FrameCap(ByteArrayInputStream(all))
+            val buf = ByteArray(4096)
+            val failure = try {
+                while (r.read(buf) >= 0) Unit
+                null
+            } catch (e: IOException) {
+                e
+            }
+            assertTrue("refused after ${head.replace("\r", "\\r").replace("\n", "\\n")}", failure != null)
+        }
+    }
+
     private fun frameHead(fin: Boolean, opcode: Int, length: Long, masked: Boolean = false): ByteArray {
         val b0 = (if (fin) 0x80 else 0) or opcode
         val m = if (masked) 0x80 else 0
