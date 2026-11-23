@@ -38,6 +38,9 @@ interface TorControl {
      * NEWNYM, 4 s). A control link that cannot send one answers false.
      */
     fun signal(name: String, timeoutMs: Long = 4_000, done: (Boolean) -> Unit) = done(false)
+
+    /** The link is let go (a relaunch, or its daemon ended): its worker stops; nothing more is asked of it. */
+    fun close() {}
 }
 
 /** Tor itself: tor-android's TorService in this process, bound, never in the foreground. */
@@ -122,6 +125,13 @@ class TorMachine(
 
     private var launched = false
     private var control: TorControl? = null
+    /**
+     * The daemon's control link never came ([noControl]), or a call on it never came back
+     * ([controlWedged]). A RETRY or RESTART then launches Tor again: the link is not asked for
+     * a second time on the same daemon, so without this Tor stayed down until Foxy was
+     * force-quit (audit 2026-11-23). iOS reconnects its control link instead.
+     */
+    private var controlGaveUp = false
     @Volatile var ready = false
         private set
     @Volatile var socksPort = 0
@@ -237,6 +247,7 @@ class TorMachine(
                 launch()
             }
             stopped -> relaunch("Tor had stopped")
+            controlGaveUp -> relaunch("Tor's control link was given up")
             control == null -> {
                 armDeadline()
                 changed()
@@ -264,6 +275,7 @@ class TorMachine(
         if (ready) return
         if (!launched) return start()
         if (stopped) return relaunch(reason)
+        if (controlGaveUp) return relaunch("$reason; Tor's control link was given up")
         if (parked) return setUp(reason)
         if (sched.now() - networkBackAt < 4_000 && control != null) {
             Log.line("[foxy] tor: $reason — already setting up, the network came back a moment ago")
@@ -291,7 +303,9 @@ class TorMachine(
      */
     private fun relaunch(reason: String) {
         Log.line(if (parked) "[foxy] tor: $reason; starting Tor again, off the network until Foxy comes back" else "[foxy] tor: $reason; starting Tor again")
+        control?.close()
         control = null
+        controlGaveUp = false
         launched = false
         ready = false
         circuitUp = false
@@ -381,7 +395,20 @@ class TorMachine(
     /** tor-android started but no control link came within its wait: Foxy says it could not connect. */
     fun noControl(why: String) {
         Log.line("[foxy] tor: $why")
+        controlGaveUp = true
         fail()
+    }
+
+    /**
+     * A call on [ctrl] has not come back long after its deadline: its one worker is stuck, and
+     * every later call would wait behind it. Given up like a link that never came: the next
+     * RETRY or RESTART launches Tor again; one not up yet is said to have failed now.
+     */
+    fun controlWedged(ctrl: TorControl) {
+        if (ctrl !== control || controlGaveUp) return
+        Log.line("[foxy] tor: a call on the control link never came back; giving the link up")
+        controlGaveUp = true
+        if (!ready) fail()
     }
 
     /** Tor's thread ended, or it never started. */
@@ -389,6 +416,7 @@ class TorMachine(
         Log.line("[foxy] tor: stopped ($why)")
         // its onion addresses ended with it
         daemonGeneration += 1
+        control?.close()
         control = null
         ready = false
         circuitUp = false

@@ -285,7 +285,7 @@ object Tor : TorRoute, OnionServices {
                 link.addRawEventListener(RawEventListener { keyword, data ->
                     if (keyword == "STATUS_CLIENT" && data != null) main.post { if (gen == generation) machine()?.statusEvent(data) }
                 })
-                machine()?.controlReady(JtorctlControl(link, MainScheduler(main)))
+                machine()?.controlReady(JtorctlControl(link, MainScheduler(main), wedged = { c -> if (gen == generation) machine()?.controlWedged(c) }))
                 return
             }
             if (SystemClock.elapsedRealtime() - since > 30_000) {
@@ -308,26 +308,56 @@ object Tor : TorRoute, OnionServices {
 internal class JtorctlControl(
     private val link: TorControlConnection,
     private val sched: TorScheduler,
-    private val worker: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "foxy-tor-control") },
+    private val worker: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "foxy-tor-control").apply { isDaemon = true } },
+    /** A call still not back [WEDGED_AFTER_MS] past its deadline (audit 2026-11-23): the machine gives the link up. */
+    private val wedged: (TorControl) -> Unit = {},
 ) : TorControl {
+    @Volatile private var closed = false
+
     private fun <T> call(timeoutMs: Long, empty: T, done: (T) -> Unit, onLate: (T) -> Unit = {}, work: () -> T) {
+        if (closed) return sched.post { done(empty) }
         val once = AtomicBoolean(false)
-        val deadline = sched.after(timeoutMs) { if (once.compareAndSet(false, true)) done(empty) }
-        worker.execute {
-            val result = try {
-                work()
-            } catch (e: Exception) {
-                empty
-            }
-            sched.post {
-                if (once.compareAndSet(false, true)) {
-                    deadline.cancel()
-                    done(result)
-                } else {
-                    onLate(result)
+        val started = AtomicBoolean(false)
+        val back = AtomicBoolean(false)
+        val deadline = sched.after(timeoutMs) {
+            if (once.compareAndSet(false, true)) done(empty)
+            // jtorctl's reads have no timeout of their own: a call that never returns holds the one worker
+            // (one still queued behind it is not the stuck one)
+            sched.after(WEDGED_AFTER_MS) { if (started.get() && !back.get() && !closed) wedged(this) }
+        }
+        try {
+            worker.execute {
+                started.set(true)
+                val result = try {
+                    work()
+                } catch (e: Exception) {
+                    empty
+                }
+                back.set(true)
+                sched.post {
+                    if (once.compareAndSet(false, true)) {
+                        deadline.cancel()
+                        done(result)
+                    } else {
+                        onLate(result)
+                    }
                 }
             }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            // closed between the check and the call
+            deadline.cancel()
+            if (once.compareAndSet(false, true)) sched.post { done(empty) }
         }
+    }
+
+    /** A relaunch or a finished daemon: the worker (and a call stuck in it) is let go. */
+    override fun close() {
+        closed = true
+        (worker as? ExecutorService)?.shutdownNow()
+    }
+
+    companion object {
+        const val WEDGED_AFTER_MS = 5_000L
     }
 
     override fun setConf(settings: List<Pair<String, String>>, timeoutMs: Long, done: (Boolean, String) -> Unit) {
