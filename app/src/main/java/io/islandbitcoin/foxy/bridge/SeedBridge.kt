@@ -513,7 +513,8 @@ class SeedBridge(
 
     /**
      * {key, label, nonce, value, refundIndex?} → {"sig"}. Load, which is every top-up,
-     * signs as it always has. Every other label signs only by [CardOwnerGate.allows]:
+     * signs with no yes, but only for the card held in a session open now, as it gave its
+     * key in this tap ([CardOwnerGate.loadSigns], iOS 64b732e3). Every other label signs only by [CardOwnerGate.allows]:
      * against the keeper's yes given before the card was held up ([cardOwnerApprove]),
      * which it uses up, or by the rules that need none (a rate with the card's own
      * figures, a card's first limits, a record at the card's own mint and unit, a
@@ -526,7 +527,20 @@ class SeedBridge(
             is Check.Refuse -> return resolve(id, null, c.why)
             is Check.Ok -> c.value
         }
-        if (request.label == CardOwner.Label.LOAD) return onSeedQueue(id) { SeedActions.cardOwnerSign(request, it) }
+        if (request.label == CardOwner.Label.LOAD) {
+            /* a load is signed only for the card held, in a session open now, as it gave its key in this tap: never for a key and
+             * nonce with no card in the field (iOS 64b732e3, red team 2026-11-22 M5); read on the main thread, as the rule is */
+            val load = Runnable {
+                if (!cardGate.loadSigns(request)) {
+                    Log.line("[foxy] card: load not signed: it is not for the card held in an open session")
+                    resolve(id, null, CardOwner.DECLINED)
+                } else {
+                    onSeedQueue(id) { SeedActions.cardOwnerSign(request, it) }
+                }
+            }
+            val h = host
+            return if (h == null) load.run() else h.post(load)
+        }
         // a new owner key that is no key is refused before anything else
         if (request.label == CardOwner.Label.SET_OWNER && !CardOwner.isOwnerKey(request.value)) return resolve(id, null, "bad request")
         val decide = Runnable {

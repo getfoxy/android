@@ -315,6 +315,10 @@ object CardOwner {
                 val value = Bytes.fromHex(text) ?: return null
                 if (!label.accepts(value)) return null
                 if (label == Label.SET_OWNER && !isOwnerKey(value)) return null
+                /* a yes to a reset is to the whole reset (no value) or to giving up one opening's change (its number): never the
+                 * 80 bytes a reset can carry, which no flow asks a yes to and whose dialog would name an opening (iOS 64b732e3,
+                 * red team 2026-11-22 H4) */
+                if (label == Label.RESET && value.size > 1) return null
                 Approval(name, value, null, null, null, card, false, at, lift)
             }
             Label.SET_CARD -> {
@@ -465,6 +469,22 @@ object CardOwner {
 
     /** The lengths of a GET_INFO answer this phone reads. */
     private val INFO_SIZES = setOf(29, 30, 42, 43, 51, 55, 59)
+
+    /**
+     * What this phone keeps of a card after a SELECT of its applet (iOS 51ad6121, NFC-H1). A card chosen again drops its
+     * owner's grant (the applet holds it CLEAR_ON_DESELECT) and answers its limit on one payment as 0 to anyone without it,
+     * which is "no limit" on the card. Kept as granted, that masked 0 was read as the card's own figure, and a SET_LIMIT with
+     * the limit off then matched it and signed with nobody asked. So the grant and the limits it showed go; the card's key
+     * stays, since the same card is still in the field and its key is not asked again. A SELECT the card refused leaves
+     * nothing of this tap's card.
+     */
+    fun seenAfterSelect(seen: Seen, chosen: Boolean): Seen {
+        if (!chosen) return Seen()
+        val after = seen.copy()
+        after.granted = false
+        after.limits = null
+        return after
+    }
 
     /** Whether a GET_INFO answer (29, 30, 42, 43, 51, 55 or 59 bytes) says the card has no owner: byte 16. */
     fun unownedSeen(answer: ByteArray): Boolean = answer.size in INFO_SIZES && answer[16] == 0.toByte()
@@ -715,9 +735,26 @@ object CardOwner {
     /**
      * Whether a SET_LIMIT_PIN answered 9000 (the holder's numbers at a card's first set-up) is kept as the figures and
      * rate agreed: only in a tap where the card said it had no owner and its key was never seen take one here, the tap
-     * that sets it up (iOS f54e2b2a). Any other device that answers 9000 to it moves nothing.
+     * that sets it up (iOS f54e2b2a), and only where nothing is pegged for that key yet. Any other device that answers
+     * 9000 to it moves nothing: an answer nothing proves never replaces what the keeper agreed to (iOS 64b732e3, red team
+     * 2026-11-22 H3).
      */
-    fun pegsAtSetUp(seen: Seen): Boolean = seen.unowned && !seen.setUpBefore && seen.key != null
+    fun pegsAtSetUp(seen: Seen, pegs: List<Peg>): Boolean {
+        if (!seen.unowned || seen.setUpBefore) return false
+        val key = seen.key ?: return false
+        return pegs.none { it.card.contentEquals(key) }
+    }
+
+    /**
+     * Whether the owner key signs a load (ALLOW_LOAD, every top-up, which needs no yes): only in a card session open now,
+     * for the card held, as it gave its key in this tap (GET_KEY). Never for a key and nonce with no card in the field
+     * (iOS 64b732e3, red team 2026-11-22 M5).
+     */
+    fun loadSigns(request: SignRequest, seen: Seen, sessionOpen: Boolean): Boolean {
+        if (request.label != Label.LOAD || !sessionOpen) return false
+        val key = seen.key ?: return false
+        return key.contentEquals(request.key)
+    }
 
     /**
      * Whether a RESET_CARD (P1 = 0) answered 9000 lets this phone forget `key`'s set-up and its pegs: only after this
@@ -817,8 +854,11 @@ object CardOwner {
 
     /**
      * Whether every figure a limit carries is the card's own as it said it in this tap, or a figure pegged for this
-     * card whose sats stay within half and twice of the sats it was pegged at (0 only where it was pegged at 0). Only
-     * on a bitcoin card (unit 0): a dollar card's figures never move.
+     * card whose sats stay within half and twice of the sats it was pegged at. A figure pegged at 0 (turned off) never
+     * passes this way: a figure the keeper turned off stays off on the card, so an honest write of it is the card's own
+     * figure, the first check; a 0 that passes here could be a peg written by an answer nothing proves, turning every
+     * limit off unasked (iOS 64b732e3, red team 2026-11-22 H3). Only on a bitcoin card (unit 0): a dollar card's figures
+     * never move.
      */
     fun repegged(request: SignRequest, seen: Seen, pegs: List<Peg>): Boolean {
         val limits = seen.limits ?: return false
@@ -826,7 +866,7 @@ object CardOwner {
         return figures(request.value).all { (f, n) ->
             if (limits[f] == n) return@all true
             val was = peg[f] ?: return@all false
-            if (was == 0L) n == 0L else n * 2 >= was && n <= was * 2
+            if (was == 0L) false else n * 2 >= was && n <= was * 2
         }
     }
 
@@ -1009,7 +1049,8 @@ object CardOwner {
                 )
             }
             Label.RESET -> {
-                val opening = approval.value?.firstOrNull()
+                // the let-go of one opening's change is a value of one byte, its number; anything else is a whole reset
+                val opening = approval.value?.takeIf { it.size == 1 }?.first()
                 if (opening == null) {
                     Question(
                         "Reset this card?",

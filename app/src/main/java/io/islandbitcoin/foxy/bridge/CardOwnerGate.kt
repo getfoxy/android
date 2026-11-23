@@ -188,6 +188,30 @@ class CardOwnerGate(
         dropSpent()
     }
 
+    /**
+     * The card answered a SELECT of the applet in this tap ([CardOwner.seenAfterSelect], iOS 51ad6121, NFC-H1): chosen
+     * again, it has dropped its owner's grant, and so does what this phone keeps of it (the limits the grant showed go,
+     * its key stays); a SELECT it refused leaves nothing of it.
+     */
+    @Synchronized
+    fun selected(chosen: Boolean) {
+        seen = CardOwner.seenAfterSelect(seen, chosen)
+    }
+
+    /** Whether the owner key signs a load: for the card held, in a session open now (CardOwner.loadSigns, iOS 64b732e3, M5). */
+    @Synchronized
+    fun loadSigns(request: CardOwner.SignRequest): Boolean = CardOwner.loadSigns(request, seen, sessionOpen)
+
+    /**
+     * The page is gone (iOS 64b732e3, red team 2026-11-22 M5): its session ends, what its card said goes, and the keeper's
+     * yeses given for it are not the next page's.
+     */
+    @Synchronized
+    fun pageGone() {
+        sessionEnded()
+        approvals.clear()
+    }
+
     /** The sheet looks for a card again: perhaps another card, so what the last one said is not this one's. */
     @Synchronized
     fun again() {
@@ -242,10 +266,11 @@ class CardOwnerGate(
             }
             // the holder's numbers written at a card's first set-up (SET_LIMIT_PIN, under the PIN, before this phone claims it):
             // the figures the keeper chose, pegged at those sats for the re-peg at a later price (CardOwner.repegged)
-            // only in the tap that sets the card up (it said no owner, and its key never took one here): any other 9000 moves nothing
+            // only in the tap that sets the card up (it said no owner, and its key never took one here), and never over a peg
+            // kept for its key (iOS 64b732e3, H3): any other 9000 moves nothing
             0x33 -> {
                 val key = seen.key
-                if (key != null && command.size >= 5 && CardOwner.pegsAtSetUp(seen)) {
+                if (key != null && command.size >= 5 && CardOwner.pegsAtSetUp(seen, keptPegs())) {
                     val length = command[4].toInt() and 0xff
                     val value = command.copyOfRange(5, minOf(command.size, 5 + length))
                     if (value.size in CardOwner.LIMIT_SIZES && !keepPeg(key, CardOwner.figures(value))) {

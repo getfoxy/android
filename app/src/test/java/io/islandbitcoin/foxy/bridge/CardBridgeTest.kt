@@ -2,17 +2,14 @@ package io.islandbitcoin.foxy.bridge
 
 import io.islandbitcoin.foxy.FakeHost
 import io.islandbitcoin.foxy.TestSupport
-import io.islandbitcoin.foxy.keychain.Bytes
 import io.islandbitcoin.foxy.keychain.CounterStore
 import io.islandbitcoin.foxy.keychain.Flags
 import io.islandbitcoin.foxy.keychain.NUT13
-import io.islandbitcoin.foxy.keychain.P256
 import io.islandbitcoin.foxy.keychain.SeedCandidates
 import io.islandbitcoin.foxy.keychain.SeedEnvironment
 import io.islandbitcoin.foxy.keychain.SeedVault
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.Executor
 
@@ -69,9 +66,6 @@ class CardBridgeTest {
         Triple(list[0], list[1], list[2])
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun parsed(text: String?): Map<String, Any?> = Json.parse(text!!) as Map<String, Any?>
-
     @Test
     fun theOwnerKeyIsTheIPhonesForTheSameWords() {
         for (c in vectors) {
@@ -89,17 +83,15 @@ class CardBridgeTest {
     }
 
     @Test
-    fun aSignatureVerifiesAgainstThatKeyAndAnythingElseIsABadRequestBeforeTheSeedIsRead() {
-        val case = vectors[0]
-        val pub = Bytes.fromHex(case["pub"] as String)!!
-        // a top-up signs unasked, as it always has
+    fun noLabelSignsOutsideACardSessionAndAnythingElseIsABadRequestBeforeTheSeedIsRead() {
+        // a top-up signs with no yes, but only for the card held in a session open now (iOS 64b732e3, M5): with no card in
+        // the field it is refused before the seed is read (signed in a session: CardOwnerApproveTest)
         host.evaluated.clear()
+        val readsAtLoad = reads
         send("""{"action":"cardOwnerSign","id":"s","key":"$cardKey","label":"load","nonce":"$nonce","value":""}""")
         drain()
-        val r = replies().single()
-        assertNull(r.third)
-        val sig = parsed(r.second)["sig"] as String
-        assertTrue(P256.verify(pub, "CashuCard/load".toByteArray(Charsets.UTF_8) + Bytes.fromHex(nonce)!!, Bytes.fromHex(sig)!!))
+        assertEquals(listOf(Triple("s", null, "Nothing was changed on the card.")), replies())
+        assertEquals("the seed was not read", readsAtLoad, reads)
         // Build 26: every other label signs only against the keeper's yes, in a session, for the card that gave its key in it
         // (this test pinned ENG-666's rule, which signed them all unasked; CardOwnerApproveTest signs them with the yes)
         for ((label, value) in listOf("change-pin" to "31323334", "set-limit" to "000186a0", "reset" to "")) {
@@ -136,7 +128,9 @@ class CardBridgeTest {
         send("""{"action":"cardOwnerKey","id":"1","key":"$cardKey"}""")
         send("""{"action":"cardOwnerSign","id":"2","key":"$cardKey","label":"load","nonce":"$nonce","value":""}""")
         drain()
-        assertEquals(listOf(Triple("1", null, "no seed"), Triple("2", null, "no seed")), replies())
+        // a load with no card session is refused before the seed is asked for (iOS 64b732e3)
+        assertEquals(setOf(Triple("1", null, "no seed"), Triple("2", null, "Nothing was changed on the card.")), replies().toSet())
+        assertEquals(2, replies().size)
     }
 
     @Test

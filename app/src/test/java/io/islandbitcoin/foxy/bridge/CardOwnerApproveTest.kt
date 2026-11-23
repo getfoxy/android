@@ -142,6 +142,52 @@ class CardOwnerApproveTest {
         return P256.verify(pub, "CashuCard/$label".toByteArray() + Bytes.fromHex(nonce)!! + Bytes.fromHex(value)!!, Bytes.fromHex(sig)!!)
     }
 
+    /** iOS 64b732e3 (red team 2026-11-22 M5): a load is signed only for the card held, as it gave its key, in a session open now. */
+    @Test
+    fun aLoadSignsOnlyForTheCardHeldInAnOpenSession() {
+        assertEquals("no card in the field", declined, sign("load", ""))
+        session()
+        val signed = sign("load", "")
+        assertTrue("the card held, in an open session: signed by the owner key", verifies(signed, "load", ""))
+        val another = "03" + "22".repeat(32)
+        assertEquals("another card's key", declined, reply(ask("cardOwnerSign", mapOf("key" to another, "label" to "load", "nonce" to nonce, "value" to "")))!!)
+        ask("cardEnd")
+        assertEquals("the session ended", declined, sign("load", ""))
+    }
+
+    /**
+     * iOS 64b732e3 (M5): a page that is gone leaves no card session open, no card's answers and no yes for the next
+     * page; its sheet is closed.
+     */
+    @Test
+    fun aPageGoneEndsTheCardSessionAndItsYeses() {
+        assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "change-pin", "value" to "31323334"))))
+        val card = session()
+        var ended = false
+        card.onGone = { ended = true }
+        bridge.pageGone()
+        assertTrue("the sheet is closed", ended)
+        assertEquals("no session: a load is not signed", declined, sign("load", ""))
+        session()
+        assertEquals("no yes outlives its page", declined, sign("change-pin", "31323334"))
+    }
+
+    /**
+     * iOS 51ad6121 (NFC-H1): a card chosen again in one tap has dropped its owner's grant; what this phone keeps of it
+     * drops the grant and the limits it showed, and keeps the card's key.
+     */
+    @Test
+    fun aCardChosenAgainKeepsItsKeyAndDropsWhatTheGrantShowed() {
+        val card = session(day = 100_000)
+        card.answer = { byteArrayOf(0x03, 0x01, 0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
+        assertTrue("the key stays: a load for the card held still signs", verifies(sign("load", ""), "load", ""))
+        // a SELECT the card refused leaves nothing of it
+        card.answer = { byteArrayOf(0x6a, 0x82.toByte()) }
+        ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
+        assertEquals("nothing of the card is kept", declined, sign("load", ""))
+    }
+
     @Test
     fun theDoorIsServedInP3AndAnswersAsTheContractSays() {
         assertTrue("cardOwnerApprove" in FoxyBridge.P3_ACTIONS)
@@ -549,12 +595,14 @@ class CardOwnerApproveTest {
         card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
         assertEquals(null to CardBridge.NOT_FOXYS, reply(ask("cardSend", mapOf("apdu" to "b010000000"))))
         assertEquals("no key read: nothing signed", declined, sign("reset", ""))
-        assertTrue("a load signs as it always has", verifies(sign("load", ""), "load", ""))
+        // and a load is signed only for a card that gave its key in this tap (iOS 64b732e3, M5)
+        assertEquals("no key read: no load signed", declined, sign("load", ""))
         card.answer = { byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) }
         ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
         card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
         ask("cardSend", mapOf("apdu" to "b010000000"))
         assertTrue(verifies(sign("reset", ""), "reset", ""))
+        assertTrue("the card held, its key given: a load signs", verifies(sign("load", ""), "load", ""))
     }
 
     /** Build 27: REFRESH signs unasked for the card held that said it has an owner, and for no other. */

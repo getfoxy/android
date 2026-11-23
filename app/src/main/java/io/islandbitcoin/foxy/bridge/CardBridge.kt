@@ -190,7 +190,11 @@ class CardBridge(
                 } else {
                     // chosen, or chosen again and refused, or a card whose software this phone does not read: what the
                     // card last said, so long as it is still the card in hand (no cardAgain since it was asked)
-                    if (choosing && link === current && tap == mine) selected = CardGate.chosen(answer)
+                    if (choosing && link === current && tap == mine) {
+                        selected = CardGate.chosen(answer)
+                        // chosen again: the card has dropped its owner's grant, and so does what this phone keeps of it (NFC-H1)
+                        gate.selected(selected)
+                    }
                     // what the card said of its key, its limits and its record, for what the owner key signs unasked
                     if (readable(current, mine)) gate.saw(apdu, answer)
                     resolve(id, CardGate.hex(answer), null)
@@ -320,11 +324,17 @@ class CardBridge(
 
     /** The page went: its session goes with it, with nothing told to a page that is not there. Main thread. */
     fun pageGone() {
-        val current = link ?: return
+        /* no card session left open for a page that is gone: its sheet is closed, no answer from its card reaches the next
+         * page (`tap`), what its card said goes, and the keeper's yeses given for it are not the next page's (iOS 64b732e3,
+         * red team 2026-11-22 M5) */
+        val current = link
         link = null
         unchoose()
-        gate.sessionEnded()
-        current.onProgress = null
-        current.end(null, null)
+        tap += 1
+        gate.pageGone()
+        if (current != null) {
+            current.onProgress = null
+            current.end(null, null)
+        }
     }
 }
