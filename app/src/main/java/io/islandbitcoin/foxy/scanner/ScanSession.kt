@@ -45,7 +45,8 @@ class ScanSession(private val clock: () -> Long, private val live: Boolean) {
         if (decoded.isEmpty()) return Next.Nothing
         val text = when (val step = animated.receive(decoded)) {
             AnimatedQRReader.Step.NotAnimated -> decoded
-            is AnimatedQRReader.Step.Done -> step.text
+            // the live pane reads on after a code: another animated one starts afresh, not the first one again (audit 2026-11-23)
+            is AnimatedQRReader.Step.Done -> step.text.also { if (live) animated.readOn() }
             is AnimatedQRReader.Step.Progress -> return Next.Progress(Math.floor(step.share * 100).toInt())
             AnimatedQRReader.Step.Rejected -> return Next.Rejected
         }

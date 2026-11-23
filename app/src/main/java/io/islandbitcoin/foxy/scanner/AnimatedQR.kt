@@ -58,6 +58,12 @@ class AnimatedQRReader {
         const val MAX_FRAGMENTS = 2_000
         const val MAX_FRAGMENT_BYTES = 10_000
 
+        /**
+         * The most fragment numbers the unresolved parts hold between them (audit 2026-11-23): a sender choosing
+         * sequence numbers whose parts each mix a thousand fragments filled the heap with sets of boxed numbers.
+         */
+        const val MAX_MIXED_INDEXES = 200_000
+
         /** "n-count", both positive; n wraps to 32 bits, as the encoder's does. */
         fun sequence(s: String): Pair<Long, Int>? {
             val bits = s.split("-")
@@ -106,7 +112,27 @@ class AnimatedQRReader {
     private val seen = HashSet<String>()
     private var finished: String? = null
 
+    /** The code last read whole ([readOn]): its frames say it again, and nothing else of it is gathered. */
+    private var done: Triple<Int, Long, String>? = null
+
     fun reset() {
+        done = null
+        clear()
+    }
+
+    /**
+     * A code was read whole and the camera reads on (the live pane): the next animated code is gathered afresh, while
+     * frames of the one just read go on saying it (audit 2026-11-23: `finished` stayed, and every `ur:` frame after it
+     * was the first code again).
+     */
+    fun readOn() {
+        val token = finished ?: return
+        val was = if (seqLength > 0) Triple(seqLength, checksum, token) else null
+        clear()
+        done = was
+    }
+
+    private fun clear() {
         seqLength = 0
         messageLength = 0
         checksum = 0
@@ -117,6 +143,9 @@ class AnimatedQRReader {
         seen.clear()
         finished = null
     }
+
+    /** The fragment numbers the unresolved parts hold between them (the tests). */
+    internal val mixedIndexes: Int get() = mixed.sumOf { it.indexes.size }
 
     /** The share of fragments in hand, 0 before the first frame. */
     val progress: Double
@@ -145,6 +174,13 @@ class AnimatedQRReader {
         val payload = Bytewords.decodeMinimal(parts[2]) ?: return skip()
         val frame = MiniCBOR.fountainPart(payload) ?: return skip()
         if (frame.seqNum != seqNum || frame.seqLength != count) return skip()
+        done?.let { (length, sum, token) ->
+            // not kept among the frames seen: each time it is in front of the camera, it says the code it is part of
+            if (frame.seqLength == length && frame.checksum == sum) {
+                seen.remove(text)
+                return Step.Done(token)
+            }
+        }
 
         if (frame.seqLength < 1 || frame.seqLength > MAX_FRAGMENTS ||
             frame.messageLength < 1 || frame.messageLength > MAX_MESSAGE_BYTES ||
@@ -164,7 +200,7 @@ class AnimatedQRReader {
             frame.checksum != checksum || frame.fragment.size != fragmentLength
         ) {
             // another animated code in front of the camera: start on that one
-            reset()
+            clear()
             seen.add(text)
             seqLength = frame.seqLength
             messageLength = frame.messageLength
@@ -247,6 +283,11 @@ class AnimatedQRReader {
         // a stream of frames that never resolve cannot grow this without end
         val most = 4 * seqLength + 64
         if (left.size > most) left.subList(0, left.size - most).clear()
+        // and the fragment numbers they hold between them, the oldest let go first
+        var held = left.sumOf { it.indexes.size }
+        var drop = 0
+        while (held > MAX_MIXED_INDEXES && drop < left.size - 1) held -= left[drop++].indexes.size
+        if (drop > 0) left.subList(0, drop).clear()
         mixed = left
         return true
     }

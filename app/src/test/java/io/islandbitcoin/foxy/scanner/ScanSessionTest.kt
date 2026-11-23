@@ -43,6 +43,20 @@ class ScanSessionTest {
         assertTrue(s.read("ur:bytes/1-3/zzzz") is ScanSession.Next.Rejected)
     }
 
+    /** Audit 2026-11-23: after one animated code the live pane reads another, where every `ur:` frame was the first code again. */
+    @Test
+    fun theLivePaneReadsASecondAnimatedCode() {
+        val long = AnimatedQRReaderTest.cases.filter { it.seqLength > 5 }
+        var now = 0L
+        val s = ScanSession({ now }, live = true)
+        val first = long[0].frames.map { s.read(it) }.firstOrNull { it is ScanSession.Next.Hand }
+        assertEquals(ScanSession.Next.Hand(long[0].token), first)
+        assertEquals("the first one's frames still say it", ScanSession.Next.Nothing, s.read(long[0].frames.last()))
+        now += 1_000
+        val second = long[1].frames.map { s.read(it) }.firstOrNull { it is ScanSession.Next.Hand }
+        assertEquals(ScanSession.Next.Hand(long[1].token), second)
+    }
+
     @Test
     fun closeFocusZoomsOnlyWhereTheLensCannotFocusClose() {
         val half = Math.toRadians(35.0)

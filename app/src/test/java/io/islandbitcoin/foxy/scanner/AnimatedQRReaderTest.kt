@@ -154,6 +154,24 @@ class AnimatedQRReaderTest {
         assertEquals(long[1].token, read(long[1].frames, long[1].frames.indices.toList(), reader)?.first)
     }
 
+    /**
+     * Audit 2026-11-23: parts that never resolve, each mixing many fragments, are held to a total of fragment numbers, not
+     * only to a count of parts (sets of boxed numbers filled the heap).
+     */
+    @Test
+    fun partsThatNeverResolveAreHeldToATotalOfFragmentNumbers() {
+        val reader = AnimatedQRReader()
+        val seqLength = 2000
+        val fragment = ByteArray(50) { 1 }
+        var biggest = 0
+        for (n in 2_001L..12_000L) {
+            reader.receive(frame(n, seqLength, 99_990, 7, fragment))
+            biggest = maxOf(biggest, reader.mixedIndexes)
+        }
+        assertTrue("held: $biggest", biggest <= AnimatedQRReader.MAX_MIXED_INDEXES + seqLength)
+        assertTrue("and it was reached", biggest > AnimatedQRReader.MAX_MIXED_INDEXES / 2)
+    }
+
     @Test
     fun forgedFramesOverTheLimitsAreRefused() {
         val fragment = ByteArray(100) { 7 }
