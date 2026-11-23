@@ -43,7 +43,8 @@ function makeGate(now) {
     return Object.entries(figuresOf(v)).every(([f, n]) => {
       if (l[f] === n) return true;
       if (peg[f] === undefined) return false;
-      return peg[f] === 0 ? n === 0 : n * 2 >= peg[f] && n <= peg[f] * 2;
+      // a figure pegged at 0 (turned off) never passes this way: the card's own 0 already does (iOS 64b732e3, H3)
+      return peg[f] !== 0 && n * 2 >= peg[f] && n <= peg[f] * 2;
     });
   };
   const keepPeg = (key, figs, rate) => {
@@ -164,6 +165,17 @@ function makeGate(now) {
   };
   g.again = () => { g.trace.push({ step: 'again' }); g.seen = fresh(); };
   g.end = () => { g.trace.push({ step: 'end' }); g.open = false; g.seen = fresh(); dropSpent(); };
+  /* a SELECT answered (CardOwnerGate.selected, CardOwner.seenAfterSelect, iOS 51ad6121 NFC-H1): chosen again, the card dropped its
+   * owner's grant, and so do the grant and the limits it showed here (its key stays); refused, nothing of the card is kept */
+  g.selected = (chosen) => {
+    g.trace.push({ step: 'selected', chosen });
+    if (!chosen) { g.seen = fresh(); return; }
+    g.seen.granted = false; g.seen.limits = null;
+  };
+  /* the page is gone (CardOwnerGate.pageGone, iOS 64b732e3 M5): its session ends and its yeses go */
+  g.pageGone = () => { g.trace.push({ step: 'pageGone' }); g.end(); g.approvals = []; };
+  /* CardOwner.loadSigns (iOS 64b732e3, M5): a load is signed only for the card held, as it gave its key, in a session open now */
+  g.loadAllows = (m) => g.open && !!g.seen.key && g.seen.key === String(m.key).toLowerCase();
   g.saw = (apdu, answer) => {
     const c = bytes(apdu), a = bytes(answer);
     // a card of 2.3 answers its owner's grant 6200 (the grant given, nothing written); every other answer read here is 9000
@@ -199,8 +211,9 @@ function makeGate(now) {
     } else if (c[1] === 0x33) {
       // the holder's numbers at a first set-up, pegged at those sats (CardsPegs)
       const v = c.slice(5, 5 + c[4]);
-      // only in the tap that sets the card up (CardOwner.pegsAtSetUp)
-      if (g.seen.key && g.seen.unowned && !g.seen.setUpBefore && [4, 8, 12, 13, 17, 18].includes(v.length)) keepPeg(g.seen.key, figuresOf(v), rateOf(v) || 0);
+      // only in the tap that sets the card up, and never over a peg kept for the key (CardOwner.pegsAtSetUp, iOS 64b732e3, H3)
+      if (g.seen.key && g.seen.unowned && !g.seen.setUpBefore && !g.pegs.some((x) => x.card === g.seen.key)
+        && [4, 8, 12, 13, 17, 18].includes(v.length)) keepPeg(g.seen.key, figuresOf(v), rateOf(v) || 0);
     } else if (c[1] === 0x51 && c[2] === 0) {
       // only after this phone signed a reset for that key in the tap (CardOwner.dropsAtReset)
       if (g.seen.key && g.seen.resetSigned === g.seen.key) {

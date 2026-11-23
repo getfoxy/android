@@ -1462,3 +1462,21 @@ Not provable off a phone; run on a real device before a release:
    ("Tap the card again."); the first sheet is gone before the wait for the mint (no sheet stays up through the
    mint's answer), on a 2.3 card and on a 3.0 or 3.1 card where one is at hand.
 
+
+## The 69108290 pin (build 2.1)
+
+Not provable off a phone; run on a real device before a release:
+
+1. **Any trip away locks**: with a PIN set, go to Recents and straight back (under a second), and again after a few
+   seconds: each trip that put Foxy away (Tor parked or not) comes back to FOXY IS LOCKED (`_resumed(1)` at least). Note
+   how short a trip Android still reports as no stop at all (ProcessLifecycleOwner waits 700 ms): such a trip lets
+   nothing go and locks nothing.
+2. **Nothing native over the lock**: with a host dialog ("Allow Foxy to contact …?"), a card's question or the screen-lock
+   question's dialog up, put Foxy away and come back: the dialog is gone and was answered no; the scanner is gone
+   (cancelled) and its camera off.
+3. **A new website asks first**: pay a payment request whose post target is an https website Foxy has not contacted:
+   the host dialog comes up before anything is sent; Don't Allow says "You did not allow Foxy to contact …"; Allow pays.
+4. **TLS per circuit**: over Tor, two mints on two circuit labels; a debug build's network logs show no TLS session
+   resumed across labels, and requests on one label still resume.
+5. **A card chosen twice**: an owner's tap where the page chooses the applet again mid-tap (a lost card found again):
+   a top-up after it still signs for the card held; nothing about limits is signed unasked.

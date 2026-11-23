@@ -156,6 +156,8 @@ function approval(m) {
     const v = hexBytes(m.value);
     if (!v || !accepts(label, v)) return null;
     if (label === 'set-owner' && !isP256(v)) return null;
+    // a yes to a reset: the whole reset or one opening's let-go, never the 80 bytes a reset can carry (iOS 64b732e3, H4)
+    if (label === 'reset' && v.length > 1) return null;
     return { label, value: v };
   }
   if (label === 'set-card') {

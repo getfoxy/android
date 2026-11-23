@@ -1311,7 +1311,10 @@
             if (p && p.vpn && !p.everUp && !vpnWait) {
               vpnWait = setTimeout(function () {
                 vpnWait = null;
-                if (done || through(state())) return;
+                /* The tunnel went in the meantime: the screen would name a
+                 * VPN that is no longer there. Tor carries on connecting. */
+                var q = state();
+                if (done || through(q) || !(q && q.vpn)) return;
                 done = true;
                 clearTimeout(reveal);
                 show('vpn');
@@ -1699,10 +1702,18 @@
        * Without this, turning Orbot off while the screen was up did not clear
        * it: `isOrbot` correctly stopped being true, and the same screen simply
        * re-drew as the generic VPN one — telling somebody to turn off a VPN
-       * they had just turned off. */
+       * they had just turned off.
+       *
+       * The app's boot runs again, as it does when CANNOT CONNECT clears. The
+       * launch's check resolved false when this screen came up and its waiter
+       * is gone, so a bare connecting screen was never taken down: Tor came
+       * up and the phone stayed at SECURING YOUR CONNECTION, RETRY TOR and
+       * all, until it was force-quit. The boot asks the gate again, and that
+       * check puts the connecting screen up and takes it down. */
       if (screen === 'vpn' && p && !p.vpn && (!p.orbot || p.orbot === 'none') && !through(p)) {
         takeDown(true, 'the tunnel went away');
-        show('connecting');
+        if (typeof onRetry === 'function') onRetry();
+        else show('connecting');
         gateChanged();
         return;
       }

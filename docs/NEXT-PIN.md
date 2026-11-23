@@ -1,7 +1,52 @@
-# The build-2 re-pin (done) and what the next one needs
+# The build-2.1 re-pin (done) and what the next one needs
 
-Android is pinned to iOS **build 2**, main at c5754036 (`core/PIN`, 2026-11-22). The steps below were run on
-`catch-up-build2`; what each found:
+Android is pinned to iOS **build 2.1**, `b28/build2` at 69108290 (`core/PIN`, 2026-11-23; the repository named stays
+getfoxy/iOS). The steps were run on `catch-up-build21`, as the build-2 re-pin's below:
+
+1. `tools/sync-core.sh 691082903a9bee6b25d14a5ec2750633d5325be4 ~/Desktop/Foxy`, `tools/verify-core.sh`: 31 files, page
+   hash `a07399ee…7447ab08e`. `foxy-wallet.js`, `foxy-tor-gate.js` and `index.html` changed; no file added or removed.
+2. contract.json: 372 refs moved to 69108290 by git's line mapping (`git diff -U0`) from c5754036, each token checked on
+   its new line; none lost. No bridge action or push added or removed (the page asks exactly the contract's actions).
+   `httpsPost` gains "You did not allow Foxy to contact <host>." and `onionPost` "That is not a payment Foxy will send."
+   (NET-H2, below), with refs to DeliveryRules.swift. BRIDGE.md regenerated.
+3. Fixtures: `card-rate-vectors.json` (recorded again by iOS 64b732e3: limits turned off, a peg kept at a set-up, 13,295
+   cases and 24 saws), `flashcard-transcript-30.json` and `flashcard-transcript-31.json` (recorded again by iOS f0bfc7b2
+   from Island Bitcoin's 3.0 and 3.1 merged onto D228: GET_INFO P1 = 4 byte 55 is F7, the wait on every payment clear on
+   3.x) copied again; every other copied fixture the same bytes at 69108290. Not copied: `leftovers.json` and
+   `upgrade-rows.json` (the iOS upgrade's leftovers check, which Android does not have, below).
+4. `tools/money-vectors`, `tools/tap-vectors` and `tools/seed-order-vectors` run again: only their source line moved.
+5. Conformance: `lib/flashcard-card.js` refreshed from iOS's at 69108290 (D228's F7 03, 3.0's LOAD_PROOF 04 form, D212);
+   the fake host's owner-key rule (`lib/card-gate.js`, `lib/card-owner.js`, `lib/host.js`) and its `onionPost` hold the
+   red team's rules below, as iOS's tests/harness.js does.
+
+### Every native change from c5754036 to 69108290, and where Android stands
+
+From `git log c5754036..69108290 -- Foxy/` (the red team of 2026-11-22):
+
+| iOS commit | What | Android |
+|---|---|---|
+| 67acc35c | Route.clearPathProblem: the open connection checks a URL again as it would leave (a caller's check was made before a wait), never an .onion | **ported**: `Route.clearPathProblem`, checked in `Route.start` before `RouteHttp.clearCall`; ClearDns still refuses an onion behind it (`RouteClientTest`) |
+| 7747850a | Tor's per-request sessions ephemeral, no credential store: no TLS session cache shared across circuits, no lasting HSTS list | **ported**: each circuit label's OkHttp client has its own TLS context, so its session cache is that label's alone (`RouteHttp.Circuit.tls`); OkHttp keeps no HSTS list and no credentials, and Android had no cookies or cache already |
+| 64b732e3 | Red team H3, H4, M5: a peg of 0 never re-pegs (`repegged`); a SET_LIMIT_PIN 9000 never replaces a kept peg (`pegsAtSetUp(seen:pegs:)`); no yes to an 80-byte reset, the dialog names an opening only for one byte; a load signed only for the card held in an open session (`loadSigns`); a gone page ends its card session | **ported**: `CardOwner.repegged`, `pegsAtSetUp(seen, pegs)`, `approval`, `question`, `loadSigns`; `CardOwnerGate.loadSigns`, `pageGone`; `SeedBridge.cardOwnerSign` (a load asks the gate, on the main thread); `CardBridge.pageGone` (the session ends whether or not a sheet is up, `tap` moves on, the yeses go). `CardOwnerRedTeamTest`, `CardOwnerApproveTest`, `CardRateVectorsTest` |
+| 51ad6121 | NFC-H1: a card chosen again drops what the phone kept of its grant and limits, its key stays; a refused SELECT leaves nothing (`CardOwner.seenAfterSelect`) | **ported**: `CardOwner.seenAfterSelect`, `CardOwnerGate.selected`, called from `CardBridge.send` on every SELECT answered for the card in hand (`CardOwnerRedTeamTest`, `CardOwnerApproveTest`) |
+| ecc4d0c3 | NET-H2: `httpsPost` to a website Foxy has not contacted asks first (HostApprovals); `onionPost` one payment's shape (1 to 500 proofs with id, secret, C) and size; `nostrSend` the page's own largest (DeliveryRules.swift); the host dialog's words name "a request that names a website" | **ported**: `bridge/DeliveryRules.kt`; `NetBridge.httpsPost` asks through `HostApprovals` before posting and checks Tor again after the dialog; `DeliveryBridge.onionPost`, `nostrSend`; `HostApprovals.message` (`DeliveryRulesTest`, `HttpsPostTest`, `DeliveryBridgeTest`) |
+| a7cf8426 | LOCK-H2, QR-H1, LOCK-H3: going to the background closes what is over the page (alerts answered no, the scanner cancelled, the share sheet and the export sheet closed with its file deleted, the live camera stopped); `PromptQueue.cancelAll` | **ported in part**: `PromptQueue.cancelAll`, run from `WebHost.letGo` as Foxy is put away (`PromptQueueTest`). Already so on Android: the scanner (`ScannerActivity.onStop` answers cancelled and lets the camera go), the live camera and the paste button (`PlatformBridge.letGo`, `MainActivity.onStop`), the seed screens. **Not ported**: the share and export sheets. On Android they are other apps' screens (the chooser, the system's save screen), and Foxy is put away the moment one opens, so going away cannot be told from opening one; the export holds no file of Foxy's (the text is written only into the document the person makes). See "Decisions for the keeper" in the 2.1 report |
+| 9c913786, 47cc2b16 | LOCK-C1: the time away counted on a clock that runs in sleep and that setting the date cannot move; any real trip to the background told as one second at least, so the page locks (the grace under a second dropped); the return cover waits for the lock | **ported**: Android already counted on `SystemClock.elapsedRealtime()` (counts sleep, not settable; no wall clock to go backwards). `PutAway.pageAway` makes any put-away at least one second, and a screen-lock confirmation answered no too (`PutAwayLeavingTest`). Android has no return cover. A trip shorter than ProcessLifecycleOwner's 700 ms stop delay is no put-away at all on Android (nothing is let go, Tor is not parked), so the page is told nothing; device test |
+| b492ee6c, 7d9ab7d2, 24873d72, 053971a5, 41c8bdc2, 05dc4906, 972caf2d, c8d1a210, ae2483f6, 25d0263a | the upgrade launch's money rules (WebStore.alwaysMoney, `byEntry`, `offList`, `quoteMayBeMoney`'s `tillLocked`, Leftovers.carried and its versioned second carry round for card rows, `foxy.till.sales`, quarantine and the Ecash ID's rows; StoreLaunch's `carriedOwed`, StoreStages' check) | **nothing to match**: Android brings the WebView's old store into the native file whole at the first launch and never stops on leftovers or asks a mint about them (the keeper, 2026-11-12; docs/ANDROID-MAPPING.md "Storage"), so every row these carry (card rows, quarantine, sale notes, the Ecash ID's) is in Android's file already, and none of these keys can stop its launch (`OldStore.isMoney` is the piles, the log, words and the on-chain records) |
+| 19b17e9d | comments only (FieldLog, Print, BetaReports, BetaReportsApp): the connection diary file, beta reports' gate by receipt | nothing to port; Android's FieldLog keeps its own diary (`FieldLog.saveForNextRun`), and beta reports stay off (`betaReports` the contract's stub) |
+
+The page's own changes (101 commits: the till, units, split bills, the card screens, the lock's inert content and the scan
+screen's camera off while FOXY IS LOCKED is up) ask no new bridge action; iOS's own suites run them.
+
+Needs a device (no emulator image, no Android phone here): a trip to the Recents screen and back under a second and
+over it (the page locks for each that is a put-away); a host dialog, a seed or card question up when Foxy is put away
+(answered no, gone on the way back); a first `httpsPost` to a new website (the dialog, Allow and Don't Allow); the
+per-circuit TLS against real mints over Tor (resumption within a label, none across labels); a card chosen twice in one
+tap and a top-up after it.
+
+## The build-2 re-pin (2026-11-22, kept)
+
+Android was pinned to iOS **build 2**, main at c5754036. The steps below were run on `catch-up-build2`; what each found:
 
 1. `tools/sync-core.sh c5754036… ~/Desktop/Foxy`, `tools/verify-core.sh`: 31 files (two new card pictures), page hash
    `1361d8c5…677364ea`.

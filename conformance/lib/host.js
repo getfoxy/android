@@ -155,6 +155,16 @@ function replyProblems(entry, text, error) {
   }
 }
 
+/* A payment as one Foxy's onion inbox takes it (DeliveryRules.onionPaymentProblem): a JSON object whose `proofs` is 1 to 500
+ * proofs, each with a string id, secret and C. */
+function onionPayment(text) {
+  let o;
+  try { o = JSON.parse(text); } catch (e) { return false; }
+  const proofs = o && !Array.isArray(o) && typeof o === 'object' ? o.proofs : null;
+  return Array.isArray(proofs) && proofs.length >= 1 && proofs.length <= 500
+    && proofs.every((p) => p && typeof p === 'object' && !Array.isArray(p) && typeof p.id === 'string' && typeof p.secret === 'string' && typeof p.C === 'string');
+}
+
 /**
  * makeHost(o)
  *   o.seed      true: a seed is saved (default); false: a fresh install
@@ -484,7 +494,9 @@ function makeHost(o) {
     onionPost: (m) => {
       if (state.tor !== 'up') return NO('Foxy is not connected to Tor.');
       if (!/^http:\/\/[a-z2-7]{55}d\.onion(\/[!-~]*)?$/.test(String(m.url))) return NO('That is not an onion address.');
-      if (!m.body) return NO('That payment is too large to send.');
+      if (!m.body || Buffer.byteLength(String(m.body), 'utf8') > 256 * 1024) return NO('That payment is too large to send.');
+      // one payment and nothing else, as the receiver reads one (DeliveryRules.onionPaymentProblem, iOS ecc4d0c3, NET-H2)
+      if (!onionPayment(String(m.body))) return NO('That is not a payment Foxy will send.');
       if (!opts.onionPeer) return NO('Their phone could not be reached over Tor.');
       return opts.onionPeer.deliver(m.url, m.body).then((text) => [text, null]);
     },
@@ -603,7 +615,11 @@ function makeHost(o) {
     cardOwnerSign: (m) => {
       const r = CardOwner.signRequest(m);
       if (!r) return NO('bad request');
-      if (r.label === 'load') return CardOwner.ownerSign(m, state.seed ? OWNER_SEED : null);
+      // a load only for the card held, in a session open now (CardOwner.loadSigns, iOS 64b732e3, M5)
+      if (r.label === 'load') {
+        if (!host.cardGate.loadAllows(m)) return NO('Nothing was changed on the card.');
+        return CardOwner.ownerSign(m, state.seed ? OWNER_SEED : null);
+      }
       if (r.label === 'set-owner' && !CardOwner.isP256(r.value)) return NO('bad request');
       if (!host.cardGate.allows(m)) return NO('Nothing was changed on the card.');
       if (r.label === 'set-card') {

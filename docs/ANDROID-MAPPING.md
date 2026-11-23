@@ -335,6 +335,18 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
 | 09536b0b: `NFCCardLink.sessionOpen` is the link whose sheet is up (the app-switcher cover) | none | nothing to port: Android has no app-switcher cover tied to the card sheet (`FLAG_SECURE` on the window) |
 | the card software 3.1 recording (`tests/fixtures/flashcard-transcript-31.json`) | `CardGate30ReplayTest` | its SELECT answer 03 01 chosen, every command one of the 36 but the card repository's own test commands, every GET_INFO one of the owner key's lengths |
 
+## iOS build 2.1 (b28/build2 69108290): the pin, and the red team of 2026-11-22
+
+| iOS (branch, commit) | Android | State |
+|---|---|---|
+| the page at 69108290 (the till, units, split bills, card screens, the lock's inert content) | `core/web` at 69108290 | carried; no action or push added or removed |
+| `DeliveryRules.swift` (ecc4d0c3, NET-H2): `httpsPost` asks HostApprovals first; `onionPost` one payment's shape; `nostrSend` the page's largest | `bridge/DeliveryRules.kt`; `NetBridge.httpsPost` (`postPayment` after the dialog, Tor checked again); `DeliveryBridge.onionPost`, `nostrSend` | ported |
+| `CardOwner.seenAfterSelect`, `pegsAtSetUp(seen:pegs:)`, `loadSigns`, `repegged` (no peg of 0), reset's yes and question (51ad6121, 64b732e3) | `keychain/CardOwner.kt`; `CardOwnerGate.selected`, `loadSigns`, `pageGone`; `CardBridge.send`, `pageGone`; `SeedBridge.cardOwnerSign` | ported |
+| `FoxyBridge.closeForBackground`, `PromptQueue.cancelAll`, `QRScannerViewController.cancelForBackground` (a7cf8426) | `PromptQueue.cancelAll` from `WebHost.letGo`; `ScannerActivity.onStop`; `PlatformBridge.letGo` | ported, but for the share and export sheets, which are other apps' screens on Android (NEXT-PIN.md) |
+| `TorReturn.secondsAway`, `pageAway`, `coverOffAtOnce` (9c913786, 47cc2b16, LOCK-C1) | `PutAway.pageAway`, `SystemClock.elapsedRealtime()` | ported; no return cover on Android |
+| `Route.clearPathProblem` (67acc35c); Tor's sessions ephemeral (7747850a) | `Route.clearPathProblem` in `Route.start`; a TLS context per circuit label (`RouteHttp.Circuit.tls`) | ported |
+| WebStore `byEntry`/`offList`, Leftovers' versioned carry, StoreLaunch `carriedOwed` (b492ee6c to 25d0263a) | none | nothing to match: Android brings the old store in whole ("Storage" above) |
+
 ## Decisions still open for the architect
 
 1. **Per-job Tor circuits from OkHttp.** iOS passes the circuit label as the

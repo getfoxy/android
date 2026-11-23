@@ -788,7 +788,12 @@ test('the onion doors (ENG-672): the fake host answers as DeliveryBridge does, a
   // a post: Tor only, a v3 onion only, a body
   assert.deepEqual(h.answerers.onionPost({ url: 'http://mint.example.com/', body: '{}' }), [null, 'That is not an onion address.']);
   assert.deepEqual(h.answerers.onionPost({ url: onion, body: '' }), [null, 'That payment is too large to send.']);
-  assert.deepEqual(h.answerers.onionPost({ url: onion, body: '{}' }), [null, 'Their phone could not be reached over Tor.'], 'no peer');
+  // one payment and nothing else (DeliveryRules.onionPaymentProblem, iOS ecc4d0c3, NET-H2)
+  const payment = JSON.stringify({ proofs: [{ id: '00ad268c4d1f5826', amount: 1, secret: 's', C: '02bb' }] });
+  for (const bad of ['{}', '{"proofs":[]}', '[1]', 'x', '{"seed":"abandon about"}']) {
+    assert.deepEqual(h.answerers.onionPost({ url: onion, body: bad }), [null, 'That is not a payment Foxy will send.'], bad);
+  }
+  assert.deepEqual(h.answerers.onionPost({ url: onion, body: payment }), [null, 'Their phone could not be reached over Tor.'], 'no peer');
   const off = makeHost({ phase: 'P3', tor: 'connecting' });
   assert.deepEqual(off.answerers.inboxOpen(), [null, 'No onion address: Tor is not ready.']);
   assert.deepEqual(off.answerers.onionPost({ url: onion, body: '{}' }), [null, 'Foxy is not connected to Tor.']);

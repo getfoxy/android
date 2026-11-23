@@ -36,6 +36,8 @@
  *                                                // paid (the paid list: a card refused it takes no piece) and cert
  *     makeCard({ window, teachNoEntry: false })     // an older 2.3 file: a keyset in no entry of its table is not taught before a piece (6A88)
  *     makeCard({ window, floorBits: 0x207fffff })   // the least work a block header must show: the real floor unless a test mines its own
+ *     makeCard({ window, version: '3.0', curveByAgreement: false })   // a 3.0 chip whose key agreement did not hold to the curve at its
+ *                                                // set-up: LOAD_PROOF's 04 form (P2 bit 3, D212) is 6B00
  *     const answer = await card.send('b001000000');
  *     card.tap();                                // the card leaves and comes back: a new time in the field
  *     card.leaveAfter(2);                        // it leaves the field two commands from now
@@ -56,7 +58,7 @@
  */
 const crypto = require('crypto');
 /* Android's conformance suite: this file is getfoxy/iOS tests/flashcard-card.js at the commit in core/PIN
- * (c5754036, build 2: the Cashu Card of 2.3, and of 3.0 and 3.1 where a flow asks, `version` or FOXY_CARD_VERSION), byte for
+ * (69108290, build 2.1: the Cashu Card of 2.3, and of 3.0 and 3.1 where a flow asks, `version` or FOXY_CARD_VERSION), byte for
  * byte but for this one change: p256Verify, which iOS takes from its tests/harness.js, is that function copied here
  * (harness.js:1416-1423), so the model needs nothing else of iOS's harness. lib/card-host.js puts it behind the fake host's
  * card session, which carries the page's commands to it through the gate Android has (flashcard/CardGate.kt). The model
@@ -265,6 +267,8 @@ function makeCard(opts) {
      * time the terminal told */
     tapOpen: false, tapPaid: false, paidThenReset: false, tapArmed: false, tapClaimed: false, tapRead: false, told: 0,
     opener: false, tapSetup: false,
+    // 3.0 (D212): LOAD_PROOF's 04 form is taken (set at SET_CARD, false before the first)
+    curveByAgreement: false,
   };
   let leaveIn = -1, gone = false;
   let leaveAt = null;        // { ins, nth }: gone when the nth command of that instruction arrives
@@ -753,11 +757,12 @@ function makeCard(opts) {
 
   /* ---- one piece onto the card (the applet's `loadOne`): its place, or the word it is refused with, nothing written --------- */
   // `unit` is the piece's unit code, or -1 for the card's own change (which enters nothing in the table and is held to no limit)
-  const loadOne = (piece, proof, unit) => {
+  // (3.0, D212: `whole`, the piece's C as it came in the 04 form, held to the curve whole in place of the test of a compressed x)
+  const loadOne = (piece, proof, unit, whole) => {
     const at = emptySlot();
     if (at < 0 || !s.paid) return '6a84';
     if (piece.readUInt32BE(77) !== 0 && s.record.refund.slice(0, 2) === '00') return '6a8e';
-    if (!isCompressed(piece.subarray(44, 77))) return '6a80';
+    if (whole ? !isFull(whole) : !isCompressed(piece.subarray(44, 77))) return '6a80';
     if (piece.readUInt32BE(8) === 0 || (proof && proof.every((v) => v === 0))) return '6a80';
     // the table: a keyset entered as the other unit 6A9B; a new keyset the tap may not enter 6A9D; no room 6A9C
     let entry = -1, state = 0;
@@ -858,8 +863,8 @@ function makeCard(opts) {
               + byte(s.book && told ? s.book.last : 0);
           }
           // P1 = 4: when the no-PIN window that runs began, the profiles (the certificate and keys per load), the loads left today
-          // 3.0: byte 55 is 7F on a card whose record is set and that was refused its paid list (D210)
-          if (p1 === 4) out += u32(told && s.noPinSpent !== 0 ? s.noPinStart : 0) + ((V30 && s.record.set && !s.paid) ? '7f03' : 'ff03') + u16(told ? loadsLeft() : 0);
+          // 3.0: byte 55 bit 3 is clear (D228: no wait on every payment), F7, and 77 on a card whose record is set and that was refused its paid list (D210)
+          if (p1 === 4) out += u32(told && s.noPinSpent !== 0 ? s.noPinStart : 0) + (V30 ? (s.record.set && !s.paid ? '7703' : 'f703') : 'ff03') + u16(told ? loadsLeft() : 0);
         }
         return out + '9000';
       }
@@ -1310,12 +1315,25 @@ function makeCard(opts) {
         if (authority) return authority;
         if (!holderRecord()) return '6a8c';
         if (emptySlot() < 0) return '6a84';
-        if ((p2 & 0xfc) !== 0) return '6b00';
+        // (3.0: P2 bit 3 too, D212's 04 form)
+        if ((p2 & (V30 ? 0xf4 : 0xfc)) !== 0) return '6b00';
         if ((p2 & 2) === 0) return '6a86';
+        /* 3.0 (D212): P2 bit 3, one piece a command with its C whole (04 || x || y: 113 bytes, 209 with the mint's proof); 6B00 before the
+         * data is read on a chip whose key agreement did not hold to the curve at its set-up (`curveByAgreement`). The piece is stored as
+         * the 33-byte form's: C 02 or 03 by y's low bit, then x. */
+        const full = V30 && (p2 & 8) !== 0;
+        if (full && !s.curveByAgreement) return '6b00';
         const withProof = p1 === 1;
         const shift = p2 & 1;
-        const body = data.subarray(shift);
-        const len = data.length - shift;
+        let body = data.subarray(shift);
+        let whole = null;
+        if (full) {
+          if (body.length !== (withProof ? 209 : 113)) return '6700';
+          whole = Buffer.from(body.subarray(44, 109));
+          const C = Buffer.concat([Buffer.from([0x02 | (whole[64] & 1)]), whole.subarray(1, 33)]);
+          body = Buffer.concat([body.subarray(0, 44), C, body.subarray(109)]);
+        }
+        const len = body.length;
         if (withProof ? len !== 177 : (len < 81 || len > 243 || len % 81 !== 0)) return '6700';
         let unit = s.record.unit;
         if (shift) {
@@ -1327,7 +1345,7 @@ function makeCard(opts) {
         let stored = '';
         const amounts = [];
         for (let k = 0; k * 81 < body.length && !(withProof && k > 0); k++) {
-          const got = loadOne(body.subarray(k * 81, k * 81 + 81), withProof ? body.subarray(81) : null, unit);
+          const got = loadOne(body.subarray(k * 81, k * 81 + 81), withProof ? body.subarray(81) : null, unit, whole);
           if (typeof got === 'string') { if (k === 0) return got; break; }
           stored += byte(got);
           amounts.push(body.readUInt32BE(k * 81 + 8));
@@ -1397,6 +1415,8 @@ function makeCard(opts) {
         // a new record keeps the clock and the hardest difficulty taken (D203)
         // 3.0: the claim of this first set-up is then one asking (D221)
         if (V30 && !s.owner && s.pinState !== 0) s.tapSetup = true;
+        // 3.0 (D212): and whether the chip's key agreement holds a point to the curve, tested last (`curveByAgreement: false`, a chip whose does not)
+        if (V30) s.curveByAgreement = o.curveByAgreement !== false;
         return '9000';
       }
       case 0x33: {
@@ -1970,7 +1990,7 @@ function makeCard(opts) {
     leaveAfter(n) { leaveIn = n; },
     /* Another card with this one's keys and everything on it as it is now: what a copied card would be. */
     copy() {
-      const twin = makeCard({ legacy: o.legacy, teachNoEntry: o.teachNoEntry, version: V31 ? '3.1' : V30 ? '3.0' : '2.3', answerVersion: o.answerVersion, window: o.window, key: priv, pinKey: pinPriv, c: s.c, install: s.install, floorBits: FLOOR_BITS, room });
+      const twin = makeCard({ legacy: o.legacy, teachNoEntry: o.teachNoEntry, version: V31 ? '3.1' : V30 ? '3.0' : '2.3', answerVersion: o.answerVersion, curveByAgreement: o.curveByAgreement, window: o.window, key: priv, pinKey: pinPriv, c: s.c, install: s.install, floorBits: FLOOR_BITS, room });
       Object.assign(twin.state, JSON.parse(JSON.stringify(s)), JSON.parse(JSON.stringify(tapState)));
       return twin;
     },

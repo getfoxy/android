@@ -7,10 +7,11 @@ import org.junit.Test
 
 /**
  * iOS's shared rate vectors (tests/fixtures/card-rate-vectors.json, iOS f54e2b2a,
- * b19/rate10; the page's model recorded them, NUT13Tests replays them): for every
+ * b19/rate10, recorded again for build 2.1 at 69108290 with the limits turned off
+ * and a peg kept at a set-up; the page's model recorded them, NUT13Tests replays them): for every
  * case, how the owner key signs a set-limit (a lift, unasked, a put-back, a yes,
  * or not at all); for six, whether a card's rate at an owner's read is taken as
- * agreed with the pegs this full; for twelve, what a SET_LIMIT_PIN and a
+ * agreed with the pegs this full; for twenty-four, what a SET_LIMIT_PIN and a
  * RESET_CARD answered 9000 may do; and seven yeses the phone refuses to ask.
  * Android's [CardOwner.way], [CardOwner.seedsAgreed], [CardOwner.pegsAtSetUp],
  * [CardOwner.dropsAtReset] and [CardOwner.approval] agree with every one.
@@ -91,7 +92,7 @@ class CardRateVectorsTest {
         val lifts = lifts()
         val pegs = pegs()
         val cases = all["cases"] as List<*>
-        assertEquals(11615, cases.size)
+        assertEquals(13295, cases.size)
         val off = mutableListOf<String>()
         val ways = mutableMapOf<String, Int>()
         for ((i, c) in cases.withIndex()) {
@@ -138,7 +139,7 @@ class CardRateVectorsTest {
         val other = byteArrayOf(0x03) + ByteArray(32) { 0x22 }
         val off = mutableListOf<String>()
         val saws = all["saws"] as List<*>
-        assertEquals(12, saws.size)
+        assertEquals(24, saws.size)
         for (s in saws) {
             s as List<*>
             val seen = CardOwner.Seen(key = key, unowned = s[0] as Boolean, setUpBefore = s[1] as Boolean)
@@ -147,7 +148,9 @@ class CardRateVectorsTest {
                 2 -> other
                 else -> null
             }
-            val pegs = CardOwner.pegsAtSetUp(seen)
+            // a sixth field (iOS 64b732e3, H3): a peg is kept for this card already, which a SET_LIMIT_PIN answered 9000 never replaces
+            val kept = if (s.size > 5 && s[5] == true) listOf(CardOwner.Peg(key).withRate(555)) else emptyList()
+            val pegs = CardOwner.pegsAtSetUp(seen, kept)
             val drops = CardOwner.dropsAtReset(seen, key)
             if (pegs != s[3] || drops != s[4]) off.add("$s: phone pegs $pegs, drops $drops")
         }

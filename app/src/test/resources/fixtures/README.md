@@ -12,11 +12,11 @@ the commit in `core/PIN` (and at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806` and
 | `card-owner-vectors.json` (sha256 `597b0256…0034923cb22`, copied at `ca41d6c9d25e306dc553a4861b3e0c4d5cd17fc8`) | a Cashu Card's owner key for three seeds and cards (scalar, public key, under "CashuCard/owner"), a signature by it for each of the seven labels, and the reduction mod P-256's n at its edges, all worked out with Node's own crypto | `tools/gen-card-owner-vectors.js` |
 | `animated-qr.json` (sha256 `2e281d15…fe752c9`) | animated QR frames (UR `ur:bytes`, fountain-coded) for six tokens, the fragments 289 mixed frames hold, and two CRC-32s, all made by `@gandlaf21/bc-ur` 1.1.12, the library cashu.me draws its animated codes with | `tests/fixtures/animated-qr-generate.js` |
 | `card-gate-flows.json` (sha256 `d5aaad7f…514c1844`, copied at `c5754036bc483bb23bf737cb0e74062ae6a1aca0`, build 2, recorded again with card software 3.1's waits and the pickup order, iOS ccce61fc) | the page's own card taps (a Cashu Card of 2.3 since Build 27), step by step: every yes the page asked for (`cardOwnerApprove`), every card session, the card's answers the owner key's rule reads (its key, its limits, its record, the owner's grant) and every owner's signature asked, with whether iOS's rule signs it; thirteen flows (WITHDRAW, RENEW, SWAP, RESET, TRANSFER and the rest, and ATTACKS) | the node suites run with `FOXY_GATE_RECORD` (`tests/flashcard-gate.js`), the rule's model in `tests/harness.js` (`cardGate`) held to the Swift by `FoxyTests/CardGateReplayTests.swift` |
-| `card-rate-vectors.json` (sha256 `d087fdbe…bfea3`, copied at `f54e2b2a23b5cc3dfa1897f05ae2320049a5565b`, branch b19/rate10) | the card rate rule's cases ("10% everywhere", 2026-11-19, 10% of the price either way): 11,615 set-limits under every mix of what the card said, the yeses, a lift kept, the pegs and the rate agreed, with how the owner key signs each (a lift, unasked, a put-back, a yes, or not at all); six cases of whether a card's own rate is taken as agreed with the pegs this full; twelve of what a SET_LIMIT_PIN and a RESET_CARD answered 9000 may do; and seven yeses refused | `node tests/flashcard-rate-ten.js --record`, from the page's model; replayed by `NUT13Tests` on iOS and `CardRateVectorsTest` here |
+| `card-rate-vectors.json` (sha256 `262af8de…1b81e3597ec`, copied again at `691082903a9bee6b25d14a5ec2750633d5325be4`, build 2.1, recorded again by iOS 64b732e3 with the limits turned off and a peg kept at a set-up; first copied at f54e2b2a, b19/rate10) | the card rate rule's cases ("10% everywhere", 2026-11-19, 10% of the price either way): 13,295 set-limits under every mix of what the card said, the yeses, a lift kept, the pegs and the rate agreed, with how the owner key signs each (a lift, unasked, a put-back, a yes, or not at all); six cases of whether a card's own rate is taken as agreed with the pegs this full; twenty-four of what a SET_LIMIT_PIN and a RESET_CARD answered 9000 may do (half with a peg already kept for the card); and seven yeses refused | `node tests/flashcard-rate-ten.js --record`, from the page's model; replayed by `NUT13Tests` on iOS and `CardRateVectorsTest` here |
 | `nip44.vectors.json` (sha256 `269ed0f6…3ce25040`, copied at `8df0bb19992cceda44d04e947bce211e1415975e`) | the NIP-44 reference vectors (paulmillr/nip44 `nip44.vectors.json`, the file and hash NIP-44 itself names): conversation keys, message keys, padding, encrypt/decrypt and the long messages, valid and invalid | paulmillr/nip44's own file, unchanged (its sha256 is the one NIP-44 names) |
 
 `cashu-id-vectors.json` (sha256 `2046537e…43c8fde7`) is copied unchanged from iOS's `tests/fixtures/` at the commit in
-`core/PIN` (c5754036; only its "about" changed since the Ecash ID build's copy): NUT-28's own vectors (cashubtc/nuts tests/28-tests.md) and
+`core/PIN` (69108290, the same bytes as at c5754036; only its "about" changed since the Ecash ID build's copy): NUT-28's own vectors (cashubtc/nuts tests/28-tests.md) and
 Foxy's, worked out by the iOS harness's BigInt arithmetic, which shares no code
 with libsecp256k1: the ID, delivery, paying and recovery keys of one phrase,
 several IDs' keys and strings, a one-time key both ways, the payer's tag, a
@@ -77,7 +77,7 @@ still what the iOS code writes.
 `money-vectors.json`, written by `tools/money-vectors/generate.sh` from
 getfoxy/iOS's own `Foxy/Keychain/CounterRules.swift`, the `RestoreWindow` enum of
 `SeedCandidates.swift` and NUT13.swift's `keysetVersion` and `derivationIndex`
-at the commit in `core/PIN` (c5754036, build 2: none of the three changed since 2dd2b216, b19/money's rules and the tie rule
+at the commit in `core/PIN` (69108290, build 2.1: none of the three changed since 2dd2b216, b19/money's rules and the tie rule
 iOS took from Android in 46263506), unchanged, compiled with a driver of
 Android's (`tools/money-vectors/Vectors.swift`) over one fixed pseudorandom
 stream: 301 cases of the page's counters merged by slot and capped
@@ -133,15 +133,17 @@ for byte: a fingerprint holds a file's time, so generate.sh is run again at a re
 
 Three from the iOS tree at `b84eb1307ded974f80df1b5df69cc43dc145a98a` (main, card software 3.0), copied unchanged ahead of
 the build-2 re-pin (the first two the same bytes at c5754036, the third copied again there), and held by
-`CardGate30ReplayTest`: `flashcard-transcript-30.json` (sha256 `786bdca3…725965360`), the 3.0 applet's own recording
-(the card repository's merge-3.0 bbd283c `spec/vectors/transcript.json`); `cashucard-vectors-30.json` (sha256
+`CardGate30ReplayTest`: `flashcard-transcript-30.json` (sha256 `7862a7bd…065560aebb1aa`, copied again at build 2.1's pin 69108290,
+where iOS f0bfc7b2 recorded it from Island Bitcoin's 3.0, chip-3.0-ib with D228: byte 55 of GET_INFO P1 = 4 is F7, the wait on
+every payment clear), the 3.0 applet's own recording (first the card repository's merge-3.0 bbd283c `spec/vectors/transcript.json`); `cashucard-vectors-30.json` (sha256
 `14d5e344…2a58dd66`), the card libraries' 832 shared vectors for 3.0 (the exchanges a receiver sends or reads, and the
 rotating tag's three addresses); and `flashcard-counts-23.json` (sha256 `eaec3471…97ffc1a3`, copied again at the build-2 pin c5754036, after the card's
 own work at set-up and the PIN first for SEND > FOXY CARD), what the page says to a
 2.3 card in its common flows, command by command (iOS `tests/flashcard-counts.js`).
 
-`flashcard-transcript-31.json` (sha256 `30d48570…85c6d550`) is copied unchanged from iOS's `tests/fixtures/` at the commit
-in `core/PIN` (c5754036): the 3.1 applet's own recording (the card repository's wait-per-second branch
+`flashcard-transcript-31.json` (sha256 `dc2c139f…a0a7dd78f60f6b`) is copied unchanged from iOS's `tests/fixtures/` at the commit
+in `core/PIN` (69108290, build 2.1; recorded again by iOS f0bfc7b2 from card-3.1-on-ib, 3.1 merged onto D228, GET_INFO's byte 55
+F7): the 3.1 applet's own recording (first the card repository's wait-per-second branch
 `spec/vectors/transcript.json`, 855 exchanges), which `CardGate30ReplayTest` replays as it does 3.0's: the answer 03 01
 chosen, every command one the gate carries but the card repository's own test commands, every GET_INFO one of the
 lengths the owner key's rule reads.

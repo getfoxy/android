@@ -148,7 +148,7 @@ function cardAnswers(host) {
     return Promise.resolve(s.card.send(b.toString('hex'))).then((answer) => {
       const a = String(answer).toLowerCase();
       if (session === s) timeOf(b.toString('hex'), a);
-      if (choosing && session === s) s.selected = chosen(a);
+      if (choosing && session === s) { s.selected = chosen(a); gate().selected(s.selected); }
       if (session === s) gate().saw(b.toString('hex'), a);
       return [a, null];
     }, () => {

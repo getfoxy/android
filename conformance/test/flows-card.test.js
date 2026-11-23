@@ -29,8 +29,12 @@ test('P3 (ENG-666): a card\'s owner key and its proofs are answered as the page\
     const pub = JSON.parse(await askAsPage(s, 'cardOwnerKey', { key: c.cardKey })).pub;
     assert.match(pub, /^04[0-9a-f]{128}$/);
     assert.equal(pub, c.pub, 'the iPhone\'s owner key for the same words and card');
-    // cardProof: { key, label, nonce, value } → { sig }, which the page takes as 8 to 72 bytes of hex; a top-up signs unasked
-    const sig = JSON.parse(await askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'load', nonce, value: '' })).sig;
+    // cardProof: { key, label, nonce, value } → { sig }. A top-up signs with no yes, but since build 2.1 (iOS 64b732e3, red team
+    // M5) only for the card held in a session open now: with no card in the field it is refused (the ENG-667 flows below sign
+    // their loads through a session, and the owner key's signature is checked against the same words in lib/card-owner.js)
+    await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'load', nonce, value: '' }), /^Error: Nothing was changed on the card\.$/, 'a load with no card session');
+    const [signed] = CardOwner.ownerSign({ key: c.cardKey, label: 'load', nonce, value: '' }, CardOwner.seedOf(c.mnemonic));
+    const sig = JSON.parse(signed).sig;
     assert.match(sig, /^(?:[0-9a-f]{2}){8,72}$/);
     assert.ok(CardOwner.verify(pub, CardOwner.message('load', Buffer.from(nonce, 'hex'), Buffer.alloc(0)), sig), 'load verifies against the owner key');
     // Build 26 (and Android since stage 3 of the catch-up): every other label signs only against the keeper's yes, in a card
