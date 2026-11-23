@@ -96,18 +96,51 @@ class SqliteDisk private constructor(private val db: SQLiteDatabase) : StoreDisk
 
     override fun quickCheck(): List<String> = wrap { db.rawQuery("PRAGMA quick_check", null).each { it.getString(0) ?: "" } }
 
+    /**
+     * Every row, a value over [ChunkedValue.INLINE] bytes read after in pieces (AND-C1): one row that does not fit
+     * Android's 2 MiB CursorWindow would otherwise make the whole store unreadable at every launch.
+     */
     override fun rows(): List<StoreDisk.Row> = wrap {
-        db.rawQuery("SELECT key, form, value, sum FROM kv ORDER BY key", null).each {
-            StoreDisk.Row(it.getBlob(0) ?: ByteArray(0), it.getInt(1), it.getBlob(2) ?: ByteArray(0), it.getBlob(3) ?: ByteArray(0))
+        val sql = "SELECT key, form, length(CAST(value AS BLOB)), sum, " +
+            "CASE WHEN length(CAST(value AS BLOB)) <= ${ChunkedValue.INLINE} THEN value END FROM kv ORDER BY key"
+        val heads = db.rawQuery(sql, null).each {
+            val key = it.getBlob(0) ?: ByteArray(0)
+            val length = it.getLong(2)
+            val value = if (ChunkedValue.inline(length)) it.getBlob(4) ?: ByteArray(0) else null
+            Triple(StoreDisk.Row(key, it.getInt(1), value ?: ByteArray(0), it.getBlob(3) ?: ByteArray(0)), length, value == null)
+        }
+        heads.map { (row, length, long) ->
+            if (!long) row
+            else StoreDisk.Row(row.key, row.form, ChunkedValue.read(length) { start, count ->
+                pieceOf("kv", "key = ${ChunkedValue.literal(row.key)}", start, count)
+            }, row.sum)
         }
     }
+
+    /** One piece of a long value: its own one-column row, well under the window. */
+    private fun pieceOf(table: String, where: String, start: Long, count: Int): ByteArray? =
+        db.rawQuery("SELECT substr(CAST(value AS BLOB), $start, $count) FROM $table WHERE $where", null).use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getBlob(0) else null
+        }
 
     override fun metaText(name: String): String? = one("SELECT value FROM meta WHERE name = ?", arrayOf(name))
 
     override fun metaBlob(name: String): ByteArray? = wrap {
-        db.rawQuery("SELECT value FROM meta WHERE name = ?", arrayOf(name)).use { c ->
-            if (!c.moveToFirst() || c.isNull(0)) null
-            else if (c.getType(0) == Cursor.FIELD_TYPE_BLOB) c.getBlob(0) else c.getString(0).toByteArray(Charsets.UTF_8)
+        // its length first, as a row's (AND-C1): a long one is read in pieces, a text one as its UTF-8 bytes
+        val length = db.rawQuery("SELECT length(CAST(value AS BLOB)) FROM meta WHERE name = ?", arrayOf(name)).use { c ->
+            if (!c.moveToFirst() || c.isNull(0)) null else c.getLong(0)
+        } ?: return@wrap null
+        if (ChunkedValue.inline(length)) {
+            db.rawQuery("SELECT value FROM meta WHERE name = ?", arrayOf(name)).use { c ->
+                if (!c.moveToFirst() || c.isNull(0)) null
+                else if (c.getType(0) == Cursor.FIELD_TYPE_BLOB) c.getBlob(0) else c.getString(0).toByteArray(Charsets.UTF_8)
+            }
+        } else {
+            ChunkedValue.read(length) { start, count ->
+                db.rawQuery("SELECT substr(CAST(value AS BLOB), $start, $count) FROM meta WHERE name = ?", arrayOf(name)).use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) c.getBlob(0) else null
+                }
+            }
         }
     }
 
