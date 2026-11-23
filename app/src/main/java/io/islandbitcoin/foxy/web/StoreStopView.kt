@@ -2,9 +2,11 @@ package io.islandbitcoin.foxy.web
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.DialogInterface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -29,6 +31,8 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
     private var shown: FrameLayout? = null
     private var column: LinearLayout? = null
     private var lineView: TextView? = null
+    /** START EMPTY's question, kept so [hide] takes it down with the screen (audit 2026-11-23). */
+    private var confirm: AlertDialog? = null
 
     fun show(words: String, button: String?, tapped: () -> Unit) {
         hide()
@@ -62,12 +66,21 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
                 setPadding(dp(22), dp(10), dp(22), dp(10))
                 setOnClickListener {
                     if (button != StoreStop.START_EMPTY) return@setOnClickListener tapped()
-                    AlertDialog.Builder(activity)
+                    confirm?.dismiss()
+                    val dialog = AlertDialog.Builder(activity)
                         .setTitle(CONFIRM_TITLE)
                         .setMessage(CONFIRM_MESSAGE)
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton(CONFIRM) { _, _ -> tapped() }
-                        .show()
+                        .create()
+                    // as PromptQueue's: as secure as the activity's window (S19), and no touch through another app's window
+                    dialog.window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+                    dialog.window?.decorView?.filterTouchesWhenObscured = true
+                    dialog.setOnDismissListener { if (confirm === dialog) confirm = null }
+                    confirm = dialog
+                    dialog.show()
+                    dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.filterTouchesWhenObscured = true
+                    dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.filterTouchesWhenObscured = true
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(28) })
         }
@@ -93,6 +106,8 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
     }
 
     fun hide() {
+        confirm?.let { if (it.isShowing) it.dismiss() }
+        confirm = null
         shown?.let { container.removeView(it) }
         shown = null
         column = null
