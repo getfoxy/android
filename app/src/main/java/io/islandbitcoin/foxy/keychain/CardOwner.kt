@@ -900,13 +900,18 @@ object CardOwner {
      * for it (its figures are lifted then, not the keeper's), before anything was signed in the tap, and only while the
      * pegs kept have room. Null for none (iOS build 3 `figuresAdopted`, AND-H10).
      */
+    /** A figure a first owner's read may keep as the keeper's: a limit that is on, and short of 0x7FFFFFFF. */
+    fun adoptable(n: Long): Boolean = n in 1 until 0x7FFFFFFFL
+
     fun figuresAdopted(card: ByteArray, seen: Seen, pegs: List<Peg>, lifted: Boolean): Map<Figure, Long>? {
         if (!seen.owned || !seen.granted || lifted || seen.rateSigned || seen.key?.contentEquals(card) != true) return null
         val limits = seen.limits ?: return null
         val peg = pegs.firstOrNull { it.card.contentEquals(card) }
         if (peg == null && pegs.size >= MOST_PEGS) return null
         val have = peg?.held.orEmpty() + peg?.figures.orEmpty()
-        val missing = limits.filterKeys { it !in have }
+        // never a figure of 0 (off) or 0x7FFFFFFF and over (no limit at all) without the keeper's yes: a relay at this first read
+        // would otherwise make it the kept figure for good; left unkept, a routine update asks (review of 2026-11-23, AND-H10)
+        val missing = limits.filter { (f, n) -> f !in have && adoptable(n) }
         return missing.ifEmpty { null }
     }
 

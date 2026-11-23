@@ -143,4 +143,25 @@ class CardOwnerH10Test {
         val src = java.io.File("src/main/java/io/islandbitcoin/foxy/bridge/FoxyBridge.kt").readText()
         assertTrue("PutAway's letGo lets them go", "cards.letGo()" in src.substringAfter("fun letGo()").substringBefore("\n    }"))
     }
+
+    /** Review of 2026-11-23: a relay at the first owner's read cannot make 0 or 0x7FFFFFFF the kept figures; they stay unkept and are asked. */
+    @Test
+    fun aFirstReadOfOffOrNoLimitKeepsNothing() {
+        for (bad in listOf(0L, 0x7FFFFFFFL, 0xFFFFFFFFL)) {
+            kept.files.clear()
+            tap(1, bad, bad, bad, 97_000)
+            assertTrue("$bad: nothing held", gate.keptPegs().all { it.held.isNullOrEmpty() })
+            assertFalse("$bad: not written back unasked", gate.allows(limit(bad, bad, bad, 97_000)))
+            gate.sessionEnded()
+            // the honest figures at the next read are then adopted, and nothing else
+            tap(1, 100_000, 5_000, 2_000, 97_000)
+            assertEquals(mapOf(CardOwner.Figure.DAY to 100_000L, CardOwner.Figure.TAP to 5_000L, CardOwner.Figure.NO_PIN to 2_000L), gate.keptPegs().single().held)
+            gate.sessionEnded()
+        }
+        // one figure off: the others are kept, that one is asked
+        kept.files.clear()
+        tap(1, 100_000, 5_000, 0, 97_000)
+        assertEquals(mapOf(CardOwner.Figure.DAY to 100_000L, CardOwner.Figure.TAP to 5_000L), gate.keptPegs().single().held)
+        assertFalse(gate.allows(limit(100_000, 5_000, 0, 97_000)))
+    }
 }
