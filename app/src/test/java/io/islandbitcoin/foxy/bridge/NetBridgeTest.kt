@@ -387,7 +387,7 @@ class NetBridgeTest {
         assertTrue("nothing is pushed by it", host.evaluated.isEmpty())
     }
 
-    /** Audit 2026-11-23: a header value OkHttp would throw on (on the main thread) is never passed on. */
+    /** Audit 2026-11-23: a header value the HTTP client would throw on (on the main thread) is never passed on. */
     @Test
     fun onlyPrintableHeaderValuesArePassed() {
         val given = mapOf("Content-Type" to "application/json\u0000", "Accept" to "text/plain\u00e9", "accept" to "a\tb")
