@@ -608,13 +608,14 @@ class WebHost(
     override fun letGo() {
         bridge?.letGo()
         // nor a native question: every one answered no and taken down, so none is found over FOXY IS LOCKED (iOS a7cf8426, LOCK-H2)
-        services.prompts.cancelAll()
+        services.prompts.closeForAway()
         // the store's log folded, and this session's door kept for the next launch's report
         store?.putAway()
     }
 
     /** PutAway: Foxy is back, so an onion address may be made again (FoxyBridge.swift `torResumed` → `warmSpare`). */
     override fun cameBack() {
+        services.prompts.reopen()
         bridge?.cameBack()
     }
 
@@ -859,6 +860,9 @@ class WebHost(
         val keepStore = recreating
         // no camera pane, paste button, seed screen, tap receiver or card session of the page's is left over what comes next (I7)
         bridge?.pageGone()
+        // nor a question of the page's: Android takes its dialog's window with the activity and never says dismissed, which left
+        // the queue's `current` set and every later question waiting behind it (audit 2026-11-23, AND-H3)
+        services.prompts.cancelAll()
         turning?.disable()
         turning = null
         shakeOn = null

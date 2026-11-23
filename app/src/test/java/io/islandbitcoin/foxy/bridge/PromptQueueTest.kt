@@ -152,6 +152,32 @@ class PromptQueueTest {
         assertEquals(listOf("tor false", "B true"), heard)
     }
 
+    /** Audit 2026-11-23, AND-H3: while Foxy is away a question is answered no and never shown; the page going takes every one down. */
+    @Test
+    fun whileAwayAQuestionIsANoAndTheDestroyedPageLeavesNoneUp() {
+        val shown = mutableListOf<String>()
+        val q = PromptQueue { p, _ -> shown.add(p.title); PromptQueue.Shown {} }
+        val heard = mutableListOf<String>()
+        q.closeForAway()
+        q.ask(prompt("Allow a new host?")) { heard.add("host $it") }
+        assertEquals(listOf("host false"), heard)
+        assertTrue("never shown over the lock", shown.isEmpty())
+        assertFalse(q.isShowing)
+        q.reopen()
+        q.ask(prompt("A")) {}
+        assertEquals(listOf("A"), shown)
+        // the activity went with A up and never said dismissed: WebHost.destroy cancels, and the next one comes up
+        assertTrue(q.isShowing)
+        val src = java.io.File("src/main/java/io/islandbitcoin/foxy/web/WebHost.kt").readText()
+        assertTrue("destroy takes every question down", "services.prompts.cancelAll()" in src.substringAfter("fun destroy()").substringBefore("\n    }"))
+        assertTrue("put away closes the queue", "services.prompts.closeForAway()" in src.substringAfter("override fun letGo()").substringBefore("\n    }"))
+        assertTrue("back opens it", "services.prompts.reopen()" in src.substringAfter("override fun cameBack()").substringBefore("\n    }"))
+        q.cancelAll()
+        assertFalse(q.isShowing)
+        q.ask(prompt("B")) {}
+        assertEquals(listOf("A", "B"), shown)
+    }
+
     @Test
     fun aDangerousYesIsRedAndEveryOtherButtonTheOrange() {
         // ENG-665: the dialog is the page's card (Theme.Foxy.Dialog); the yes of a replace or a delete is the page's red, as iOS's `.destructive`

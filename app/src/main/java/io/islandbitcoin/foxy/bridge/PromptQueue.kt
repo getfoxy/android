@@ -66,8 +66,19 @@ class PromptQueue(private val show: Show) {
     val waitingCount: Int get() = waiting.size
     val isShowing: Boolean get() = current != null
 
+    /**
+     * Foxy is away ([closeForAway] until [reopen]): a question asked now is answered no at once and never shown, so none
+     * is waiting to come up over FOXY IS LOCKED on the way back (audit 2026-11-23, AND-H3).
+     */
+    var away = false
+        private set
+
     fun ask(prompt: Prompt, done: (Boolean) -> Unit): Ticket {
         val entry = Entry(prompt, done)
+        if (away) {
+            answer(entry, false)
+            return Ticket(entry)
+        }
         waiting.addLast(entry)
         pump()
         return Ticket(entry)
@@ -105,6 +116,17 @@ class PromptQueue(private val show: Show) {
             if (entry === current) entry.shown?.dismiss()
             answer(entry, false)
         }
+    }
+
+    /** Foxy put away: every question answered no and taken down, and any asked until [reopen] answered no (AND-H3). */
+    fun closeForAway() {
+        away = true
+        cancelAll()
+    }
+
+    /** Foxy is back in front: questions are shown again. */
+    fun reopen() {
+        away = false
     }
 
     private fun cancel(entry: Entry) {
