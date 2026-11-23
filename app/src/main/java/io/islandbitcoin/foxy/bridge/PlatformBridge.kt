@@ -100,6 +100,7 @@ class PlatformBridge(
                 val text = body["text"] as? String ?: ""
                 val sensitive = body["sensitive"] as? Boolean ?: false
                 if (text.isEmpty()) return resolve(id, null, ClipboardFilter.NOTHING_TO_COPY)
+                if (text.length > ClipboardFilter.MOST_COPY_CHARS) return resolve(id, null, ClipboardFilter.TOO_LONG_TO_COPY)
                 host.post {
                     host.copy(text, sensitive)
                     resolve(id, "ok", null)

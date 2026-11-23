@@ -53,7 +53,13 @@ class Clipboard(context: Context, private val clock: () -> Long = { SystemClock.
         if (sensitive) {
             clip.description.extras = PersistableBundle().apply { putBoolean(ClipboardFilter.SENSITIVE_EXTRA, true) }
         }
-        m.setPrimaryClip(clip)
+        try {
+            m.setPrimaryClip(clip)
+        } catch (e: RuntimeException) {
+            // TransactionTooLargeException and the like: nothing copied, Foxy still running (audit 2026-11-23)
+            Log.line("[foxy] copy refused by Android (${e.javaClass.simpleName}, ${text.length} chars)")
+            return
+        }
         if (sensitive) {
             sensitiveNonce = nonce
             copiedAt = clock()

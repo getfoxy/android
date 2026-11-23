@@ -50,6 +50,22 @@ class ClipboardFilterTest {
         assertEquals("", ClipboardFilter.forPage("", wordlist))
     }
 
+    /**
+     * Audit 2026-11-23: a clipboard of hundreds of KB of list words froze Foxy while it looked for a phrase. The work is
+     * bounded, and past it the text is taken as holding one (never handed on unread). A long note still is read through.
+     */
+    @Test
+    fun aHugeRunOfListWordsIsBoundedAndNotHandedOn() {
+        val huge = List(60_000) { wordlist[(it * 7919) % 2048] }.joinToString(" ")
+        val began = System.nanoTime()
+        assertTrue(holds(huge))
+        assertEquals("", ClipboardFilter.forPage(huge, wordlist))
+        assertTrue("bounded: ${(System.nanoTime() - began) / 1_000_000} ms", System.nanoTime() - began < 10_000_000_000L)
+        val note = (1..300).joinToString(" ") { "note $it about the shop" }
+        assertFalse(holds(note))
+        assertTrue("a phrase after a long note", holds("$note ${TestSupport.SAVED}"))
+    }
+
     @Test
     fun withoutTheWordlistNothingIsHandedOver() {
         assertEquals("", ClipboardFilter.forPage("cashuBxyz", null))

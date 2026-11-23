@@ -156,6 +156,10 @@ class P3DoorsTest {
         send("""{"action":"copy","id":"d","text":"hello"}""")
         assertEquals(Triple("c", "ok", null), reply("c"))
         assertEquals(listOf("cashuBtoken" to true, "hello" to false), host.copies)
+        // past what Android's clipboard carries (audit 2026-11-23): refused, nothing handed to it, Foxy still running
+        send("""{"action":"copy","id":"e","text":"${"x".repeat(ClipboardFilter.MOST_COPY_CHARS + 1)}"}""")
+        assertEquals(Triple("e", null, ClipboardFilter.TOO_LONG_TO_COPY), reply("e"))
+        assertEquals(2, host.copies.size)
     }
 
     // MARK: Native's words (S24)

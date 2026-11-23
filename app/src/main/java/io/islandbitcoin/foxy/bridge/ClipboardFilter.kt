@@ -38,6 +38,20 @@ object ClipboardFilter {
     /** The reply to `copy` with nothing to copy (contract `copy` errors). */
     const val NOTHING_TO_COPY = "nothing to copy"
 
+    /**
+     * The most a copy carries (audit 2026-11-23): Android's clipboard goes through one binder call, which throws on the main
+     * thread past about 1 MB (two bytes a character) and ended Foxy. A token of a hundred pieces is about 90,000.
+     */
+    const val MOST_COPY_CHARS = 400_000
+    const val TOO_LONG_TO_COPY = "too long to copy"
+
+    /**
+     * The most checksums [holdsSeedPhrase] works out before it takes the text for one that holds a phrase (audit 2026-11-23):
+     * a clipboard of hundreds of KB of list words cost 5 checks a word on the main thread. A note, or a phrase in one, takes
+     * a few hundred.
+     */
+    const val MOST_CHECKS = 20_000
+
     private val LENGTHS = listOf(12, 15, 18, 21, 24)
 
     /**
@@ -56,10 +70,13 @@ object ClipboardFilter {
     fun holdsSeedPhrase(text: String, wordlist: List<String>): Boolean {
         if (wordlist.size != 2048) return false
         val run = ArrayList<String>()
+        var checks = 0
         fun runHoldsOne(): Boolean {
             for (length in LENGTHS) {
                 if (run.size < length) continue
                 for (start in 0..(run.size - length)) {
+                    // past the budget, taken as holding one: never handed on unread, never a freeze
+                    if (++checks > MOST_CHECKS) return true
                     if (BIP39.isValid(run.subList(start, start + length), wordlist)) return true
                 }
             }
