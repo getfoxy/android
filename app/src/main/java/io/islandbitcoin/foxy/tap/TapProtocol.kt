@@ -139,16 +139,22 @@ object TapProtocol {
                 return Progress(buffer.size, want, if (buffer.size > 2) buffer[2].toInt() and 0xff else null)
             }
 
+        /** A message that will not read leaves nothing behind it: the next one is read from its own first byte (audit 2026-11-23, TAP-C1 c). */
         fun add(piece: ByteArray): Result {
             buffer += piece
             if (buffer.size < 2) return Result.More
             val want = ((buffer[0].toInt() and 0xff) shl 8) or (buffer[1].toInt() and 0xff)
-            if (want <= 0 || want > limit) return Result.Bad
+            if (want <= 0 || want > limit) return bad()
             if (buffer.size < 2 + want) return Result.More
-            if (buffer.size != 2 + want) return Result.Bad
+            if (buffer.size != 2 + want) return bad()
             val body = buffer.copyOfRange(2, buffer.size)
             buffer = ByteArray(0)
             return Result.Done(body)
+        }
+
+        private fun bad(): Result {
+            buffer = ByteArray(0)
+            return Result.Bad
         }
     }
 }

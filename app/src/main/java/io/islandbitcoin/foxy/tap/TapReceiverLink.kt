@@ -252,8 +252,11 @@ class TapReceiverLink(
         val made = session ?: return false
         val central = payerCentral() ?: return false
         val sealed = made.sealAsking() ?: return false
+        // the answer this clock gives is this session's and this payer's alone, as the payment's own (TAP-H2)
+        val heardBy = made
+        val heardFrom = talkingTo
         resultTimer?.cancel()
-        resultTimer = clock.after(ASKING_WAIT) { sealResult(504, "They did not answer in time.") }
+        resultTimer = clock.after(ASKING_WAIT) { sealResult(504, "They did not answer in time.", heardBy, heardFrom) }
         push(sealed, central)
         say("telling the payer a person is deciding")
         return true
@@ -297,6 +300,8 @@ class TapReceiverLink(
         clock.after(CHANGE_ANSWER_WAIT) {
             if (wait.answered) return@after
             answer(false)
+            // the leg is over: owed no longer, so a stop is not held for it while the payer stays near (audit 2026-11-23)
+            changeOwed = false
             // still listening: a late "kept" comes through the same door
             onChangeAnswered = answer
         }
@@ -309,7 +314,9 @@ class TapReceiverLink(
      * [whenIdle] runs.
      */
     fun stop(whenIdle: (() -> Unit)? = null): Boolean {
-        if (busy && !stopping) {
+        // a second stop while the first waits for the answer changes nothing: it would end the payment mid-flight (TAP-H1 c)
+        if (busy && stopping) return false
+        if (busy) {
             stopping = true
             say("a payment is crossing; the link stays until it is answered")
             clock.after(RESULT_WAIT + 2) {
@@ -589,16 +596,16 @@ class TapReceiverLink(
 
     /** What became of the payment, sealed as M6. Said once: the page's answer and the clock race. */
     private fun sealResult(code: Int, why: String, heard: TapSession? = null, from: String? = null) {
-        if (resultSent) return
-        resultTimer?.cancel()
-        resultTimer = null
         /* A payment's answer, to the session that heard it and that payer: another session since is somebody else, and told
-         * "paid" it would let go of money this phone never received (iOS 367dd1ed). */
+         * "paid" it would let go of money this phone never received (iOS 367dd1ed). Asked first: a stale answer touches
+         * neither the clock nor the "said" of the session now in hand, whose own answer is still to come (TAP-H2). */
         if (heard != null && !TapPlace.answerGoesTo(heard, from, session, talkingTo)) {
-            resultSent = true
             say("the page answered $code for a payer whose session is over; nobody else is told")
             return
         }
+        if (resultSent) return
+        resultTimer?.cancel()
+        resultTimer = null
         val made = session
         val central = payerCentral()
         if (made == null || central == null) {

@@ -58,6 +58,12 @@ class TapGattServer(
 
         /** After the stack refused a notification, it is offered again this soon. */
         const val NOTIFY_RETRY = 0.05
+
+        /** A notification Android says it did not send is sent again, this many times at most (audit 2026-11-23, TAP-H3 c). */
+        const val MOST_RESENDS = 3
+
+        /** The service or the advertisement that would not go up is tried once more after this long, then the page is told. */
+        const val OFF_AIR_RETRY = 1.0
     }
 
     private lateinit var link: TapReceiverLink
@@ -95,8 +101,15 @@ class TapGattServer(
     private val prepared = HashMap<String, MutableList<Pair<UUID, ByteArray>>>()
     private val preparedBytes = HashMap<String, Int>()
 
-    // one notification in the air at a time, and to whom
+    // one notification in the air at a time, and to whom: what it was, so one Android did not send goes again
     private var inFlightTo: String? = null
+    private var inFlightDoor: UUID? = null
+    private var inFlightBytes: ByteArray? = null
+    private var inFlightTries = 0
+    // whether the last notification out was a door byte: the next turn is the link's (TAP-H3 b)
+    private var lastWasDoor = false
+    // the service or the advertisement failed once: tried again, and the next failure is told the page
+    private var offAirTried = false
     private var stallTimer: TapClock.Timer? = null
     private var retryTimer: TapClock.Timer? = null
 
@@ -136,6 +149,7 @@ class TapGattServer(
         }
         peripheral?.close()
         peripheral = p
+        offAirTried = false
         added = false
         adding = false
         startPending = false
@@ -205,7 +219,7 @@ class TapGattServer(
             retrySoon()
             return false
         }
-        sent(central)
+        sent(central, layout.out.uuid, piece)
         return true
     }
 
@@ -243,9 +257,10 @@ class TapGattServer(
         adding = false
         if (!ok) {
             say("the service would not go up")
-            return
+            return offAirFailed()
         }
         added = true
+        offAirTried = false
         link.serviceAdded()
     }
 
@@ -259,6 +274,7 @@ class TapGattServer(
             return
         }
         advertisingNow = true
+        offAirTried = false
         link.advertising()
     }
 
@@ -268,7 +284,24 @@ class TapGattServer(
         startPending = false
         say("not advertising — error $code")
         // ADVERTISE_FAILED_FEATURE_UNSUPPORTED: this phone cannot be a peripheral after all
-        if (code == 5) link.radioState(TapStage.UNSUPPORTED)
+        if (code == 5) return link.radioState(TapStage.UNSUPPORTED)
+        offAirFailed()
+    }
+
+    /**
+     * The service or the advertisement would not go up (audit 2026-11-23): before, TAP sat dead on the screen with the
+     * page told nothing. Tried once more after [OFF_AIR_RETRY]; a second failure tells the page this phone cannot take
+     * a tap now (the QR code still can), until the radio comes up again.
+     */
+    private fun offAirFailed() {
+        if (!offAirTried) {
+            offAirTried = true
+            clock.after(OFF_AIR_RETRY) { if (!closed && wantOnAir) advertise() }
+            return
+        }
+        offAirTried = false
+        say("still not on the air; the page is told")
+        link.radioState(TapStage.UNSUPPORTED)
     }
 
     /** onConnectionStateChange, connected. */
@@ -400,28 +433,50 @@ class TapGattServer(
     /** onNotificationSent: the radio can take the next notification. */
     fun notificationSent(device: String, status: Int) {
         if (closed) return
-        if (status != TapGatt.SUCCESS) say("a notification was not sent (status $status)")
-        if (inFlightTo == null) return
+        // only the one in the air: another phone's late word frees nothing (TAP-H3 c)
+        if (inFlightTo == null || device != inFlightTo) return
+        if (status != TapGatt.SUCCESS) {
+            say("a notification was not sent (status $status)")
+            val door = inFlightDoor
+            val bytes = inFlightBytes
+            val p = peripheral
+            // not counted as sent: the same piece goes again, or the link's next message would be read short
+            if (door != null && bytes != null && p != null && inFlightTries < MOST_RESENDS && door in subscriptions[device].orEmpty()) {
+                val tries = inFlightTries + 1
+                if (p.notify(device, door, bytes)) {
+                    sent(device, door, bytes)
+                    inFlightTries = tries
+                    return
+                }
+            }
+        }
         clearInFlight()
         ready()
     }
 
     // MARK: one notification at a time
 
-    private fun sent(device: String) {
+    private fun sent(device: String, door: UUID, bytes: ByteArray) {
         inFlightTo = device
+        inFlightDoor = door
+        inFlightBytes = bytes
+        inFlightTries = 0
+        lastWasDoor = door != layout.out.uuid
         stallTimer?.cancel()
         stallTimer = clock.after(NOTIFY_STALL) {
             stallTimer = null
             if (inFlightTo == null || closed) return@after
             say("Android said nothing of the last notification in ${NOTIFY_STALL}s; going on")
-            inFlightTo = null
+            clearInFlight()
             ready()
         }
     }
 
     private fun clearInFlight() {
         inFlightTo = null
+        inFlightDoor = null
+        inFlightBytes = null
+        inFlightTries = 0
         stallTimer?.cancel()
         stallTimer = null
     }
@@ -442,8 +497,10 @@ class TapGattServer(
      */
     private fun ready() {
         if (closed) return
-        if (doorOwedTo.isNotEmpty()) tellTurned(only = doorOwedTo.toSet())
+        // door bytes and the link's pieces take turns: re-subscribers owed a byte never hold a payment back (TAP-H3 b)
+        if (doorOwedTo.isNotEmpty() && !lastWasDoor) tellTurned(only = doorOwedTo.toSet())
         if (inFlightTo == null) link.readyToUpdate()
+        if (inFlightTo == null && doorOwedTo.isNotEmpty()) tellTurned(only = doorOwedTo.toSet())
     }
 
     // MARK: the near doors
@@ -479,8 +536,9 @@ class TapGattServer(
                 doorOwedTo.add(id)
                 continue
             }
-            if (p.notify(id, door, doorByte)) {
-                sent(id)
+            val byte = doorByte
+            if (p.notify(id, door, byte)) {
+                sent(id, door, byte)
                 doorOwedTo.remove(id)
                 doorRefusals.remove(id)
                 continue

@@ -88,6 +88,15 @@ class TapPayerLink(
 
         /** Above this many bytes on the wire, the size is said first. */
         const val SAY_SIZE_ABOVE = 16_000
+
+        /**
+         * How long a payment handed over waits for the receiver's answer (M6) before it is said lost: under the page's
+         * own wait for `tapSend` (40 s, and a second for each 2,000 characters), so the link ends before the page gives up
+         * (audit 2026-11-23, TAP-C1 b). An asking (M9) replaces it with [PERSON_WAIT].
+         */
+        const val RESULT_WAIT = 35.0
+
+        fun resultWait(body: String): Double = RESULT_WAIT + Math.ceil(body.length / 2000.0)
     }
 
     private var session: TapSession? = null
@@ -188,6 +197,8 @@ class TapPayerLink(
                 done(step.text, step.code)
             }
             is TapSession.Step.Result -> {
+                giveUpTimer?.cancel()
+                giveUpTimer = null
                 say("the receiver said ${step.text.take(60)}")
                 radio.answered()
                 finishSend(Handover.Answered(step.text))
@@ -235,9 +246,10 @@ class TapPayerLink(
      */
     fun fail(why: String) = retry(why)
 
-    /** The link to give up on, before an offer: quiet when nothing had been said on screen. */
+    /** The link to give up on, before an offer: quiet when nothing had been said on screen. After it, [endHeld]. */
     private fun retry(why: String) {
-        if (finished || linked || spent) return
+        if (finished || spent) return
+        if (linked) return endHeld(why)
         if (nearNow) {
             say("gave up on that one ($why); looking again")
             onStage(TapStage.GONE)
@@ -250,6 +262,32 @@ class TapPayerLink(
         spent = true
         codeUnseen = session?.codeUnseen == true
         session = null
+        radio.giveUp(why)
+    }
+
+    /**
+     * A held link given up (audit 2026-11-23, TAP-C1 a): the asking that never came back, a message that would not
+     * read, the receiver's stop, no answer to a payment. Before, these called [retry], which did nothing once linked,
+     * and the payer hung. A payment handed over is said lost (the page keeps its token and watches it), and the link
+     * is let go so the payer looks again.
+     */
+    private fun endHeld(why: String) {
+        say("gave up on the held link ($why)")
+        giveUpTimer?.cancel()
+        giveUpTimer = null
+        againTimer?.cancel()
+        againTimer = null
+        outgoing.drop()
+        writing = false
+        closingAfterWrites = false
+        finishSend(Handover.Lost("That phone stopped answering before it said what became of the payment."))
+        linked = false
+        spent = true
+        finished = true
+        codeUnseen = session?.codeUnseen == true
+        session = null
+        onStage(TapStage.GONE)
+        onStage(TapStage.SEARCHING)
         radio.giveUp(why)
     }
 
@@ -430,6 +468,9 @@ class TapPayerLink(
         paymentSent = true
         size?.let { write(it) }
         frames.forEach { write(it) }
+        // the receiver's answer (M6) is waited for, not forever (TAP-C1 b)
+        giveUpTimer?.cancel()
+        giveUpTimer = clock.after(resultWait(body)) { if (sendDone != null) retry("no answer to the payment") }
         sendPieces = outgoing.count
         progress = 0
         sentSaid = TapProgress()

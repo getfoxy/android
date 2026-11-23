@@ -260,6 +260,12 @@ class FakePeripheral(val server: TapGattServer, private val pending: ArrayDeque<
         return true
     }
 
+    /** The stack says, for [device], that a notification went with [status] (audit 2026-11-23: another phone's, or a failure). */
+    fun sentSays(device: String, status: Int) {
+        inFlight = 0
+        server.notificationSent(device, status)
+    }
+
     /** The stack sends the notification it was holding after all. */
     fun releaseSent(device: String) {
         inFlight = 0

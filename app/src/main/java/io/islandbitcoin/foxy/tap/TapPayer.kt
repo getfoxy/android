@@ -306,6 +306,8 @@ class TapPayer(
             // a held link is spent with the radio: nothing more can go over it
             if (linked) l.stop()
         }
+        // nothing is held any more: the next radio up scans again (audit 2026-11-23; iOS clears it too)
+        linked = false
         resetTarget()
     }
 
@@ -918,6 +920,9 @@ class TapPayer(
 
         override fun giveUp(why: String) {
             if (!mine) return
+            // a held link given up (a word that did not go, or the link ended after its offer) holds nothing: look again
+            // (audit 2026-11-23: never cleared, the payer went quiet until the next tapPayStart; iOS TapLink.swift:1953)
+            linked = false
             guesses.ended(link.codeUnseen)
             letGo(why, wasNear = true)
         }
