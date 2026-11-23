@@ -190,6 +190,9 @@ class FoxyBridge(
     cardSecretExecutor: java.util.concurrent.Executor? = null,
 ) {
     companion object {
+        /** Payments sent to another wallet: counted in [moneyInFlight] until answered, as a mint's swap is. */
+        val MONEY_DELIVERIES = setOf("onionPost", "nostrSend", "httpsPost")
+
         /** The asset loader's origin, the only one the bridge answers. */
         const val ORIGIN = "https://appassets.androidplatform.net"
 
@@ -500,6 +503,10 @@ class FoxyBridge(
                 resolve(d.id, null, "Unknown action: ${d.action}")
             }
             is Dispatch.Run -> {
+                // a payment handed to another wallet (onion post, Nostr DM, a request's https address) is money in
+                // flight until it is answered, as a mint's swap or melt is: put away mid-send, Tor is not parked
+                // under it (audit 2026-11-23); `resolve` takes it out
+                if (d.action in MONEY_DELIVERIES) net.moneyInFlight.add(d.id)
                 val run = { handlers.getValue(d.action)(d.id, d.body) }
                 // through the store's gate: held until the writes made before it are durable (StoreGate)
                 val gate = store
