@@ -8,7 +8,10 @@ import org.junit.Test
 /**
  * iOS's shared rate vectors (tests/fixtures/card-rate-vectors.json, iOS f54e2b2a,
  * b19/rate10, recorded again for build 2.1 at 69108290 with the limits turned off
- * and a peg kept at a set-up; the page's model recorded them, NUT13Tests replays them): for every
+ * and a peg kept at a set-up, and again by iOS build 3's model for AND-H10 (pegs that hold
+ * the card's figures as the keeper's, `held`: 23,230 cases; copied from build 3's working
+ * tree before it was committed, to be copied again from the pin that takes build 3);
+ * the page's model recorded them, NUT13Tests replays them): for every
  * case, how the owner key signs a set-limit (a lift, unasked, a put-back, a yes,
  * or not at all); for six, whether a card's rate at an owner's read is taken as
  * agreed with the pegs this full; for twenty-four, what a SET_LIMIT_PIN and a
@@ -72,7 +75,8 @@ class CardRateVectorsTest {
         (set as List<*>).mapNotNull { p ->
             p as Map<*, *>
             val card = CardOwner.key(p["card"]) ?: return@mapNotNull null
-            CardOwner.Peg(card).with(figures(p["figures"]) ?: emptyMap()).withRate(n(p["rate"]) ?: 0)
+            // figures held as the card had them at its first owner's read (AND-H10, iOS build 3's `held`)
+            CardOwner.Peg(card).with(figures(p["figures"]) ?: emptyMap()).withRate(n(p["rate"]) ?: 0).holding(figures(p["held"]) ?: emptyMap())
         }
     }
 
@@ -92,7 +96,7 @@ class CardRateVectorsTest {
         val lifts = lifts()
         val pegs = pegs()
         val cases = all["cases"] as List<*>
-        assertEquals(13295, cases.size)
+        assertEquals(23230, cases.size)
         val off = mutableListOf<String>()
         val ways = mutableMapOf<String, Int>()
         for ((i, c) in cases.withIndex()) {

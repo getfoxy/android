@@ -789,7 +789,19 @@ object CardOwner {
      * twice of it as well as of the card's own ([rateAgreed]), so that a price that drifts the same way at each visit
      * cannot walk it. Null, or 0, is none kept yet.
      */
-    class Peg(val card: ByteArray, val day: Long? = null, val tap: Long? = null, val noPin: Long? = null, val rate: Long? = null) {
+    class Peg(
+        val card: ByteArray,
+        val day: Long? = null,
+        val tap: Long? = null,
+        val noPin: Long? = null,
+        val rate: Long? = null,
+        /**
+         * Figures kept as the card held them at its first owner's read here ([figuresAdopted]): the keeper's as they
+         * stand, which a limit with nobody asked writes exactly, never re-pegged (red team 2026-11-23 AND-H10, iOS
+         * build 3's `held`). Null in a peg kept before this was. A figure in [figures] is the keeper's set one, and wins.
+         */
+        val held: Map<Figure, Long>? = null,
+    ) {
         val figures: Map<Figure, Long>
             get() = buildMap {
                 day?.let { put(Figure.DAY, it) }
@@ -799,15 +811,18 @@ object CardOwner {
 
         /** This peg with `figures` set over what it held. */
         fun with(figures: Map<Figure, Long>): Peg =
-            Peg(card, figures[Figure.DAY] ?: day, figures[Figure.TAP] ?: tap, figures[Figure.NO_PIN] ?: noPin, rate)
+            Peg(card, figures[Figure.DAY] ?: day, figures[Figure.TAP] ?: tap, figures[Figure.NO_PIN] ?: noPin, rate, held)
 
         /** This peg with `rate` as the rate agreed (0 is none, and is not kept). */
-        fun withRate(rate: Long): Peg = if (rate > 0) Peg(card, day, tap, noPin, rate) else this
+        fun withRate(rate: Long): Peg = if (rate > 0) Peg(card, day, tap, noPin, rate, held) else this
+
+        /** This peg with `figures` held as the card holds them ([held]), over what it held. */
+        fun holding(figures: Map<Figure, Long>): Peg = if (figures.isEmpty()) this else Peg(card, day, tap, noPin, rate, held.orEmpty() + figures)
 
         override fun equals(other: Any?): Boolean = other is Peg && card.contentEquals(other.card) && day == other.day && tap == other.tap &&
-            noPin == other.noPin && rate == other.rate
-        override fun hashCode(): Int = listOf(card.contentHashCode(), day, tap, noPin, rate).hashCode()
-        override fun toString(): String = "Peg($figures${rate?.let { ", rate $it" } ?: ""})"
+            noPin == other.noPin && rate == other.rate && held.orEmpty() == other.held.orEmpty()
+        override fun hashCode(): Int = listOf(card.contentHashCode(), day, tap, noPin, rate, held.orEmpty()).hashCode()
+        override fun toString(): String = "Peg($figures${rate?.let { ", rate $it" } ?: ""}${held?.let { ", held $it" } ?: ""})"
     }
 
     /** The keeper's 2026-11-19 rule: a rate signed without the keeper's yes to it stays within this many percent of the rate agreed. */
@@ -853,21 +868,46 @@ object CardOwner {
     fun keepPeg(kept: List<Peg>, peg: Peg): List<Peg> = (kept.filter { !it.card.contentEquals(peg.card) } + peg).takeLast(MOST_PEGS)
 
     /**
-     * Whether every figure a limit carries is the card's own as it said it in this tap, or a figure pegged for this
-     * card whose sats stay within half and twice of the sats it was pegged at. A figure pegged at 0 (turned off) never
-     * passes this way: a figure the keeper turned off stays off on the card, so an honest write of it is the card's own
-     * figure, the first check; a 0 that passes here could be a peg written by an answer nothing proves, turning every
-     * limit off unasked (iOS 64b732e3, red team 2026-11-22 H3). Only on a bitcoin card (unit 0): a dollar card's figures
-     * never move.
+     * Whether every figure a limit carries is the figure kept for this card (the keeper's, [Peg]: set at its set-up or
+     * by a yes, [Peg.figures], or held as the card had it at the first owner's read that found none, [Peg.held]), or, on
+     * a bitcoin card (unit 0), a set figure whose sats stay within half and twice of the sats it was set at (a re-peg at
+     * today's price). Never merely because the card said it in this tap: GET_INFO's figures are an answer nothing proves,
+     * and a relay that rewrote them had a routine rate update sign every limit off, or each at 0x7FFFFFFF, with nobody
+     * asked (red team 2026-11-23 AND-H10, as iOS build 3). A figure kept at 0 (turned off) passes only as 0, to a card
+     * that says 0 (red team 2026-11-22 H3). A dollar card's figures never move. Anything else asks the keeper.
      */
     fun repegged(request: SignRequest, seen: Seen, pegs: List<Peg>): Boolean {
         val limits = seen.limits ?: return false
-        val peg = if (seen.unit == 0x00) pegs.firstOrNull { it.card.contentEquals(request.key) }?.figures.orEmpty() else emptyMap()
+        val peg = pegs.firstOrNull { it.card.contentEquals(request.key) }
+        val set = peg?.figures.orEmpty()
+        val held = peg?.held.orEmpty()
         return figures(request.value).all { (f, n) ->
-            if (limits[f] == n) return@all true
-            val was = peg[f] ?: return@all false
-            if (was == 0L) false else n * 2 >= was && n <= was * 2
+            val was = set[f]
+            if (was != null) {
+                if (n == was) return@all was != 0L || limits[f] == 0L
+                if (seen.unit != 0x00 || was == 0L) return@all false
+                return@all n * 2 >= was && n <= was * 2
+            }
+            val kept = held[f] ?: return@all false
+            n == kept && (kept != 0L || limits[f] == 0L)
         }
+    }
+
+    /**
+     * The figures a card said to its owner's grant in this tap (GET_INFO), taken as the keeper's ([Peg.held]) where none
+     * is kept for them yet: a card set up before figures were kept, or on a phone restored from the words. As the rate is
+     * at its first owner's read ([seedsAgreed]): only a card that said it has an owner, under the grant, with no lift kept
+     * for it (its figures are lifted then, not the keeper's), before anything was signed in the tap, and only while the
+     * pegs kept have room. Null for none (iOS build 3 `figuresAdopted`, AND-H10).
+     */
+    fun figuresAdopted(card: ByteArray, seen: Seen, pegs: List<Peg>, lifted: Boolean): Map<Figure, Long>? {
+        if (!seen.owned || !seen.granted || lifted || seen.rateSigned || seen.key?.contentEquals(card) != true) return null
+        val limits = seen.limits ?: return null
+        val peg = pegs.firstOrNull { it.card.contentEquals(card) }
+        if (peg == null && pegs.size >= MOST_PEGS) return null
+        val have = peg?.held.orEmpty() + peg?.figures.orEmpty()
+        val missing = limits.filterKeys { it !in have }
+        return missing.ifEmpty { null }
     }
 
     /**

@@ -141,8 +141,11 @@ class CardOwnerLimitsTest {
     fun whatSignsUnaskedChangesNothingTheKeeperChose() {
         assertFalse("the card said nothing", CardOwner.signsUnasked(request(v(u32(1), u32(2), u32(3), seven, u32(4))), CardOwner.Seen()))
         val seen = said(mapOf(Figure.DAY to 1L, Figure.TAP to 2L, Figure.NO_PIN to 3L), rate = 95_000)
-        assertTrue("the rate, near the card's own", CardOwner.signsUnasked(request(v(u32(1), u32(2), u32(3), seven, u32(96_000))), seen))
-        assertFalse(CardOwner.signsUnasked(request(v(u32(9), u32(2), u32(3), seven, u32(96_000))), seen))
+        // (the figures kept as the keeper's: what the card says in a tap is not, AND-H10)
+        val keptFigures = listOf(CardOwner.Peg(key, 1, 2, 3, 95_000))
+        assertTrue("the rate, near the card's own", CardOwner.signsUnasked(request(v(u32(1), u32(2), u32(3), seven, u32(96_000))), seen, keptFigures))
+        assertFalse("with no figures kept, the card's own are asked (AND-H10)", CardOwner.signsUnasked(request(v(u32(1), u32(2), u32(3), seven, u32(96_000))), seen))
+        assertFalse(CardOwner.signsUnasked(request(v(u32(9), u32(2), u32(3), seven, u32(96_000))), seen, keptFigures))
         assertFalse("only a rate's own form", CardOwner.signsUnasked(request(v(u32(1), u32(2))), seen))
         assertFalse("the sixteen bytes of a card before 2.3 are no limit at all", CardOwner.Label.SET_LIMIT.accepts(ByteArray(16)))
         val setUp = CardOwner.Seen(unowned = true)
@@ -265,27 +268,31 @@ class CardOwnerLimitsTest {
         seen.budget = 7
         seen.unit = 0x01
         assertFalse("a card with none: its first rate is asked", CardOwner.signsUnasked(request(v(own, seven, u32(1000))), seen))
-        assertTrue("and none written again is no change", CardOwner.signsUnasked(request(v(own, seven, u32(0))), seen))
+        assertTrue("and none written again is no change", CardOwner.signsUnasked(request(v(own, seven, u32(0))), seen, listOf(CardOwner.Peg(key, 1, 2, 3))))
+        assertFalse("but not with no figures kept (AND-H10)", CardOwner.signsUnasked(request(v(own, seven, u32(0))), seen))
         seen.rate = 1000
         seen.said = 1000
         assertFalse("a card's own rate with none agreed: the keeper is asked (10% everywhere)", CardOwner.signsUnasked(request(v(own, seven, u32(1000))), seen))
         seen.agreed = 1000
-        assertTrue(CardOwner.signsUnasked(request(v(own, seven, u32(1000))), seen))
+        // the card's figures kept as the keeper's (AND-H10)
+        val kept1 = listOf(CardOwner.Peg(key, 1, 2, 3))
+        assertTrue(CardOwner.signsUnasked(request(v(own, seven, u32(1000))), seen, kept1))
         // 10% of the price (100,000,000 / rate) either way (iOS f54e2b2a): 1,111 is a price 10% under the agreed one, 910 9.9% over
-        assertTrue("a price 10% under the agreed one", CardOwner.signsUnasked(request(v(own, seven, u32(1111))), seen))
-        assertTrue("a price 9.9% over it", CardOwner.signsUnasked(request(v(own, seven, u32(910))), seen))
-        for (far in listOf(1112L, 909L, 900L, 2000L, 500L, 1L, 0L, 0xFFFF_FFFFL)) assertFalse("$far", CardOwner.signsUnasked(request(v(own, seven, u32(far))), seen))
-        assertFalse("another rollover budget", CardOwner.signsUnasked(request(v(own, byteArrayOf(30), u32(1000))), seen))
+        assertTrue("a price 10% under the agreed one", CardOwner.signsUnasked(request(v(own, seven, u32(1111))), seen, kept1))
+        assertTrue("a price 9.9% over it", CardOwner.signsUnasked(request(v(own, seven, u32(910))), seen, kept1))
+        for (far in listOf(1112L, 909L, 900L, 2000L, 500L, 1L, 0L, 0xFFFF_FFFFL)) assertFalse("$far", CardOwner.signsUnasked(request(v(own, seven, u32(far))), seen, kept1))
+        assertFalse("another rollover budget", CardOwner.signsUnasked(request(v(own, byteArrayOf(30), u32(1000))), seen, kept1))
         seen.window = 1
-        assertTrue("the switch as the card has it", CardOwner.signsUnasked(request(v(own, seven, u32(1000), byteArrayOf(1))), seen))
-        assertFalse("the switch turned back on", CardOwner.signsUnasked(request(v(own, seven, u32(1000), byteArrayOf(0))), seen))
+        assertTrue("the switch as the card has it", CardOwner.signsUnasked(request(v(own, seven, u32(1000), byteArrayOf(1))), seen, kept1))
+        assertFalse("the switch turned back on", CardOwner.signsUnasked(request(v(own, seven, u32(1000), byteArrayOf(0))), seen, kept1))
         // a figure set in dollars, re-pegged at another price: within half and twice of the sats the keeper set it at
         seen.unit = 0x00
-        val peg = CardOwner.Peg(key, null, 2, null)
+        val peg = CardOwner.Peg(key, 1, 2, 3)
         assertTrue("the one payment's, doubled", CardOwner.signsUnasked(request(v(u32(1), u32(4), u32(3), seven, u32(1000))), seen, listOf(peg)))
         assertFalse("more than twice", CardOwner.signsUnasked(request(v(u32(1), u32(5), u32(3), seven, u32(1000))), seen, listOf(peg)))
         assertFalse("no peg", CardOwner.signsUnasked(request(v(u32(1), u32(4), u32(3), seven, u32(1000))), seen))
-        assertFalse("a figure not pegged", CardOwner.signsUnasked(request(v(u32(2), u32(2), u32(3), seven, u32(1000))), seen, listOf(peg)))
+        assertFalse("a figure past twice its peg", CardOwner.signsUnasked(request(v(u32(3), u32(2), u32(3), seven, u32(1000))), seen, listOf(peg)))
+        assertFalse("a figure not kept", CardOwner.signsUnasked(request(v(u32(1), u32(4), u32(3), seven, u32(1000))), seen, listOf(CardOwner.Peg(key, null, 2, 3))))
         assertFalse("another card's peg", CardOwner.signsUnasked(request(v(u32(1), u32(4), u32(3), seven, u32(1000))), seen, listOf(CardOwner.Peg(other, null, 2, null))))
         val cents = seen.copy().also { it.unit = 0x01 }
         assertFalse("a dollar card's never move", CardOwner.signsUnasked(request(v(u32(1), u32(4), u32(3), seven, u32(1000))), cents, listOf(peg)))
@@ -371,9 +378,11 @@ class CardOwnerLimitsTest {
         val after = CardOwner.seenAfter(request(v(u32(1000), u32(200), u32(50), seven, u32(2000))), seen.copy().also { it.agreed = 2000 })
         assertEquals(2000L, after.rate)
         assertTrue(after.rateSigned)
-        assertTrue(CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2100))), after))
-        assertTrue("a price 10% under the agreed one", CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2222))), after))
-        assertFalse(CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2223))), after))
+        // the figures kept as the keeper's (AND-H10)
+        val keptThese = listOf(CardOwner.Peg(key, 1000, 200, 50))
+        assertTrue(CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2100))), after, keptThese))
+        assertTrue("a price 10% under the agreed one", CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2222))), after, keptThese))
+        assertFalse(CardOwner.signsUnasked(request(v(u32(1000), u32(200), u32(50), seven, u32(2223))), after, keptThese))
         assertEquals("with no figures said too", 1080L, CardOwner.seenAfter(request(v(own, seven, u32(1080))), CardOwner.Seen()).rate)
     }
 
@@ -547,7 +556,8 @@ class CardOwnerLimitsTest {
     fun everyRateSignedStaysWithinTenPercentOfTheRateAgreed() {
         val own = v(u32(0), u32(500), u32(200))
         val seen = CardOwner.Seen(key = key, unit = 0x01, limits = mapOf(Figure.DAY to 0L, Figure.TAP to 500L, Figure.NO_PIN to 200L), budget = 7)
-        val agreed = listOf(CardOwner.Peg(key).withRate(1000))
+        // the agreed rate, with the card's figures kept as the keeper's (AND-H10)
+        val agreed = listOf(CardOwner.Peg(key, 0, 500, 200).withRate(1000))
         seen.rate = 1000
         seen.said = 1000
         assertTrue("the agreed rate", CardOwner.signsUnasked(request(v(own, seven, u32(1000))), seen, agreed))
@@ -557,7 +567,7 @@ class CardOwnerLimitsTest {
         assertFalse(CardOwner.signsUnasked(request(v(own, seven, u32(909))), seen, agreed))
         assertFalse("10% of the rate is not 10% of the price", CardOwner.signsUnasked(request(v(own, seven, u32(900))), seen, agreed))
         // exactly, with no rounding: 1,001 agreed takes 910 (10,010 >= 10,010) and 1,112 (10,008 <= 10,010), not 909 nor 1,113
-        val odd = listOf(CardOwner.Peg(key).withRate(1001))
+        val odd = listOf(CardOwner.Peg(key, 0, 500, 200).withRate(1001))
         assertTrue(CardOwner.signsUnasked(request(v(own, seven, u32(910))), seen, odd))
         assertFalse(CardOwner.signsUnasked(request(v(own, seven, u32(909))), seen, odd))
         assertTrue(CardOwner.signsUnasked(request(v(own, seven, u32(1112))), seen, odd))
@@ -630,7 +640,7 @@ class CardOwnerLimitsTest {
     fun theRecordedWalkIsRefusedFromItsFirstStep() {
         val seen = CardOwner.Seen(key = key, unit = 0x01, limits = mapOf(Figure.DAY to 1000L, Figure.TAP to 200L, Figure.NO_PIN to 50L),
             budget = 7, rate = 97_000, said = 97_000)
-        val agreed = listOf(CardOwner.Peg(key).withRate(97_000))
+        val agreed = listOf(CardOwner.Peg(key, 1000, 200, 50).withRate(97_000))
         val twice = CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, nonce, bytes("000003e8000000c800000032070002f5d0"))
         val thrice = CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, nonce, bytes("000003e8000000c80000003207000470b8"))
         assertFalse("#183: 194,000, twice the agreed rate", CardOwner.signsUnasked(twice, seen, agreed))

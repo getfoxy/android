@@ -239,6 +239,8 @@ class CardOwnerGate(
                 }
                 if (CardOwner.unownedSeen(body)) seen.unowned = true
                 if (CardOwner.ownedSeen(body)) seen.owned = true
+                // the figures it said, kept as the keeper's where none are kept yet (CardOwner.figuresAdopted, AND-H10)
+                seen.key?.let { adoptFigures(it) }
                 // the rate the card said to its owner in this tap, which a rate written with nobody asked is held near
                 CardOwner.rateSeen(body, seen.granted)?.let { rate ->
                     seen.rate = rate
@@ -247,15 +249,21 @@ class CardOwnerGate(
                 }
             }
             0x10 -> if (body.size == 33) {
+                // another key in the same tap is another card: nothing the first one said is this one's (AND-H10, GET_KEY mid-tap)
+                if (seen.key?.let { !it.contentEquals(body) } == true) seen = CardOwner.Seen()
                 // whether this key has taken an owner before, as it stood when the card first gave it in this tap
                 if (!(seen.key?.contentEquals(body) ?: false)) seen.setUpBefore = setUpBefore(body)
                 seen.key = body
                 // the rate the keeper agreed to for this card, as the phone keeps it; or the card's own, said before its key
                 seen.agreed = rateAgreed(body).takeIf { it > 0 }
                 adoptRate(body)
+                adoptFigures(body)
             }
             // the card took an owner (SET_OWNER): its key is kept as one that has, for good
-            0x43 -> seen.key?.let { if (!keepSetUp(it)) Log.line("[foxy] card: a card that took an owner could not be noted on the phone") }
+            // only SET_OWNER P1 = 0, the claim (iOS build 3 NFC-M5): another P1 takes no owner
+            0x43 -> if (command[2] == 0x00.toByte()) {
+                seen.key?.let { if (!keepSetUp(it)) Log.line("[foxy] card: a card that took an owner could not be noted on the phone") }
+            }
             0x16 -> CardOwner.recordSeen(body)?.let { (unit, mint) ->
                 seen.unit = unit
                 seen.mint = mint
@@ -356,13 +364,12 @@ class CardOwnerGate(
                     Log.line("[foxy] card: set-limit not signed: a lift kept for the card could not be dropped")
                     return false
                 }
-                // a bitcoin card's figures the keeper set: pegged at the sats signed now, which a re-peg at a later
-                // price is held near (CardOwner.repegged); not on a dollar card, whose figures never move
+                // the figures the keeper set, kept as theirs in the card's own unit (`matches` holds cents to a dollar card):
+                // what a limit written with nobody asked is held to (CardOwner.repegged), on a bitcoin card within a re-peg at
+                // a later price, on a dollar card exactly (AND-H10)
                 val yes = approvals[i].first
                 val numbers = yes.numbers
-                if (request.label == CardOwner.Label.SET_LIMIT && seen.unit == 0x00 && numbers != null && yes.cents == false &&
-                    !keepPeg(request.key, numbers)
-                ) {
+                if (request.label == CardOwner.Label.SET_LIMIT && numbers != null && !keepPeg(request.key, numbers)) {
                     Log.line("[foxy] card: set-limit not signed: the sats the keeper's figures were set at could not be kept on the phone")
                     return false
                 }
@@ -450,6 +457,20 @@ class CardOwnerGate(
         if (!CardOwner.seedsAgreed(key, seen, keptPegs())) return
         if (keepRate(key, said)) seen.agreed = said
         else Log.line("[foxy] card: the rate it holds could not be kept on the phone as the one agreed")
+    }
+
+    /**
+     * A card's figures said to its owner's grant in this tap, kept as the keeper's where none are kept for it
+     * (CardOwner.figuresAdopted): what a limit written with nobody asked is held to (CardOwner.repegged), never the
+     * figures said in the tap itself (AND-H10).
+     */
+    private fun adoptFigures(key: ByteArray) {
+        val lifted = keptLifts().any { it.card.contentEquals(key) }
+        val figures = CardOwner.figuresAdopted(key, seen, keptPegs(), lifted) ?: return
+        val list = keptPegs()
+        val peg = (list.firstOrNull { it.card.contentEquals(key) } ?: CardOwner.Peg(key)).holding(figures)
+        val ok = kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap))) && keptPegs().any { it == peg }
+        if (!ok) Log.line("[foxy] card: the figures it holds could not be kept on the phone as the keeper's")
     }
 
     /** The rate agreed for the card, 0 for none kept (CardPegs.rate). */
@@ -567,6 +588,7 @@ class CardOwnerGate(
             p.tap?.let { put("tap", it) }
             p.noPin?.let { put("noPin", it) }
             p.rate?.let { put("rate", it) }
+            p.held?.let { h -> put("held", h.entries.associate { (f, n) -> f.raw to n }) }
         }
 
         fun pegOf(m: Map<*, *>): CardOwner.Peg? {
@@ -576,7 +598,14 @@ class CardOwnerGate(
             val noPin = if (m.containsKey("noPin")) whole(m["noPin"]) ?: return null else null
             // a peg kept before it held a rate reads with none
             val rate = if (m.containsKey("rate")) whole(m["rate"]) ?: return null else null
-            return CardOwner.Peg(card, day, tap, noPin, rate)
+            // figures held as the card had them (AND-H10); a peg kept before them reads with none
+            val held = if (m.containsKey("held")) {
+                val raw = m["held"] as? Map<*, *> ?: return null
+                raw.entries.associate { (k, v) -> (CardOwner.Figure.of(k as? String ?: return null) ?: return null) to (whole(v) ?: return null) }
+            } else {
+                null
+            }
+            return CardOwner.Peg(card, day, tap, noPin, rate, held)
         }
 
         fun liftMap(l: CardOwner.Lift): Map<String, Any?> = buildMap {

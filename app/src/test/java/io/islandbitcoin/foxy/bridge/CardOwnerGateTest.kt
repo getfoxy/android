@@ -218,7 +218,10 @@ class CardOwnerGateTest {
         gate.sessionBegan()
         sawKey()
         sawInfo(0, 0, 50)
-        assertFalse("after that, nothing", gate.allows(limit(1000, 200, 50, 97_000)))
+        /* (AND-H10, iOS build 3's flashcard-gate.js: the figures this card said to its owner's grant at its first read here are held
+         * as the keeper's; a card found lifted with no lift kept is written back to them with nobody asked, and to nothing else) */
+        assertTrue("after that, only the keeper's figures, held at its first owner's read", gate.allows(limit(1000, 200, 50, 97_000)))
+        assertFalse("and nothing else", gate.allows(limit(0, 0, 50, 97_000)))
         gate.sessionEnded()
     }
 
@@ -482,7 +485,7 @@ class CardOwnerGateTest {
                         assertTrue("$name #$n", request != null)
                         val recorded = step["allowed"] as? Boolean ?: false
                         // where the keeper's 10% rule (2026-11-19) refuses what iOS d7a00a41 recorded as signed
-                        val want = if ((name to n) in TEN_PERCENT_REFUSES) false else recorded
+                        val want = if ((name to n) in TEN_PERCENT_REFUSES || (name to n) in H10_REFUSES) false else if ((name to n) in H10_SIGNS) true else recorded
                         assertEquals("$name #$n: ${request!!.label.raw} ${Bytes.hex(request.value)}", want, g.allows(request))
                         if (want) signed++ else refused++
                         if (want && request.label == CardOwner.Label.SET_LIMIT && Bytes.hex(request.value.copyOf(4)) == "00000000") lifted = true
@@ -499,6 +502,21 @@ class CardOwnerGateTest {
 
     /** The steps of iOS's recorded flows the phone refuses where iOS signed them: none, since the recording at f54e2b2a (b19/rate10). */
     private val TEN_PERCENT_REFUSES = emptySet<Pair<String, Int>>()
+
+    /**
+     * The steps the phone signs where iOS 69108290 recorded a refusal, by AND-H10 (red team 2026-11-23): a card found lifted with no lift
+     * kept is written back to the figures held as the keeper's at its first owner's read. iOS build 3's model says the same (its
+     * flashcard-gate.js, not yet recorded again); this set goes when the recording is copied from the pin that takes build 3.
+     */
+    private val H10_SIGNS = setOf("ATTACKS" to 68)
+
+    /**
+     * And the steps it refuses where iOS 69108290 recorded a signature: the figures a yes earlier in the same flow set (1,000-wide, 700,
+     * 500 at #170) are kept as the keeper's now on either unit, so the card's other figures are no longer written with nobody asked.
+     * iOS build 3's model clears what the phone keeps before these steps (flashcard-gate.js L, `g.pegs = []`); the replay, one phone
+     * for the whole flow, cannot.
+     */
+    private val H10_REFUSES = setOf("ATTACKS" to 185, "ATTACKS" to 187)
 
     /** A kept list that is never kept: writes report failure and nothing reads back. */
     private class Broken : CardKept {
