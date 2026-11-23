@@ -660,7 +660,7 @@ class WebHost(
             return
         }
         services.vault.pageWillLoad()
-        val view = WebView(activity)
+        val view = QuietKeyboardWebView(activity)
         webView = view
         view.setBackgroundColor(activity.getColor(io.islandbitcoin.foxy.R.color.page))
         view.isHapticFeedbackEnabled = true

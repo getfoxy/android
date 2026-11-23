@@ -57,6 +57,21 @@ class ScanSessionTest {
         assertEquals(ScanSession.Next.Hand(long[1].token), second)
     }
 
+    /**
+     * Audit 2026-11-23: a scanner asked for that never opened left every later scan, share and export refused until Foxy
+     * restarted. The wiring the JVM cannot run: it is answered cancelled after OPEN_WAIT_MS unless it opened.
+     */
+    @Test
+    fun aScannerThatNeverOpensIsAnsweredCancelled() {
+        val scanner = java.io.File("src/main/java/io/islandbitcoin/foxy/scanner/ScannerActivity.kt").readText()
+        val start = scanner.substringAfter("fun start(").substringBefore("\n        }\n")
+        assertTrue("a timer after the start", "main.postDelayed(" in start && "}, OPEN_WAIT_MS)" in start)
+        assertTrue("which answers only the scan it was for, and only if it never opened", "if (pending === done && !opened)" in start)
+        assertTrue("cancelled", "done(null, PlatformRules.SCAN_CANCELLED)" in start)
+        assertTrue("opened as soon as it is made", "opened = true" in scanner.substringAfter("override fun onCreate").substringBefore("val prompt"))
+        assertEquals(2_000L, ScannerActivity.OPEN_WAIT_MS)
+    }
+
     @Test
     fun closeFocusZoomsOnlyWhereTheLensCannotFocusClose() {
         val half = Math.toRadians(35.0)
