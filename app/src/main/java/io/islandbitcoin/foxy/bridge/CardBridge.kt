@@ -342,6 +342,14 @@ class CardBridge(
         link?.putAway()
     }
 
+    /**
+     * Foxy really put away (PutAway, not the activity's stop under Foxy's own screen-lock question): the keeper's yeses
+     * go too (audit 2026-11-23). Main thread.
+     */
+    fun letGo() {
+        gate.putAway()
+    }
+
     /** The page went: its session goes with it, with nothing told to a page that is not there. Main thread. */
     fun pageGone() {
         /* no card session left open for a page that is gone: its sheet is closed, no answer from its card reaches the next

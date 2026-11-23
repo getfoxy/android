@@ -127,4 +127,20 @@ class CardOwnerH10Test {
         gate.saw(byteArrayOf(0xB0.toByte(), 0x43, 0x00, 0x00, 0x00), ok)
         assertTrue(gate.setUpBefore(key))
     }
+
+    /** Audit 2026-11-23: a lift's yes that named no card does not carry to another card looked for, and nothing survives a put-away. */
+    @Test
+    fun anUnnamedLiftGoesWithALookAgainAndEveryYesWithAPutAway() {
+        gate.approved(CardOwner.approval(mapOf("label" to "set-limit", "lift" to true), now)!!)
+        gate.approved(CardOwner.approval(mapOf("label" to "set-limit", "lift" to true, "card" to Bytes.hex(key)), now)!!)
+        assertEquals(2, gate.approvals.size)
+        gate.sessionBegan()
+        gate.again()
+        assertEquals("the named one stays", 1, gate.approvals.size)
+        assertTrue(gate.approvals.single().first.card!!.contentEquals(key))
+        gate.putAway()
+        assertTrue(gate.approvals.isEmpty())
+        val src = java.io.File("src/main/java/io/islandbitcoin/foxy/bridge/FoxyBridge.kt").readText()
+        assertTrue("PutAway's letGo lets them go", "cards.letGo()" in src.substringAfter("fun letGo()").substringBefore("\n    }"))
+    }
 }

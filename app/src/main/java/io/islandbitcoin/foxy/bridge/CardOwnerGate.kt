@@ -212,10 +212,20 @@ class CardOwnerGate(
         approvals.clear()
     }
 
-    /** The sheet looks for a card again: perhaps another card, so what the last one said is not this one's. */
+    /**
+     * The sheet looks for a card again: perhaps another card, so what the last one said is not this one's, and a lift's
+     * yes that named no card is not that other card's (audit 2026-11-23).
+     */
     @Synchronized
     fun again() {
         seen = CardOwner.Seen()
+        approvals.removeAll { (a, _) -> a.lift && a.card == null }
+    }
+
+    /** Foxy put away (audit 2026-11-23): the keeper's yeses given before it are not left for whoever holds the phone after. */
+    @Synchronized
+    fun putAway() {
+        approvals.clear()
     }
 
     /**

@@ -320,6 +320,7 @@ class FoxyBridge(
         platform.letGo()
         seeds.closeScreens()
         cards.putAway()
+        cards.letGo()
         // and no onion address of this phone's outlives the foreground (FoxyWebView.swift `closeInboxForBackground`)
         delivery.closeForBackground()
         // nor an Ecash ID's inbox: the page opens it again when it wakes
