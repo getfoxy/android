@@ -89,7 +89,18 @@ class MoneyInFlightTest {
         }
         assertEquals(setOf("onionPost", "nostrSend", "httpsPost"), FoxyBridge.MONEY_DELIVERIES)
         val src = java.io.File("src/main/java/io/islandbitcoin/foxy/bridge/FoxyBridge.kt").readText()
-        val run = src.substringAfter("is Dispatch.Run -> {").substringBefore("val run =")
-        assertTrue("counted before the handler runs", "if (d.action in MONEY_DELIVERIES) net.moneyInFlight.add(d.id)" in run)
+        val run = src.substringAfter("is Dispatch.Run -> {").substringBefore("handlers.getValue(d.action)")
+        assertTrue("counted as the handler runs, past the store's gate", "net.moneyInFlight.add(d.id)" in run.substringAfter("val run = {"))
+    }
+
+    /** Review of 2026-11-23: a delivery whose page went before it was answered is not counted for good. */
+    @Test
+    fun aDeliveryOfAPageThatWentIsNoLongerCounted() {
+        net.approvals.carryOver(listOf("shop.example.com"))
+        bridge.onMessage("""{"action":"httpsPost","id":"pay","url":"https://shop.example.com/pay","body":"{\"proofs\":[]}"}""", true, FoxyBridge.ORIGIN)
+        bridge.onMessage("""{"action":"mintRequest","id":"melt","url":"https://testnut.cashu.space/v1/melt/bolt11","method":"POST","body":"{}"}""", true, FoxyBridge.ORIGIN)
+        assertEquals(2, bridge.moneyInFlight)
+        bridge.pageGone()
+        assertEquals("the delivery goes with its page; the melt is the mint's, still out", 1, bridge.moneyInFlight)
     }
 }

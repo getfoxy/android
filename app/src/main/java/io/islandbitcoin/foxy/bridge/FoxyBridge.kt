@@ -343,6 +343,7 @@ class FoxyBridge(
      * and [tapAway]. Main thread.
      */
     fun pageGone() {
+        forgetDeliveries()
         // the next page has not been given the route yet (NetBridge.tellPageTheRoute)
         net.pageStarted()
         platform.pageGone()
@@ -366,6 +367,7 @@ class FoxyBridge(
      * (CardOwnerGate.pageStarted). Main thread.
      */
     fun pageStarted() {
+        forgetDeliveries()
         cardGate.pageStarted()
         // and a reload is a page that has not been given the route yet
         net.pageStarted()
@@ -504,11 +506,17 @@ class FoxyBridge(
                 resolve(d.id, null, "Unknown action: ${d.action}")
             }
             is Dispatch.Run -> {
-                // a payment handed to another wallet (onion post, Nostr DM, a request's https address) is money in
-                // flight until it is answered, as a mint's swap or melt is: put away mid-send, Tor is not parked
-                // under it (audit 2026-11-23); `resolve` takes it out
-                if (d.action in MONEY_DELIVERIES) net.moneyInFlight.add(d.id)
-                val run = { handlers.getValue(d.action)(d.id, d.body) }
+                /* A payment handed to another wallet (onion post, Nostr DM, a request's https address) is money in flight
+                 * until it is answered, as a mint's swap or melt is: put away mid-send, Tor is not parked under it (audit
+                 * 2026-11-23); `resolve` takes it out. Counted as it runs, past the store's gate: one the gate holds and
+                 * then drops (the page gone) is never answered, and would be counted for good (review of 2026-11-23). */
+                val run = {
+                    if (d.action in MONEY_DELIVERIES) {
+                        deliveries.add(d.id)
+                        net.moneyInFlight.add(d.id)
+                    }
+                    handlers.getValue(d.action)(d.id, d.body)
+                }
                 // through the store's gate: held until the writes made before it are durable (StoreGate)
                 val gate = store
                 val refuse = { resolve(d.id, null, io.islandbitcoin.foxy.webstore.StoreGate.REFUSAL) }
@@ -520,10 +528,22 @@ class FoxyBridge(
         }
     }
 
+    /** The deliveries counted in money in flight (MONEY_DELIVERIES), by id: let go with the page that sent them. */
+    private val deliveries: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** The page went or loads again: a payment it sent is no longer waited for by a put-away (its answer has nobody to reach). */
+    private fun forgetDeliveries() {
+        for (id in deliveries.toList()) {
+            deliveries.remove(id)
+            net.moneyInFlight.remove(id)
+        }
+    }
+
     /** The one reply path: `_scanResult(id, text, error)`, on the main thread, from any thread. */
     fun resolve(id: String, text: String?, error: String?) {
         // answered: no longer money in flight (FoxyBridge.swift `resolve`)
         net.moneyInFlight.remove(id)
+        deliveries.remove(id)
         val js = replyScript(id, text, error)
         host.post { host.evaluate(js) }
     }
