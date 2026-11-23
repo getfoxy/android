@@ -607,6 +607,8 @@ class WebHost(
     /** PutAway: no camera, paste button or seed screen is left for a page put away (FoxyWebView.swift:999-1132). */
     override fun letGo() {
         bridge?.letGo()
+        // nor a native question: every one answered no and taken down, so none is found over FOXY IS LOCKED (iOS a7cf8426, LOCK-H2)
+        services.prompts.cancelAll()
         // the store's log folded, and this session's door kept for the next launch's report
         store?.putAway()
     }

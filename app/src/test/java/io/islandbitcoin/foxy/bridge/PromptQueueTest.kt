@@ -2,6 +2,7 @@ package io.islandbitcoin.foxy.bridge
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Audit I3: native dialogs wait their turn, and one gone without an answer is a no. Ported from PromptQueueTests.swift. */
@@ -53,6 +54,31 @@ class PromptQueueTest {
         screen.tap("Continue without Tor?", true)
         assertEquals(listOf("host true", "replace false", "tor true"), heard)
         assertFalse(q.isShowing)
+    }
+
+    /** iOS a7cf8426 (LOCK-H2): Foxy put away answers every prompt no and takes the one on screen down. */
+    @Test
+    fun putAwayAnswersEveryPromptNoAndTakesTheDialogDown() {
+        val screen = Screen()
+        val q = PromptQueue(screen.show)
+        val heard = mutableListOf<String>()
+        q.ask(prompt("A")) { heard.add("a $it") }
+        q.ask(prompt("B")) { heard.add("b $it") }
+        q.ask(prompt("C")) { heard.add("c $it") }
+        q.cancelAll()
+        assertEquals(listOf("a false", "b false", "c false"), heard)
+        assertEquals("the waiting ones were never shown", listOf("A"), screen.shown)
+        assertEquals(listOf("A"), screen.dismissed)
+        assertTrue(screen.up.isEmpty())
+        assertFalse(q.isShowing)
+        assertEquals(0, q.waitingCount)
+        // a tap still on its way to the dialog taken down counts for nothing
+        screen.taps["A"]?.invoke(true)
+        assertEquals(3, heard.size)
+        // and the queue still works afterwards
+        q.ask(prompt("D")) { heard.add("d $it") }
+        screen.tap("D", true)
+        assertEquals("d true", heard.last())
     }
 
     @Test

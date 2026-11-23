@@ -94,6 +94,19 @@ class PromptQueue(private val show: Show) {
         pump()
     }
 
+    /**
+     * Every prompt, the one on screen and every one waiting, answered no and taken down: Foxy put away (iOS a7cf8426,
+     * LOCK-H2). A dialog left up was above FOXY IS LOCKED on the way back, answerable by whoever held the phone.
+     */
+    fun cancelAll() {
+        val all = listOfNotNull(current) + waiting
+        waiting.clear()
+        for (entry in all) {
+            if (entry === current) entry.shown?.dismiss()
+            answer(entry, false)
+        }
+    }
+
     private fun cancel(entry: Entry) {
         if (entry.answered) return
         if (!waiting.remove(entry) && current === entry) entry.shown?.dismiss()

@@ -232,6 +232,41 @@ class PutAwayLeavingTest {
         assertEquals(0, parks)
     }
 
+    /**
+     * iOS 47cc2b16 (LOCK-C1, the grace dropped): a real trip to the background, however short, is told to the page as one
+     * second at least, so it locks; through the app switcher and back inside a second the wallet once came back open.
+     */
+    @Test
+    fun aTripUnderASecondIsToldAsOneAndThePageLocks() {
+        away.back()
+        away.away()
+        sched.advance(300)
+        away.back()
+        assertEquals(listOf("window.FoxyWallet && window.FoxyWallet._resumed(1)"), page.evaluated.filter { it.contains("_resumed(") })
+        assertEquals("Tor is told the real seconds", listOf(0L), backs)
+    }
+
+    @Test
+    fun theSecondsTheLockIsRaisedBy() {
+        assertEquals(0L, PutAway.pageAway(wentAway = false, away = 0))
+        assertEquals(0L, PutAway.pageAway(wentAway = false, away = 9))
+        assertEquals(1L, PutAway.pageAway(wentAway = true, away = 0))
+        assertEquals(1L, PutAway.pageAway(wentAway = true, away = 1))
+        assertEquals(42L, PutAway.pageAway(wentAway = true, away = 42))
+    }
+
+    @Test
+    fun aConfirmationAnsweredNoAtOnceStillLocks() {
+        away.back()
+        confirming = true
+        away.away()
+        sched.advance(200)
+        confirming = false
+        away.back()
+        away.promptAnswered(false)
+        assertEquals(listOf("window.FoxyWallet && window.FoxyWallet._resumed(1)"), page.evaluated.filter { it.contains("_resumed(") })
+    }
+
     @Test
     fun aNoThatComesWhileStillStoppedIsKeptForTheReturn() {
         away.back()

@@ -109,6 +109,15 @@ class PutAway(
          * counts as a no.
          */
         const val ANSWER_AT_MOST_MS = 2_000L
+
+        /**
+         * What the page is told of a return (`_resumed`), which raises the lock for one second or more (iOS 47cc2b16,
+         * TorReturn.pageAway, LOCK-C1): any real trip to the background is at least one, however short. There was a grace
+         * under a second once, and through the app switcher and back inside it the wallet came back open. The seconds are
+         * counted on `SystemClock.elapsedRealtime()`, which runs while the phone sleeps and which setting the date cannot
+         * move (iOS moved to CLOCK_MONOTONIC_RAW for the same, 9c913786).
+         */
+        fun pageAway(wentAway: Boolean, away: Long): Long = if (wentAway) maxOf(1L, away) else 0L
     }
 
     /** The main looper, as [TorScheduler]: every timer cancellable. */
@@ -208,7 +217,8 @@ class PutAway(
             return
         }
         // not proved: what the stop skipped is put away now, and the page hears a return (and PIN-locks)
-        val away = maxOf(0L, (sched.now() - promptStoppedAt) / 1000)
+        // a real trip, however short: the page locks (LOCK-C1)
+        val away = pageAway(true, maxOf(0L, (sched.now() - promptStoppedAt) / 1000))
         Log.line("[foxy] put away: back from the confirmation, not given; a return after ${away}s")
         vault.putAway()
         vault.endLeaving()
@@ -316,13 +326,15 @@ class PutAway(
         vault.endLeaving()
         Route.openDoor()
         if (first) return
+        val wentAway = backgroundedAt != null
         val away = backgroundedAt?.let { maxOf(0L, (sched.now() - it) / 1000) } ?: 0L
         backgroundedAt = null
         torBack(away)
         val h = host() ?: return
         h.cameBack()
         h.pushUptime()
-        h.evaluate("window.FoxyWallet && window.FoxyWallet._resumed($away)")
+        // any real trip to the background locks, however short (LOCK-C1, iOS 47cc2b16)
+        h.evaluate("window.FoxyWallet && window.FoxyWallet._resumed(${pageAway(wentAway, away)})")
         resumedTold()
     }
 
