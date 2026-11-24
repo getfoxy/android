@@ -18,6 +18,19 @@ import java.io.IOException
 interface CardKept {
     fun read(name: String): String?
 
+    /** What reading a kept list found: no list, its text, or a read that failed (iOS SeedStore's `.absent`, `.found`, `.failed`). */
+    sealed class Loaded {
+        object Absent : Loaded()
+        class Found(val text: String) : Loaded()
+        object Failed : Loaded()
+    }
+
+    /**
+     * The list's text, none, or a read that failed: a list read as none when the phone would not give it, then saved with
+     * one change, wrote over every other card's record (iOS 2b37ae2b, CRD-H4). A store that cannot fail says none for null.
+     */
+    fun load(name: String): Loaded = read(name)?.let { Loaded.Found(it) } ?: Loaded.Absent
+
     /**
      * null deletes. Whether it was done: the text is there to be read back (or the
      * list is gone). A list the phone could not keep is never taken as kept.
@@ -26,15 +39,27 @@ interface CardKept {
 
     class Files(private val dir: File) : CardKept {
         private fun file(name: String): File {
-            require(name == MOVES || name == LIFTS || name == SETUP || name == PEGS) { "not a card file" }
+            val list = name.removeSuffix(BROKEN)
+            require(list == MOVES || list == LIFTS || list == SETUP || list == PEGS) { "not a card file" }
             return File(dir, "$name.json")
         }
 
-        override fun read(name: String): String? = try {
+        override fun read(name: String): String? = (load(name) as? Loaded.Found)?.text
+
+        override fun load(name: String): Loaded = try {
             val f = file(name)
-            if (f.isFile) f.readText(Charsets.UTF_8) else null
+            when {
+                f.isFile -> Loaded.Found(f.readText(Charsets.UTF_8))
+                // something there that is no file, or a folder the phone will not list: not known, never none
+                f.exists() -> Loaded.Failed
+                else -> Loaded.Absent
+            }
         } catch (e: IOException) {
-            null
+            Log.line("[foxy] card: a kept list could not be read (${e.javaClass.simpleName})")
+            Loaded.Failed
+        } catch (e: SecurityException) {
+            Log.line("[foxy] card: a kept list could not be read (${e.javaClass.simpleName})")
+            Loaded.Failed
         }
 
         override fun write(name: String, text: String?): Boolean {
@@ -67,8 +92,14 @@ interface CardKept {
     /** For the JVM tests, and a bridge made with nothing else. */
     class Memory : CardKept {
         val files = HashMap<String, String>()
-        override fun read(name: String): String? = files[name]
+        /** Lists whose reads fail (the tests: a phone that will not give a file). */
+        val unreadable = HashSet<String>()
+        /** Lists whose writes are refused (the tests: a full disk). */
+        val unwritable = HashSet<String>()
+        override fun read(name: String): String? = if (name in unreadable) null else files[name]
+        override fun load(name: String): Loaded = if (name in unreadable) Loaded.Failed else super.load(name)
         override fun write(name: String, text: String?): Boolean {
+            if (name in unwritable) return false
             if (text == null) files.remove(name) else files[name] = text
             return true
         }
@@ -81,6 +112,12 @@ interface CardKept {
         const val SETUP = "foxy.card.setup"
         /** A bitcoin card's figures set in dollars, as sats at the moment they were chosen (CardOwner.Peg), by card (Build 27). */
         const val PEGS = "foxy.card.pegs"
+
+        /**
+         * The suffix of the name a list this build cannot read is kept aside under, whole (CardOwnerGate.readList; iOS
+         * 83395d82 `SeedStore.brokenSuffix`).
+         */
+        const val BROKEN = ".broken"
     }
 }
 
@@ -222,6 +259,37 @@ class CardOwnerGate(
         approvals.removeAll { (a, _) -> a.lift && a.card == null }
     }
 
+    /**
+     * This phone's owner key for each card it was asked for (cardOwnerKey), by the card key's hex, the newest last, in memory
+     * only ([CardOwner.MOST_OWNER_KEYS_NOTED] at the most): a claim is noted and pegged only where it gave the card that key
+     * ([CardOwner.claimIsOurs], iOS 8e70e8d6, B3-H7).
+     */
+    private val ownerKeys = LinkedHashMap<String, ByteArray>()
+
+    /** The owner key cardOwnerKey derived for `card`, noted before the page hears it (iOS `noteOwnerKey`). */
+    @Synchronized
+    fun noteOwnerKey(card: ByteArray, pub: ByteArray) {
+        val name = Bytes.hex(card)
+        ownerKeys.remove(name)
+        ownerKeys[name] = pub.copyOf()
+        while (ownerKeys.size > CardOwner.MOST_OWNER_KEYS_NOTED) ownerKeys.remove(ownerKeys.keys.first())
+    }
+
+    /**
+     * Sixteen random bytes for the card held to prove its key (AUTH) over, in this tap (`cardAuthNonce`, iOS 35e29be8,
+     * external audit 2026-11-23, B3-H7): kept in [seen] and used by the AUTH answer that follows ([saw]), once; gone with
+     * the tap. Only in a session open now, once the card gave its key (GET_KEY); null otherwise. `fill` fills the bytes
+     * from the platform's CSPRNG (SecureRandom on a phone).
+     */
+    @Synchronized
+    fun authNonce(fill: (ByteArray) -> Unit): ByteArray? {
+        if (!sessionOpen || seen.key == null) return null
+        val nonce = ByteArray(16)
+        fill(nonce)
+        seen.authNonce = nonce
+        return nonce.copyOf()
+    }
+
     /** Foxy put away (audit 2026-11-23): the keeper's yeses given before it are not left for whoever holds the phone after. */
     @Synchronized
     fun putAway() {
@@ -247,8 +315,8 @@ class CardOwnerGate(
                     // a lift kept for this card that this answer shows it holding again is done with: from this answer's own figures alone
                     seen.key?.let { settleLift(it, limits) }
                 }
-                if (CardOwner.unownedSeen(body)) seen.unowned = true
-                if (CardOwner.ownedSeen(body)) seen.owned = true
+                // "no owner" and "an owner" never both held (CardOwner.seenAfterInfo, iOS cf8ab472)
+                seen = CardOwner.seenAfterInfo(seen, body)
                 // the figures it said, kept as the keeper's where none are kept yet (CardOwner.figuresAdopted, AND-H10)
                 seen.key?.let { adoptFigures(it) }
                 // the rate the card said to its owner in this tap, which a rate written with nobody asked is held near
@@ -269,10 +337,43 @@ class CardOwnerGate(
                 adoptRate(body)
                 adoptFigures(body)
             }
+            // the card proved it holds the key it gave (AUTH), checked here: what a claim in this tap may peg (CardOwner.pegsAtClaim),
+            // only over the sixteen bytes this phone handed out for this tap's AUTH (cardAuthNonce), used once (iOS 35e29be8, B3-H7)
+            0x15 -> {
+                val key = seen.key
+                val nonce = seen.authNonce
+                if (key != null && nonce != null) {
+                    seen.authNonce = null
+                    if (CardOwner.authProved(command, body, key, nonce)) seen.proved = true
+                }
+            }
             // the card took an owner (SET_OWNER): its key is kept as one that has, for good
             // only SET_OWNER P1 = 0, the claim (iOS build 3 NFC-M5): another P1 takes no owner
             0x43 -> if (command[2] == 0x00.toByte()) {
-                seen.key?.let { if (!keepSetUp(it)) Log.line("[foxy] card: a card that took an owner could not be noted on the phone") }
+                val key = seen.key
+                /* only a claim that gave the card this phone's own owner key for it (the one cardOwnerKey derived): a claim for any
+                 * other key made the card somebody else's, and it is neither noted as set up here nor pegged (iOS 8e70e8d6, B3-H7) */
+                if (key != null && !CardOwner.claimIsOurs(command, ownerKeys[Bytes.hex(key)])) {
+                    Log.line("[foxy] card: it took an owner key that is not this phone's for it: not noted as set up here, nothing pegged")
+                } else if (key != null) {
+                    if (!keepSetUp(key)) Log.line("[foxy] card: a card that took an owner could not be noted on the phone")
+                    /* the holder's numbers held from this tap's SET_LIMIT_PIN, pegged now that the card took this phone as its owner,
+                     * and only for a card that proved its key in this tap, over this tap's own nonce (iOS cf8ab472 H3, 35e29be8 B3-H7) */
+                    val value = CardOwner.pegsAtClaim(seen, keptPegs(), seen.proved)
+                    if (value != null) {
+                        if (value.size in CardOwner.LIMIT_SIZES && !keepPeg(key, CardOwner.figures(value))) {
+                            Log.line("[foxy] card: the holder's numbers could not be pegged on the phone")
+                        }
+                        // and the rate written with them, the rate agreed at its set-up (CardOwner.rateAgreed)
+                        val rate = CardOwner.rateOf(value)
+                        if (rate != null && rate > 0) {
+                            if (keepRate(key, rate)) seen.agreed = rate
+                            else Log.line("[foxy] card: the rate written at its set-up could not be kept on the phone")
+                        }
+                    }
+                }
+                // it has an owner now: no longer one being set up (CardOwner.seenAfterClaim)
+                seen = CardOwner.seenAfterClaim(seen)
             }
             0x16 -> CardOwner.recordSeen(body)?.let { (unit, mint) ->
                 seen.unit = unit
@@ -283,24 +384,13 @@ class CardOwnerGate(
                 seen.window = body[87].toInt() and 0xff
             }
             // the holder's numbers written at a card's first set-up (SET_LIMIT_PIN, under the PIN, before this phone claims it):
-            // the figures the keeper chose, pegged at those sats for the re-peg at a later price (CardOwner.repegged)
-            // only in the tap that sets the card up (it said no owner, and its key never took one here), and never over a peg
-            // kept for its key (iOS 64b732e3, H3): any other 9000 moves nothing
-            0x33 -> {
-                val key = seen.key
-                if (key != null && command.size >= 5 && CardOwner.pegsAtSetUp(seen, keptPegs())) {
-                    val length = command[4].toInt() and 0xff
-                    val value = command.copyOfRange(5, minOf(command.size, 5 + length))
-                    if (value.size in CardOwner.LIMIT_SIZES && !keepPeg(key, CardOwner.figures(value))) {
-                        Log.line("[foxy] card: the holder's numbers could not be pegged on the phone")
-                    }
-                    // and the rate written with them, the rate agreed at its set-up (CardOwner.rateAgreed)
-                    val rate = CardOwner.rateOf(value)
-                    if (rate != null && rate > 0) {
-                        if (keepRate(key, rate)) seen.agreed = rate
-                        else Log.line("[foxy] card: the rate written at its set-up could not be kept on the phone")
-                    }
-                }
+            // the figures the keeper chose, pegged at those sats for the re-peg at a later price (CardOwner.repegged), once the
+            // card takes this phone as its owner (0x43 P1 = 0, above) and only for a card that proved its key: held until then
+            // (iOS cf8ab472, red team 2026-11-23 H3). Only in the tap that sets the card up (it said no owner, and its key never
+            // took one here), and never over a peg kept for its key: any other 9000 moves nothing
+            0x33 -> if (seen.key != null && command.size >= 5 && CardOwner.pegsAtSetUp(seen, keptPegs())) {
+                val length = command[4].toInt() and 0xff
+                seen.heldPegs = command.copyOfRange(5, minOf(command.size, 5 + length))
             }
             // a reset this phone signed (RESET_CARD P1 = 0): the card is nobody's, and what this phone kept for its key goes
             0x51 -> {
@@ -407,29 +497,29 @@ class CardOwnerGate(
         // what the card holds once it takes this, for what is asked after it in the tap
         seen = CardOwner.seenAfter(request, seen)
         // a reset signed: only now may a RESET_CARD answered 9000 let the phone forget this card (CardOwner.dropsAtReset)
-        if (request.label == CardOwner.Label.RESET) seen.resetSigned = request.key
+        // (a whole reset only: a give-up with a value leaves the card set up, iOS 26336c52, CRD-H1)
+        if (CardOwner.signsWholeReset(request)) seen.resetSigned = request.key
         return true
     }
 
-    // MARK: The kept lists (CardMoves, CardLifts, CardsSetUp)
+    // MARK: The kept lists (CardMoves, CardLifts, CardsSetUp, CardPegs)
+    //
+    // Each read twice over: `kept…()` (none where the list could not be read) for what decides, `stored…()` (null where it
+    // could not be read) for every write, which then refuses: a list read as none and saved with one change wrote over every
+    // other card's record (iOS 2b37ae2b, CRD-H4; ecca5e0e, B3-H6).
 
     /** Whether this phone has seen the card with this key take an owner (CardsSetUp.has). */
     @Synchronized
     fun setUpBefore(card: ByteArray): Boolean = keptSetUp().any { it.contentEquals(card) }
 
-    private fun keptSetUp(): List<ByteArray> {
-        val text = kept.read(CardKept.SETUP) ?: return emptyList()
-        val list = try {
-            Json.parse(text) as? List<*>
-        } catch (e: Json.Malformed) {
-            null
-        } ?: return emptyList()
-        return list.mapNotNull { (it as? String)?.let { h -> CardOwner.key(h) } }
-    }
+    private fun keptSetUp(): List<ByteArray> = storedSetUp() ?: emptyList()
+
+    /** The keys kept, a text that is no key left out (as iOS's compactMap); null where the list could not be read. */
+    private fun storedSetUp(): List<ByteArray>? = readList(CardKept.SETUP, { it is String }) { (it as? String)?.let { h -> CardOwner.key(h) } }
 
     /** Whether the card's key is no longer kept (a reset this phone signed: the card may be set up again under its key). */
     private fun dropSetUp(card: ByteArray): Boolean {
-        val list = keptSetUp()
+        val list = storedSetUp() ?: return false
         if (list.none { it.contentEquals(card) }) return true
         if (!kept.write(CardKept.SETUP, Json.write(list.filter { !it.contentEquals(card) }.map { Bytes.hex(it) }))) return false
         return keptSetUp().none { it.contentEquals(card) }
@@ -437,11 +527,14 @@ class CardOwnerGate(
 
     /** The pegs kept (CardPegs.kept). */
     @Synchronized
-    fun keptPegs(): List<CardOwner.Peg> = readList(CardKept.PEGS, ::pegOf)
+    fun keptPegs(): List<CardOwner.Peg> = storedPegs() ?: emptyList()
+
+    /** The pegs kept, or null where the list could not be read (CardPegs.stored). */
+    private fun storedPegs(): List<CardOwner.Peg>? = readList(CardKept.PEGS, { m -> m is Map<*, *> && pegOf(m) != null }) { (it as? Map<*, *>)?.let(::pegOf) }
 
     /** Whether the card's peg now holds `figures` over what it held: written, and read back (CardPegs.keep). */
     private fun keepPeg(card: ByteArray, figures: Map<CardOwner.Figure, Long>): Boolean {
-        val list = keptPegs()
+        val list = storedPegs() ?: return false
         val peg = (list.firstOrNull { it.card.contentEquals(card) } ?: CardOwner.Peg(card)).with(figures)
         if (!kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap)))) return false
         return keptPegs().any { it == peg }
@@ -450,7 +543,7 @@ class CardOwnerGate(
     /** Whether the card's peg now holds `rate` as the rate the keeper agreed to (CardOwner.rateAgreed): written, and read back. A rate of 0 keeps nothing (CardPegs.keep(card:rate:)). */
     private fun keepRate(card: ByteArray, rate: Long): Boolean {
         if (rate <= 0) return false
-        val list = keptPegs()
+        val list = storedPegs() ?: return false
         val peg = (list.firstOrNull { it.card.contentEquals(card) } ?: CardOwner.Peg(card)).withRate(rate)
         if (!kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap)))) return false
         return keptPegs().any { it == peg }
@@ -459,12 +552,14 @@ class CardOwnerGate(
     /**
      * A card this phone kept no agreed rate for (one set up before it was kept): the rate it said in this tap is taken as the
      * one agreed, at this first owner's read, so that every rate signed after it is held near it (CardOwner.rateAgreed). Not
-     * once a rate was signed in this tap: a rate signed never counts as agreed (the keeper's 2026-11-19 rule).
+     * once a rate was signed in this tap: a rate signed never counts as agreed (the keeper's 2026-11-19 rule). Nothing where
+     * the pegs could not be read (iOS ecca5e0e, B3-H6).
      */
     private fun adoptRate(key: ByteArray) {
+        val pegs = storedPegs() ?: return
         val said = seen.said ?: return
         // and never once the pegs are full: a card pushed out of them by others is not given its own rate back unasked (iOS 6060463c)
-        if (!CardOwner.seedsAgreed(key, seen, keptPegs())) return
+        if (!CardOwner.seedsAgreed(key, seen, pegs)) return
         if (keepRate(key, said)) seen.agreed = said
         else Log.line("[foxy] card: the rate it holds could not be kept on the phone as the one agreed")
     }
@@ -472,12 +567,13 @@ class CardOwnerGate(
     /**
      * A card's figures said to its owner's grant in this tap, kept as the keeper's where none are kept for it
      * (CardOwner.figuresAdopted): what a limit written with nobody asked is held to (CardOwner.repegged), never the
-     * figures said in the tap itself (AND-H10).
+     * figures said in the tap itself (AND-H10). Nothing where the pegs could not be read: read as none, this card's
+     * figures were saved over every other card's pegs and agreed rates (iOS ecca5e0e, external audit 2026-11-23, B3-H6).
      */
     private fun adoptFigures(key: ByteArray) {
+        val list = storedPegs() ?: return
         val lifted = keptLifts().any { it.card.contentEquals(key) }
-        val figures = CardOwner.figuresAdopted(key, seen, keptPegs(), lifted) ?: return
-        val list = keptPegs()
+        val figures = CardOwner.figuresAdopted(key, seen, list, lifted) ?: return
         val peg = (list.firstOrNull { it.card.contentEquals(key) } ?: CardOwner.Peg(key)).holding(figures)
         val ok = kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap))) && keptPegs().any { it == peg }
         if (!ok) Log.line("[foxy] card: the figures it holds could not be kept on the phone as the keeper's")
@@ -489,7 +585,7 @@ class CardOwnerGate(
 
     /** Whether no peg is kept for the card any more (CardPegs.drop). */
     private fun dropPeg(card: ByteArray): Boolean {
-        val list = keptPegs()
+        val list = storedPegs() ?: return false
         if (list.none { it.card.contentEquals(card) }) return true
         val rest = list.filter { !it.card.contentEquals(card) }
         return kept.write(CardKept.PEGS, if (rest.isEmpty()) null else Json.write(rest.map(::pegMap))) && keptPegs().none { it.card.contentEquals(card) }
@@ -497,26 +593,37 @@ class CardOwnerGate(
 
     /** Whether the card's key is kept as one that has taken an owner: written, and read back (CardsSetUp.keep). */
     private fun keepSetUp(card: ByteArray): Boolean {
-        val list = keptSetUp()
+        val list = storedSetUp() ?: return false
         if (list.any { it.contentEquals(card) }) return true
         if (!kept.write(CardKept.SETUP, Json.write(CardOwner.keepSetUp(list, card).map { Bytes.hex(it) }))) return false
         return keptSetUp().any { it.contentEquals(card) }
     }
 
     @Synchronized
-    fun keptMoves(): List<CardOwner.Approval> = readList(CardKept.MOVES, ::moveOf)
+    fun keptMoves(): List<CardOwner.Approval> = storedMoves() ?: emptyList()
+
+    /** A move kept for another label (none is written) is left out, as before; a list item of another shape makes the list unreadable. */
+    private fun storedMoves(): List<CardOwner.Approval>? =
+        readList(CardKept.MOVES, { m -> m is Map<*, *> && m["label"] is String }) { (it as? Map<*, *>)?.let(::moveOf) }
 
     @Synchronized
-    fun keptLifts(): List<CardOwner.Lift> = readList(CardKept.LIFTS, ::liftOf)
+    fun keptLifts(): List<CardOwner.Lift> = storedLifts() ?: emptyList()
+
+    private fun storedLifts(): List<CardOwner.Lift>? = readList(CardKept.LIFTS, { m -> m is Map<*, *> && liftOf(m) != null }) { (it as? Map<*, *>)?.let(::liftOf) }
 
     /** Whether the move is kept: written, and read back. */
     private fun keepMove(move: CardOwner.Approval): Boolean {
-        if (!writeMoves(CardOwner.keepMove(keptMoves(), move))) return false
+        val list = storedMoves()
+        if (list == null) {
+            Log.line("[foxy] card: the moves kept could not be read; the move was not kept")
+            return false
+        }
+        if (!writeMoves(CardOwner.keepMove(list, move))) return false
         return keptMoves().any { it.card?.contentEquals(move.card) == true }
     }
 
     private fun doneMove(card: ByteArray) {
-        val list = keptMoves()
+        val list = storedMoves() ?: return
         if (list.none { it.card?.contentEquals(card) == true }) return
         writeMoves(list.filter { it.card?.contentEquals(card) != true })
         Log.line("[foxy] card: the move kept for it is written")
@@ -524,34 +631,65 @@ class CardOwnerGate(
 
     /** Whether the lift's put-back is kept: written, and read back. */
     private fun keepLift(lift: CardOwner.Lift): Boolean {
-        if (!writeLifts(CardOwner.keepLift(keptLifts(), lift))) return false
+        val list = storedLifts() ?: return false
+        if (!writeLifts(CardOwner.keepLift(list, lift))) return false
         return keptLifts().any { it.card.contentEquals(lift.card) }
     }
 
     /** Whether no lift is kept for the card any more. */
     private fun dropLift(card: ByteArray): Boolean {
-        val list = keptLifts()
+        val list = storedLifts() ?: return false
         if (list.none { it.card.contentEquals(card) }) return true
         return writeLifts(list.filter { !it.card.contentEquals(card) }) && keptLifts().none { it.card.contentEquals(card) }
     }
 
     /** The card is seen holding these limits: a lift kept for it whose figures they are is done with. */
     private fun settleLift(card: ByteArray, limits: Map<CardOwner.Figure, Long>) {
-        val list = keptLifts()
+        val list = storedLifts() ?: return
         val done: (CardOwner.Lift) -> Boolean = { it.card.contentEquals(card) && CardOwner.holds(it, limits) }
         if (list.none(done)) return
         writeLifts(list.filterNot(done))
         Log.line("[foxy] card: its limit is seen put back")
     }
 
-    private fun <T> readList(name: String, of: (Map<*, *>) -> T?): List<T> {
-        val text = kept.read(name) ?: return emptyList()
+    /**
+     * A kept list: none for no file, null where the phone would not give it (iOS SeedStore.readList, CRD-H4). A file
+     * this build cannot read as such a list (cut short, edited, a later build's shape: not a list, or an item that is
+     * not `shaped`) is kept aside whole under its name with [CardKept.BROKEN] (the first copy kept aside is never
+     * written over), taken from its own name, and the list starts afresh as none: read as none in place, a guarded write
+     * saved one entry over every other card's; read as null for good, no card could be set up again (iOS ab6c4de2,
+     * 83395d82). One that cannot be set aside stays as it is, and reads as null. An item that is `shaped` but that `of`
+     * leaves out (a text that is no card key, a move of another label) is left out, as before.
+     */
+    private fun <T> readList(name: String, shaped: (Any?) -> Boolean, of: (Any?) -> T?): List<T>? {
+        val text = when (val loaded = kept.load(name)) {
+            is CardKept.Loaded.Failed -> return null
+            is CardKept.Loaded.Absent -> return emptyList()
+            is CardKept.Loaded.Found -> loaded.text
+        }
         val list = try {
             Json.parse(text) as? List<*>
         } catch (e: Json.Malformed) {
             null
-        } ?: return emptyList()
-        return list.mapNotNull { (it as? Map<*, *>)?.let(of) }
+        }
+        if (list != null && list.all(shaped)) return list.mapNotNull(of)
+        return if (setAside(name, text)) emptyList() else null
+    }
+
+    /** An unreadable list's file kept under `<name>.broken` and taken from its own name; true once both are done. */
+    private fun setAside(name: String, text: String): Boolean {
+        val aside = name + CardKept.BROKEN
+        val keptAside = when (kept.load(aside)) {
+            is CardKept.Loaded.Found -> true // the first copy kept aside stays
+            is CardKept.Loaded.Absent -> kept.write(aside, text)
+            is CardKept.Loaded.Failed -> false
+        }
+        if (!keptAside || !kept.write(name, null)) {
+            Log.line("[foxy] card: a kept list cannot be read by this build and could not be set aside; left as it is")
+            return false
+        }
+        Log.line("[foxy] card: a kept list cannot be read by this build; kept aside, and the list starts afresh")
+        return true
     }
 
     private fun writeMoves(list: List<CardOwner.Approval>) =

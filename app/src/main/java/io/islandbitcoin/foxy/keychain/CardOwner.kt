@@ -1,5 +1,6 @@
 package io.islandbitcoin.foxy.keychain
 
+import io.islandbitcoin.foxy.bridge.Json
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -455,12 +456,29 @@ object CardOwner {
          * after it lets the phone forget that card's set-up and its agreed rate ([dropsAtReset], iOS f54e2b2a).
          */
         var resetSigned: ByteArray? = null,
+        /**
+         * The holder's numbers a SET_LIMIT_PIN answered 9000 in this tap's set-up (its value, the phone's own command),
+         * held here and pegged only once the card takes this phone as its owner, and only for a card that proved its key
+         * ([pegsAtClaim]). A device that gives another card's key and says "no owner" pegs nothing for that card (iOS
+         * cf8ab472, red team 2026-11-23 H3).
+         */
+        var heldPegs: ByteArray? = null,
+        /** The card proved in this tap that it holds [key] (AUTH answered, its signature checked here over [authNonce]: [authProved]). */
+        var proved: Boolean = false,
+        /**
+         * The sixteen random bytes this phone handed the page for this tap's AUTH (`cardAuthNonce`), used once: an AUTH
+         * proves the card's key only over these, never over bytes the page chose (iOS 35e29be8, external audit 2026-11-23, B3-H7).
+         */
+        var authNonce: ByteArray? = null,
     ) {
-        fun copy(): Seen = Seen(limits, unit, mint, unowned, granted, key, moveSigned, setUpBefore, rate, budget, window, owned, said, agreed, rateSigned, resetSigned)
+        fun copy(): Seen = Seen(
+            limits, unit, mint, unowned, granted, key, moveSigned, setUpBefore, rate, budget, window, owned, said, agreed, rateSigned,
+            resetSigned, heldPegs, proved, authNonce,
+        )
 
         val isEmpty: Boolean get() = limits == null && unit == null && mint == null && !unowned && !granted && key == null &&
             moveSigned == null && !setUpBefore && rate == null && budget == null && window == null && !owned && said == null &&
-            agreed == null && !rateSigned && resetSigned == null
+            agreed == null && !rateSigned && resetSigned == null && heldPegs == null && !proved && authNonce == null
     }
 
     private fun u32(bytes: ByteArray, i: Int): Long =
@@ -491,6 +509,123 @@ object CardOwner {
 
     /** Whether a GET_INFO answer says the card has an owner: byte 16. */
     fun ownedSeen(answer: ByteArray): Boolean = answer.size in INFO_SIZES && answer[16] == 1.toByte()
+
+    /**
+     * What a GET_INFO answered 9000 says of whether the card has an owner, kept in `seen`: "no owner" and "an owner" are
+     * never both held, so a card that says it has one is no longer taken as one being set up (iOS cf8ab472, CARD-unowned).
+     */
+    fun seenAfterInfo(seen: Seen, answer: ByteArray): Seen {
+        val after = seen.copy()
+        if (unownedSeen(answer)) {
+            after.unowned = true
+            after.owned = false
+        }
+        if (ownedSeen(answer)) {
+            after.owned = true
+            after.unowned = false
+        }
+        return after
+    }
+
+    /**
+     * The card has taken this phone as its owner (SET_OWNER P1 = 0 answered 9000): it no longer has no owner, and the
+     * numbers held at its set-up have been dealt with ([pegsAtClaim], asked first). iOS cf8ab472.
+     */
+    fun seenAfterClaim(seen: Seen): Seen {
+        val after = seen.copy()
+        after.unowned = false
+        after.heldPegs = null
+        return after
+    }
+
+    /** The AUTH label: the card signs SHA-256(SHA-256(label) || SHA-256(label) || the phone's 16 bytes || its own 16 || its key). */
+    val AUTH_LABEL: ByteArray = "CashuCard/auth".toByteArray(Charsets.US_ASCII)
+
+    /**
+     * Whether an AUTH answered 9000 proves the card holds `key`: the command carries the phone's sixteen random bytes,
+     * the answer (status bytes taken off) the card's own sixteen and its BIP-340 signature, checked here as the page
+     * checks it. The phone's bytes must be `nonce`, the ones this phone handed out for this tap's AUTH (`cardAuthNonce`):
+     * a page that chose its own could replay a proof it had recorded once (iOS 35e29be8, external audit 2026-11-23, B3-H7).
+     */
+    fun authProved(command: ByteArray, answer: ByteArray, key: ByteArray, nonce: ByteArray?): Boolean {
+        if (command.size < 21 || command[1] != 0x15.toByte() || command[4] != 16.toByte() || answer.size != 80 || key.size != 33) return false
+        if (nonce == null || nonce.size != 16 || !command.copyOfRange(5, 21).contentEquals(nonce)) return false
+        val tag = java.security.MessageDigest.getInstance("SHA-256").digest(AUTH_LABEL)
+        val said = tag + tag + command.copyOfRange(5, 21) + answer.copyOfRange(0, 16) + key
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(said)
+        return try {
+            val curve = fr.acinq.secp256k1.Secp256k1.get()
+            curve.pubkeyParse(key)
+            curve.verifySchnorr(answer.copyOfRange(16, 80), digest, key.copyOfRange(1, 33))
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * The holder's numbers to peg for the card when it takes this phone as its owner (SET_OWNER P1 = 0 answered 9000), or
+     * null: only numbers held at this tap's set-up ([Seen.heldPegs], [pegsAtSetUp] when SET_LIMIT_PIN answered), only for a
+     * card that proved its key in this tap (`proved`: AUTH over this tap's own nonce, [authProved]; a proof from an earlier
+     * tap stands for nothing, B3-H7), never over a peg kept for its key since (red team 2026-11-23 H3), and only numbers
+     * the keeper can set here ([numbersSettable]). iOS cf8ab472, 0816f78b, 35e29be8.
+     */
+    fun pegsAtClaim(seen: Seen, pegs: List<Peg>, proved: Boolean): ByteArray? {
+        val held = seen.heldPegs ?: return null
+        val key = seen.key ?: return null
+        if (!proved || !seen.unowned || seen.setUpBefore || !numbersSettable(held)) return null
+        return if (pegs.any { it.card.contentEquals(key) }) null else held
+    }
+
+    /**
+     * Whether a limit's numbers are ones the keeper can set on this phone: each figure 0 (off) or 1..[MOST_FIGURE] (the
+     * keypad's nine digits), and the rate, where the value carries one, 0 (none) or [RATE_LOWEST]..[RATE_HIGHEST] (the
+     * prices the page's price check takes). A set-up's numbers come from the phone's own command, so only a script in the
+     * page writes others; they are never kept as the keeper's (iOS 0816f78b, external audit 2026-11-23, B3-H7).
+     */
+    fun numbersSettable(value: ByteArray): Boolean {
+        if (!figures(value).values.all { it <= MOST_FIGURE }) return false
+        val rate = rateOf(value) ?: return true
+        return rate == 0L || rate in RATE_LOWEST..RATE_HIGHEST
+    }
+
+    /**
+     * The owner key a claim (SET_OWNER P1 = 0) gives the card: the first 65 bytes of its data (04, X, Y), before the
+     * clock's anchor (80 bytes) and the check of the owner's c (16) where it carries them. Null for a command of any
+     * other shape (iOS 8e70e8d6).
+     */
+    fun claimOwner(command: ByteArray): ByteArray? {
+        if (command.size < 5 || command[1] != 0x43.toByte() || command[2] != 0x00.toByte()) return null
+        val length = command[4].toInt() and 0xff
+        if (length !in setOf(65, 81, 145, 161) || command.size < 5 + length || command[5] != 0x04.toByte()) return null
+        return command.copyOfRange(5, 70)
+    }
+
+    /**
+     * Whether a claim answered 9000 gave the card this phone's owner key for it (`ours`: the key this phone derived for
+     * that card, cardOwnerKey's answer, noted by the gate). A claim for any other key made the card somebody else's: it
+     * is not noted as set up on this phone, and nothing is pegged for it (iOS 8e70e8d6, external audit 2026-11-23, B3-H7).
+     */
+    fun claimIsOurs(command: ByteArray, ours: ByteArray?): Boolean {
+        if (ours == null || ours.size != 65) return false
+        val given = claimOwner(command) ?: return false
+        return given.contentEquals(ours)
+    }
+
+    /** The owner key in cardOwnerKey's answer ({"pub": 130 hex, from 04}), or null. */
+    fun ownerKeyAnswered(text: String?): ByteArray? {
+        val json = try {
+            text?.let { Json.parse(it) } as? Map<*, *>
+        } catch (e: Json.Malformed) {
+            null
+        } ?: return null
+        val hex = json["pub"] as? String ?: return null
+        if (hex.length != 130) return null
+        val pub = Bytes.fromHex(hex) ?: return null
+        return if (pub.size == 65 && pub[0] == 0x04.toByte()) pub else null
+    }
+
+    /** The most owner keys the gate keeps noted (CardOwnerGate.noteOwnerKey), the newest kept. */
+    const val MOST_OWNER_KEYS_NOTED = 16
 
     /**
      * A card's limits from its GET_INFO answer of 42 bytes (P1 = 1), 51 (P1 = 3) or 55
@@ -763,6 +898,13 @@ object CardOwner {
      */
     fun dropsAtReset(seen: Seen, key: ByteArray): Boolean = seen.resetSigned?.contentEquals(key) == true
 
+    /**
+     * Whether a reset signed lets a RESET_CARD answered 9000 in this tap forget the card ([Seen.resetSigned]): only a
+     * whole reset, whose value is empty. A reset with a value (a 1-byte give-up) leaves the card set up, so what this
+     * phone kept for it stays (iOS 26336c52, CRD-H1).
+     */
+    fun signsWholeReset(request: SignRequest): Boolean = request.label == Label.RESET && request.value.isEmpty()
+
     /** The most card keys kept as having taken an owner ([keepSetUp]). */
     const val MOST_SET_UP = 512
 
@@ -900,8 +1042,19 @@ object CardOwner {
      * for it (its figures are lifted then, not the keeper's), before anything was signed in the tap, and only while the
      * pegs kept have room. Null for none (iOS build 3 `figuresAdopted`, AND-H10).
      */
-    /** A figure a first owner's read may keep as the keeper's: a limit that is on, and short of 0x7FFFFFFF. */
-    fun adoptable(n: Long): Boolean = n in 1 until 0x7FFFFFFFL
+    /**
+     * The largest figure the keeper can set a limit to on this phone: the keypad takes nine digits (999,999,999 sats, or
+     * $9,999,999.99 in cents). A card that says more at its first owner's read is not taken to hold the keeper's figure
+     * ([figuresAdopted], iOS 22911482), and a set-up's numbers over it peg nothing ([numbersSettable]).
+     */
+    const val MOST_FIGURE = 999_999_999L
+
+    /**
+     * A figure a first owner's read may keep as the keeper's: a limit that is on, and no more than the keeper can set here
+     * ([MOST_FIGURE]; 0x7FFFFFFF is no limit). A relay that rewrote the card's answer to one just below no limit is kept as
+     * one with no figures, so a routine update to it asks (iOS 92f27df0, 22911482).
+     */
+    fun adoptable(n: Long): Boolean = n in 1..MOST_FIGURE
 
     fun figuresAdopted(card: ByteArray, seen: Seen, pegs: List<Peg>, lifted: Boolean): Map<Figure, Long>? {
         if (!seen.owned || !seen.granted || lifted || seen.rateSigned || seen.key?.contentEquals(card) != true) return null
@@ -909,8 +1062,8 @@ object CardOwner {
         val peg = pegs.firstOrNull { it.card.contentEquals(card) }
         if (peg == null && pegs.size >= MOST_PEGS) return null
         val have = peg?.held.orEmpty() + peg?.figures.orEmpty()
-        // never a figure of 0 (off) or 0x7FFFFFFF and over (no limit at all) without the keeper's yes: a relay at this first read
-        // would otherwise make it the kept figure for good; left unkept, a routine update asks (review of 2026-11-23, AND-H10)
+        // never a figure of 0 (off) or over MOST_FIGURE (0x7FFFFFFF is no limit at all) without the keeper's yes: a relay at this
+        // first read would otherwise make it the kept figure for good; left unkept, a routine update asks (AND-H10, iOS 22911482)
         val missing = limits.filter { (f, n) -> f !in have && adoptable(n) }
         return missing.ifEmpty { null }
     }
@@ -987,7 +1140,8 @@ object CardOwner {
      */
     fun seedsAgreed(card: ByteArray, seen: Seen, pegs: List<Peg>): Boolean {
         val said = seen.said ?: return false
-        if (said <= 0 || seen.rateSigned) return false
+        // a rate no keeper could agree to here (RATE_LOWEST..RATE_HIGHEST) is not taken as agreed (iOS 0816f78b, B3-H7)
+        if (said !in RATE_LOWEST..RATE_HIGHEST || seen.rateSigned) return false
         return (pegs.firstOrNull { it.card.contentEquals(card) }?.rate ?: 0L) == 0L && pegs.size < MOST_PEGS
     }
 

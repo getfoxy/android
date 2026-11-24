@@ -44,7 +44,12 @@ class CardBridge(
     private val timedBuild: Boolean = false,
 ) {
     companion object {
-        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes")
+        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce")
+
+        /** `cardAuthNonce` where the platform gave no random bytes (FoxyBridge+Flashcard.swift `handleCardAuthNonce`). */
+        const val NO_RANDOM = "No random bytes for the card."
+
+        private val random = java.security.SecureRandom()
 
         /** `cardTimes` in a release build. */
         const val TIMES_OFF = "off"
@@ -115,6 +120,7 @@ class CardBridge(
             "cardAgain" -> again(id, body)
             "cardEnd" -> end(id, body)
             "cardTimes" -> times(id)
+            "cardAuthNonce" -> authNonce(id)
             else -> error("not a card action: $action")
         }
     }
@@ -302,6 +308,25 @@ class CardBridge(
                     resolve(id, "ok", null)
                 }
             }
+        }
+    }
+
+    /**
+     * {} → 32 hex: sixteen random bytes (SecureRandom) for the card held to prove its key (AUTH) over, in this tap
+     * (iOS 35e29be8, external audit 2026-11-23, B3-H7). Kept in the tap's `seen` and used by the AUTH answer that follows
+     * ([CardOwnerGate.saw], CardOwner.authProved), once; gone with the tap. Only for the card held, in an open session,
+     * once it gave its key (GET_KEY); refused with LOST otherwise. An AUTH over bytes the page chose still answers the
+     * page, and proves nothing to the phone.
+     */
+    private fun authNonce(id: String) {
+        host.post {
+            if (link == null) return@post resolve(id, null, CardLinkError.LOST.words)
+            val nonce = try {
+                gate.authNonce { random.nextBytes(it) } ?: return@post resolve(id, null, CardLinkError.LOST.words)
+            } catch (e: RuntimeException) {
+                return@post resolve(id, null, NO_RANDOM)
+            }
+            resolve(id, CardGate.hex(nonce), null)
         }
     }
 
