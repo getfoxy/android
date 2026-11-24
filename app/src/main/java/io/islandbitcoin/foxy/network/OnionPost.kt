@@ -82,7 +82,8 @@ object OnionPost {
         } else {
             val digits = authority.substring(colon + 1)
             if (digits.isEmpty() || digits.length > 5 || !digits.all { it in '0'..'9' }) return null
-            digits.toInt().takeIf { it in 0..65535 } ?: return null
+            // nor port 0, which no service listens on (iOS 69521d2c, red team TAP-M9)
+            digits.toInt().takeIf { it in 1..65535 } ?: return null
         }
         if (!OnionAddress.isHost(name)) return null
         // no query and no fragment, not even an empty one
@@ -176,10 +177,13 @@ object OnionPost {
             } catch (e: IOException) {
                 return finish(Result.Failed(Failure.Broken))
             }
-            /* Read to the close. Whether it closed or failed, what arrived is
-             * parsed (OnionPost.swift `collect`: `complete || error`), so an
-             * answer followed by a reset is still the answer. */
+            /* Read to the close. An error is a broken answer, unless what had come
+             * by then is whole by its own Content-Length: it was read as the whole
+             * answer, and a connection cut half way through a body was taken for
+             * what the other side said (OnionPost.swift `collect`, iOS 69521d2c,
+             * red team TAP-M9). A clean close reads what came, to its length. */
             val answer = ByteArrayOutputStream()
+            var broke = false
             try {
                 val input = s.getInputStream()
                 val chunk = ByteArray(16 * 1024)
@@ -191,8 +195,12 @@ object OnionPost {
                 }
             } catch (e: IOException) {
                 if (over.get()) return
+                broke = true
             }
-            val parsed = HttpAnswer.parse(answer.toByteArray()) ?: return finish(Result.Failed(Failure.Broken))
+            val parsed = HttpAnswer.parse(answer.toByteArray(), lengthNeeded = broke) ?: run {
+                Log.line("[foxy] onion post: the answer was ${answer.size()} bytes, " + if (broke) "broken off" else "closed")
+                return finish(Result.Failed(Failure.Broken))
+            }
             finish(Result.Done(parsed.status, parsed.body))
         }
     }

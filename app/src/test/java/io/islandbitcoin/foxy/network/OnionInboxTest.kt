@@ -283,6 +283,35 @@ class OnionInboxTest {
         assertNull(payments.poll(100, TimeUnit.MILLISECONDS))
     }
 
+    /** Once a request's head is in, its body has its own patience, not the whole read patience (iOS 69521d2c, red team TAP-M8). */
+    @Test
+    fun aHeadWhoseBodyDripsIsDroppedAfterItsBodyPatience() {
+        val inbox = OnionInbox("a test", services, { it.run() }, lingerMs = 200, bodyPatienceMs = 300,
+            onPayment = { body, answer -> payments.add(body to answer) }).also { inboxes.add(it) }
+        open(inbox)
+        val start = System.nanoTime()
+        // a whole head, saying a body of 100, then one byte of it and nothing
+        val bytes = raw(inbox.localPort, "POST ${inbox.path} HTTP/1.1\r\nContent-Length: 100\r\n\r\n{".toByteArray())
+        assertEquals("dropped without an answer", 0, bytes.size)
+        assertTrue("dropped at its body's patience, not the read patience's 30 s", (System.nanoTime() - start) / 1_000_000 < 5_000)
+        assertNull(payments.poll(100, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun aBodyHasTenSecondsAndOneMorePer16Kb() {
+        assertEquals(10_000L, OnionInbox.BODY_PATIENCE_MS)
+        fun head(length: String) = "POST /p HTTP/1.1\r\nHost: x\r\nContent-Length: $length\r\n\r\n".toByteArray()
+        val base = OnionInbox.BODY_PATIENCE_MS
+        assertEquals(base + 100L * 1000 / 16_384, HttpRequestHead.bodyPatienceMs(head("100"), base, 262_144))
+        assertEquals(base + 16_000, HttpRequestHead.bodyPatienceMs(head("262144"), base, 262_144))
+        assertEquals("no more than the largest body allows", base + 16_000, HttpRequestHead.bodyPatienceMs(head("99999999"), base, 262_144))
+        assertEquals(base, HttpRequestHead.bodyPatienceMs(head("x"), base, 262_144))
+        assertEquals(base, HttpRequestHead.bodyPatienceMs("POST /p HTTP/1.1\r\n".toByteArray(), base, 262_144))
+        assertTrue(HttpRequestHead.headIsWhole(head("1"), "/p"))
+        assertFalse(HttpRequestHead.headIsWhole(head("1"), "/q"))
+        assertFalse(HttpRequestHead.headIsWhole("POST /p HTTP/1.1\r\n".toByteArray(), "/p"))
+    }
+
     @Test
     fun aHeadOverTheCapIs413WithoutWaitingForMore() {
         val inbox = inbox()
@@ -478,6 +507,40 @@ class OnionPostTest {
             }
             socks.forwardTo = server.localPort
             assertEquals(failed(OnionPost.Failure.Broken), post())
+            t.join(5_000)
+            server.close()
+        }
+    }
+
+    /** No post goes to port 0, which no service listens on (iOS 69521d2c, red team TAP-M9). */
+    @Test
+    fun portZeroIsNoPort() {
+        assertNull(OnionPost.target("http://$id.onion:0/pay"))
+        assertEquals(80, OnionPost.target("http://$id.onion/pay")?.port)
+        assertEquals(8080, OnionPost.target("http://$id.onion:8080/pay")?.port)
+        assertEquals(failed(OnionPost.Failure.NotOnion), post("http://$id.onion:0/pay"))
+        assertEquals(0, socks.connections.get())
+    }
+
+    /** An answer that closes short of its Content-Length is a connection cut half way, not what the other side said (TAP-M9). */
+    @Test
+    fun anAnswerCutShortOfItsLengthIsBroken() {
+        for ((answer, want) in listOf(
+            "HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n{\"ok\":tr" to failed(OnionPost.Failure.Broken),
+            "HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}" to OnionPost.Result.Done(200, "{\"ok\":true}"),
+        )) {
+            val server = ServerSocket(0, 5, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+            val t = thread {
+                server.accept().use { s ->
+                    s.getInputStream().read(ByteArray(4096))
+                    try {
+                        s.getOutputStream().write(answer.toByteArray())
+                    } catch (_: IOException) {
+                    }
+                }
+            }
+            socks.forwardTo = server.localPort
+            assertEquals(answer, want, post())
             t.join(5_000)
             server.close()
         }
