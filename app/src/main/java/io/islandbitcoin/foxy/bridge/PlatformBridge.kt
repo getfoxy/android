@@ -110,6 +110,12 @@ class PlatformBridge(
                 val text = body["text"] as? String ?: ""
                 if (text.isEmpty()) return resolve(id, null, PlatformRules.NOTHING_TO_SHARE)
                 host.post {
+                    /* not over FOXY IS LOCKED: a trip to the background between the tap and this turn, and the sheet asked
+                     * for before it is not shown after it (iOS 438a52c6, F8) */
+                    if (!host.inFront()) {
+                        Log.line("[foxy] share sheet not presented: Foxy went to the background first")
+                        return@post resolve(id, TextExport.CANCELLED, null)
+                    }
                     val refused = host.share(text)
                     if (refused == null) resolve(id, "ok", null) else resolve(id, null, refused)
                 }
@@ -181,6 +187,11 @@ class PlatformBridge(
             // iOS's order: nothing to show it on, then nothing to save, then something else open (the host's)
             if (!host.exportReady()) return@post resolve(id, null, TextExport.NO_SHEET)
             if (TextExport.check(text) != null) return@post resolve(id, null, TextExport.NOTHING)
+            // asked before a trip to the background: never shown after it (iOS 438a52c6, F8)
+            if (!host.inFront()) {
+                Log.line("[foxy] export sheet not presented: Foxy went to the background first")
+                return@post resolve(id, TextExport.CANCELLED, null)
+            }
             val name = TextExport.fileName(label, java.util.Date())
             Log.line("[foxy] offering a text file to save, ${text.length} characters")
             host.exportText(name, text) { answer, error -> resolve(id, answer, error) }

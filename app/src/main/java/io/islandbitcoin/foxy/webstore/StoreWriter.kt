@@ -46,9 +46,24 @@ class StoreWriter(private val store: NativeStore) {
     /** Where the callbacks run; the main thread in the app. */
     var callbacks: Executor = Executor { it.run() }
 
-    /** Commits made and their times in milliseconds, for the report (the last thousand). */
-    val commitTimes = ArrayList<Double>()
-    val checkpointTimes = ArrayList<Double>()
+    /**
+     * Commits made and their times in milliseconds, for the report (the last thousand). The writer's thread's: read on
+     * it ([onThread]), never from another thread while a commit appends (iOS b07b65eb, STR-H14); a JVM test with
+     * assertions on stops a read anywhere else.
+     */
+    val commitTimes: List<Double>
+        get() {
+            assert(onStoreThread) { "the commit times are read on the store's thread" }
+            return commitTimesKept
+        }
+    private val commitTimesKept = ArrayList<Double>()
+    /** Checkpoints run by the writer and their times in milliseconds; the thread's, as [commitTimes]. */
+    val checkpointTimes: List<Double>
+        get() {
+            assert(onStoreThread) { "the checkpoint times are read on the store's thread" }
+            return checkpointTimesKept
+        }
+    private val checkpointTimesKept = ArrayList<Double>()
 
     // folding the log, never in front of a held action
 
@@ -104,7 +119,7 @@ class StoreWriter(private val store: NativeStore) {
         store.checkpoint(truncate)
         lastFoldAt = now()
         unfolded = false
-        keep(checkpointTimes, (System.nanoTime() - t0) / 1e6)
+        keep(checkpointTimesKept, (System.nanoTime() - t0) / 1e6)
     }
 
     private fun keep(list: ArrayList<Double>, ms: Double) {
@@ -249,7 +264,7 @@ class StoreWriter(private val store: NativeStore) {
             return
         }
         carried = emptyList()
-        keep(commitTimes, (System.nanoTime() - started) / 1e6)
+        keep(commitTimesKept, (System.nanoTime() - started) / 1e6)
         lastBatchAt = now()
         unfolded = true
         val last = HashMap<Int, Int>()

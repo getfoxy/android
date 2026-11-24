@@ -92,6 +92,17 @@ class TextExportTest {
         assertTrue("never the clipboard", host.copies.isEmpty())
     }
 
+    /** iOS 438a52c6 (F8): an export asked for just before Foxy went to the background is never shown after it. */
+    @Test
+    fun anExportAskedBeforeTheBackgroundIsNotShownAfterIt() {
+        host.exportShows = true
+        host.front = false
+        assertEquals("cancelled" to null, export("cashuBtoken"))
+        assertTrue("no save screen", host.exports.isEmpty())
+        host.front = true
+        assertEquals("saved" to null, export("cashuBtoken"))
+    }
+
     @Test
     fun theLabelIsBoundedAndKeepsNoDirectionOrFormatCharacter() {
         val day = Date(0)

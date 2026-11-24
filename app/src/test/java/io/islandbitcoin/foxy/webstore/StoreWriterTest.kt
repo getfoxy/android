@@ -20,6 +20,25 @@ class StoreWriterTest {
     private lateinit var store: NativeStore
     private lateinit var w: StoreWriter
 
+    /** `read` on the writer's thread, whose times are its own (STR-H14). */
+    private fun <T> onWriter(read: () -> T): T {
+        val box = java.util.concurrent.atomic.AtomicReference<T>()
+        val done = CountDownLatch(1)
+        w.onThread { box.set(read()); done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        return box.get()
+    }
+
+    /** iOS b07b65eb (STR-H14): the commit times are read on the writer's thread only. */
+    @Test
+    fun theWritersTimesAreReadOnItsThreadOnly() {
+        w.put(batch(1, 1, "foxy.a" to "1"))
+        w.settle()
+        assertEquals(1, onWriter { w.commitTimes.size })
+        val refused = try { w.commitTimes; false } catch (_: AssertionError) { true }
+        assertTrue("read off the writer's thread is refused", refused)
+    }
+
     @Before
     fun setUp() {
         FakeDisk.reset()
@@ -58,7 +77,7 @@ class StoreWriterTest {
         w.settle()
         assertEquals(mapOf("foxy.a" to "2", "foxy.c" to "1"), rows())
         assertEquals(listOf(mapOf(1 to 3)), told.toList())
-        assertEquals(1, w.commitTimes.size)
+        assertEquals(1, onWriter { w.commitTimes.size })
     }
 
     @Test
@@ -176,11 +195,11 @@ class StoreWriterTest {
         w.settle()
         Thread.sleep(150)
         w.settle()
-        assertEquals("never folded while something is held", 0, w.checkpointTimes.size)
+        assertEquals("never folded while something is held", 0, onWriter { w.checkpointTimes.size })
         w.setHolding(false)
         val deadline = System.currentTimeMillis() + 3_000
-        while (w.checkpointTimes.isEmpty() && System.currentTimeMillis() < deadline) { Thread.sleep(20); w.settle() }
-        assertEquals(1, w.checkpointTimes.size)
+        while (onWriter { w.checkpointTimes.isEmpty() } && System.currentTimeMillis() < deadline) { Thread.sleep(20); w.settle() }
+        assertEquals(1, onWriter { w.checkpointTimes.size })
     }
 
     /** Audit 2026-11-23: each put during a failing disk started a retry chain of its own; one waits at a time now. */

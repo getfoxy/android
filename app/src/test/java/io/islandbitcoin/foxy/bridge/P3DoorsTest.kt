@@ -260,6 +260,18 @@ class P3DoorsTest {
         assertEquals(Triple("c", null, "Something else is already open."), reply("c"))
     }
 
+    /** iOS 438a52c6 (F8): a share asked for just before Foxy went to the background is never shown after it. */
+    @Test
+    fun aShareAskedBeforeTheBackgroundIsNotShownAfterIt() {
+        host.front = false
+        send("""{"action":"share","id":"a","text":"cashuBtoken"}""")
+        assertEquals(Triple("a", "cancelled", null), reply("a"))
+        assertTrue("no sheet", host.shares.isEmpty())
+        host.front = true
+        send("""{"action":"share","id":"b","text":"cashuBtoken"}""")
+        assertEquals(Triple("b", "ok", null), reply("b"))
+    }
+
     // MARK: Capture
 
     @Test

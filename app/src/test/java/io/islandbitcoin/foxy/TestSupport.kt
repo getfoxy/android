@@ -98,6 +98,7 @@ class FakeHost : PageHost {
     var pasteShows = true
     var clipboard = ""
     var shareRefusal: String? = null
+    var front = true
     var biometricAnswer = "yes"
     var settingsRefusal: String? = null
     var urlRefusal: String? = null
@@ -189,6 +190,7 @@ class FakeHost : PageHost {
     }
 
     override fun pageSize() = page
+    override fun inFront() = front
 
     override fun scan(prompt: String, done: (String?, String?) -> Unit) {
         scans.add(prompt)

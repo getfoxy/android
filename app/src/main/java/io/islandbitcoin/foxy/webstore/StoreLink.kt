@@ -22,13 +22,41 @@ class StoreLink(
 ) {
     val gate = StoreGate(mode)
 
-    /** Modes 2 and 3: the store went down broken; the host loads the page again from the file. */
+    /** Modes 2 and 3: the store went down broken; the host loads the page again from the file, or opens the store again ([afterBroken]). */
     var onBroken: ((String) -> Unit)? = null
+
+    /**
+     * Whether it went down because SQLite said the file itself is damaged or not a database (CORRUPT, NOTADB): loading
+     * the page again against the same connection only meets it again (iOS a503fdd2, P2-M8).
+     */
+    var brokenByDamage = false
+        internal set
 
     /** Milliseconds since 1970: the page's `dl` is on the same clock. */
     var now: () -> Double = { System.currentTimeMillis().toDouble() }
 
+    /** What the host does when the store goes down broken ([afterBroken]). */
+    enum class AfterBroken { RELOAD, REOPEN, STOP }
+
     companion object {
+        /** The most times an app launch loads the page again or opens the store again after the store broke (P2-M8). */
+        const val MOST_AGAIN = 3
+
+        /**
+         * What the host does when the store goes down broken, `times` the times it already did something: load the page
+         * again from the file; for a damaged file, open the store again (a launch sees the damage and shows its stop); and
+         * past [MOST_AGAIN], stop and say so rather than load forever (iOS a503fdd2, P2-M8).
+         */
+        fun afterBroken(damaged: Boolean, times: Int): AfterBroken =
+            if (times >= MOST_AGAIN) AfterBroken.STOP else if (damaged) AfterBroken.REOPEN else AfterBroken.RELOAD
+
+        /** How long the store must stay up before its breaks count from none again (iOS 5601f35e). */
+        const val QUIET_RESET_MS = 600_000L
+
+        /** The times counted before a break at `now`, the last having come at `last`: none again after [QUIET_RESET_MS] of quiet. */
+        fun timesBefore(times: Int, last: Long?, now: Long): Int =
+            if (last == null || now < last || now - last >= QUIET_RESET_MS) 0 else times
+
         /** A batch not durable after this long writes one log line. */
         const val SLOW_MS = 2_000.0
         /** After this long with no commit the store is down, stalled. */
@@ -184,7 +212,12 @@ class StoreLink(
     private fun tellStalled(on: Boolean) = evaluate(stalledScript(gate.gen, on))
 
     private fun failed(error: NativeStore.PutError, retrying: Boolean) {
-        if (retrying && !error.isBroken) toldStalled(error.message ?: "a commit failed") else toldBroken(error.message ?: "a commit failed")
+        if (retrying && !error.isBroken) {
+            toldStalled(error.message ?: "a commit failed")
+        } else {
+            if (error.isDamage) brokenByDamage = true
+            toldBroken(error.message ?: "a commit failed")
+        }
     }
 
     private fun toldStalled(why: String) {

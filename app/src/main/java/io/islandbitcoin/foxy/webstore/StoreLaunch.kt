@@ -1111,13 +1111,15 @@ class StoreLaunch(
     /** Foxy put away: the log folded, and how this session went kept for the next launch's report. `done` once written. */
     fun putAway(measures: Map<String, Any?> = emptyMap(), done: () -> Unit = {}) {
         val w = writer ?: run { done(); return }
-        val last = LinkedHashMap(measures)
-        last["commitP95"] = p95(w.commitTimes)
-        last["checkpointP95"] = p95(w.checkpointTimes)
-        val text = StoreReport.json(last)
         w.putAway { ok ->
             // on the writer's thread, whose connection this is
             w.onThread { st ->
+                /* The writer's times are its thread's, read on it (iOS b07b65eb, STR-H14): read on the main thread they
+                 * raced the commit appending to them. */
+                val last = LinkedHashMap(measures)
+                last["commitP95"] = p95(w.commitTimes)
+                last["checkpointP95"] = p95(w.checkpointTimes)
+                val text = StoreReport.json(last)
                 try { st.setMeta(mapOf("quiet" to if (ok) "1" else "0", "lastSession" to text)) } catch (_: Exception) {}
                 done()
             }
@@ -1137,8 +1139,7 @@ class StoreLaunch(
 
     private fun p95(xs: List<Double>): Double {
         if (xs.isEmpty()) return 0.0
-        // read beside the writer's thread, as iOS reads it: a list caught mid-change gives no figure
-        val s = try { xs.toList().sorted() } catch (_: ConcurrentModificationException) { return 0.0 }
+        val s = xs.sorted()
         return Math.round(s[minOf(s.size - 1, (s.size * 0.95).toInt())] * 10) / 10.0
     }
 }

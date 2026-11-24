@@ -63,6 +63,12 @@ interface PageHost {
     /** Copies `text`; `sensitive`: marked so, and cleared after 120 s if it is still Foxy's. */
     fun copy(text: String, sensitive: Boolean) {}
 
+    /**
+     * Whether Foxy is in front now (the activity started). A share or export sheet asked for just before Foxy went to
+     * the background is never shown after it, over FOXY IS LOCKED (iOS 438a52c6, F8).
+     */
+    fun inFront(): Boolean = true
+
     /** The share sheet with `text` as plain text: null when it went up, else why not. */
     fun share(text: String): String? = PlatformRules.ALREADY_OPEN
 

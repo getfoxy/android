@@ -245,6 +245,21 @@ class RouteClientTest {
      * it is now and dials the new listener, never a connection the old one
      * accepted (which Tor no longer serves).
      */
+    /** iOS 9ef616b1: a label's connection waits three seconds for its next request, never long enough for the server to close it under a POST. */
+    @Test
+    fun aLabelsConnectionIsKeptThreeSecondsAndNoLonger() {
+        assertEquals(3_000L, RouteHttp.KEPT_IDLE_MS)
+        mint.enqueue(MockResponse().setBody("one"))
+        mint.enqueue(MockResponse().setBody("two"))
+        mint.enqueue(MockResponse().setBody("three"))
+        send(RouteRequest(url("/v1/keys")))
+        send(RouteRequest(url("/v1/keys")))
+        assertEquals("the next request at once rides the kept connection", 1, socks.connections.get())
+        Thread.sleep(RouteHttp.KEPT_IDLE_MS + 1_000)
+        send(RouteRequest(url("/v1/keys")))
+        assertEquals("after three idle seconds the connection was let go", 2, socks.connections.get())
+    }
+
     @Test
     fun afterTheListenerMovesTheNextRequestDialsTheNewPortAndNoPooledConnectionIsReused() {
         repeat(3) { mint.enqueue(MockResponse().setBody("x")) }
