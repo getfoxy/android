@@ -403,10 +403,21 @@ class CardClaimPegTest {
         gate.noteOwnerKey(a, pub)
         gate.sessionBegan(); gate.sawKey(a); gate.sawUnowned(); gate.sawClaim(); gate.sessionEnded()
         assertTrue(gate.setUpBefore(a))
-        // a second unreadable file does not write over the first one kept aside
+        // a second unreadable file does not write over the first one kept aside, and is kept too (review 2026-11-24, L2)
         kept.files[CardKept.SETUP] = "[1,2]"
         assertFalse(gate.setUpBefore(a))
         assertEquals("not a list", kept.files[CardKept.SETUP + CardKept.BROKEN])
+        assertEquals("the second copy is kept beside the first", "[1,2]", kept.files[CardKept.SETUP + CardKept.BROKEN + "2"])
+        assertFalse(kept.files.containsKey(CardKept.SETUP))
+        // bounded: past the last place, the newest copy takes the last place, and the first ones stay
+        for (n in 3..CardKept.MOST_BROKEN + 2) {
+            kept.files[CardKept.SETUP] = "[$n]"
+            assertFalse(gate.setUpBefore(a))
+            assertFalse("copy $n is never left under the list's own name", kept.files.containsKey(CardKept.SETUP))
+        }
+        assertEquals("not a list", kept.files[CardKept.SETUP + CardKept.BROKEN])
+        assertEquals("[${CardKept.MOST_BROKEN + 2}]", kept.files[CardKept.SETUP + CardKept.BROKEN + CardKept.MOST_BROKEN])
+        assertFalse(kept.files.containsKey(CardKept.SETUP + CardKept.BROKEN + (CardKept.MOST_BROKEN + 1)))
         // a list with an item of another shape (a peg whose card is no key) is set aside too, not saved over
         kept.files[CardKept.PEGS] = "[{\"card\":\"${Bytes.hex(a)}\",\"rate\":1000},{\"card\":5}]"
         assertTrue(gate.keptPegs().isEmpty())
@@ -435,6 +446,8 @@ class CardClaimPegTest {
         // the list's file kept aside is a card file too, and nothing else is
         assertTrue(files.write(CardKept.PEGS + CardKept.BROKEN, "x"))
         assertTrue(java.io.File(dir, CardKept.PEGS + CardKept.BROKEN + ".json").isFile)
+        assertTrue(files.write(CardKept.PEGS + CardKept.BROKEN + "2", "y"))
+        assertTrue(java.io.File(dir, CardKept.PEGS + CardKept.BROKEN + "2.json").isFile)
         assertTrue(runCatching { files.read("foxy.seed") }.isFailure)
         // through the gate: a set-up list it cannot read refuses to note a card, and writes nothing over it
         val g = CardOwnerGate(files) { 0L }

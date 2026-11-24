@@ -39,7 +39,7 @@ interface CardKept {
 
     class Files(private val dir: File) : CardKept {
         private fun file(name: String): File {
-            val list = name.removeSuffix(BROKEN)
+            val list = name.replace(Regex("\\.broken[0-9]?$"), "")
             require(list == MOVES || list == LIFTS || list == SETUP || list == PEGS) { "not a card file" }
             return File(dir, "$name.json")
         }
@@ -118,6 +118,12 @@ interface CardKept {
          * 83395d82 `SeedStore.brokenSuffix`).
          */
         const val BROKEN = ".broken"
+
+        /** How many unreadable copies of one list are kept aside: `.broken`, then `.broken2` to this. */
+        const val MOST_BROKEN = 5
+
+        /** The `n`th place a list's unreadable copy is kept aside (1: `.broken`). */
+        fun brokenName(name: String, n: Int): String = name + BROKEN + (if (n == 1) "" else n.toString())
     }
 }
 
@@ -676,13 +682,21 @@ class CardOwnerGate(
         return if (setAside(name, text)) emptyList() else null
     }
 
-    /** An unreadable list's file kept under `<name>.broken` and taken from its own name; true once both are done. */
+    /**
+     * An unreadable list's file kept under `<name>.broken` and taken from its own name; true once both are done. A later
+     * one goes to `.broken2` and on to `.broken`[CardKept.MOST_BROKEN], never over a copy kept already; past the last
+     * place the newest takes the last place, so the first ones stay and the latest is there too (review 2026-11-24, L2).
+     */
     private fun setAside(name: String, text: String): Boolean {
-        val aside = name + CardKept.BROKEN
-        val keptAside = when (kept.load(aside)) {
-            is CardKept.Loaded.Found -> true // the first copy kept aside stays
-            is CardKept.Loaded.Absent -> kept.write(aside, text)
-            is CardKept.Loaded.Failed -> false
+        var keptAside = false
+        for (n in 1..CardKept.MOST_BROKEN) {
+            val aside = CardKept.brokenName(name, n)
+            when (kept.load(aside)) {
+                is CardKept.Loaded.Found -> if (n == CardKept.MOST_BROKEN) keptAside = kept.write(aside, text) else continue
+                is CardKept.Loaded.Absent -> keptAside = kept.write(aside, text)
+                is CardKept.Loaded.Failed -> keptAside = false
+            }
+            break
         }
         if (!keptAside || !kept.write(name, null)) {
             Log.line("[foxy] card: a kept list cannot be read by this build and could not be set aside; left as it is")
