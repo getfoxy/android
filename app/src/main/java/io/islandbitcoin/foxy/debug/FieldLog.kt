@@ -225,13 +225,24 @@ object FieldLog {
     @Volatile var wordSet: Set<String> = emptySet()
 
     private val letters = Regex("[A-Za-z]+")
-    private const val BETWEEN = " \t\n\r,.;:-()[]{}0123456789\"'\\/_"
+    // (and + and %20 of a URL, |, a bullet and a no-break space: review 2026-11-24, L1)
+    private const val BETWEEN = " \t\n\r,.;:-()[]{}0123456789\"'\\/_+|\u2022\u00a0"
+
+    /** Said once at start where the bundled word list did not load: the phrase check is off, and the log says so. */
+    const val NO_WORD_LIST = "[foxy] app: the recovery-word list did not load, so the field log cannot take a recovery phrase out"
+
+    /** The word list for the phrase check; null or empty turns it off and answers the line to log ([NO_WORD_LIST]). */
+    fun useWords(list: List<String>?): String? {
+        wordSet = list?.toSet() ?: emptySet()
+        return if (wordSet.isEmpty()) NO_WORD_LIST else null
+    }
 
     fun redactPhrases(original: String): String {
         val words = wordSet
         if (words.isEmpty()) return original
-        // an escaped newline or tab (a JSON string, a printed one) is a gap, not the first letter of the next word
-        val line = original.replace("\\n", " \n").replace("\\t", " \t")
+        // an escaped newline or tab (a JSON string, a printed one) is a gap, not the first letter of the next word; so is a
+        // URL's %20 (three spaces for three characters, so the ranges stay the original's)
+        val line = original.replace("\\n", " \n").replace("\\t", " \t").replace("%20", "   ")
         val found = letters.findAll(line).map { it.range }.toList()
         // runs of listed words: first and last match index
         val runs = ArrayList<Pair<Int, Int>>()

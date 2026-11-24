@@ -15,16 +15,20 @@ class FoxyApplication : Application() {
         super.onCreate()
         DebugConsole.install()
         // the field log's phrase check reads the bundled wordlist, only if it is the pinned one
-        FieldLog.wordSet = try {
-            assets.open(io.islandbitcoin.foxy.keychain.BIP39.ASSET).use { io.islandbitcoin.foxy.keychain.BIP39.wordlist(it.readBytes()) }?.toSet()
-        } catch (e: Exception) {
-            null
-        } ?: emptySet()
+        val noWords = FieldLog.useWords(
+            try {
+                assets.open(io.islandbitcoin.foxy.keychain.BIP39.ASSET).use { io.islandbitcoin.foxy.keychain.BIP39.wordlist(it.readBytes()) }
+            } catch (e: Exception) {
+                null
+            },
+        )
         FieldLog.begin(
             noBackupFilesDir,
             FieldLog.banner(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.DEBUG, Build.VERSION.RELEASE),
             testing = BuildConfig.DEBUG,
         )
+        // never off in silence (review 2026-11-24, L1)
+        noWords?.let { io.islandbitcoin.foxy.debug.Log.line(it) }
         services = FoxyServices(this)
         // the one notification channel, made with the process (P3)
         Notifier.createChannel(this)

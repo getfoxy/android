@@ -4,6 +4,7 @@ import io.islandbitcoin.foxy.TestSupport
 import io.islandbitcoin.foxy.bridge.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -231,6 +232,39 @@ class FieldLogTest {
             // and the saved test phrase, written to the log, is never kept
             FieldLog.write("[foxy] seed: ${TestSupport.SAVED}")
             assertFalse(FieldLog.lines().last().text.contains("winner"))
+        } finally {
+            FieldLog.wordSet = was
+        }
+    }
+
+    /** Review 2026-11-24, L1: a phrase joined by +, %20, |, a bullet or a no-break space goes too. */
+    @Test
+    fun aPhraseJoinedByUrlAndListMarksIsTakenOut() {
+        val words = TestSupport.wordlist
+        val was = FieldLog.wordSet
+        FieldLog.wordSet = words.toSet()
+        try {
+            val twelve = words.take(12)
+            for (gap in listOf("+", "%20", " | ", " \u2022 ", "\u00a0")) {
+                val kept = FieldLog.redact("[foxy] ?w=" + twelve.joinToString(gap) + " ok")
+                assertTrue("gap '$gap': $kept", kept.contains("<recovery phrase, 12 words, not logged>"))
+                assertFalse("gap '$gap': $kept", kept.contains(words[5]))
+            }
+        } finally {
+            FieldLog.wordSet = was
+        }
+    }
+
+    /** Review 2026-11-24, L1: a word list that will not load turns the phrase check off out loud, never silently. */
+    @Test
+    fun aWordListThatDidNotLoadIsSaid() {
+        val was = FieldLog.wordSet
+        try {
+            assertEquals(FieldLog.NO_WORD_LIST, FieldLog.useWords(null))
+            assertTrue(FieldLog.wordSet.isEmpty())
+            assertEquals(FieldLog.NO_WORD_LIST, FieldLog.useWords(emptyList()))
+            assertNull(FieldLog.useWords(TestSupport.wordlist))
+            assertEquals(2048, FieldLog.wordSet.size)
         } finally {
             FieldLog.wordSet = was
         }
