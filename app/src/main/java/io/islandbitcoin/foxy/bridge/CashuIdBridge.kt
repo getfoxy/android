@@ -72,6 +72,41 @@ class CashuIdBridge(
         /** How long after the day's keys the ANY WALLET keys are asked for, at the least and at the most. */
         val LASTING_DELAY_MS = 3_000L..30_000L
 
+        /**
+         * How many relays must each end every REQ of the day's keys, whole, before an ID is heard for the day
+         * ([IdInbox.relaysWanted]): a payer's wrap may sit at one relay of three, and one relay that did not hold it answered
+         * the day as heard, never to be asked again (iOS 1f3a3cd2, red team EID-S3). Two, one after the other.
+         */
+        const val RELAYS_WANTED = 2
+
+        /**
+         * The secret the filler keys are worked out from with each REQ's own secrets and its own day (IdInbox `padSalt`):
+         * ID 0's delivery secret, hashed. A REQ asked again is the same REQ, fillers and all, on any day it is asked, so two
+         * of them laid side by side tell a relay nothing (iOS `cashuIdPadSalt`, red team EID-P3). Nobody without the seed can
+         * work any of them out.
+         */
+        fun padSalt(base: ByteArray): ByteArray {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            digest.update("foxy-cid-pad-v2".toByteArray(Charsets.UTF_8))
+            digest.update(base)
+            return digest.digest()
+        }
+
+        /**
+         * Whether a listen that opened is the answer "1", which marks every ID it asked heard for the day: every REQ went with
+         * its own keys, none was cut short at a relay counted, and as many relays as were wanted ended them all (iOS
+         * `cashuIdHeardAll`).
+         */
+        fun heardAll(ok: Boolean, everyAskAsked: Boolean, cutShort: Boolean, relaysEnded: Int, relaysWanted: Int): Boolean =
+            ok && everyAskAsked && !cutShort && relaysEnded >= relaysWanted
+
+        /**
+         * The ANY WALLET request ids that count as asked: those whose REQ ([IdInbox.ASK_KEYS] of them to a REQ, in order) no
+         * relay cut short or dropped lines from (iOS `cashuIdAnyAsked`, a6b6405a).
+         */
+        fun anyAsked(any: List<String>, cutAsks: Set<Int>): List<String> =
+            any.filterIndexed { i, _ -> i / IdInbox.ASK_KEYS !in cutAsks }
+
         private fun number(value: Any?): Double? = (value as? Double)?.takeIf { it.isFinite() }
 
         /** The page's `since`, in unix seconds, when it is a number inside the last [WINDOW_S]; otherwise that far back from now. */
@@ -170,9 +205,10 @@ class CashuIdBridge(
     }
 
     /** What the seed executor hands back for a listen: the day keys' REQs and the ANY WALLET keys' REQs, or why not. */
-    private class Read(val days: List<IdInbox.Wanted>, val lasting: List<IdInbox.Wanted>) {
+    private class Read(val days: List<IdInbox.Wanted>, val lasting: List<IdInbox.Wanted>, val salt: ByteArray) {
         fun wipe() {
             for (w in days + lasting) w.secrets.forEach { Bytes.wipe(it) }
+            Bytes.wipe(salt)
         }
     }
 
@@ -222,10 +258,13 @@ class CashuIdBridge(
                 }
                 IdInbox.Wanted(secrets, ask.since, whose)
             }
-            // the ANY WALLET codes are keys moved from ID 0's delivery key (read in place: `keys` is wiped below)
+            // the ANY WALLET codes are keys moved from ID 0's delivery key, and the day's fillers are worked out from it
+            // (read in place: `keys` is wiped below)
+            val salt = padSalt(keys[at.getValue(0L)])
+            madeSoFar += salt
             val lasting = CashuID.anySecrets(keys[at.getValue(0L)], any).chunked(IdInbox.ASK_KEYS).map { IdInbox.Wanted(it, lastingSince) }
             madeSoFar.clear()
-            return Read(days, lasting)
+            return Read(days, lasting, salt)
         } catch (e: Throwable) {
             madeSoFar.forEach { Bytes.wipe(it) }
             throw e
@@ -239,9 +278,11 @@ class CashuIdBridge(
         if (read == null) return resolve(id, null, problem ?: "the seed could not be read")
         try {
             if (ticket !== mine) return resolve(id, "0", null)
-            val made = IdInbox.make(read.days, "ecash id inbox", PAGES, mostOpen = IdInbox.MOST_OPEN_ASKS,
-                onPayment = { arrived(it, 0) }, connect = connect, main = host::post, after = after)
+            // the same fillers all day ([padSalt]), and two relays to end every REQ ([RELAYS_WANTED])
+            val made = IdInbox.make(read.days, "ecash id inbox", PAGES, mostOpen = IdInbox.MOST_OPEN_ASKS, stablePads = true,
+                padSalt = read.salt, onPayment = { arrived(it, 0) }, connect = connect, main = host::post, after = after)
                 ?: return resolve(id, null, CANNOT_MAKE)
+            made.relaysWanted = RELAYS_WANTED
             made.onPaymentFrom = { body, index -> arrived(body, index) }
             /* Each ID whose REQs have all ended at the relay listening is heard for the day, and handed back as
              * such (`_cashuIdHeard`): a listen cut short keeps what it finished. */
@@ -259,11 +300,15 @@ class CashuIdBridge(
                     if (heard.isNotEmpty()) host.evaluate(push("_cashuIdHeard", "$today, " + FoxyBridge.literal(heard.joinToString(","))))
                 }
             }
-            val anyText = any.joinToString(",") { Bytes.hex(it) }
+            val anyHex = any.map { Bytes.hex(it) }
             val later = if (read.lasting.isEmpty()) null else IdInbox.make(read.lasting, "ecash id any wallet", PAGES, everyRelay = true,
                 onPayment = { arrived(it, 0) }, connect = connect, main = host::post, after = after)
-            // only now does the page count these requests as asked (a listen put away before this asks them again)
-            later?.onEnded = { host.evaluate(push("_cashuIdAnyHeard", FoxyBridge.literal(anyText))) }
+            /* only now does the page count these requests as asked (a listen put away before this asks them again); never one
+             * whose REQ a relay cut short or dropped lines from: the page asks that one again (iOS a6b6405a) */
+            later?.onEnded = {
+                val asked = anyAsked(anyHex, later?.cutAsks?.toSet() ?: emptySet())
+                if (asked.isNotEmpty()) host.evaluate(push("_cashuIdAnyHeard", FoxyBridge.literal(asked.joinToString(","))))
+            }
             inbox = made
             answer = { n -> resolve(id, n.toString(), null) }
             Log.line("[foxy] ecash id inbox: ${read.days.size} REQ(s) of the day's keys, for ${counts.size} ID(s)" +
@@ -279,9 +324,16 @@ class CashuIdBridge(
                  * not mark every ID of the listen heard and asks their days again; the IDs whose REQs all went are marked
                  * as they ended (`_cashuIdHeard`), and the inbox listens on (iOS FoxyBridge+CashuID.swift). */
                 if (ok && !made.everyAskAsked) Log.line("[foxy] ecash id inbox: a REQ went without its keys; the page asks again")
+                /* Nor one a relay cut short (a full last page, a page in one second, wraps too large to read, lines dropped),
+                 * nor fewer relays than wanted: "1" marks every ID of the listen heard, and a cut REQ's IDs were not (iOS
+                 * 1f3a3cd2, red team M9.1, EID-S3, EID-S4). */
+                if (ok && made.cutShort) Log.line("[foxy] ecash id inbox: a relay cut ${made.cutAsks.size} REQ(s) short; the page asks those days again")
+                if (ok && made.relaysEnded < made.relaysWanted) {
+                    Log.line("[foxy] ecash id inbox: ${made.relaysEnded} of ${made.relaysWanted} relays ended every REQ; the page asks again")
+                }
                 val waiting = answer
                 answer = null
-                waiting?.invoke(if (ok && made.everyAskAsked) 1 else 0)
+                waiting?.invoke(if (heardAll(ok, made.everyAskAsked, made.cutShort, made.relaysEnded, made.relaysWanted)) 1 else 0)
             }
             if (later == null) return
             /* Not in the same REQ, nor on the same circuit, nor at the same moment: an ANY WALLET key

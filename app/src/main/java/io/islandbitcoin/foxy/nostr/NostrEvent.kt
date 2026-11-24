@@ -246,6 +246,10 @@ object Bech32 {
         val split = lower.lastIndexOf('1')
         if (split <= 0) return null
         val prefix = lower.substring(0, split)
+        /* The prefix as bech32 allows it, printable ASCII only, before the checksum reads it: a character past 0xFF was
+         * read as the wrong five-bit groups (on iOS it trapped, and Foxy crashed on a crafted nprofile: iOS 2a76e127,
+         * red team 2026-11-22 NOSTR-H1). */
+        if (!prefix.all { it.code in 33..126 }) return null
         val values = ByteArray(lower.length - split - 1)
         for (i in values.indices) {
             val at = ALPHABET.indexOf(lower[split + 1 + i])
@@ -253,7 +257,11 @@ object Bech32 {
             values[i] = at.toByte()
         }
         if (values.size <= 6 || !verify(prefix, values)) return null
-        return Decoded(prefix, bits(values.copyOfRange(0, values.size - 6)))
+        val data = values.copyOfRange(0, values.size - 6)
+        // no loose padding: at most four bits left over, and those zero (BIP-173; iOS 2a76e127, NOSTR-L3)
+        val spare = (data.size * 5) % 8
+        if (spare >= 5 || (data.last().toInt() and ((1 shl spare) - 1)) != 0) return null
+        return Decoded(prefix, bits(data))
     }
 
     /** The TLVs of an nprofile: type 0 the 32-byte key, type 1 a relay; unknown types skipped, as NIP-19 says. */
@@ -354,7 +362,8 @@ object Bech32 {
         return out
     }
 
-    private fun checksum(prefix: String, values: ByteArray): ByteArray {
+    /** Internal: the tests make strings with loose padding from it. */
+    internal fun checksum(prefix: String, values: ByteArray): ByteArray {
         val polynomial = polymod(expand(prefix) + values + ByteArray(6)) xor 1
         return ByteArray(6) { ((polynomial ushr (5 * (5 - it))) and 31).toByte() }
     }

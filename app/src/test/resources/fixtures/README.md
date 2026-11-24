@@ -147,3 +147,7 @@ F7): the 3.1 applet's own recording (first the card repository's wait-per-second
 `spec/vectors/transcript.json`, 855 exchanges), which `CardGate30ReplayTest` replays as it does 3.0's: the answer 03 01
 chosen, every command one the gate carries but the card repository's own test commands, every GET_INFO one of the
 lengths the owner key's rule reads.
+
+`delivery-bodies.json` (sha256 `60cf65bf…26cf82dd`) is copied unchanged from iOS's `tests/fixtures/` at b377babd (build 3, made by
+b8fa6955): every `onionPost` and `nostrSend` body the page sent in the node suites (tests/harness.js, `FOXY_DELIVERY_CAPTURE`).
+`DeliveryRulesTest` sends every one through the delivery rules, as `FoxyTests/DeliveryRulesTests.swift` does.

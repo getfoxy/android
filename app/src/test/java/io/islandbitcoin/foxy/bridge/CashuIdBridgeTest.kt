@@ -124,6 +124,13 @@ class CashuIdBridgeTest {
         assertEquals(1, pushes("_cashuIdArrived").size)
         assertTrue(pushes("_cashuIdArrived")[0].endsWith("_cashuIdArrived(\"{\\\"to\\\":\\\"seven\\\"}\", 7)"))
         eoseAll(0)
+        // two relays must each end every REQ (iOS 1f3a3cd2, EID-S3): the first let go, the second asked the same
+        assertTrue("one relay of the two wanted: not answered yet", replies().none { it.first == "o" })
+        assertTrue("and nobody heard yet", pushes("_cashuIdHeard").isEmpty())
+        assertTrue(relay.closed)
+        assertEquals(2, relays.sockets.size)
+        assertEquals("the same REQs, fillers and all", relay.sent, relays.sockets[1].sent)
+        eoseAll(1)
         assertEquals(Triple("o", "1", null), reply("o"))
         // each ID handed back as heard today, once all its REQs ended
         val heard = pushes("_cashuIdHeard")
@@ -133,8 +140,8 @@ class CashuIdBridgeTest {
         // closed: the socket goes, and nothing more is heard
         send("""{"action":"cashuIdInboxClose","id":"x"}""")
         assertEquals(Triple("x", "ok", null), reply("x"))
-        assertTrue(relay.closed)
-        relay.listener.text("[\"EVENT\",\"${reqs.last()[1]}\"," + NostrEvent.json(NostrEvent.giftWrapped("{}", to)) + "]")
+        assertTrue(relays.sockets.all { it.closed })
+        relays.sockets[1].listener.text("[\"EVENT\",\"${reqs.last()[1]}\"," + NostrEvent.json(NostrEvent.giftWrapped("{}", to)) + "]")
         assertEquals(1, pushes("_cashuIdArrived").size)
     }
 
@@ -165,20 +172,21 @@ class CashuIdBridgeTest {
         send("""{"action":"cashuIdInboxOpen","id":"o","any":["8c0e1f22","00000001"]}""")
         relays.sockets[0].listener.opened()
         eoseAll(0)
+        eoseAll(1)
         assertEquals("1", reply("o").second)
-        assertEquals(1, relays.sockets.size)
+        assertEquals("two relays, one after the other", 2, relays.sockets.size)
         // the random few seconds pass: a REQ of its own at every relay
         val wait = relays.timers.single { it.first in 3_000L until IdInbox.RELAY_DEADLINE_MS }
         relays.timers.remove(wait)
         wait.second()
-        assertEquals(1 + NostrInbox.RELAYS.size, relays.sockets.size)
-        val any = relays.sockets.drop(1)
+        assertEquals(2 + NostrInbox.RELAYS.size, relays.sockets.size)
+        val any = relays.sockets.drop(2)
         any.forEach { it.listener.opened() }
         // the request's key, from ID 0's delivery key and its id alone, is among the 48 asked
         val key = NostrEvent.hex(CashuID.anyKey(Bytes.fromHex(foxy["nostr"] as String)!!, Bytes.fromHex("8c0e1f22")!!))
         assertTrue(any.all { s -> s.sent.single().contains(key) })
         assertTrue(pushes("_cashuIdAnyHeard").isEmpty())
-        for (place in 1..NostrInbox.RELAYS.size) eoseAll(place)
+        for (place in 2..1 + NostrInbox.RELAYS.size) eoseAll(place)
         assertEquals(listOf("window.FoxyWallet && window.FoxyWallet._cashuIdAnyHeard && window.FoxyWallet._cashuIdAnyHeard(\"8c0e1f22,00000001\")"),
             pushes("_cashuIdAnyHeard"))
         send("""{"action":"cashuIdInboxClose","id":"x"}""")
@@ -203,5 +211,67 @@ class CashuIdBridgeTest {
         bridge.pageGone()
         assertTrue(relays.sockets.all { it.closed })
         assertFalse(host.evaluated.any { it.contains(foxy["recoverySecret"] as String) })
+    }
+
+    // MARK: iOS build 3: heard only whole, at two relays, with the same fillers all day (1f3a3cd2, c2944757, a6b6405a)
+
+    /** A listen opened twice the same day asks the same REQs, fillers and all; another seed's are others. */
+    @Test
+    fun aListenAskedAgainIsTheSameReqsFillersAndAll() {
+        fun open(id: String): List<List<String>> {
+            send("""{"action":"cashuIdInboxOpen","id":"$id","ids":[[0,$today]],"any":[]}""")
+            val socket = relays.sockets.last()
+            return socket.sent.map { ((Json.parse(it) as List<Any?>)[2] as Map<String, Any?>)["#p"] as List<String> }
+        }
+        val one = open("o1")
+        val two = open("o2")
+        assertEquals("laid side by side, a relay could tell the real keys from the fillers", one, two)
+        assertTrue(one.all { it.size == IdInbox.ASK_KEYS && it == it.sorted() })
+        seed = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        val other = open("o3")
+        assertTrue("another seed, the same fillers", one.flatten().toSet().intersect(other.flatten().toSet()).isEmpty())
+        assertEquals(CashuIdBridge.padSalt(ByteArray(32) { 1 }).toList(), CashuIdBridge.padSalt(ByteArray(32) { 1 }).toList())
+        assertEquals(32, CashuIdBridge.padSalt(ByteArray(32)).size)
+    }
+
+    /** A REQ a relay cut short (here a full page that reached its own `since`) is not heard, and the listen answers "0". */
+    @Test
+    fun aListenARelayCutShortAnswersZeroAndHearsOnlyWhatEndedWhole() {
+        send("""{"action":"cashuIdInboxOpen","id":"o","ids":[[0,$today]],"any":[]}""")
+        val first = relays.sockets[0]
+        first.listener.opened()
+        val reqs = first.sent.map { Json.parse(it) as List<Any?> }
+        // today's REQ, the one that holds ID 0's keys (the others before it are filler alone)
+        val sub = reqs.last()[1] as String
+        val since = (((reqs.last()[2] as Map<String, Any?>)["since"]) as Double).toLong()
+        for (k in 0 until IdInbox.LIMIT) {
+            val fake = "{\"id\":\"${"%064x".format(k + 1)}\",\"pubkey\":\"${"a".repeat(64)}\",\"created_at\":$since," +
+                "\"kind\":1059,\"tags\":[],\"content\":\"x\",\"sig\":\"${"b".repeat(128)}\"}"
+            first.listener.text("[\"EVENT\",\"$sub\",$fake]")
+        }
+        eoseAll(0)
+        eoseAll(1)
+        assertEquals("a cut REQ: the page asks those days again", Triple("o", "0", null), reply("o"))
+        assertTrue("the ID of the cut REQ is not heard", pushes("_cashuIdHeard").isEmpty())
+    }
+
+    @Test
+    fun heardAllNeedsEveryReqWholeAtEveryRelayWanted() {
+        assertTrue(CashuIdBridge.heardAll(ok = true, everyAskAsked = true, cutShort = false, relaysEnded = 2, relaysWanted = 2))
+        assertFalse(CashuIdBridge.heardAll(ok = false, everyAskAsked = true, cutShort = false, relaysEnded = 2, relaysWanted = 2))
+        assertFalse(CashuIdBridge.heardAll(ok = true, everyAskAsked = false, cutShort = false, relaysEnded = 2, relaysWanted = 2))
+        assertFalse(CashuIdBridge.heardAll(ok = true, everyAskAsked = true, cutShort = true, relaysEnded = 2, relaysWanted = 2))
+        assertFalse("one relay of the two wanted", CashuIdBridge.heardAll(ok = true, everyAskAsked = true, cutShort = false, relaysEnded = 1, relaysWanted = 2))
+        assertEquals(2, CashuIdBridge.RELAYS_WANTED)
+    }
+
+    /** The ANY WALLET ids handed back as asked leave out those whose REQ (48 to a REQ) a relay cut short or dropped lines from. */
+    @Test
+    fun anyAskedLeavesOutTheCutReqsIds() {
+        val any = (0 until 100).map { "%08x".format(it) }
+        assertEquals(any, CashuIdBridge.anyAsked(any, emptySet()))
+        assertEquals(any.drop(48), CashuIdBridge.anyAsked(any, setOf(0)))
+        assertEquals(any.take(48), CashuIdBridge.anyAsked(any, setOf(1, 2)))
+        assertEquals(emptyList<String>(), CashuIdBridge.anyAsked(any, setOf(0, 1, 2)))
     }
 }

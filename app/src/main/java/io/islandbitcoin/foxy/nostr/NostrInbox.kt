@@ -154,7 +154,7 @@ class NostrInbox(
                 done(false)
             }
         }
-        for (relay in urls) {
+        for ((place, relay) in urls.withIndex()) {
             var up = false
             val listener = object : RelayListener {
                 override fun opened() {
@@ -167,7 +167,7 @@ class NostrInbox(
                 }
 
                 override fun text(message: String) {
-                    main(Runnable { took(message) })
+                    main(Runnable { took(message, place) })
                 }
 
                 override fun ended(why: String) {
@@ -196,12 +196,19 @@ class NostrInbox(
         }
     }
 
+    /** The per-second EVENT cap, each relay's own (iOS 5838785b, 532ddcd7). Internal for a test. */
+    internal val eventCap = EventCap("nostr inbox")
+
     /**
      * One line from a relay. `["EVENT", <sub>, <event>]` is the only kind that
-     * carries anything; EOSE, NOTICE, CLOSED and the rest are ignored. Main thread.
+     * carries anything; EOSE, NOTICE, CLOSED and the rest are ignored. An EVENT
+     * line over the second's allowance from its relay is dropped ([EventCap]).
+     * `relay`: the relay's place in `open`'s list. Main thread.
      */
-    fun took(text: String) {
-        if (closed || text.length > LARGEST_PAYMENT || text.toByteArray(Charsets.UTF_8).size > LARGEST_PAYMENT) return
+    fun took(text: String, relay: Int = -1) {
+        if (closed) return
+        if (EventCap.isEventLine(text) && !eventCap.within(relay)) return
+        if (text.length > LARGEST_PAYMENT || text.toByteArray(Charsets.UTF_8).size > LARGEST_PAYMENT) return
         val parts = try {
             Json.parse(text) as? List<*>
         } catch (e: Json.Malformed) {

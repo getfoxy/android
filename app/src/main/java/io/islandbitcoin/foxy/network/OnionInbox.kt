@@ -223,6 +223,8 @@ class OnionInbox(
     private val answerPatienceMs: Long = ANSWER_PATIENCE_MS,
     private val openPatienceMs: Long = OPEN_PATIENCE_MS,
     private val lingerMs: Long = LINGER_MS,
+    /** Once a request's head is in, how long its body has ([BODY_PATIENCE_MS], and a second per 16 KB it declares). */
+    private val bodyPatienceMs: Long = BODY_PATIENCE_MS,
     /**
      * The listeners to try, in order: the first that can be made and that Tor
      * forwards an address to is used. The app's is a unix socket, then the
@@ -238,6 +240,13 @@ class OnionInbox(
         const val LARGEST_HEAD = 8 * 1024
         const val MOST_CONNECTIONS = 4
         const val READ_PATIENCE_MS = 30_000L
+
+        /**
+         * How long a connection may take, once its head is whole, to send the body that head declared: ten seconds, and one
+         * more for every 16 KB it says it carries ([HttpRequestHead.bodyPatienceMs]). Four that sent a head and then dripped
+         * their bodies held every place for the whole [READ_PATIENCE_MS] (iOS 69521d2c, red team TAP-M8).
+         */
+        const val BODY_PATIENCE_MS = 10_000L
         const val ANSWER_PATIENCE_MS = 100_000L
         const val OPEN_PATIENCE_MS = 20_000L
         const val LINGER_MS = 2_000L
@@ -402,6 +411,7 @@ class OnionInbox(
         val stall = timers.schedule({ if (!answering.get()) drop(conn) }, readPatienceMs, TimeUnit.MILLISECONDS)
         var buffer = ByteArray(16 * 1024)
         var count = 0
+        var headIn = false
         try {
             val input = conn.input
             val chunk = ByteArray(65_536)
@@ -415,6 +425,17 @@ class OnionInbox(
                 if (count + n > buffer.size) buffer = buffer.copyOf(maxOf(buffer.size * 2, count + n))
                 chunk.copyInto(buffer, count, 0, n)
                 count += n
+                // a whole head has come: from now its body has its own patience, or the place goes
+                if (!headIn && HttpRequestHead.headIsWhole(buffer, path, 0, count)) {
+                    headIn = true
+                    val patience = HttpRequestHead.bodyPatienceMs(buffer, bodyPatienceMs, LARGEST_PAYMENT, 0, count)
+                    timers.schedule({
+                        if (!answering.get() && connections.contains(conn)) {
+                            Log.line("[foxy] onion inbox: a request's body did not come in time; its place is given back")
+                            drop(conn)
+                        }
+                    }, patience, TimeUnit.MILLISECONDS)
+                }
                 when (val outcome = HttpRequestHead.parse(buffer, path, LARGEST_HEAD, LARGEST_PAYMENT, 0, count)) {
                     HttpRequestHead.Outcome.NeedMore -> continue
                     is HttpRequestHead.Outcome.Refuse -> {
