@@ -256,7 +256,8 @@ class TapReceiverLink(
 
     /** M11: the price was agreed; here is the request, now in sats. */
     fun sendTerms(text: String): Boolean {
-        if (!linked || finished) return false
+        // terms are before the payment: none once it is here (iOS review of rt2)
+        if (!linked || finished || paymentHeard) return false
         val made = session ?: return false
         val central = payerCentral() ?: return false
         val sealed = made.sealTerms(text) ?: return false
@@ -599,6 +600,8 @@ class TapReceiverLink(
                 paymentHeard = true
                 // a price card's asking is over: the stop waits for the payment's own clock (RT-TAP-H1)
                 askingSent = false
+                // and a stop already waiting cannot cut a payment crossing now: its deadline moves out to this one's answer
+                if (stopping) stopUntil = TapPlace.stopUntil(clock.now(), askingSent = false, waiting = stopUntil)
                 expecting = 0
                 arrivedBefore = 0
                 arrivedSaid = TapProgress()

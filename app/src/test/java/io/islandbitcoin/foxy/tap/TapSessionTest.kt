@@ -73,6 +73,19 @@ class TapSessionTest {
         assertNull("a quote is one result's size", payer.sealQuote("x".repeat(253)))
     }
 
+    /** Terms after the payer paid are dropped, not a stop; the result after them still opens (iOS review of rt2). */
+    @Test
+    fun termsAfterThePaymentAreDroppedAndTheLinkGoesOn() {
+        val service = TapCrypto.newService()
+        val payer = payer(service)
+        val receiver = receiver(service)
+        expect<Step.Linked>(linked(payer, receiver), "not linked")
+        expect<Step.Offer>(payer.received(receiver.sealOffer("{\"v\":2,\"req\":\"creqAabcdefghijklmnop\"}")!!), "no offer")
+        expect<Step.Payment>(receiver.received(payer.sealPayment("{\"proofs\":[{\"amount\":21}]}")!!), "no payment")
+        assertEquals("dropped", Step.Waiting, payer.received(receiver.sealTerms("{\"v\":2}")!!))
+        assertEquals("{\"ok\":true}", expect<Step.Result>(payer.received(receiver.sealResult("{\"ok\":true}")!!), "no result").text)
+    }
+
     @Test
     fun aPayerThatWasAwayHearsItAgain() {
         val service = TapCrypto.newService()

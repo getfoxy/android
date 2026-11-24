@@ -384,18 +384,16 @@ object DeliveryRules {
      */
     fun nostrProblem(body: String): String? {
         if (body.isEmpty() || bytes(body) > NOSTR_LARGEST) return TOO_LARGE_FOR_NOSTR
-        val sent = nostrBody(body) ?: return NOT_A_NOSTR_MESSAGE
-        return if (bytes(sent) > NOSTR_LARGEST) TOO_LARGE_FOR_NOSTR else null
+        return if (nostrBody(body) == null) NOT_A_NOSTR_MESSAGE else null
     }
 
     fun nostrBodyShaped(body: String): Boolean = nostrBody(body) != null
 
     /**
-     * The Nostr body as it goes on the wire, or null when it is not one of the page's messages: written again from what was
-     * checked ([Json.writeWire]), as an onion payment is, so no second copy of a key, no space and no spelling of a string
-     * or a number carries anything the check did not see (RT-X1; iOS sends `.withoutEscapingSlashes`). A card's message is
-     * signed over its fields, not its text, and every reader parses it by name, so nothing the page sends is changed in
-     * meaning. A secret is sent as it is written (the mint hashes its text); a key twice in it is refused by [parse].
+     * The Nostr body as it goes on the wire, or null when it is not one of the page's messages: the page's own text,
+     * unchanged, once it has read with no key named twice at any depth ([parse], RT-X1) and held to its shape. Not written
+     * again: a Drop Off ID batch is signed over JSON.stringify's key order (08k `doBatchDigest`), so a rewritten body broke
+     * renewals and deletes (iOS review of rt2, REVIEW-rt2-ios-native). Spacing and spellings stay a channel within the size.
      */
     fun nostrBody(body: String): String? {
         @Suppress("UNCHECKED_CAST")
@@ -407,11 +405,7 @@ object DeliveryRules {
             val kind = NOSTR_KINDS[name] ?: return null
             if (!kind.holds(obj)) return null
         }
-        return try {
-            Json.writeWire(obj)
-        } catch (_: IllegalArgumentException) {
-            null
-        }
+        return body
     }
 
     /** A value in one of the page's typed Nostr messages, by its shape. Sizes are in UTF-8 bytes. */

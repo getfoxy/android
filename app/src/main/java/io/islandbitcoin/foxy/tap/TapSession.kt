@@ -164,8 +164,8 @@ class TapSession(
     private fun expected(kind: Kind): Boolean = when (role) {
         Role.PAYER -> when (kind) {
             Kind.OFFER -> !offerHeard && !paymentSent
-            // terms are before the payment: none once it went (outside red team 2, defence in depth)
-            Kind.TERMS -> offerHeard && !paymentSent
+            // terms after the payment are opened (their place in the count is taken) and dropped below, never a stop
+            Kind.TERMS -> offerHeard
             Kind.ASKING -> offerHeard && !resultHeard
             Kind.RESULT -> paymentSent && !resultHeard
             Kind.CHANGE -> paymentSent
@@ -401,6 +401,12 @@ class TapSession(
                 val text = openBody(rest, k.receiverToPayer, k, first)?.let(::utf8)
                     ?: return Step.Stop("terms that would not open")
                 heardCounter++
+                /* terms are before the payment: once it went they are dropped, not heard, and the link goes on (outside red
+                 * team 2; iOS review of rt2, REVIEW-rt2-ios-native) */
+                if (paymentSent) {
+                    note("terms after the payment went; dropped")
+                    return Step.Waiting
+                }
                 note("they agreed the price; the request arrived, sealed (${rest.size} bytes on the wire)")
                 Step.Terms(text)
             }

@@ -162,8 +162,38 @@ class TapRedTeam2Test {
         air.payer.send("{\"proofs\":[]}") { how = it }
         air.settle()
         assertNull(how)
-        air.receiver.sendTerms("{\"v\":2,\"req\":\"creqAlater\"}")
+        assertTrue("the receiver sends no terms once the payment is here", !air.receiver.sendTerms("{\"v\":2,\"req\":\"creqAlater\"}"))
         air.settle()
         assertTrue("no terms heard after paying", air.terms.isEmpty())
+        assertNull("the link goes on", air.gaveUp)
+    }
+
+    /** A stop waiting when the payment arrives cannot cut it: its deadline moves out to the payment's answer (iOS review of rt2). */
+    @Test
+    fun aStopWaitingWhenThePaymentArrivesWaitsForItsAnswer() {
+        val air = TapAir(mtu = 23)
+        var answer: ((Int, String) -> Unit)? = null
+        air.paid = { _, a -> answer = a }
+        air.link()
+        air.holdWrites = true
+        var how: TapPayerLink.Handover? = null
+        val body = "{\"proofs\":[{\"amount\":1,\"secret\":\"" + "a".repeat(200) + "\"}]}"
+        air.payer.send(body) { how = it }
+        air.settle()
+        // one piece lands: the payment is arriving, so a stop waits for it
+        air.releaseWrites()
+        air.holdWrites = true
+        air.settle()
+        assertTrue("a stop mid-arrival waits", !air.receiver.stop())
+        // the rest lands twenty seconds on, past most of the stop's first deadline
+        air.advance(20.0)
+        air.releaseWrites()
+        air.settle()
+        assertNotNull("the payment arrived", answer)
+        air.advance(15.0)
+        assertTrue("still up for the payment crossing", !air.receiverClosed)
+        answer!!(200, "")
+        air.settle()
+        assertTrue("answered: $how", how is TapPayerLink.Handover.Answered)
     }
 }

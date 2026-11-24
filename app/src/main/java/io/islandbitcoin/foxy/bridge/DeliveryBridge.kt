@@ -470,7 +470,7 @@ class DeliveryBridge(
          * The relays are every one the request names, as in 2.1: DeliveryRules.GATE_RELAYS is off for build 3, as on iOS
          * (relaysToTry hands back the list as it is, and NostrDelivery.relays reads it as before). */
         DeliveryRules.nostrProblem(payload)?.let { return resolve(id, null, it) }
-        // what goes is the body written again from what was checked, never the page's own text (RT-X1)
+        // what goes is the page's text as checked: no key twice, its shape held (RT-X1; not rewritten, iOS review of rt2)
         val sent = DeliveryRules.nostrBody(payload) ?: return resolve(id, null, DeliveryRules.NOT_A_NOSTR_MESSAGE)
         // the relays through DeliveryRules.relaysToTry, as iOS (review 2026-11-24, L2): with its gate off, every one the
         // request names; an address that does not read names none here, and NostrDelivery refuses it as before

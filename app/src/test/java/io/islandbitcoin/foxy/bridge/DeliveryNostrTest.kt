@@ -387,24 +387,31 @@ class DeliveryNostrTest {
     @Test
     fun nostrSendAnswersHowManyRelaysTookIt() {
         send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
-        // written again from what was checked: keys sorted (RT-X1)
-        assertEquals(listOf("""{"pad":"","token":"cashuBo2F0gaJhaUgA","type":"foxy-cashu-id","v":2}""" to "nprofile1abc"), sends)
+        // the page's text as it wrote it (not rewritten: a drop-off batch is signed over its key order)
+        assertEquals(listOf(MESSAGE to "nprofile1abc"), sends)
         assertEquals(Triple("s1", "2", null), reply("s1"))
     }
 
     /**
-     * RT-X1: the body that goes is the one checked, written again: a key named twice is refused (the check kept one copy,
-     * the raw text carried both), and spaces or another spelling of a string never reach the relays.
+     * RT-X1: a key named twice is refused (the check kept one copy, the raw text carried both); a body that reads once goes
+     * exactly as the page wrote it, spacing and all (iOS review of rt2: never rewritten).
      */
     @Test
-    fun nostrSendSendsTheCheckedBodyNeverThePagesText() {
+    fun nostrSendRefusesAKeyTwiceAndSendsThePagesTextUnchanged() {
         val twice = """{"v":2,"type":"foxy-cashu-id","token":"cashuBo2F0gaJhaUgA","pad":"abandon ability","pad":""}"""
         send("""{"action":"nostrSend","id":"d1","target":"nprofile1abc","body":${Json.quote(twice)}}""")
         assertEquals(Triple("d1", null, DeliveryRules.NOT_A_NOSTR_MESSAGE), reply("d1"))
         assertTrue("nothing sent", sends.isEmpty())
         val spaced = "{ \"v\": 2,  \"type\" : \"foxy-cashu-id\",\n \"token\": \"cashuBo2F0gaJhaUgA\" ,\"pad\":\"\\u0030\"}"
         send("""{"action":"nostrSend","id":"d2","target":"nprofile1abc","body":${Json.quote(spaced)}}""")
-        assertEquals(listOf("""{"pad":"0","token":"cashuBo2F0gaJhaUgA","type":"foxy-cashu-id","v":2}"""), sends.map { it.first })
+        assertEquals(listOf(spaced), sends.map { it.first })
+        // a drop-off batch, signed over the page's key order (08k doBatchDigest), reaches the relays byte for byte
+        val key = "02" + "c".repeat(64)
+        val batch = "{\"v\":\"1\",\"type\":\"foxy-dropoff-batch\",\"tag\":\"t1\",\"seq\":3,\"issued\":1790000000,\"state\":\"live\",\"j\":2," +
+            "\"mint\":\"https://mint.example\",\"unit\":\"sat\",\"maxPiece\":1000,\"dates\":[[20400,\"$key\",\"$key\"]]," +
+            "\"weeks\":[[2914,\"$key\",\"${"d".repeat(64)}\"]],\"sig\":\"${"e".repeat(128)}\"}"
+        send("""{"action":"nostrSend","id":"d3","target":"nprofile1abc","body":${Json.quote(batch)}}""")
+        assertEquals(batch, sends.last().first)
     }
 
     @Test

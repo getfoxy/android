@@ -504,23 +504,26 @@ class DeliveryRulesTest {
         assertFalse(DeliveryRules.isPassedOnWitness("{\"signatures\":[\"ab\"],\"signatures\":[\"cd\"]}"))
     }
 
-    /** What goes over Nostr is the body written again from what was checked: no space, no other spelling of a string or number. */
+    /**
+     * What goes over Nostr is the page's own text, once it reads with no key twice and holds its shape: never written again,
+     * because a Drop Off ID batch is signed over JSON.stringify's key order (08k `doBatchDigest`; iOS review of rt2).
+     */
     @Test
-    fun aNostrBodyGoesWrittenAgainFromWhatWasChecked() {
+    fun aNostrBodyGoesAsThePageWroteIt() {
         val token = "cashuB" + "a".repeat(40)
         val spelled = "{ \"v\" : \"2\",\n\"type\":\"foxy-cashu-id\",   \"token\":\"$token\", \"note\":\"\\u0041 </b> & \u2028\"}"
         assertNull(DeliveryRules.nostrProblem(spelled))
-        val sent = DeliveryRules.nostrBody(spelled)!!
-        assertEquals("{\"note\":\"A </b> & \u2028\",\"token\":\"$token\",\"type\":\"foxy-cashu-id\",\"v\":\"2\"}", sent)
-        // a till's rate is any number: written as a number, not refused; whole amounts whole, digit amounts as their digits
-        val till = """{"proofs":[{"id":"00ad268c4d1f5826","amount":"1","secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}],"rate":1.0E0,"tip":2.0,"value":0.5e1}"""
-        assertNull(DeliveryRules.nostrProblem("""{"proofs":[{"id":"00ad268c4d1f5826","amount":"1","secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}],"rate":64.125}"""))
-        val rate = DeliveryRules.nostrBody("""{"proofs":[{"id":"00ad268c4d1f5826","amount":"1","secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}],"rate":64.125}""")!!
-        assertTrue(rate, rate.endsWith(",\"rate\":64.125}"))
-        val whole = DeliveryRules.nostrBody(till)!!
-        assertTrue(whole, whole.contains("\"amount\":\"1\"") && whole.contains("\"rate\":1,") && whole.contains("\"tip\":2,") && whole.endsWith("\"value\":5}"))
-        // the same message spelled two ways goes as the same bytes
-        assertEquals(sent, DeliveryRules.nostrBody(Json.write(Json.parse(spelled))))
+        assertEquals(spelled, DeliveryRules.nostrBody(spelled))
+        // a till's rate is any number
+        val rate = """{"proofs":[{"id":"00ad268c4d1f5826","amount":"1","secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}],"rate":64.125}"""
+        assertEquals(rate, DeliveryRules.nostrBody(rate))
+        // a drop-off batch in the page's own key order (08k), signed over that order: byte for byte as it was
+        val key = "02" + "c".repeat(64)
+        val batch = """{"v":"1","type":"foxy-dropoff-batch","tag":"t1","seq":3,"issued":1790000000,"state":"live","j":2,""" +
+            """"mint":"https://mint.example","unit":"sat","maxPiece":1000,"dates":[[20400,"$key","$key"]],""" +
+            """"weeks":[[2914,"$key","${"d".repeat(64)}"]],"sig":"${"e".repeat(128)}"}"""
+        assertNull(DeliveryRules.nostrProblem(batch))
+        assertEquals("sent byte for byte", batch, DeliveryRules.nostrBody(batch))
     }
 
     /** An empty witness switched a piece to the looser passed-on rules: one signature or a preimage at least. */

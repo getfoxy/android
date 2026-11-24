@@ -245,7 +245,7 @@ object FieldLog {
         // (and an escaped carriage return, which broke a JSON-escaped `\r\n` list in two: RT, IOS-PASTE-KEYS)
         val line = original.replace("\\n", " \n").replace("\\r", " \r").replace("\\t", " \t").replace("%20", "   ")
         val found = letters.findAll(line).map { it.range }.toList()
-        /* runs of listed words: first and last match index, and how many words. A gap of up to ten marks joins two words, so
+        /* runs of listed words: first and last match index, and how many words. A gap of up to twelve marks joins two words (as iOS b31), so
          * a numbered object's `","10":"` does; one or two short words not on the list (an object's `i` and `w` keys) are
          * passed over inside a run, with a gap of up to sixteen marks, rather than ending it (RT, IOS-PASTE-KEYS) */
         val runs = ArrayList<Triple<Int, Int, Int>>()
@@ -268,7 +268,7 @@ object FieldLog {
             if (start != null) {
                 val gap = line.substring(found[last].last + 1, m.first)
                 val marks = gap.count { it !in 'A'..'Z' && it !in 'a'..'z' }
-                val joined = marks <= (if (passedOver > 0) 16 else 10) && gap.all { it in BETWEEN || it in 'A'..'Z' || it in 'a'..'z' }
+                val joined = marks <= (if (passedOver > 0) 16 else 12) && gap.all { it in BETWEEN || it in 'A'..'Z' || it in 'a'..'z' }
                 if (!joined) end()
             }
             if (start == null) start = i
