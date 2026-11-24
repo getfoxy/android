@@ -107,7 +107,7 @@ class IdInbox private constructor(
          */
         const val RELAY_LISTEN_CEILING_MS = 600_000L
 
-        /** How many wrap ids one listen remembers to tell a page of new wraps from one sent again; past it none is new. */
+        /** How many wrap ids each relay's read remembers to tell a page of new wraps from one sent again; past it none is new. */
         const val MOST_IDS_READ = 50_000
 
         /** How many resume points are kept, the least recently used let go first. */
@@ -443,8 +443,12 @@ class IdInbox private constructor(
     /** When each relay's socket came up in this listen: [RELAY_LISTEN_CEILING_MS] from here, whatever it ends. */
     private val upAt = HashMap<Int, Long>()
 
-    /** The ids of real wraps read in this listen, at most [MOST_IDS_READ]: a page restarts the clock only with one not among them. */
-    private val idsRead = HashSet<String>()
+    /**
+     * The ids of real wraps each relay sent in this listen, by its place, at most [MOST_IDS_READ] each: a page restarts that
+     * relay's clock only with one not among them. Each relay's own, as iOS (review r3, R3-2): another relay sending the
+     * same wraps is still sending new ones to this read.
+     */
+    private val idsRead = HashMap<Int, HashSet<String>>()
 
     /** Real wraps not read before in this listen, in each REQ's open page at each relay. */
     private val freshInPage = HashMap<Pair<Int, Int>, Int>()
@@ -867,10 +871,11 @@ class IdInbox private constructor(
                 val more = pages > 1 && relay >= 0 && pageEnded(relay, index)
                 if (relay < 0 || sockets[relay] == null) return
                 if (oneRelay && answer != null) {
-                    /* a page or a REQ ended with real wraps not read before: the relay is answering, and its overall clock
-                     * starts again (L1, REVIEW-rt2). An EOSE again for a REQ already ended is no progress, nor is a page of
-                     * junk or of wraps already read (review r2, LOW 1): either repeated every 29 s would hold the listen. */
-                    if (fresh > 0 && (more || finished[relay]?.contains(index) != true)) {
+                    /* The relay's overall clock starts again (iOS's rule, review r3, R3-1) at a REQ's first end, empty or not
+                     * (most end empty: one clock for them all cut an honest relay at 120 s), and at a page end that asks
+                     * the next page only where the page held real wraps not read before at this relay (review r2, LOW 1).
+                     * An EOSE again for a REQ already ended never does. The listen ceiling bounds the rest. */
+                    if ((fresh > 0 && more) || (!more && finished[relay]?.contains(index) != true)) {
                         triedAt[relay] = now()
                         realBytes.remove(relay)
                     }
@@ -938,7 +943,8 @@ class IdInbox private constructor(
             val named = wrap.tags.firstOrNull { it.size >= 2 && it[0] == "p" }?.get(1)?.lowercase()
             if (named != null && asks[index].pubkeys.any { Bytes.hex(it) == named }) {
                 realBytes[relay] = (realBytes[relay] ?: 0L) + text.length
-                if (idsRead.size < MOST_IDS_READ && idsRead.add(wrap.id)) freshInPage.merge(relay to index, 1, Int::plus)
+                val ids = idsRead.getOrPut(relay) { HashSet() }
+                if (ids.size < MOST_IDS_READ && ids.add(wrap.id)) freshInPage.merge(relay to index, 1, Int::plus)
                 readOldest[relay to index] = minOf(readOldest[relay to index] ?: Long.MAX_VALUE, wrap.createdAt)
             }
         }

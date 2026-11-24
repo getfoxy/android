@@ -746,4 +746,34 @@ class IdInboxLowsTest {
             inbox.close()
         }
     }
+
+    /**
+     * Review r3, R3-1: most REQs end empty. Each REQ's first end starts the relay's clock again, so 40 empty REQs ending 5 s
+     * apart (200 s in all) are all heard and the relay is never let go; an end again for a REQ already ended still is no
+     * progress.
+     */
+    @Test
+    fun manyEmptyReqsEndingSlowlyAreAllHeard() {
+        var clock = 0L
+        val since = 1_700_000_000L
+        val wanted = (0 until 40).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), since) }
+        val inbox = IdInbox.make(wanted, "test id inbox", 8, onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.now = { clock }
+        val heard = mutableListOf<Int>()
+        inbox.onAskEnded = { heard.add(it) }
+        var answer: Boolean? = null
+        inbox.open { answer = it }
+        relays.sockets[0].listener.opened()
+        for (i in inbox.asks.indices) {
+            clock += 5_000
+            inbox.took("[\"EOSE\",\"${inbox.asks[i].subscription}\"]", 0)
+            if (i < inbox.asks.size - 1) {
+                assertEquals("REQ ${i + 1} ended at ${clock / 1000} s: a whole deadline", IdInbox.RELAY_DEADLINE_MS, relays.timers.last().first)
+            }
+        }
+        assertFalse("never let go", relays.sockets[0].closed)
+        assertEquals("every REQ heard", inbox.asks.indices.toList(), heard.sorted())
+        assertEquals(true, answer)
+        inbox.close()
+    }
 }
