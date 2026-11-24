@@ -51,7 +51,8 @@ class TapRedTeam2Test {
     /** H2: a payment of one piece has its answer clock too; before, only the page's own 40 s wait ended it. */
     @Test
     fun aOnePiecePaymentHasItsAnswerClock() {
-        val air = TapAir()
+        // a write long enough for the whole padded payment in one piece
+        val air = TapAir(mtu = 9_000)
         air.paid = { _, _ -> }
         air.link()
         val body = "{\"proofs\":[]}"
@@ -60,6 +61,8 @@ class TapRedTeam2Test {
         air.payer.send(body) { how = it }
         air.settle()
         assertEquals("one piece", before + 1, air.written.size)
+        // the receiver's answer never reaches this phone (its own clock's 504 is lost on the air too)
+        air.payerAway = true
         air.advance(TapPayerLink.resultWait(body) + 1.0)
         assertTrue("said lost at the clock: $how", how is TapPayerLink.Handover.Lost)
     }
