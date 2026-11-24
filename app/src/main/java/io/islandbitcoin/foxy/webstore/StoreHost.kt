@@ -188,7 +188,11 @@ class StoreHost(
                 l.closeForSession()
                 if (truth) StoreLaunch.Outcome.Stop(StoreLaunch.stopWords("cannotOpen")) else StoreLaunch.Outcome.Load
             }
-            page.main { if (r == run) ended(l, outcome) }
+            page.main {
+                if (r == run) ended(l, outcome)
+                // given up while it ran (a newer launch began): what it opened is closed, never left holding the file (iOS 96626139, STR-H15)
+                else l.closeForSession()
+            }
         }
     }
 
@@ -245,13 +249,14 @@ class StoreHost(
                 val k = if (w == null) null else StoreLink(StoreGate.Mode.of(l.mode), w, { js -> page.evaluate(js) {} }, { page.log("[foxy] store: $it") }) { ms, f -> page.after(ms, f) }
                 val r = run
                 // only while this launch's store is the bridge's: a session already stopped loads no page
-                k?.onBroken = { page.main { if (r == run && k != null && link === k) reloadFromFile() } }
+                k?.onBroken = { page.main { if (r == run && k != null && link === k) storeBroke(k) } }
                 link = k
                 page.attach(k)
                 loaded = true
                 prepareAndLoad()
             }
-            StoreLaunch.Outcome.Wait -> page.after(limits.againMs) { start() }
+            // this launch's retry only: one begun since is not abandoned for it (iOS ab82185b)
+            StoreLaunch.Outcome.Wait -> { val r = run; page.after(limits.againMs) { if (r == run) start() } }
             is StoreLaunch.Outcome.Stop -> {
                 page.attach(null)
                 page.log("[foxy] store: THE PAGE IS NOT STARTED: ${outcome.words.take(80)}")
@@ -274,6 +279,44 @@ class StoreHost(
         }
         servingCheck = false
         page.loadPage(script)
+    }
+
+    /** Times this app launch loaded the page again or opened the store again after the store broke (P2-M8). */
+    private var brokenAgain = 0
+    /** When the store last broke: after [StoreLink.QUIET_RESET_MS] of quiet the count starts again. */
+    private var brokenLast: Long? = null
+    /** The clock the breaks are counted on (the tests move it). */
+    internal var clock: () -> Long = { System.currentTimeMillis() }
+
+    /**
+     * The store went down broken ([StoreLink.afterBroken], iOS a503fdd2 and 5601f35e): the page loaded again from the
+     * file; a file SQLite calls damaged opened again, so the launch finds the damage and shows its stop instead of a page
+     * against the same connection; and after [StoreLink.MOST_AGAIN] of either within ten minutes of each other, this
+     * launch stops and says so, never loading forever. Main thread.
+     */
+    private fun storeBroke(k: StoreLink) {
+        val now = clock()
+        brokenAgain = StoreLink.timesBefore(brokenAgain, brokenLast, now)
+        brokenLast = now
+        val next = StoreLink.afterBroken(k.brokenByDamage, brokenAgain)
+        if (next != StoreLink.AfterBroken.STOP) brokenAgain += 1
+        if (next == StoreLink.AfterBroken.RELOAD) return reloadFromFile()
+        // the page is still up until the check page replaces it: its gated actions are refused, never run ungated
+        page.shut()
+        page.attach(null)
+        link = null
+        loaded = false
+        page.pageGone()
+        if (next == StoreLink.AfterBroken.REOPEN) {
+            page.log("[foxy] store: the file is damaged; the store is opened again")
+            start()
+            return
+        }
+        page.log("[foxy] store: THE SESSION IS STOPPED: the store broke again after $brokenAgain reloads")
+        run += 1
+        launch?.closeForSession()
+        loadCheck(run)
+        page.showStop(StoreLaunch.stopWords("cannotOpen"), null) {}
     }
 
     /** Modes 2 and 3: the store went down broken. The page is loaded again from the file, where the wallet's own recovery starts. */

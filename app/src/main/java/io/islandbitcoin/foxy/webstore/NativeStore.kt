@@ -344,8 +344,12 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         val isBroken: Boolean
             get() = when (this) {
                 is Ceiling, is Shape -> true
-                is Sqlite -> (code and 0xFF).let { it == StoreFailure.CORRUPT || it == StoreFailure.NOTADB }
+                is Sqlite -> isDamage
             }
+
+        /** SQLite's word that the file itself is damaged or not a database: a connection that met it meets it again (P2-M8). */
+        val isDamage: Boolean
+            get() = this is Sqlite && (code and 0xFF).let { it == StoreFailure.CORRUPT || it == StoreFailure.NOTADB }
     }
 
     /** One change: a value, or null to remove the key. */

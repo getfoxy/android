@@ -386,6 +386,8 @@ class WebHost(
 
     override fun exportReady(): Boolean = usable()
 
+    override fun inFront(): Boolean = inFront
+
     /**
      * A text kept outside Foxy (TextExport, iOS `presentTextExport`): the system's
      * "save as" screen, where the person picks the folder and may rename the file;

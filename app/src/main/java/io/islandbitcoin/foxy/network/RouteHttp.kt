@@ -198,7 +198,7 @@ object RouteHttp {
      */
     private class Circuit(label: String) {
         val factory = Socks5SocketFactory(label, { torPort() })
-        val pool = ConnectionPool(4, 2, TimeUnit.MINUTES)
+        val pool = ConnectionPool(4, KEPT_IDLE_MS, TimeUnit.MILLISECONDS)
         val tls: Pair<SSLSocketFactory, X509TrustManager> by lazy { ownTls() }
     }
 
@@ -226,6 +226,15 @@ object RouteHttp {
             .addInterceptor(GenericHeaders)
             .build()
     }
+
+    /**
+     * How long a label's connection to a host waits idle for that label's next request (iOS 9ef616b1, JobPool `idle`):
+     * three seconds. A job asks its mint several things in a row on one circuit (a fee quote then its melt, a check then
+     * its swap), and each finds the connection the one before opened. Not longer: a server closes an idle connection on
+     * its own clock (Nutshell's uvicorn after five seconds), and a payment POSTed on one closed under it is lost, never
+     * sent again (`retryOnConnectionFailure(false)`). It was two minutes.
+     */
+    const val KEPT_IDLE_MS = 3_000L
 
     private val circuits = ConcurrentHashMap<String, Circuit>()
     private const val MOST_LABELS = 256

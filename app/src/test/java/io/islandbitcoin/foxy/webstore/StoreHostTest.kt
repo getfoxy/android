@@ -409,4 +409,69 @@ class StoreHostTest {
         assertEquals("closed: nothing more is loaded", 1, page.loads.size)
         assertFalse(h.loaded && page.checkPages.size > 1)
     }
+
+    /**
+     * iOS a503fdd2 and 5601f35e (P2-M8): a store that keeps breaking is loaded again at most three times, then the
+     * cannot-open stop, never loading forever; ten quiet minutes start the count again; a damaged file opens the store
+     * again instead of a page against the same connection.
+     */
+    @Test
+    fun aStoreThatKeepsBreakingStopsAfterThreeReloadsAndQuietStartsTheCountAgain() {
+        val old = wallet()
+        stageTwo(old)
+        val page = Page(old)
+        val h = host(page)
+        var now = 1_000_000L
+        h.clock = { now }
+        launchTo(page, h, 1)
+        val link = page.attached.last()!!
+        // far apart: never stops
+        repeat(5) {
+            now += StoreLink.QUIET_RESET_MS
+            onMain { link.onBroken!!("a commit failed") }
+        }
+        assertEquals("loaded again each time", 6, page.loads.size)
+        assertTrue(page.stops.isEmpty())
+        // close together: with the last far one, three loads again, then the stop
+        repeat(2) {
+            now += 1_000
+            onMain { link.onBroken!!("a commit failed") }
+        }
+        assertEquals(8, page.loads.size)
+        assertTrue(page.stops.isEmpty())
+        now += 1_000
+        page.told.clear()
+        onMain { link.onBroken!!("a commit failed") }
+        onMain { }
+        assertEquals("no page loaded for the fourth", 8, page.loads.size)
+        assertEquals(StoreLaunch.stopWords("cannotOpen"), page.stops.single().first)
+        val told = page.told.toList()
+        assertTrue("$told", told.indexOf("shut") in 0 until told.indexOf("detach"))
+        assertFalse(h.loaded)
+        // the stopped session's store breaking again does nothing
+        onMain { link.onBroken!!("a commit failed") }
+        onMain { }
+        assertEquals(1, page.stops.size)
+    }
+
+    @Test
+    fun aDamagedFileOpensTheStoreAgain() {
+        val old = wallet()
+        stageTwo(old)
+        val page = Page(old)
+        val h = host(page)
+        launchTo(page, h, 1)
+        val link = page.attached.last()!!
+        val checks = page.checkPages.size
+        page.told.clear()
+        link.brokenByDamage = true
+        onMain { link.onBroken!!("database disk image is malformed") }
+        until(what = "the store was not opened again") { page.checkPages.size > checks }
+        assertTrue(page.told.toList().take(3).containsAll(listOf("shut", "detach", "gone")))
+        assertTrue(StoreLink.afterBroken(damaged = true, times = 0) == StoreLink.AfterBroken.REOPEN)
+        assertTrue(StoreLink.afterBroken(damaged = true, times = 3) == StoreLink.AfterBroken.STOP)
+        assertEquals(2, StoreLink.timesBefore(2, last = 0L, now = StoreLink.QUIET_RESET_MS - 1))
+        assertEquals(0, StoreLink.timesBefore(2, last = 0L, now = StoreLink.QUIET_RESET_MS))
+        assertEquals("a clock that went back counts from none", 0, StoreLink.timesBefore(2, last = 10L, now = 5L))
+    }
 }

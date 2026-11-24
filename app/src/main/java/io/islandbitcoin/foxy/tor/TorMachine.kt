@@ -689,6 +689,8 @@ class TorMachine(
             armDeadline()
             return
         }
+        // this set-up runs on the link there is: none waits for a link any more (iOS 4b94612b)
+        setUpPending = false
         if (!hasNetwork()) {
             offForBlackout = true
             Log.line("[foxy] tor: $reason — the phone has no network; off it until there is one")
@@ -696,6 +698,9 @@ class TorMachine(
             ctrl.setConf(listOf("DisableNetwork" to "1"), 4_000) { _, _ -> }
             return
         }
+        /* the network is there: off for a blackout no longer, so the next one is acted on (`networkWentAway`), not taken for
+         * one already dealt with (iOS 4b94612b, red team 2026-11-23) */
+        offForBlackout = false
         Log.line("[foxy] tor: setting up a private connection ($reason) through ${transport.wire}")
         var answered = false
         circuitsCount = false

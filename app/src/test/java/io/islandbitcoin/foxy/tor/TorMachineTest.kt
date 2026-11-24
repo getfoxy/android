@@ -325,6 +325,29 @@ class TorMachineTest {
         assertTrue(m.isRunning)
     }
 
+    /** iOS 4b94612b: a set-up with the network there is no longer off for a blackout, so the next loss is acted on. */
+    @Test
+    fun aSetUpWithTheNetworkThereLeavesTheBlackoutSoTheNextLossIsActedOn() {
+        val m = connected()
+        // a RETRY with no network: Tor goes off it, for a blackout
+        network = false
+        m.restart("retry")
+        sched.drain()
+        assertEquals(listOf("DisableNetwork" to "1"), control.setConfs.last())
+        // the network comes back but the monitor has not said so yet; RETRY sets up on it
+        network = true
+        m.restart("retry")
+        sched.drain()
+        circuit(m)
+        assertTrue(m.isRunning)
+        // the next loss takes Tor off the network
+        network = false
+        m.networkWent(false)
+        sched.advance(1_500)
+        assertFalse("the second blackout is acted on", m.isRunning)
+        assertEquals(listOf("DisableNetwork" to "1"), control.setConfs.last())
+    }
+
     @Test
     fun theLadderLearnsNothingWithoutANetwork() {
         network = false
