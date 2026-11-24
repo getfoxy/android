@@ -86,6 +86,39 @@ class IdInbox private constructor(
          */
         const val RELAY_OVERALL_MS = 120_000L
 
+        /**
+         * The overall clock grows with what the relay really delivers: [BYTES_GRACE_MS] more for every [BYTES_PER_GRACE]
+         * bytes of real wraps read (kind 1059, its own id, naming one of the REQ's keys), a floor rate of about 33 KB a
+         * second (1 s per ~33 KB). A relay paging slowly through a flood of large wraps a stranger posted is let go only
+         * below that rate, and resumes where it got to at the next listen ([resumes]); junk gives no time.
+         */
+        const val BYTES_GRACE_MS = 60_000L
+        const val BYTES_PER_GRACE = 2_000_000L
+
+        /**
+         * The most one page may take, however many bytes of real wraps it delivers (iOS round 4): wraps a relay hashes itself
+         * are cheap, and the byte grace has no cap of its own.
+         */
+        const val PAGE_CEILING_MS = 600_000L
+
+        /** How many resume points are kept, the least recently used let go first. */
+        const val MOST_RESUMES = 1_024
+
+        /**
+         * Per relay and REQ: the oldest second of real wraps that relay sent before it was let go with the REQ not ended
+         * (iOS 1d2fc802). The next listen asks that same relay `until` it, so a flood of newer wraps read once is not read
+         * from its top again and an older payment is reached within a few listens; cleared when that relay ends the REQ.
+         * Never handed to another relay: a hostile one could send one old-dated wrap, be let go, and have honest relays
+         * skip everything newer. A REQ asked so is never heard whole (newer wraps may have come since): the page asks it
+         * again. In memory only; keyed by the relay's address and a hash of the REQ's keys, `since` and `until`.
+         */
+        private val resumes = object : LinkedHashMap<String, Long>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean = size > MOST_RESUMES
+        }
+
+        /** How many resume points are held (a test). */
+        internal val resumesHeld: Int get() = synchronized(resumes) { resumes.size }
+
         /** How long after its own CLOSE a NOTICE from that relay is taken for the CLOSE's answer. */
         const val CLOSE_ANSWER_MS = 10_000L
 
@@ -354,6 +387,7 @@ class IdInbox private constructor(
             for (place in endedPlaces) for ((ask, oldest) in cutBy[place] ?: emptyMap<Int, Long>()) all[ask] = maxOf(all[ask] ?: Long.MIN_VALUE, oldest)
             // a drop wins over any later cut: the REQ is asked again from its start
             for (place in endedPlaces) for (ask in droppedBy[place] ?: emptySet<Int>()) all[ask] = asks[ask].since
+            for (place in endedPlaces) for (ask in resumedAt[place] ?: emptySet<Int>()) all[ask] = asks[ask].since
             return all
         }
 
@@ -389,6 +423,49 @@ class IdInbox private constructor(
 
     /** When each relay tried came up, or last ended a page: [RELAY_OVERALL_MS] from here, whatever it streams. */
     private val triedAt = HashMap<Int, Long>()
+
+    /** Bytes of real wraps each relay delivered since [triedAt]: each [BYTES_PER_GRACE] gives [BYTES_GRACE_MS] more. */
+    private val realBytes = HashMap<Int, Long>()
+
+    /** The oldest `created_at` of a real wrap read, by the relay's place and the REQ's. */
+    private val readOldest = HashMap<Pair<Int, Int>, Long>()
+
+    /** REQs asked `until` a resume point, by the relay's place: never heard whole there, asked again from `since`. */
+    private val resumedAt = HashMap<Int, HashSet<Int>>()
+
+    /** EVENTs for each REQ's page still open at each relay: past [LIMIT] the relay is overfilling it, and let go. */
+    private val pageEvents = HashMap<Pair<Int, Int>, Int>()
+
+    /**
+     * One more EVENT for REQ `index`'s open page at `relay`; true, and the relay let go with the REQ not read whole, where
+     * that is [LIMIT] + 1 (iOS round 4): an honest relay ends a page at its limit, and one that streams on would hold the
+     * read for as long as its bytes buy.
+     */
+    private fun overfilled(relay: Int, index: Int): Boolean {
+        if (relay < 0 || finished[relay]?.contains(index) == true) return false
+        val n = (pageEvents[relay to index] ?: 0) + 1
+        pageEvents[relay to index] = n
+        if (n <= LIMIT) return false
+        Log.line("[foxy] $label: a relay sent more than a page without ending it; let go")
+        droppedBy.getOrPut(relay) { HashSet() }.add(index)
+        val socket = sockets[relay] ?: return true
+        if (oneRelay) relayLost(relay) else drop(socket, relay)
+        return true
+    }
+
+    /** Each relay's address, by its place in this listen. */
+    private val urlAt = HashMap<Int, String>()
+
+    /** The [resumes] key of REQ `index` at the relay at `place`: its address and a hash of the REQ's keys, since and until. */
+    private fun resumeKey(place: Int, index: Int): String? {
+        val url = urlAt[place] ?: return null
+        val a = asks[index]
+        if (a.pubkeys.isEmpty()) return null
+        val d = java.security.MessageDigest.getInstance("SHA-256")
+        for (k in a.pubkeys.map { Bytes.hex(it) }.sorted()) d.update(k.toByteArray(Charsets.UTF_8))
+        d.update("|${a.since}|${a.until}".toByteArray(Charsets.UTF_8))
+        return url + "|" + Bytes.hex(d.digest())
+    }
 
     /** `newest`: the newest `created_at` in the page being read: where it is the oldest too, the whole page sat in one second. */
     private class Paging(var count: Int = 0, var oldest: Long = Long.MAX_VALUE, var newest: Long = Long.MIN_VALUE, var until: Long? = null, var asked: Int = 1)
@@ -448,6 +525,7 @@ class IdInbox private constructor(
         finished.remove(place)
         deadline++
         triedAt.remove(place)
+        realBytes.remove(place)
         start(order[place], place) { ok -> if (!closed && !ok) tryNextRelay() }
     }
 
@@ -455,7 +533,8 @@ class IdInbox private constructor(
     private fun armDeadline(place: Int) {
         val mine = ++deadline
         // never past the relay's overall deadline (RT-AND5)
-        val left = triedAt[place]?.let { RELAY_OVERALL_MS - (now() - it) } ?: RELAY_DEADLINE_MS
+        val grace = BYTES_GRACE_MS * (realBytes[place] ?: 0L) / BYTES_PER_GRACE
+        val left = triedAt[place]?.let { minOf(RELAY_OVERALL_MS + grace, PAGE_CEILING_MS) - (now() - it) } ?: RELAY_DEADLINE_MS
         after(left.coerceIn(0L, RELAY_DEADLINE_MS)) {
             main(Runnable {
                 if (closed || mine != deadline || answer == null || sockets[place] == null) return@Runnable
@@ -483,6 +562,7 @@ class IdInbox private constructor(
                     up = true
                     // the overall clock starts here, once the circuit and the handshake are done (L1, REVIEW-rt2)
                     triedAt[place] = now()
+                    realBytes.remove(place)
                     if (oneRelay && answer != null) armDeadline(place)
                     once(true)
                 })
@@ -520,12 +600,13 @@ class IdInbox private constructor(
         }
         socket = made
         sockets[place] = made
-        for (i in asks.indices) paging[place to i] = Paging()
+        urlAt[place] = url
+        for (i in asks.indices) paging[place to i] = Paging(until = asks[i].until)
         val first = minOf(asks.size, mostOpen)
         sentAsks[place] = first
         for (i in 0 until first) {
             val a = built(i)
-            made.send(ask(a.subscription, a.pubkeys, a.since, a.until, LIMIT))
+            made.send(ask(a.subscription, a.pubkeys, a.since, untilAt(place, i), LIMIT))
         }
     }
 
@@ -577,9 +658,36 @@ class IdInbox private constructor(
     private fun relayLost(place: Int) {
         if (!oneRelay || closed) return
         val socket = sockets[place] ?: return
+        // how far back it read each REQ it had not ended: this relay resumes there at the next listen (never another relay)
+        for (i in asks.indices) {
+            if (finished[place]?.contains(i) == true) continue
+            // a REQ dropped or cut here is asked again from its start, not resumed (iOS round 4)
+            if (droppedBy[place]?.contains(i) == true || cutBy[place]?.containsKey(i) == true) continue
+            val oldest = readOldest[place to i] ?: continue
+            val key = resumeKey(place, i) ?: continue
+            synchronized(resumes) { resumes[key] = minOf(resumes[key] ?: Long.MAX_VALUE, oldest) }
+        }
         Log.line("[foxy] $label: the relay stopped answering; trying another")
         drop(socket, place)
         tryNextRelay()
+    }
+
+    /**
+     * The `until` REQ `index` goes with at `place` (built, about to be sent): its own, or where this same relay was let go
+     * of it part read at an earlier listen, the oldest second it had sent ([resumes]). A REQ asked so is dropped at this
+     * relay, so it is never heard whole. Noted on its page, which pages on from there.
+     */
+    private fun untilAt(place: Int, index: Int): Long? {
+        val own = asks[index].until
+        val key = resumeKey(place, index)
+        val resume = key?.let { synchronized(resumes) { resumes[it] } }
+        val until = if (resume == null) own else {
+            resumedAt.getOrPut(place) { HashSet() }.add(index)
+            Log.line("[foxy] $label: a relay resumes a REQ where it was let go")
+            if (own == null) resume else minOf(own, resume)
+        }
+        paging[place to index]?.until = until
+        return until
     }
 
     private fun send(place: Int, text: String) {
@@ -637,7 +745,7 @@ class IdInbox private constructor(
         closedByUs.getOrPut(relay) { HashSet() }.add(asks[after].subscription)
         closeSentAt[relay] = clock()
         send(relay, "[\"CLOSE\",\"${asks[after].subscription}\"]")
-        send(relay, ask(next.subscription, next.pubkeys, next.since, next.until, LIMIT))
+        send(relay, ask(next.subscription, next.pubkeys, next.since, untilAt(relay, sent), LIMIT))
     }
 
     /**
@@ -682,6 +790,7 @@ class IdInbox private constructor(
                 val sub = EventCap.eventSubscription(text)
                 val index = asks.indexOfFirst { it.subscription == sub }
                 if (sub != null && index >= 0) {
+                    if (overfilled(relay, index)) return
                     paging.getOrPut(relay to index) { Paging() }.count++
                     eventsBy[relay] = (eventsBy[relay] ?: 0) + 1
                 }
@@ -715,19 +824,27 @@ class IdInbox private constructor(
             "EOSE" -> {
                 // an end for a REQ this relay was not sent yet is no end
                 if (relay >= 0 && index >= (sentAsks[relay] ?: asks.size)) return
+                // the page ended: the next one, if asked, is counted from nothing
+                if (relay >= 0) pageEvents.remove(relay to index)
                 val more = pages > 1 && relay >= 0 && pageEnded(relay, index)
                 if (relay < 0 || sockets[relay] == null) return
                 if (oneRelay && answer != null) {
                     /* a page or a REQ ended: the relay is answering, and its overall clock starts again (L1, REVIEW-rt2); an
                      * EOSE again for a REQ already ended is no progress, or one repeated every 29 s would hold the listen */
-                    if (more || finished[relay]?.contains(index) != true) triedAt[relay] = now()
+                    if (more || finished[relay]?.contains(index) != true) {
+                        triedAt[relay] = now()
+                        realBytes.remove(relay)
+                    }
                     armDeadline(relay)
                 }
                 if (more) return
                 if (!finished.getOrPut(relay) { HashSet() }.add(index)) return
+                // this relay ended the REQ: nothing of it left to resume there
+                resumeKey(relay, index)?.let { k -> synchronized(resumes) { resumes.remove(k) } }
                 /* A REQ is heard once [relaysWanted] relays have each ended it whole: never where this relay cut it short (its
                  * day is asked again), and not at the first relay where more are wanted (iOS 1f3a3cd2, red team M9.1, EID-S3, EID-S4). */
-                if (oneRelay && index !in unasked && cutBy[relay]?.containsKey(index) != true && droppedBy[relay]?.contains(index) != true) {
+                if (oneRelay && index !in unasked && cutBy[relay]?.containsKey(index) != true && droppedBy[relay]?.contains(index) != true &&
+                    resumedAt[relay]?.contains(index) != true) {
                     val n = (endedWhole[index] ?: 0) + 1
                     endedWhole[index] = n
                     if (n == relaysWanted) onAskEnded?.invoke(index)
@@ -775,8 +892,18 @@ class IdInbox private constructor(
         val wrap = NostrEvent.fromJson(parts[2]) ?: return
         /* a wrap streaming in is the relay answering: the deadline starts again, but only for one that is a wrap, kind 1059
          * with its own id; an EVENT of nothing every 29 s held the listen for good (RT-AND5, iOS NostrInbox.swift:803) */
-        if (oneRelay && relay >= 0 && answer != null && sockets[relay] != null && wrap.kind == 1059 &&
-            NostrEvent.withId(wrap).id == wrap.id) armDeadline(relay)
+        val wrapShaped = wrap.kind == 1059 && NostrEvent.withId(wrap).id == wrap.id
+        /* a real wrap for this REQ (one of its keys named): its bytes give the relay more time, and its second is how far
+         * back this relay has read the REQ ([resumes]) */
+        if (relay >= 0 && wrapShaped) {
+            val named = wrap.tags.firstOrNull { it.size >= 2 && it[0] == "p" }?.get(1)?.lowercase()
+            if (named != null && asks[index].pubkeys.any { Bytes.hex(it) == named }) {
+                realBytes[relay] = (realBytes[relay] ?: 0L) + text.length
+                readOldest[relay to index] = minOf(readOldest[relay to index] ?: Long.MAX_VALUE, wrap.createdAt)
+            }
+        }
+        if (overfilled(relay, index)) return
+        if (oneRelay && relay >= 0 && answer != null && sockets[relay] != null && wrapShaped) armDeadline(relay)
         // counted for the page whether or not it opens: the relay's limit counts every wrap it sends
         if (relay >= 0 && pages > 1) {
             val p = paging.getOrPut(relay to index) { Paging() }

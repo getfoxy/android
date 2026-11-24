@@ -445,4 +445,180 @@ class IdInboxLowsTest {
         assertNull(answer)
         inbox.close()
     }
+
+    // MARK: the flood regression of the 120 s clock (iOS review)
+
+    /** A real-shaped wrap of about `size` characters to `key` (kind 1059, its own id), at exactly `at`, as a relay line for `sub`. */
+    private fun bigWrap(sub: String, key: ByteArray, at: Long, size: Int = 30_000): String {
+        val wrap = NostrEvent.giftWrapped("{\"pad\":\"" + "x".repeat(size) + "\"}", key)
+        return "[\"EVENT\",\"$sub\"," + NostrEvent.json(NostrEvent.withId(wrap.copy(createdAt = at))) + "]"
+    }
+
+    /**
+     * A stranger posts many large real wraps to an ID's day key, newer than an old payment, and the relays page them
+     * slowly (iOS 1d2fc802): a relay let go at the overall clock with the flood part read resumes there at the next listen,
+     * `until` the oldest second it sent, so the old payment is fetched within a few listens. The next relay gets no
+     * `until` (a hostile relay's old-dated wrap must not make honest relays skip what is newer), a resumed REQ is never
+     * taken as heard whole, and the resume point goes once that relay ends the REQ.
+     */
+    @Test
+    fun aFloodOfLargeWrapsOnSlowRelaysStillLetsAnOldPaymentThrough() {
+        var clock = 0L
+        val since = 1_700_000_000L
+        val secret = NostrCrypto.newKey()
+        val key = NostrCrypto.publicKey(secret)
+        val salt = NostrCrypto.newKey()
+        val other = NostrCrypto.newKey()
+        val got = mutableListOf<String>()
+        // the same REQs each listen, fillers and all (an Ecash ID's are worked out from its seed)
+        fun listen(): IdInbox {
+            val asks = listOf(IdInbox.Wanted(listOf(secret), since), IdInbox.Wanted(listOf(other), since))
+            return IdInbox.make(asks, "test id inbox", 8, stablePads = true, padSalt = salt, onPayment = { got.add(it) },
+                connect = relays.connect, main = relays.main, after = relays.after)!!.also { it.now = { clock } }
+        }
+        val first = listen()
+        first.open {}
+        relays.sockets[0].listener.opened()
+        val slow = relays.sockets[0].url
+        val sub = first.asks[0].subscription
+        // the flood, newest first, one large wrap every 29 s
+        val top = since + 100_000
+        for (k in 0 until 4) {
+            clock += 29_000
+            first.took(bigWrap(sub, key, top - k * 10L), 0)
+        }
+        val left = relays.timers.last().first
+        assertTrue("the bytes read gave a little more than the 4 s left ($left)", left in 4_001L until IdInbox.RELAY_DEADLINE_MS)
+        relays.timers.last().second()
+        assertTrue("let go at the overall clock", relays.sockets[0].closed)
+        relays.sockets[1].listener.opened()
+        assertFalse("the next relay is asked whole: ${relays.sockets[1].sent[0]}", relays.sockets[1].sent.any { it.contains("until") })
+        first.close()
+
+        // the next listen, at the slow relay again (the others refuse the socket): it resumes below the flood
+        val second = listen()
+        var answer: Boolean? = null
+        val before = relays.sockets.size
+        second.open { answer = it }
+        while (relays.sockets.last().url != slow) relays.sockets.last().listener.ended("refused")
+        // the relay's place in this listen's order
+        val at = relays.sockets.size - 1 - before
+        relays.sockets.last().listener.opened()
+        val sent = relays.sockets.last().sent
+        assertTrue(sent[0], sent[0].contains("\"since\":$since,\"until\":${top - 30},"))
+        assertFalse("a REQ nothing was read of is asked whole", sent[1].contains("until"))
+        val sub2 = second.asks[0].subscription
+        second.took("[\"EVENT\",\"$sub2\"," + NostrEvent.json(NostrEvent.giftWrapped("{\"old\":1}", key, since + 50)) + "]", at)
+        for (i in second.asks.indices) second.took("[\"EOSE\",\"${second.asks[i].subscription}\"]", at)
+        assertEquals("the old payment arrived", listOf("{\"old\":1}"), got)
+        assertEquals(true, answer)
+        assertEquals("a resumed REQ is asked again, not taken as heard", listOf(0), second.cutAsks)
+        second.close()
+
+        // that relay ended the REQ: the listen after asks it whole again
+        val third = listen()
+        third.open {}
+        while (relays.sockets.last().url != slow) relays.sockets.last().listener.ended("refused")
+        relays.sockets.last().listener.opened()
+        assertFalse(relays.sockets.last().sent.any { it.contains("until") })
+        third.close()
+    }
+
+    /** The overall clock grows with the bytes of real wraps for the REQ (60 s per 2 MB); wraps naming no key of it give nothing. */
+    @Test
+    fun realWrapBytesGrowTheOverallClockAndJunkDoesNot() {
+        var clock = 0L
+        val since = 1_700_000_000L
+        val secret = NostrCrypto.newKey()
+        val key = NostrCrypto.publicKey(secret)
+        val asks = listOf(IdInbox.Wanted(listOf(secret), since), IdInbox.Wanted(listOf(NostrCrypto.newKey()), since))
+        val inbox = IdInbox.make(asks, "test id inbox", 8, onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.now = { clock }
+        inbox.open {}
+        relays.sockets[0].listener.opened()
+        val sub = inbox.asks[0].subscription
+        clock += 116_000
+        // 2.5 MB of real-shaped wraps naming a key the REQ did not ask for: no time
+        val stranger = NostrCrypto.publicKey(NostrCrypto.newKey())
+        repeat(60) { inbox.took(bigWrap(sub, stranger, since + 10_000 - it), 0) }
+        assertEquals("junk gives no time", 4_000L, relays.timers.last().first)
+        // 2.5 MB of real wraps to the REQ's own key: about 75 s more, so a whole deadline
+        repeat(60) { inbox.took(bigWrap(sub, key, since + 9_000 - it), 0) }
+        assertEquals(IdInbox.RELAY_DEADLINE_MS, relays.timers.last().first)
+        inbox.close()
+    }
+
+    /** iOS round 4: a relay whose page reaches the limit and one more without ending it is let go, and the REQ not read whole. */
+    @Test
+    fun aRelayOverfillingAPageIsLetGo() {
+        val since = 1_700_000_000L
+        val asks = (0 until 2).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), since) }
+        val inbox = IdInbox.make(asks, "test id inbox", 8, onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.open {}
+        relays.sockets[0].listener.opened()
+        val sub = inbox.asks[0].subscription
+        // a whole page and its end, then the next page: each counted from nothing
+        page(inbox, sub, 0, since + 50_000, IdInbox.LIMIT, salt = 1)
+        for (k in 0 until IdInbox.LIMIT) inbox.took("[\"EVENT\",\"$sub\",${fake(200_000 + k, since + 40_000 - k)}]", 0)
+        assertFalse("the limit is still a page", relays.sockets[0].closed)
+        inbox.took("[\"EVENT\",\"$sub\",${fake(300_000, since + 30_000)}]", 0)
+        assertTrue("one more without an end: let go", relays.sockets[0].closed)
+        assertEquals("and the next relay asked", 2, relays.sockets.size)
+        inbox.close()
+    }
+
+    /** iOS round 4: however many bytes of real wraps a page brings, it has at most ten minutes. */
+    @Test
+    fun aPageHasTenMinutesWhateverItsBytes() {
+        var clock = 0L
+        val since = 1_700_000_000L
+        val secret = NostrCrypto.newKey()
+        val key = NostrCrypto.publicKey(secret)
+        val asks = listOf(IdInbox.Wanted(listOf(secret), since), IdInbox.Wanted(listOf(NostrCrypto.newKey()), since))
+        val inbox = IdInbox.make(asks, "test id inbox", 8, onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.now = { clock }
+        inbox.open {}
+        relays.sockets[0].listener.opened()
+        val sub = inbox.asks[0].subscription
+        clock = IdInbox.PAGE_CEILING_MS - 10_000
+        // about 18 MB of real wraps, worth some nine minutes of grace on their own: still no more than the ceiling
+        repeat(450) { inbox.took(bigWrap(sub, key, since + 90_000 - it), 0) }
+        assertEquals(10_000L, relays.timers.last().first)
+        inbox.close()
+    }
+
+    /** iOS round 4: a REQ dropped at a relay (a line over the cap, an overfilled page) is not resumed there: asked whole again. */
+    @Test
+    fun aDroppedReqIsNotResumed() {
+        var clock = 0L
+        val since = 1_700_000_000L
+        val secret = NostrCrypto.newKey()
+        val key = NostrCrypto.publicKey(secret)
+        val salt = NostrCrypto.newKey()
+        val other = NostrCrypto.newKey()
+        fun listen() = IdInbox.make(listOf(IdInbox.Wanted(listOf(secret), since), IdInbox.Wanted(listOf(other), since)), "test id inbox", 8,
+            stablePads = true, padSalt = salt, onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+            .also { it.now = { clock } }
+        val held = IdInbox.resumesHeld
+        val first = listen()
+        first.open {}
+        relays.sockets[0].listener.opened()
+        val slow = relays.sockets[0].url
+        val sub = first.asks[0].subscription
+        first.eventCap.most = 3
+        first.eventCap.secondsNow = { 1_800_000_000.0 }
+        for (k in 0 until 4) first.took(bigWrap(sub, key, since + 90_000 - k), 0)
+        // the fourth was over the second's cap: the REQ is dropped here; then the relay is let go at the clock
+        clock += 200_000
+        relays.timers.last().second()
+        assertTrue(relays.sockets[0].closed)
+        assertEquals("no resume point saved", held, IdInbox.resumesHeld)
+        first.close()
+        val second = listen()
+        second.open {}
+        while (relays.sockets.last().url != slow) relays.sockets.last().listener.ended("refused")
+        relays.sockets.last().listener.opened()
+        assertFalse("asked whole again", relays.sockets.last().sent.any { it.contains("until") })
+        second.close()
+    }
 }
