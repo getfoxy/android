@@ -238,41 +238,58 @@ object FieldLog {
     }
 
     /*
-     * The density rule (L3, REVIEW-rt2: the run rule above had been widened three times, and still missed keys of three or
-     * more letters and `=`/`&`): a line goes whole, before any run is looked for (so no run leaves a few of its words
-     * behind), where it holds [PHRASE_LEAST] or more listed words and they make up most of it, whatever the separators and
-     * keys: at least [DENSE_TIMES] times as many listed spellings as other spellings of three letters or more. Each spelling counts once, so the keys a list of objects
-     * repeats (`pos`, `value`) weigh once, and so does a listed word a log line repeats (`card`, `token`). Ordinary lines
-     * never change: across 135,000 lines of real field logs and every Android log line, the most any line with twelve
-     * listed words reached was 1.5 times.
+     * The density rule (L3, REVIEW-rt2; iOS LogRedaction.swift `redactDenseLine`, a38b8627, case for case): the run rule
+     * below had been widened three times for one more separator, and a phrase can be written in shapes no list of gaps
+     * foresees (`{"pos":1,"value":"abandon"}`, idx or num keys, `abandon=ability&able=…`). So after the runs are taken out,
+     * a line is also judged by what it holds: [PHRASE_LEAST] or more listed words, with at least [DENSE_TIMES] times as many
+     * different listed words as different other words, and the stretch from its first listed word to its last goes whole.
+     * A word is a run of letters and digits: digits alone count as nothing, a name with a number before or after it (`w0`,
+     * `pos12`) counts as its name, and any other mix (an id, hex) as a word of its own. No real line checked is changed: the
+     * 50,521 lines of the two-phone tap logs iOS checked, and 135,847 lines of phone field logs and Android's own log lines.
      */
     const val DENSE_TIMES = 2
 
-    private const val TAKEN_OUT = "<recovery phrase, "
+    private val tokens = Regex("[A-Za-z0-9]+")
+    private val placeholder = Regex("<recovery phrase, [0-9]+ words, not logged>")
 
     fun redactPhrases(original: String): String {
         val words = wordSet
         if (words.isEmpty()) return original
-        val listed = densePhrase(original, words) ?: return redactRuns(original, words)
-        return "$TAKEN_OUT$listed words, not logged>"
+        return redactDenseLine(redactRuns(original, words), words)
     }
 
-    /** How many listed words `text` holds where they are a phrase by density; null where it is not one. */
-    private fun densePhrase(text: String, words: Set<String>): Int? {
-        val line = text.replace("\\n", " \n").replace("\\r", " \r").replace("\\t", " \t").replace("%20", "   ")
-        var listed = 0
-        val spellings = HashSet<String>()
-        val others = HashSet<String>()
-        for (m in letters.findAll(line)) {
+    /** `w0`, `pos12`, `3rd`: the name; anything else as it is. */
+    private fun keyName(word: String): String {
+        val letters = word.filter { it.isLetter() }
+        val digits = word.filter { it.isDigit() }
+        if (letters.isEmpty() || digits.isEmpty()) return word
+        return if (word.startsWith(letters) || word.endsWith(letters)) letters else word
+    }
+
+    private fun redactDenseLine(original: String, words: Set<String>): String {
+        // the same rewrites as the run (each keeps the original's length), and a phrase already taken out is blanked, so its
+        // own words are not counted
+        val rewritten = original.replace("\\n", " \n").replace("\\r", " \r").replace("\\t", " \t").replace("%20", "   ")
+        val line = placeholder.replace(rewritten) { m -> " ".repeat(m.value.length) }
+        var listedCount = 0
+        val listed = HashSet<String>()
+        val other = HashSet<String>()
+        var first: IntRange? = null
+        var last: IntRange? = null
+        for (m in tokens.findAll(line)) {
             val word = m.value.lowercase(java.util.Locale.ROOT)
+            if (word.all { it in '0'..'9' }) continue
             if (word in words) {
-                listed++
-                spellings.add(word)
-            } else if (word.length > 2) {
-                others.add(word)
+                listedCount++
+                listed.add(word)
+                if (first == null) first = m.range
+                last = m.range
+            } else {
+                other.add(keyName(word))
             }
         }
-        return if (listed >= PHRASE_LEAST && spellings.size >= DENSE_TIMES * others.size) listed else null
+        if (listedCount < PHRASE_LEAST || listed.size < DENSE_TIMES * other.size || first == null || last == null) return original
+        return original.substring(0, first.first) + "<recovery phrase, $listedCount words, not logged>" + original.substring(last.last + 1)
     }
 
     private fun redactRuns(original: String, words: Set<String>): String {

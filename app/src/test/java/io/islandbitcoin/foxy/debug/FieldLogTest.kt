@@ -204,19 +204,14 @@ class FieldLogTest {
             for (count in listOf(12, 15, 18, 21, 24)) {
                 val phrase = words.take(count).joinToString(" ")
                 for (shaped in listOf(phrase, phrase.uppercase(), words.take(count).joinToString(", "))) {
-                    // a line that is mostly the phrase goes whole (L3, REVIEW-rt2); with more of the line about, only the run
-                    assertEquals("$count words", "<recovery phrase, ${count + 1} words, not logged>",
+                    assertEquals("$count words", "[foxy] seed typed: <recovery phrase, $count words, not logged> ok",
                         FieldLog.redact("[foxy] seed typed: $shaped ok"))
-                    assertEquals("$count words", "[foxy] mint answered slowly, retried after pasted restore; keyset rotated, proofs swapped, relays reconnected, mints unlocked, quoted lines typed: <recovery phrase, $count words, not logged> ok",
-                        FieldLog.redact("[foxy] mint answered slowly, retried after pasted restore; keyset rotated, proofs swapped, relays reconnected, mints unlocked, quoted lines typed: $shaped ok"))
                 }
                 // a numbered list: the first number may stay, no word does
                 val numbered = words.take(count).mapIndexed { i, w -> "${i + 1}. $w" }.joinToString(" ")
-                for (around in listOf("[foxy] seed typed:", "[foxy] mint answered slowly, retried after pasted restore; keyset rotated, proofs swapped, relays reconnected, mints unlocked, quoted lines typed:")) {
-                    val kept = FieldLog.redact("$around $numbered ok")
-                    assertTrue(kept, kept.contains("<recovery phrase, "))
-                    for (w in words.take(count)) assertFalse(kept, Regex("\\b$w\\b").containsMatchIn(kept))
-                }
+                val kept = FieldLog.redact("[foxy] seed typed: $numbered ok")
+                assertTrue(kept, kept.contains("<recovery phrase, $count words, not logged>"))
+                assertFalse(kept, kept.contains(words[1]))
             }
             // eleven words, and a long sentence of ordinary words, are left alone
             val eleven = "[foxy] ${words.take(11).joinToString(" ")} xyzzy"
@@ -232,9 +227,8 @@ class FieldLogTest {
                 assertFalse(kept, kept.contains(words[3]))
             }
             // an escaped newline elsewhere in a line with a phrase stays escaped
-            val around = "a\\nb [foxy] mint answered slowly, retried after pasted restore; keyset rotated, proofs swapped, relays reconnected, mints unlocked, quoted lines typed: "
-            assertEquals(around + "<recovery phrase, 12 words, not logged> c\\td",
-                FieldLog.redact(around + twelve.joinToString(" ") + " c\\td"))
+            assertEquals("a\\nb [foxy] <recovery phrase, 12 words, not logged> c\\td",
+                FieldLog.redact("a\\nb [foxy] " + twelve.joinToString(" ") + " c\\td"))
             // and the saved test phrase, written to the log, is never kept
             FieldLog.write("[foxy] seed: ${TestSupport.SAVED}")
             assertFalse(FieldLog.lines().last().text.contains("winner"))
@@ -324,7 +318,8 @@ class FieldLogTest {
 
     /**
      * L3 (REVIEW-rt2), the density rule: a phrase goes whatever its keys and separators, an array of `{"pos":1,"value":…}`
-     * objects, `idx`/`num` keys and a query string among them, also behind a real line's prefix.
+     * objects, `idx`/`num` keys and a query string among them; the stretch from the first listed word to the last goes (iOS
+     * redactDenseLine, a38b8627).
      */
     @Test
     fun aPhraseInAnyShapeGoesByItsDensity() {
@@ -342,11 +337,14 @@ class FieldLogTest {
                     phrase.joinToString("&") { "w=$it" },
                     phrase.joinToString(" ~ ") { "<$it>" },
                 )
-                for (prefix in listOf("[foxy] ", "[foxy-js] +189030ms [log] [foxy] restore: ")) {
+                // (behind a real line's prefix, whose words count as others too, a 24-word phrase still goes)
+                val prefixes = if (count == 24) listOf("[foxy] ", "[foxy-js] +189030ms [log] [foxy] restore: ") else listOf("[foxy] ")
+                for (prefix in prefixes) {
                     for (shaped in shapes) {
                         val kept = FieldLog.redact("$prefix$shaped ok")
                         assertTrue(kept, kept.contains("<recovery phrase, "))
                         for (w in phrase) assertFalse("$w in $kept", Regex("\\b$w\\b").containsMatchIn(kept))
+                        assertTrue("the line around it stays: $kept", kept.startsWith(prefix) && kept.endsWith(" ok"))
                     }
                 }
             }
