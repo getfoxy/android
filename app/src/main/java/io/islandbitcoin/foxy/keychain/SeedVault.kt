@@ -207,6 +207,9 @@ class SeedVault(
     /** For the tests of a move cut off part way: runs after the new copy is written and read back, before the old one goes. */
     @Volatile internal var afterWriteBeforeDelete: (() -> Unit)? = null
 
+    /** Tests only: run as a refused replace begins to put things back ([putBack]), after the copy behind the lock would not go. */
+    @Volatile internal var beforePutBack: (() -> Unit)? = null
+
     /** For the tests of a read-back that fails: runs on the sealed bytes after they are written. */
     @Volatile internal var afterSeal: ((File) -> Unit)? = null
 
@@ -661,21 +664,35 @@ class SeedVault(
      * The kept seed's words are not known here: its tag is noted ([seedTagInForce]). (iOS 411bafb0, STR-H2.)
      */
     private fun putBack(words: String, inForce: String?, overInvalidated: Boolean) {
+        beforePutBack?.invoke()
         if (overInvalidated) return
         if (inForce != null) {
             if (inForce == words) return
             if (plainStore.seal(inForce, SAVE_REASON) == null) {
                 Log.line("[foxy] seed: the copy behind the screen lock would not go; the words in force were put back")
             } else {
+                dropRefused()
+                // after the delete, whose seedItemDeleted would otherwise be the last word on the seed
                 seedItemWritten?.invoke(inForce)
                 Log.line("[foxy] seed: the copy behind the screen lock would not go; the words in force noted again")
             }
             return
         }
+        dropRefused()
         val kept = kept() ?: return
         val tag = SeedTag.of(kept) ?: return
         seedTagInForce?.invoke(tag)
         Log.line("[foxy] seed: the copy behind the screen lock would not go; the seed in force noted again")
+    }
+
+    /**
+     * The refused words, written outside the screen lock, are taken away where the words in force could not be put over
+     * them: once the copy behind the lock is invalidated, read() falls through to the copy outside it (AND-H6) and they
+     * would become the seed (review 2026-11-24, M1, Android only). With it gone, a later invalidation reads as invalidated
+     * and the person types the right words.
+     */
+    private fun dropRefused() {
+        if (!plainStore.delete()) Log.line("[foxy] seed: the refused words outside the screen lock could not be removed")
     }
 
     /**
