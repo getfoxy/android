@@ -92,17 +92,25 @@ object TapProtocol {
             data object Bad : Result()
         }
 
-        private var buffer = ByteArray(0)
+        var buffer = ByteArray(0)
+            private set
 
+        /** A message that will not read lets go of everything held: the next piece starts a new one (iOS 2f0b29fd, TAP-M1). */
         fun add(piece: ByteArray): Result {
             buffer += piece
             if (buffer.size < 2) return Result.More
             val want = ((buffer[0].toInt() and 0xff) shl 8) or (buffer[1].toInt() and 0xff)
-            if (want <= 0 || want > limit) return Result.Bad
+            if (want <= 0 || want > limit) return bad()
             if (buffer.size < 2 + want) return Result.More
-            if (buffer.size != 2 + want) return Result.Bad
-            val text = TapSession.utf8(buffer.copyOfRange(2, buffer.size)) ?: return Result.Bad
-            return if (check(text)) Result.Done(text) else Result.Bad
+            if (buffer.size != 2 + want) return bad()
+            val text = TapSession.utf8(buffer.copyOfRange(2, buffer.size))
+            if (text == null || !check(text)) return bad()
+            return Result.Done(text)
+        }
+
+        private fun bad(): Result {
+            buffer = ByteArray(0)
+            return Result.Bad
         }
 
         companion object {
@@ -267,6 +275,78 @@ object TapPlace {
     /** The answer to a payment goes to the session that heard it, and to that phone: never to one that came after it. */
     fun answerGoesTo(heard: Any?, from: String?, now: Any?, talkingTo: String?): Boolean =
         heard != null && heard === now && from != null && from == talkingTo
+
+    /**
+     * What a stop asks of a link: let go now, wait for what is in flight (the first stop while busy, which sets the one
+     * deadline), or go on waiting (a stop while one waits already). A second stop while busy let go at once, and with it
+     * the payment the first had waited for (iOS 2f0b29fd, red team TAP-H4).
+     */
+    enum class StopStep { NOW, WAIT, STILL_WAITING }
+
+    fun stopStep(busy: Boolean, stopping: Boolean): StopStep = when {
+        !busy -> StopStep.NOW
+        stopping -> StopStep.STILL_WAITING
+        else -> StopStep.WAIT
+    }
+
+    /**
+     * Whether a payer's two seconds' drain, set for drain [run], closes the link when its time is up: only while that same
+     * drain is still waiting on its write; and then it closes it, whatever is still going out (iOS 3800889d).
+     */
+    fun drainEndCloses(closing: Boolean, run: Int, current: Int): Boolean = closing && run == current
+
+    /*
+     * How long the page's answer to a payment is waited for, and a stop with it (iOS a98b8458, external audit 2026-11-23).
+     *
+     * M9 after the payment (a person asked about it) gives the answer ASKING_WAIT from that M9. The bridge dropped the
+     * answer's key 30 s after the payment whatever M9 said, and a stop waited 27 s whether or not M9 had gone: a person who
+     * said yes at 35 s found no key, no M6 went, and the payer was told the payment was lost while this phone may have kept
+     * the money. An M9 before the payment (the price card) is not the payment's: its arrival set the clock back to
+     * RESULT_WAIT.
+     */
+
+    /**
+     * Seconds the bridge keeps the page's answer key from [now]: RESULT_WAIT + 5 after the payment, or ASKING_WAIT + 5
+     * after an M9 sent once it was in. Nothing left (zero or less) is dropped.
+     */
+    fun answerKeyLeft(now: Double, paidAt: Double, askingAt: Double?): Double {
+        val end = if (askingAt != null && askingAt >= paidAt) {
+            maxOf(paidAt + TapReceiverLink.RESULT_WAIT, askingAt + TapReceiverLink.ASKING_WAIT) + 5
+        } else {
+            paidAt + TapReceiverLink.RESULT_WAIT + 5
+        }
+        return end - now
+    }
+
+    /**
+     * When a waiting stop lets go: its wait from [now] (ASKING_WAIT once a person is asked, else RESULT_WAIT, and two
+     * seconds for the answer to cross), never before the one it is [waiting] on already.
+     */
+    fun stopUntil(now: Double, askingSent: Boolean, waiting: Double?): Double =
+        maxOf(waiting ?: 0.0, now + (if (askingSent) TapReceiverLink.ASKING_WAIT else TapReceiverLink.RESULT_WAIT) + 2)
+}
+
+/**
+ * How often, and how much, a payer's M12 ("say it again") makes the receiver say again: once in [GAP] seconds, and only
+ * while what waits to go out stays under [MOST_QUEUED] bytes. Each M12 put every message since the counter back in the
+ * queue, with no limit (iOS 2f0b29fd, red team TAP-M2).
+ */
+class TapAgain {
+    companion object {
+        const val GAP = 2.0
+        const val MOST_QUEUED = 256 * 1024
+    }
+
+    private var last: Double? = null
+
+    /** Whether to say again [adding] bytes now, with [queued] bytes waiting; counted as said when it answers true. */
+    fun allow(now: Double, queued: Int, adding: Int): Boolean {
+        val l = last
+        if (l != null && now - l < GAP && now >= l) return false
+        if (queued.toLong() + adding > MOST_QUEUED) return false
+        last = now
+        return true
+    }
 }
 
 /**
