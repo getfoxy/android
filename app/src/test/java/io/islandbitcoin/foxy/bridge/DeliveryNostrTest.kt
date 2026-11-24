@@ -402,9 +402,14 @@ class DeliveryNostrTest {
         send("""{"action":"nostrSend","id":"d1","target":"nprofile1abc","body":${Json.quote(twice)}}""")
         assertEquals(Triple("d1", null, DeliveryRules.NOT_A_NOSTR_MESSAGE), reply("d1"))
         assertTrue("nothing sent", sends.isEmpty())
+        // whitespace between tokens is refused (JSON.stringify writes none: note 3, REVIEW-rt2); an escape inside a string goes as written
         val spaced = "{ \"v\": 2,  \"type\" : \"foxy-cashu-id\",\n \"token\": \"cashuBo2F0gaJhaUgA\" ,\"pad\":\"\\u0030\"}"
         send("""{"action":"nostrSend","id":"d2","target":"nprofile1abc","body":${Json.quote(spaced)}}""")
-        assertEquals(listOf(spaced), sends.map { it.first })
+        assertEquals(Triple("d2", null, DeliveryRules.NOT_A_NOSTR_MESSAGE), reply("d2"))
+        assertTrue("nothing sent", sends.isEmpty())
+        val escaped = "{\"v\":2,\"type\":\"foxy-cashu-id\",\"token\":\"cashuBo2F0gaJhaUgA\",\"pad\":\"\\u0030\"}"
+        send("""{"action":"nostrSend","id":"d2b","target":"nprofile1abc","body":${Json.quote(escaped)}}""")
+        assertEquals(listOf(escaped), sends.map { it.first })
         // a drop-off batch, signed over the page's key order (08k doBatchDigest), reaches the relays byte for byte
         val key = "02" + "c".repeat(64)
         val batch = "{\"v\":\"1\",\"type\":\"foxy-dropoff-batch\",\"tag\":\"t1\",\"seq\":3,\"issued\":1790000000,\"state\":\"live\",\"j\":2," +
