@@ -84,6 +84,7 @@ class DeliveryNostrTest {
     private val keys = mutableListOf<StubNostr>()
     private var autoListen = true
     private val sends = mutableListOf<Pair<String, String>>()
+    private val relaysGiven = mutableListOf<List<String>>()
     private var sendAnswer: NostrDelivery.Result =
         NostrDelivery.Result.Sent(NostrDelivery.Outcome(listOf("wss://a.example", "wss://b.example"), mapOf("wss://c.example" to "blocked: no")))
 
@@ -97,8 +98,9 @@ class DeliveryNostrTest {
         post = { _, _, _, _, done -> done(OnionPost.Result.Failed(OnionPost.Failure.NoTor)) },
         after = { _, _ -> },
         newNostrInbox = { onPayment -> StubNostr(onPayment).also { keys.add(it) } },
-        nostrSend = { payload, target, done ->
+        nostrSend = { payload, target, relays, done ->
             sends.add(payload to target)
+            relaysGiven.add(relays)
             done(sendAnswer)
         },
     )
@@ -347,6 +349,20 @@ class DeliveryNostrTest {
     }
 
     // MARK: nostrSend
+
+    /** Review 2026-11-24, L2: the relays go through DeliveryRules.relaysToTry, as on iOS; its gate is off, so every one named. */
+    @Test
+    fun nostrSendsRelaysAreDeliveryRulesPick() {
+        assertFalse("the gate stays off for build 3", DeliveryRules.GATE_RELAYS)
+        val named = listOf("wss://relay.one.example", "wss://relay.two.example")
+        val target = io.islandbitcoin.foxy.nostr.Bech32.nprofile(ByteArray(32) { 7 }, named)!!
+        send("""{"action":"nostrSend","id":"r1","target":"$target","body":${Json.quote(MESSAGE)}}""")
+        assertEquals(listOf(DeliveryRules.relaysToTry(named, io.islandbitcoin.foxy.nostr.NostrDelivery.FALLBACK_RELAYS) { false }.send), relaysGiven)
+        assertEquals(listOf(named), relaysGiven)
+        // an address that does not read names none; NostrDelivery refuses it as before
+        send("""{"action":"nostrSend","id":"r2","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
+        assertEquals(emptyList<String>(), relaysGiven.last())
+    }
 
     @Test
     fun nostrSendAnswersHowManyRelaysTookIt() {

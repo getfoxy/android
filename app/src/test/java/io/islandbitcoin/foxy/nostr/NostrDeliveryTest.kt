@@ -27,7 +27,7 @@ class NostrDeliveryTest {
 
     private var result: NostrDelivery.Result? = null
 
-    private fun send(target: String) = delivery.send(payment, target) {
+    private fun send(target: String) = delivery.send(payment, target, null) {
         assertNull("answered once", result)
         result = it
     }
@@ -130,7 +130,7 @@ class NostrDeliveryTest {
         val d = NostrDelivery({ url, circuit, listener -> relays.connect(url, circuit, listener)?.also { (it as FakeRelays.Relay).takes = false } },
             relays.main, relays.after)
         var got: NostrDelivery.Result? = null
-        d.send(payment, profile("wss://one.example")) { got = it }
+        d.send(payment, profile("wss://one.example"), null) { got = it }
         assertEquals(mapOf("wss://one.example" to "the relay connection closed"), (got as NostrDelivery.Result.Sent).outcome.refused)
     }
 

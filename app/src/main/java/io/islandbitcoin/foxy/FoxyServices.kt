@@ -170,7 +170,8 @@ class FoxyServices(context: Context) {
         post = { url, body, circuit, timeoutMs, done -> OnionPost.send(url, body, circuit, timeoutMs, done = done) },
         after = after,
         newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main) },
-        nostrSend = { payload, target, done -> NostrDelivery(main = main, after = after).send(payload, target, done) },
+        nostrSend = { payload, target, relays, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, done) },
+        relayApproved = { approvals.isApproved(it) },
         relays = RouteSocket::start,
     )
 

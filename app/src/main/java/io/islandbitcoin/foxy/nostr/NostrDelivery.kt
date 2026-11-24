@@ -102,10 +102,13 @@ class NostrDelivery(
         data class Failed(val failure: NostrCrypto.Failure) : Result()
     }
 
-    /** Wrap `payload` for the `nprofile` a payment request names and publish it. Main thread. */
-    fun send(payload: String, nprofile: String, done: (Result) -> Unit) {
+    /**
+     * Wrap `payload` for the `nprofile` a payment request names and publish it to `listed` (the bridge's pick,
+     * DeliveryRules.relaysToTry; null: the ones the request names). Main thread.
+     */
+    fun send(payload: String, nprofile: String, listed: List<String>?, done: (Result) -> Unit) {
         val profile = Bech32.nprofile(nprofile) ?: return done(Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER)))
-        val urls = relays(profile.relays)
+        val urls = relays(listed ?: profile.relays)
         if (urls.isEmpty()) return done(Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER)))
         val wrap = try {
             NostrEvent.giftWrapped(payload, profile.pubkey)

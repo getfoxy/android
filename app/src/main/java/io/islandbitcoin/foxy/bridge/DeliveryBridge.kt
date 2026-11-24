@@ -6,6 +6,7 @@ import io.islandbitcoin.foxy.network.InboxAnswer
 import io.islandbitcoin.foxy.network.MintCircuit
 import io.islandbitcoin.foxy.network.OnionInbox
 import io.islandbitcoin.foxy.network.OnionPost
+import io.islandbitcoin.foxy.nostr.Bech32
 import io.islandbitcoin.foxy.nostr.NostrAddress
 import io.islandbitcoin.foxy.nostr.NostrCrypto
 import io.islandbitcoin.foxy.nostr.NostrDelivery
@@ -40,7 +41,9 @@ class DeliveryEnvironment(
      * One [NostrDelivery.send]: `done` on the main thread. Unset, no relay is
      * reached ([NostrDelivery] with no way out), as on a phone without Tor.
      */
-    val nostrSend: (payload: String, target: String, done: (NostrDelivery.Result) -> Unit) -> Unit = NO_RELAY,
+    val nostrSend: (payload: String, target: String, relays: List<String>, done: (NostrDelivery.Result) -> Unit) -> Unit = NO_RELAY,
+    /** Whether the person allowed a relay's host (HostApprovals), for [DeliveryRules.relaysToTry] once its gate is on. */
+    val relayApproved: (host: String) -> Boolean = { false },
     /**
      * A socket to one relay, for the Ecash ID's inboxes (CashuIdBridge): a WebSocket
      * over Tor on the phone (RouteSocket), null when none can be opened. Unset,
@@ -58,8 +61,8 @@ class DeliveryEnvironment(
         )
 
         /** A delivery that reaches no relay: every socket refused, as Route refuses one without Tor. */
-        private val NO_RELAY: (String, String, (NostrDelivery.Result) -> Unit) -> Unit = { payload, target, done ->
-            NostrDelivery(connect = { _, _, _ -> null }, main = { it.run() }, after = { _, _ -> }).send(payload, target, done)
+        private val NO_RELAY: (String, String, List<String>, (NostrDelivery.Result) -> Unit) -> Unit = { payload, target, relays, done ->
+            NostrDelivery(connect = { _, _, _ -> null }, main = { it.run() }, after = { _, _ -> }).send(payload, target, relays, done)
         }
     }
 
@@ -123,6 +126,9 @@ class DeliveryBridge(
         const val TOO_LARGE_FOR_NOSTR = DeliveryRules.TOO_LARGE_FOR_NOSTR
         const val NOSTR_FAILED = "The payment could not be sent over Nostr."
         const val NO_RELAY_TOOK_IT = "No relay took the payment: "
+
+        /** iOS's words where the relay gate, once on, leaves no relay to send to (the dialog for one is not built on Android yet). */
+        const val NO_RELAY_ALLOWED = "That request names no relay Foxy can reach."
 
         /** How long a payment's answer key is kept: past the inbox's own 100 s, after which it answered 504. */
         const val ANSWER_KEPT_MS = 110_000L
@@ -461,7 +467,12 @@ class DeliveryBridge(
          * The relays are every one the request names, as in 2.1: DeliveryRules.GATE_RELAYS is off for build 3, as on iOS
          * (relaysToTry hands back the list as it is, and NostrDelivery.relays reads it as before). */
         DeliveryRules.nostrProblem(payload)?.let { return resolve(id, null, it) }
-        env.nostrSend(payload, target) { result ->
+        // the relays through DeliveryRules.relaysToTry, as iOS (review 2026-11-24, L2): with its gate off, every one the
+        // request names; an address that does not read names none here, and NostrDelivery refuses it as before
+        val listed = Bech32.nprofile(target)?.relays ?: emptyList()
+        val pick = DeliveryRules.relaysToTry(listed, NostrDelivery.FALLBACK_RELAYS, env.relayApproved)
+        if (DeliveryRules.GATE_RELAYS && pick.send.isEmpty()) return resolve(id, null, NO_RELAY_ALLOWED)
+        env.nostrSend(payload, target, pick.send) { result ->
             when (result) {
                 is NostrDelivery.Result.Sent -> {
                     val o = result.outcome
