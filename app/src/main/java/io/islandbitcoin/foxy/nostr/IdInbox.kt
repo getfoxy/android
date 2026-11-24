@@ -79,8 +79,10 @@ class IdInbox private constructor(
         const val RELAY_DEADLINE_MS = 30_000L
 
         /**
-         * The most the one relay is given from its first REQ, however it streams (RT-AND5): a relay that sends something
-         * every 29 s and never ends its REQs would otherwise hold the listen for good.
+         * The most the one relay is given from its socket coming up, or from the last page it ended, however it streams
+         * (RT-AND5): a relay that sends something every 29 s and never ends its REQs would otherwise hold the listen for good.
+         * The circuit and the handshake are not counted (as iOS, NostrInbox.swift:570), and an honest relay paging through a
+         * large catch-up, ending a page within each [RELAY_DEADLINE_MS], is never cut (L1, REVIEW-rt2).
          */
         const val RELAY_OVERALL_MS = 120_000L
 
@@ -385,7 +387,7 @@ class IdInbox private constructor(
     /** The clock the overall deadline is read on, in milliseconds (a test sets its own). */
     internal var now: () -> Long = { System.nanoTime() / 1_000_000 }
 
-    /** When each relay tried was first asked: [RELAY_OVERALL_MS] from here, whatever it streams. */
+    /** When each relay tried came up, or last ended a page: [RELAY_OVERALL_MS] from here, whatever it streams. */
     private val triedAt = HashMap<Int, Long>()
 
     /** `newest`: the newest `created_at` in the page being read: where it is the oldest too, the whole page sat in one second. */
@@ -445,7 +447,7 @@ class IdInbox private constructor(
         tried++
         finished.remove(place)
         deadline++
-        triedAt[place] = now()
+        triedAt.remove(place)
         start(order[place], place) { ok -> if (!closed && !ok) tryNextRelay() }
     }
 
@@ -479,6 +481,8 @@ class IdInbox private constructor(
                     val s = socket
                     if (closed || s == null || sockets[place] !== s) return@Runnable
                     up = true
+                    // the overall clock starts here, once the circuit and the handshake are done (L1, REVIEW-rt2)
+                    triedAt[place] = now()
                     if (oneRelay && answer != null) armDeadline(place)
                     once(true)
                 })
@@ -713,7 +717,12 @@ class IdInbox private constructor(
                 if (relay >= 0 && index >= (sentAsks[relay] ?: asks.size)) return
                 val more = pages > 1 && relay >= 0 && pageEnded(relay, index)
                 if (relay < 0 || sockets[relay] == null) return
-                if (oneRelay && answer != null) armDeadline(relay)
+                if (oneRelay && answer != null) {
+                    /* a page or a REQ ended: the relay is answering, and its overall clock starts again (L1, REVIEW-rt2); an
+                     * EOSE again for a REQ already ended is no progress, or one repeated every 29 s would hold the listen */
+                    if (more || finished[relay]?.contains(index) != true) triedAt[relay] = now()
+                    armDeadline(relay)
+                }
                 if (more) return
                 if (!finished.getOrPut(relay) { HashSet() }.add(index)) return
                 /* A REQ is heard once [relaysWanted] relays have each ended it whole: never where this relay cut it short (its

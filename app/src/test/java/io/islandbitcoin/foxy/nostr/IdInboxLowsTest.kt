@@ -378,4 +378,71 @@ class IdInboxLowsTest {
         assertNull(answer)
         inbox.close()
     }
+
+    /**
+     * The overall clock starts once the relay's socket is up (L1, REVIEW-rt2): the connect and the handshake through Tor
+     * are not counted, as on iOS (NostrInbox.swift:570). A minute spent connecting leaves the relay its whole 120 s.
+     */
+    @Test
+    fun theConnectTakesNothingFromTheOverallClock() {
+        var clock = 0L
+        val asks = (0 until 2).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), 1_700_000_000L) }
+        val inbox = IdInbox.make(asks, "test id inbox", onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.now = { clock }
+        inbox.open {}
+        clock += 60_000 // the circuit and the handshake
+        relays.sockets[0].listener.opened()
+        assertEquals("the first deadline is whole", IdInbox.RELAY_DEADLINE_MS, relays.timers.last().first)
+        val sub = inbox.asks[0].subscription
+        repeat(3) {
+            clock += 29_000
+            val wrap = NostrEvent.json(NostrEvent.giftWrapped("{}", NostrCrypto.publicKey(NostrCrypto.newKey())))
+            inbox.took("[\"EVENT\",\"$sub\",$wrap]", 0)
+        }
+        assertEquals("87 s after the socket came up: still a whole deadline", IdInbox.RELAY_DEADLINE_MS, relays.timers.last().first)
+        clock += 29_000
+        val wrap = NostrEvent.json(NostrEvent.giftWrapped("{}", NostrCrypto.publicKey(NostrCrypto.newKey())))
+        inbox.took("[\"EVENT\",\"$sub\",$wrap]", 0)
+        assertEquals("116 s after it came up: 4 s left", 4_000L, relays.timers.last().first)
+        inbox.close()
+    }
+
+    /**
+     * An honest relay paging through a large catch-up ends a page every 29 s, past 120 s in all: each page it ends starts
+     * the overall clock again, so it is not let go (L1, REVIEW-rt2). One that streams and ends nothing is still let go
+     * 120 s after its last end.
+     */
+    @Test
+    fun aRelayEndingAPageEvery29sIsNotCutAtTheOverallDeadline() {
+        var clock = 0L
+        val since = 1_700_000_000L
+        var answer: Boolean? = null
+        val asks = (0 until 2).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), since) }
+        val inbox = IdInbox.make(asks, "test id inbox", 8, onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.now = { clock }
+        inbox.open { answer = it }
+        relays.sockets[0].listener.opened()
+        val sub = inbox.asks[0].subscription
+        for (n in 0 until 6) {
+            clock += 29_000
+            page(inbox, sub, 0, since + 100_000 - n * 1_000L, IdInbox.LIMIT, salt = n + 1)
+            assertEquals("page ${n + 1}, ${(n + 1) * 29} s in: a whole deadline", IdInbox.RELAY_DEADLINE_MS, relays.timers.last().first)
+        }
+        assertFalse("never let go", relays.sockets[0].closed)
+        assertEquals(1, relays.sockets.size)
+        // a short page ends the REQ: progress too
+        clock += 29_000
+        inbox.took("[\"EOSE\",\"$sub\"]", 0)
+        assertEquals(IdInbox.RELAY_DEADLINE_MS, relays.timers.last().first)
+        // the same end again, every 29 s, is no progress: at most 120 s from the last real end
+        repeat(4) {
+            clock += 29_000
+            inbox.took("[\"EOSE\",\"$sub\"]", 0)
+        }
+        assertEquals("116 s after its last end: 4 s left", 4_000L, relays.timers.last().first)
+        relays.timers.last().second()
+        assertTrue("let go", relays.sockets[0].closed)
+        assertNull(answer)
+        inbox.close()
+    }
 }

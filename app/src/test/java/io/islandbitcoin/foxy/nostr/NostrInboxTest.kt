@@ -398,4 +398,33 @@ class NostrInboxTest {
         other.close()
         assertEquals(listOf(true), again)
     }
+
+    /**
+     * Note 4 (REVIEW-rt2): a close answers an open still waiting no on a LATER turn of the main thread, never inside the
+     * close: whoever is closing finishes first (RT-AND3). The stand-in main thread here queues its turns.
+     */
+    @Test
+    fun aCloseAnswersAWaitingOpenOnALaterMainTurn() {
+        val turns = ArrayDeque<Runnable>()
+        fun runTurns() { while (turns.isNotEmpty()) turns.removeFirst().run() }
+        val inbox = NostrInbox({ payments.add(it) }, relays.connect, { turns.addLast(it) }) { 1_700_000_000 }
+        val answers = mutableListOf<Boolean>()
+        var closing = false
+        var answeredWhileClosing = false
+        inbox.open { answers.add(it); answeredWhileClosing = closing }
+        runTurns()
+        assertTrue("the relays have not answered", answers.isEmpty())
+        closing = true
+        inbox.close()
+        closing = false
+        assertTrue("not answered inside the close", answers.isEmpty())
+        // a relay coming up after the close is no yes
+        relays.sockets.forEach { it.listener.opened() }
+        runTurns()
+        assertEquals("answered no, once, on a later turn", listOf(false), answers)
+        assertFalse(answeredWhileClosing)
+        inbox.close()
+        runTurns()
+        assertEquals("and only once", listOf(false), answers)
+    }
 }

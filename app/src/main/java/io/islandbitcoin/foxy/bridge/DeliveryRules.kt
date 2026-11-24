@@ -389,13 +389,33 @@ object DeliveryRules {
 
     fun nostrBodyShaped(body: String): Boolean = nostrBody(body) != null
 
+    /** Whether `text` has a space, tab or line end outside its strings (a backslash escapes the next character in one). */
+    private fun spacedOutsideStrings(text: String): Boolean {
+        var inString = false
+        var escaped = false
+        for (c in text) {
+            if (inString) {
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == '"') inString = false
+            } else if (c == '"') {
+                inString = true
+            } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+                return true
+            }
+        }
+        return false
+    }
+
     /**
      * The Nostr body as it goes on the wire, or null when it is not one of the page's messages: the page's own text,
      * unchanged, once it has read with no key named twice at any depth ([parse], RT-X1) and held to its shape. Not written
      * again: a Drop Off ID batch is signed over JSON.stringify's key order (08k `doBatchDigest`), so a rewritten body broke
-     * renewals and deletes (iOS review of rt2, REVIEW-rt2-ios-native). Spacing and spellings stay a channel within the size.
+     * renewals and deletes (iOS review of rt2, REVIEW-rt2-ios-native). Whitespace outside a string is refused, as
+     * JSON.stringify writes none, so spacing is no channel (note 3, REVIEW-rt2); spellings inside strings stay one within the size.
      */
     fun nostrBody(body: String): String? {
+        if (spacedOutsideStrings(body)) return null
         @Suppress("UNCHECKED_CAST")
         val obj = parse(body) as? Map<String, Any?> ?: return null
         if (!obj.containsKey("type")) {

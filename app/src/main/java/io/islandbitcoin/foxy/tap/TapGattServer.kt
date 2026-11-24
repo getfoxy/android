@@ -56,8 +56,14 @@ class TapGattServer(
         /** A notification Android said nothing more about in this long is taken as gone, and the next one goes. */
         const val NOTIFY_STALL = 1.0
 
-        /** How long a stale credit lasts ([staleSent]): a callback later than this is the piece in the air's. */
+        /** How long a stale credit lasts ([staleSent]): a success later than this was most likely the piece in the air's. */
         const val STALE_FOR = 2 * NOTIFY_STALL
+
+        /**
+         * How long a spent-out credit is still remembered (L2, REVIEW-rt2): a callback this late may be the abandoned piece's
+         * or the piece in the air's, so it frees nothing and, as a failure, resends nothing (that piece may have gone).
+         */
+        const val STALE_KEPT = 10 * NOTIFY_STALL
 
         /** After the stack refused a notification, it is offered again this soon. */
         const val NOTIFY_RETRY = 0.05
@@ -120,6 +126,9 @@ class TapGattServer(
      */
     private val staleSent = HashMap<String, Double>()
 
+    /** Per phone, whether the piece the stall clock gave up on was one of the link's (not a door byte). */
+    private val staleWasLinks = HashMap<String, Boolean>()
+
     /** Per phone: a stale credit was used up since the piece in the air went, so that callback was likely this piece's. */
     private val staleUsed = HashSet<String>()
     private var stallTimer: TapClock.Timer? = null
@@ -177,6 +186,7 @@ class TapGattServer(
         offAirTimer?.cancel()
         offAirTimer = null
         staleSent.clear()
+        staleWasLinks.clear()
         staleUsed.clear()
         val p = peripheral ?: return
         peripheral = null
@@ -341,6 +351,7 @@ class TapGattServer(
         prepared.remove(device)
         preparedBytes.remove(device)
         staleSent.remove(device)
+        staleWasLinks.remove(device)
         staleUsed.remove(device)
         val held = subscriptions.remove(device).orEmpty()
         mtu.remove(device)
@@ -464,18 +475,28 @@ class TapGattServer(
         /* At most one credit, for [STALE_FOR]; and a failure is never swallowed as the abandoned piece's: that piece (or this
          * one) did not go, and the message has a hole either way. Before, one lost callback used up every later piece's in
          * turn, a piece a second from then on, and a failure among them was taken as sent (outside red team 2, RT-TAP-H4). */
+        /* Past [STALE_FOR] the credit is spent, but remembered up to [STALE_KEPT]: such a callback may be either piece's, so
+         * it is handled the safe way for both, freeing nothing and resending nothing (L2, REVIEW-rt2). */
         val staleAt = staleSent.remove(device)
-        if (staleAt != null && clock.now() - staleAt <= STALE_FOR) {
+        val wasLinks = staleWasLinks.remove(device) ?: false
+        val age = staleAt?.let { clock.now() - it }
+        if (age != null && age <= STALE_KEPT) {
+            val late = age > STALE_FOR
             if (status == TapGatt.SUCCESS) {
+                if (late) say("a notification callback came ${"%.1f".format(age)}s after its piece was given up on; it frees nothing")
                 staleUsed.add(device)
                 return
             }
-            if (inFlightTo == device && inFlightDoor == layout.out.uuid) {
+            val inAir = inFlightTo == device && inFlightDoor == layout.out.uuid
+            if (inAir) clearInFlight()
+            // with nothing of the link's in the air, the abandoned piece was the last that went: its message has the hole
+            if (inAir || wasLinks) {
                 say("a notification given up on was not sent (status $status); the message has a hole")
-                clearInFlight()
                 link.pieceLost(device)
-                return ready()
+            } else {
+                say("a door byte given up on was not sent (status $status)")
             }
+            if (inAir) ready()
             return
         }
         // only the one in the air: another phone's late word frees nothing (TAP-H3 c)
@@ -521,7 +542,12 @@ class TapGattServer(
             say("Android said nothing of the last notification in ${NOTIFY_STALL}s; going on")
             /* one credit at most, and none where a callback was already taken as a stale one since this piece went: that
              * callback was this piece's, and a credit now would swallow the next piece's in turn (RT-TAP-H4) */
-            inFlightTo?.let { if (it !in staleUsed && it !in staleSent) staleSent[it] = clock.now() }
+            inFlightTo?.let {
+                if (it !in staleUsed && it !in staleSent) {
+                    staleSent[it] = clock.now()
+                    staleWasLinks[it] = inFlightDoor == layout.out.uuid
+                }
+            }
             clearInFlight()
             ready()
         }

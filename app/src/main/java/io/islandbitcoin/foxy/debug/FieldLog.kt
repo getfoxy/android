@@ -237,9 +237,45 @@ object FieldLog {
         return if (wordSet.isEmpty()) NO_WORD_LIST else null
     }
 
+    /*
+     * The density rule (L3, REVIEW-rt2: the run rule above had been widened three times, and still missed keys of three or
+     * more letters and `=`/`&`): a line goes whole, before any run is looked for (so no run leaves a few of its words
+     * behind), where it holds [PHRASE_LEAST] or more listed words and they make up most of it, whatever the separators and
+     * keys: at least [DENSE_TIMES] times as many listed spellings as other spellings of three letters or more. Each spelling counts once, so the keys a list of objects
+     * repeats (`pos`, `value`) weigh once, and so does a listed word a log line repeats (`card`, `token`). Ordinary lines
+     * never change: across 135,000 lines of real field logs and every Android log line, the most any line with twelve
+     * listed words reached was 1.5 times.
+     */
+    const val DENSE_TIMES = 2
+
+    private const val TAKEN_OUT = "<recovery phrase, "
+
     fun redactPhrases(original: String): String {
         val words = wordSet
         if (words.isEmpty()) return original
+        val listed = densePhrase(original, words) ?: return redactRuns(original, words)
+        return "$TAKEN_OUT$listed words, not logged>"
+    }
+
+    /** How many listed words `text` holds where they are a phrase by density; null where it is not one. */
+    private fun densePhrase(text: String, words: Set<String>): Int? {
+        val line = text.replace("\\n", " \n").replace("\\r", " \r").replace("\\t", " \t").replace("%20", "   ")
+        var listed = 0
+        val spellings = HashSet<String>()
+        val others = HashSet<String>()
+        for (m in letters.findAll(line)) {
+            val word = m.value.lowercase(java.util.Locale.ROOT)
+            if (word in words) {
+                listed++
+                spellings.add(word)
+            } else if (word.length > 2) {
+                others.add(word)
+            }
+        }
+        return if (listed >= PHRASE_LEAST && spellings.size >= DENSE_TIMES * others.size) listed else null
+    }
+
+    private fun redactRuns(original: String, words: Set<String>): String {
         // an escaped newline or tab (a JSON string, a printed one) is a gap, not the first letter of the next word; so is a
         // URL's %20 (three spaces for three characters, so the ranges stay the original's)
         // (and an escaped carriage return, which broke a JSON-escaped `\r\n` list in two: RT, IOS-PASTE-KEYS)

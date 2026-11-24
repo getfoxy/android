@@ -196,4 +196,63 @@ class TapRedTeam2Test {
         air.settle()
         assertTrue("answered: $how", how is TapPayerLink.Handover.Answered)
     }
+
+    /**
+     * L2 (REVIEW-rt2): the last piece of a message is given up on, nothing is in the air when its failure comes late, and
+     * the failure is still not swallowed: the message is said to have a hole.
+     */
+    @Test
+    fun aLateFailureWithNothingInTheAirIsStillAHole() {
+        val air = GattAir(mtu = 512)
+        air.link()
+        assertNotNull(air.offer)
+        val p = air.bluetooth.peripheral
+        p.holdSent = true
+        assertTrue(air.receiver.sendTerms("{\"v\":2}"))
+        air.settle()
+        // no callback comes: the stall clock gives up on each piece in turn, until nothing is left in the air
+        var sent = -1
+        var rounds = 0
+        while (sent != p.notifications.size) {
+            sent = p.notifications.size
+            p.forgetSent()
+            air.advance(TapGattServer.NOTIFY_STALL + 0.1)
+            rounds++
+        }
+        assertTrue("every piece went within the credit's memory ($rounds rounds)", rounds * (TapGattServer.NOTIFY_STALL + 0.1) < TapGattServer.STALE_KEPT)
+        // then the first piece's failure comes, late
+        p.sentSays("payer-1", 257)
+        air.settle()
+        assertTrue("told: a piece did not go", air.diary.any { it.contains("the rest of that message") })
+        assertEquals("and nothing resent", sent, p.notifications.size)
+    }
+
+    /**
+     * L2 (REVIEW-rt2): a failure for an abandoned piece that comes later than [TapGattServer.STALE_FOR] is still known for a
+     * late one: the piece in the air now (which may have gone) is not resent, and the message is said to have a hole.
+     */
+    @Test
+    fun aFailureLaterThanTheCreditResendsNothing() {
+        val air = GattAir(mtu = 23)
+        air.link()
+        assertNotNull(air.offer)
+        val p = air.bluetooth.peripheral
+        p.holdSent = true
+        assertTrue(air.receiver.sendTerms("{\"v\":2,\"req\":\"" + "x".repeat(300) + "\"}"))
+        air.settle()
+        // no callback comes for any piece: the stall clock moves on, one piece a second
+        var t = 0.0
+        while (t < TapGattServer.STALE_FOR + 1.2) {
+            p.forgetSent()
+            air.advance(0.5)
+            t += 0.5
+        }
+        val now = p.notifications.size
+        assertTrue("a piece is in the air", now >= 3)
+        // the first piece's failure, late: not the piece in the air's
+        p.sentSays("payer-1", 257)
+        air.settle()
+        assertEquals("the piece in the air is not resent", now, p.notifications.size)
+        assertTrue(air.diary.any { it.contains("the rest of that message") })
+    }
 }

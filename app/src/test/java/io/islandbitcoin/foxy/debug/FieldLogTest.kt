@@ -204,14 +204,19 @@ class FieldLogTest {
             for (count in listOf(12, 15, 18, 21, 24)) {
                 val phrase = words.take(count).joinToString(" ")
                 for (shaped in listOf(phrase, phrase.uppercase(), words.take(count).joinToString(", "))) {
-                    assertEquals("$count words", "[foxy] seed typed: <recovery phrase, $count words, not logged> ok",
+                    // a line that is mostly the phrase goes whole (L3, REVIEW-rt2); with more of the line about, only the run
+                    assertEquals("$count words", "<recovery phrase, ${count + 1} words, not logged>",
                         FieldLog.redact("[foxy] seed typed: $shaped ok"))
+                    assertEquals("$count words", "[foxy] mint answered slowly, retried after pasted restore; keyset rotated, proofs swapped, relays reconnected, mints unlocked, quoted lines typed: <recovery phrase, $count words, not logged> ok",
+                        FieldLog.redact("[foxy] mint answered slowly, retried after pasted restore; keyset rotated, proofs swapped, relays reconnected, mints unlocked, quoted lines typed: $shaped ok"))
                 }
                 // a numbered list: the first number may stay, no word does
                 val numbered = words.take(count).mapIndexed { i, w -> "${i + 1}. $w" }.joinToString(" ")
-                val kept = FieldLog.redact("[foxy] seed typed: $numbered ok")
-                assertTrue(kept, kept.contains("<recovery phrase, $count words, not logged>"))
-                assertFalse(kept, kept.contains(words[1]))
+                for (around in listOf("[foxy] seed typed:", "[foxy] mint answered slowly, retried after pasted restore; keyset rotated, proofs swapped, relays reconnected, mints unlocked, quoted lines typed:")) {
+                    val kept = FieldLog.redact("$around $numbered ok")
+                    assertTrue(kept, kept.contains("<recovery phrase, "))
+                    for (w in words.take(count)) assertFalse(kept, Regex("\\b$w\\b").containsMatchIn(kept))
+                }
             }
             // eleven words, and a long sentence of ordinary words, are left alone
             val eleven = "[foxy] ${words.take(11).joinToString(" ")} xyzzy"
@@ -227,8 +232,9 @@ class FieldLogTest {
                 assertFalse(kept, kept.contains(words[3]))
             }
             // an escaped newline elsewhere in a line with a phrase stays escaped
-            assertEquals("a\\nb [foxy] <recovery phrase, 12 words, not logged> c\\td",
-                FieldLog.redact("a\\nb [foxy] " + twelve.joinToString(" ") + " c\\td"))
+            val around = "a\\nb [foxy] mint answered slowly, retried after pasted restore; keyset rotated, proofs swapped, relays reconnected, mints unlocked, quoted lines typed: "
+            assertEquals(around + "<recovery phrase, 12 words, not logged> c\\td",
+                FieldLog.redact(around + twelve.joinToString(" ") + " c\\td"))
             // and the saved test phrase, written to the log, is never kept
             FieldLog.write("[foxy] seed: ${TestSupport.SAVED}")
             assertFalse(FieldLog.lines().last().text.contains("winner"))
@@ -314,5 +320,66 @@ class FieldLogTest {
         for (what in listOf("<lnurl,", "<bitcoin address,", "<nostr public key,", "<bolt12 offer,")) assertTrue(kept, kept.contains(what))
         val plain = "[foxy] mint m.test | keyset 00b4cd27d8861a44 | 12 proofs | took 1320 ms"
         assertEquals(plain, FieldLog.redact(plain))
+    }
+
+    /**
+     * L3 (REVIEW-rt2), the density rule: a phrase goes whatever its keys and separators, an array of `{"pos":1,"value":…}`
+     * objects, `idx`/`num` keys and a query string among them, also behind a real line's prefix.
+     */
+    @Test
+    fun aPhraseInAnyShapeGoesByItsDensity() {
+        val words = TestSupport.wordlist
+        val was = FieldLog.wordSet
+        FieldLog.wordSet = words.toSet()
+        try {
+            for (count in listOf(12, 24)) {
+                val phrase = words.shuffled(java.util.Random(count.toLong())).take(count)
+                val shapes = listOf(
+                    "[" + phrase.mapIndexed { i, w -> "{\"pos\":${i + 1},\"value\":\"$w\"}" }.joinToString(",") + "]",
+                    "[" + phrase.mapIndexed { i, w -> "{\"idx\":$i,\"word\":\"$w\"}" }.joinToString(",") + "]",
+                    "[" + phrase.mapIndexed { i, w -> "{\"num\": $i, \"value\": \"$w\"}" }.joinToString(", ") + "]",
+                    phrase.mapIndexed { i, w -> if (i % 2 == 0) "$w=" else "$w&" }.joinToString(""),
+                    phrase.joinToString("&") { "w=$it" },
+                    phrase.joinToString(" ~ ") { "<$it>" },
+                )
+                for (prefix in listOf("[foxy] ", "[foxy-js] +189030ms [log] [foxy] restore: ")) {
+                    for (shaped in shapes) {
+                        val kept = FieldLog.redact("$prefix$shaped ok")
+                        assertTrue(kept, kept.contains("<recovery phrase, "))
+                        for (w in phrase) assertFalse("$w in $kept", Regex("\\b$w\\b").containsMatchIn(kept))
+                    }
+                }
+            }
+        } finally {
+            FieldLog.wordSet = was
+        }
+    }
+
+    /**
+     * L3 (REVIEW-rt2): real log lines never change, the ones richest in listed words among them (from the field logs of
+     * 2026-11-22/23 and Android's own lines: a card read's timings, the card clock, the books' audit rows).
+     */
+    @Test
+    fun realLogLinesNeverChange() {
+        val was = FieldLog.wordSet
+        FieldLog.wordSet = TestSupport.wordlist.toSet()
+        try {
+            val real = listOf(
+                "[foxy-js] +12561ms [log] [foxy] card: read in 1735 ms (chosen 15, time 0, what it is 80, clock 102, key 17, proof 675, record 29, table 11, pieces 23, other 14)",
+                "[foxy-js] +57392ms [log] [foxy] card clock: only blockstream.info (exit) gave a header this phone could use (mempool.space: mempool.space did not answer within 25s.; blockstream.info: blockstream.info did not answer within 25s.)",
+                "[foxy-js] +14085ms [log] [foxy] card clock: no block header could be used: mempool.space: mempool.space did not answer within 8s.; blockstream.info: blockstream.info did not answer within 8s.",
+                "[foxy-js] +120917ms [log] [foxy] audit rows 0: -57218g57218 +0<card-0r1tnmo1w> -0<token-17953778> +0<card-11pkms40b> -0<token-17953777> +0<card-0r1tnmo1w> -0<token-17953776>",
+                "[foxy-js] +189773ms [log] [foxy] card: commands this sheet: 24, 4032 ms at the page, 3983 ms at the card (work 3983 ms in 24, chosen wait 0 ms in 0 not yet and 0 keep holding), 49 ms crossing",
+                "[foxy-js] +341ms [log] [foxy] blocked: betaNotice — While Foxy is in testing, it sends us how long things take and whether they worked, so we can fix what's slow or broken. Never an amount, never an address.",
+                "[foxy] tor: off the network; Foxy was put away before its control link came up",
+                "[foxy] put away: the screen lock's confirmation is over Foxy; nothing is put away for it until it answers",
+                "[foxy] seed: the copy behind the screen lock would not go; the seed in force noted again",
+                "Only this phone, or a phone restored from its seed phrase, can change or remove the limit.",
+                "[foxy] the mint answered after a short wait and the token was kept for the next try with no change",
+            )
+            for (line in real) assertEquals(line, FieldLog.redact(line))
+        } finally {
+            FieldLog.wordSet = was
+        }
     }
 }

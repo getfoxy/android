@@ -511,7 +511,7 @@ class DeliveryRulesTest {
     @Test
     fun aNostrBodyGoesAsThePageWroteIt() {
         val token = "cashuB" + "a".repeat(40)
-        val spelled = "{ \"v\" : \"2\",\n\"type\":\"foxy-cashu-id\",   \"token\":\"$token\", \"note\":\"\\u0041 </b> & \u2028\"}"
+        val spelled = "{\"v\":\"2\",\"type\":\"foxy-cashu-id\",\"token\":\"$token\",\"note\":\"\\u0041 </b> & \u2028\"}"
         assertNull(DeliveryRules.nostrProblem(spelled))
         assertEquals(spelled, DeliveryRules.nostrBody(spelled))
         // a till's rate is any number
@@ -524,6 +524,30 @@ class DeliveryRulesTest {
             """"weeks":[[2914,"$key","${"d".repeat(64)}"]],"sig":"${"e".repeat(128)}"}"""
         assertNull(DeliveryRules.nostrProblem(batch))
         assertEquals("sent byte for byte", batch, DeliveryRules.nostrBody(batch))
+    }
+
+    /**
+     * Note 3 (REVIEW-rt2): whitespace outside a string is refused over Nostr. JSON.stringify never writes any, so it could
+     * only be a channel within the size; inside a string it is the string's own and stays.
+     */
+    @Test
+    fun whitespaceOutsideAStringIsNoNostrBody() {
+        val token = "cashuB" + "a".repeat(40)
+        val bare = """{"v":"2","type":"foxy-cashu-id","token":"$token","note":"a b\tc"}"""
+        assertNull(DeliveryRules.nostrProblem(bare))
+        assertEquals(bare, DeliveryRules.nostrBody(bare))
+        for (spaced in listOf(
+            " $bare", "$bare ", "$bare\n", bare.replace(",\"type\"", ", \"type\""), bare.replace("\"v\":", "\"v\" :"),
+            bare.replace("{\"v\"", "{\r\n\"v\""), bare.replace(",\"token\"", ",\t\"token\""),
+        )) {
+            assertEquals(spaced, DeliveryRules.NOT_A_NOSTR_MESSAGE, DeliveryRules.nostrProblem(spaced))
+            assertNull(spaced, DeliveryRules.nostrBody(spaced))
+        }
+        // a payment in arrays too, and an escaped quote does not end the string early
+        val pay = """{"proofs":[{"id":"00ad268c4d1f5826","amount":1,"secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}],"memo":"say \" hi"}"""
+        assertNull(DeliveryRules.nostrProblem(pay))
+        assertEquals(DeliveryRules.NOT_A_NOSTR_MESSAGE, DeliveryRules.nostrProblem(pay.replace("[{", "[ {")))
+        assertEquals(DeliveryRules.NOT_A_NOSTR_MESSAGE, DeliveryRules.nostrProblem(pay.replace("hi\"}", "hi\" }")))
     }
 
     /** An empty witness switched a piece to the looser passed-on rules: one signature or a preimage at least. */
