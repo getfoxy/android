@@ -204,11 +204,36 @@ class AnimatedQRReaderTest {
     @Test
     fun theSequenceIsTwoPositiveNumbers() {
         assertEquals(1L to 5, AnimatedQRReader.sequence("1-5"))
-        // n wraps to 32 bits, as the encoder's does
-        assertEquals(0L to 3, AnimatedQRReader.sequence("4294967296-3"))
+        // a number past 32 bits is refused, not cut to 0 (iOS 33298144, QR-L1)
+        assertEquals(null, AnimatedQRReader.sequence("4294967296-3"))
+        assertEquals(null, AnimatedQRReader.sequence("4294967297-3"))
         assertEquals(4294967295L to 17, AnimatedQRReader.sequence("4294967295-17"))
         for (bad in listOf("0-5", "1-0", "-5", "1-", "a-5", "1-5-6", "12345678901-5", "1-1234567", "١-5")) {
             assertEquals(bad, null, AnimatedQRReader.sequence(bad))
+        }
+    }
+
+    /** QR-L1: a frame whose number is 2^32 in the text and 0 in its CBOR was read as part 0 (an index of -1); now skipped. */
+    @Test
+    fun aPartNumberPast32BitsIsNotReadAsPartZero() {
+        val c = cases.first { it.seqLength > 1 }
+        val part = MiniCBOR.fountainPart(Bytewords.decodeMinimal(c.frames[0].split("/")[2])!!)!!
+        val zero = frame(0, part.seqLength, part.messageLength, part.checksum, part.fragment)
+            .replace("ur:bytes/0-", "ur:bytes/4294967296-")
+        assertEquals(AnimatedQRReader.Step.Rejected, AnimatedQRReader().receive(zero))
+    }
+
+    /** iOS fe8b162c: in the live pane, a frame that does not read after a code was read whole still says that code. */
+    @Test
+    fun aMisreadFrameAfterTheCodeIsDoneStillReadsAsDone() {
+        for (c in listOf(cases.first { it.seqLength > 1 }, cases.first { it.seqLength == 1 })) {
+            val reader = AnimatedQRReader()
+            assertEquals(c.name, c.token, read(c.frames, c.frames.indices.toList(), reader)?.first)
+            reader.readOn()
+            assertEquals(c.name, AnimatedQRReader.Step.Done(c.token), reader.receive("ur:bytes/1-9/lpadaxcfaxiacyvwolrtlaxkvtsrckrlcm"))
+            // and the next code is still read afresh
+            val other = cases.first { it.token != c.token && it.seqLength > 1 }
+            assertEquals(c.name, other.token, read(other.frames, other.frames.indices.toList(), reader)?.first)
         }
     }
 

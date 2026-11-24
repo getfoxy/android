@@ -192,4 +192,62 @@ class FieldLogTest {
         val day = java.util.GregorianCalendar(2026, 10, 19, 12, 0).time
         assertEquals("[foxy] Foxy 1.2 (27) Debug on Android 16, 2026-11-19", FieldLog.banner("1.2", 27, true, "16", day))
     }
+
+    /** iOS 3ad0335e, 76f8f396, 1d76ae27: a recovery phrase never reaches a log, whatever the line calls it. */
+    @Test
+    fun aRecoveryPhraseIsTakenOutOfALine() {
+        val words = TestSupport.wordlist
+        val was = FieldLog.wordSet
+        FieldLog.wordSet = words.toSet()
+        try {
+            for (count in listOf(12, 15, 18, 21, 24)) {
+                val phrase = words.take(count).joinToString(" ")
+                for (shaped in listOf(phrase, phrase.uppercase(), words.take(count).joinToString(", "))) {
+                    assertEquals("$count words", "[foxy] seed typed: <recovery phrase, $count words, not logged> ok",
+                        FieldLog.redact("[foxy] seed typed: $shaped ok"))
+                }
+                // a numbered list: the first number may stay, no word does
+                val numbered = words.take(count).mapIndexed { i, w -> "${i + 1}. $w" }.joinToString(" ")
+                val kept = FieldLog.redact("[foxy] seed typed: $numbered ok")
+                assertTrue(kept, kept.contains("<recovery phrase, $count words, not logged>"))
+                assertFalse(kept, kept.contains(words[1]))
+            }
+            // eleven words, and a long sentence of ordinary words, are left alone
+            val eleven = "[foxy] ${words.take(11).joinToString(" ")} xyzzy"
+            assertEquals(eleven, FieldLog.redact(eleven))
+            val plain = "[foxy] the mint answered after a short wait and the token was kept for the next try with no change"
+            assertEquals(plain, FieldLog.redact(plain))
+            // a printed list and a JSON array of the words, one with escaped newlines, and a quoted, slashed one
+            val twelve = words.take(12)
+            val printed = "[" + twelve.joinToString(", ") { "\"$it\"" } + "]"
+            for (shaped in listOf(printed, "{\"words\":$printed}", twelve.joinToString("\\n"), twelve.joinToString(" / ") { "'$it'" })) {
+                val kept = FieldLog.redact("[foxy] $shaped ok")
+                assertTrue(kept, kept.contains("<recovery phrase, 12 words, not logged>"))
+                assertFalse(kept, kept.contains(words[3]))
+            }
+            // an escaped newline elsewhere in a line with a phrase stays escaped
+            assertEquals("a\\nb [foxy] <recovery phrase, 12 words, not logged> c\\td",
+                FieldLog.redact("a\\nb [foxy] " + twelve.joinToString(" ") + " c\\td"))
+            // and the saved test phrase, written to the log, is never kept
+            FieldLog.write("[foxy] seed: ${TestSupport.SAVED}")
+            assertFalse(FieldLog.lines().last().text.contains("winner"))
+        } finally {
+            FieldLog.wordSet = was
+        }
+    }
+
+    /** iOS 2a76e127, 81adc3db (NET-M2, P2-M10): a Nostr public key, bitcoin addresses and a BOLT12 offer name a payee or a person. */
+    @Test
+    fun theOtherPayeeShapesAreTakenOut() {
+        val lnurl = "lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns"
+        val segwit = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+        val legacy = "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"
+        val npub = "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+        val offer = "lno1pg257enxv4ezqcneype82um50ynhxgrwdajx283qfwdpl28qqmc78ymlvhmxcsywdk5wrjnj36jryg488qwlrnzyjczlqs85ck65ycmkdk92smwt9zuewdzfe7v4aavvaz5kgv9mkk63v3s0ge0f099kssh3yc95qztx504hu92hnx8ctzhtt08pgk0texz0509tk"
+        val kept = FieldLog.redact("[foxy] to $lnurl $segwit $legacy $npub $offer")
+        for (shape in listOf(lnurl, segwit, legacy, npub, offer)) assertFalse(kept, kept.contains(shape))
+        for (what in listOf("<lnurl,", "<bitcoin address,", "<nostr public key,", "<bolt12 offer,")) assertTrue(kept, kept.contains(what))
+        val plain = "[foxy] mint m.test | keyset 00b4cd27d8861a44 | 12 proofs | took 1320 ms"
+        assertEquals(plain, FieldLog.redact(plain))
+    }
 }

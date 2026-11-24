@@ -206,11 +206,66 @@ object FieldLog {
         Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+") to "lightning address",
         Regex("\\b[a-z2-7]{55,56}\\.onion\\b", RegexOption.IGNORE_CASE) to "onion address",
         Regex("\\bnsec1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr key",
+        // and the other shapes that name a payee or a person (iOS 2a76e127, 81adc3db; red team NET-M2, P2-M10): a Nostr public
+        // key, a bitcoin address and a BOLT12 offer (an LNURL is taken above)
+        Regex("\\bnpub1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr public key",
+        Regex("\\b(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "bitcoin address",
+        Regex("\\b[13][1-9A-HJ-NP-Za-km-z]{25,34}\\b", RegexOption.IGNORE_CASE) to "bitcoin address",
+        Regex("\\blno1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "bolt12 offer",
         Regex("\\b[0-9a-f]{64,}\\b", RegexOption.IGNORE_CASE) to "hex",
     )
 
+    /*
+     * A recovery phrase never reaches a log (iOS 3ad0335e, 76f8f396, 1d76ae27): a run of twelve or more BIP-39 English
+     * words, in a row with only spaces, punctuation, quotes, braces, slashes, list numbers or escaped line breaks between
+     * them, goes whole, whatever the line calls it. The list is the one the app bundles (assets/bip39-english.txt), set at
+     * start ([wordSet]); with none set, nothing is taken out this way.
+     */
+    const val PHRASE_LEAST = 12
+    @Volatile var wordSet: Set<String> = emptySet()
+
+    private val letters = Regex("[A-Za-z]+")
+    private const val BETWEEN = " \t\n\r,.;:-()[]{}0123456789\"'\\/_"
+
+    fun redactPhrases(original: String): String {
+        val words = wordSet
+        if (words.isEmpty()) return original
+        // an escaped newline or tab (a JSON string, a printed one) is a gap, not the first letter of the next word
+        val line = original.replace("\\n", " \n").replace("\\t", " \t")
+        val found = letters.findAll(line).map { it.range }.toList()
+        // runs of listed words: first and last match index
+        val runs = ArrayList<Pair<Int, Int>>()
+        var start: Int? = null
+        for ((i, m) in found.withIndex()) {
+            val listed = line.substring(m.first, m.last + 1).lowercase(java.util.Locale.ROOT) in words
+            var joined = false
+            if (listed && start != null && i > 0) {
+                val gap = line.substring(found[i - 1].last + 1, m.first)
+                joined = gap.length <= 6 && gap.all { it in BETWEEN }
+            }
+            if (listed) {
+                if (!joined) {
+                    start?.let { st -> if (i - st >= PHRASE_LEAST) runs.add(st to i - 1) }
+                    start = i
+                }
+            } else {
+                start?.let { st -> if (i - st >= PHRASE_LEAST) runs.add(st to i - 1) }
+                start = null
+            }
+        }
+        start?.let { st -> if (found.size - st >= PHRASE_LEAST) runs.add(st to found.size - 1) }
+        if (runs.isEmpty()) return original
+        // found on the rewritten line, whose ranges are the original's ("\\n" and " \n" are as long): replaced in the
+        // original, so its other escapes stay escaped
+        val out = StringBuilder(original)
+        for ((a, b) in runs.asReversed()) {
+            out.replace(found[a].first, found[b].last + 1, "<recovery phrase, ${b - a + 1} words, not logged>")
+        }
+        return out.toString()
+    }
+
     fun redact(line: String): String {
-        var out = line
+        var out = redactPhrases(line)
         for ((pattern, what) in secrets) {
             out = pattern.replace(out) { m -> "<$what, ${m.value.length} chars, not logged>" }
         }

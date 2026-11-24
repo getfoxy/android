@@ -14,6 +14,12 @@ class FoxyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         DebugConsole.install()
+        // the field log's phrase check reads the bundled wordlist, only if it is the pinned one
+        FieldLog.wordSet = try {
+            assets.open(io.islandbitcoin.foxy.keychain.BIP39.ASSET).use { io.islandbitcoin.foxy.keychain.BIP39.wordlist(it.readBytes()) }?.toSet()
+        } catch (e: Exception) {
+            null
+        } ?: emptySet()
         FieldLog.begin(
             noBackupFilesDir,
             FieldLog.banner(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.DEBUG, Build.VERSION.RELEASE),

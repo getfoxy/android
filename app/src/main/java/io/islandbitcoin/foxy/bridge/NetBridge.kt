@@ -257,13 +257,14 @@ class NetBridge(
             return series.mapNotNull { row ->
                 val r = row as? List<*> ?: return@mapNotNull null
                 if (r.size <= 4) return@mapNotNull null
-                val t = r[0] as? Double ?: return@mapNotNull null
+                val t = r[0] as? Double
                 val c = when (val v = r[4]) {
                     is String -> v.toDoubleOrNull()
                     is Double -> v
                     else -> null
-                } ?: return@mapNotNull null
-                t to c
+                }
+                // a NaN or infinite candle is left out, so the chart's JSON can be written (PriceRules, iOS 2a76e127)
+                PriceRules.candle(t, c)
             }
         }
 
@@ -631,7 +632,8 @@ class PriceWalk(
                 null
             }
         }
-        if (price != null && price > 0 && price.isFinite()) {
+        // finite and in the page's range, or the source is taken as not having answered (PriceRules, iOS 2a76e127)
+        if (price != null && PriceRules.usable(price)) {
             Log.line("[foxy] price $price from ${sources[i].first.substringBefore('?')}")
             if (!agree) return end(price, "")
             val other = answers.firstOrNull { Math.abs(it - price) / minOf(it, price) <= 0.02 }

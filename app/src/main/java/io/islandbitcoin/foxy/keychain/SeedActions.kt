@@ -72,6 +72,12 @@ class SeedEnvironment(
      * they read the seed instead. seedWipe settles only with it. Null by default, as iOS's FoxyTests have it.
      */
     val currentTag: () -> String? = { null },
+    /**
+     * An ERASE's new wallet starts as a new installation's does, with nothing in front of its seed (SeedVault protection
+     * none): the page, wiped too, offers SECURE FOXY again, and kept at device the phone said otherwise (iOS dd2bedf2,
+     * STR-M7). SeedVault.resetProtection.
+     */
+    val resetProtection: () -> Unit = {},
 )
 
 /** An action's answer to the page: JSON text, or a plain error. Never both. */
@@ -166,6 +172,22 @@ object SeedActions {
     private fun seedForCounters(env: SeedEnvironment): NUT13.Seed {
         val seed = readSavedSeed(env)
         env.counters.belongTo(seed)
+        return seed
+    }
+
+    /**
+     * The saved seed for a lock-key walk (p2pkPubkeys) and the key a walk opened (p2pkKey): the files made the seed's where
+     * they can be, as [seedForCounters] does, but a counter or index file that cannot be read, or made the seed's, does not
+     * stop them: they read neither, and a walk is the only way a locked token whose row is gone is opened (iOS 30630c93,
+     * STR-L1). What a walk served goes with any seed change ([CounterStore.moveAside]).
+     */
+    internal fun seedForWalk(env: SeedEnvironment): NUT13.Seed {
+        val seed = readSavedSeed(env)
+        try {
+            env.counters.belongTo(seed)
+        } catch (e: Exception) {
+            Log.line("[foxy] lock keys: the files are not settled for the seed (${problem(e)}); the walk goes on")
+        }
         return seed
     }
 
@@ -422,7 +444,8 @@ object SeedActions {
                 seed
             }
             val pairs = NUT13.derive(seed, range.keysetId, range.start, range.count)
-            env.counters.noteServed(range.keysetId, range.start + range.count)
+            // a candidate's seed widens nothing for the saved seed's counters (iOS c04e0180, B3-H8; audit 2026-11-23 AND-H5)
+            if (request.candidate == null) env.counters.noteServed(range.keysetId, range.start + range.count)
             SeedReply.answer(NUT13.reply(range.keysetId, range.start, pairs))
         } catch (e: Exception) {
             SeedReply.refuse(problem(e))
@@ -450,7 +473,9 @@ object SeedActions {
 
     /** p2pkPubkeys: moving nothing, and not stopped by an index file that cannot be read. */
     fun p2pkPubkeys(range: P2PKRange, env: SeedEnvironment): SeedReply = try {
-        val seed = seedForCounters(env)
+        /* The saved seed, with the files made its own where they can be; a counter or index file that cannot be read must
+         * not stop a walk that reads neither (STR-L1). A seed change resets what was served either way. */
+        val seed = seedForWalk(env)
         val keys = P2PK.publicKeys(seed, range.start, range.count)
         val next = try {
             env.counters.p2pkNext()
@@ -470,10 +495,20 @@ object SeedActions {
             return P2PK.keyAllowed(index, 0, served) || P2PK.keyAllowed(index, env.counters.p2pkNext(), served)
         }
         if (!inside()) throw Refusal("outside the lock-key window")
-        val seed = seedForCounters(env)
+        /* Inside what a scan walked this session: the saved seed is enough, and a counter or index file that cannot be read
+         * (or made the seed's) does not stop it (STR-L1). The walk was this seed's: a seed change clears what was served.
+         * Otherwise the files are made the seed's first, as every use of them is. */
+        val seed = if (index < env.counters.highestP2PKServed()) seedForWalk(env) else seedForCounters(env)
         // and again once the index is the seed's
         if (!inside()) throw Refusal("outside the lock-key window")
         val pair = P2PK.key(seed, index)
+        /* A key asked for at an index a scan found is one this seed used: the index file moved past it, so the key is still
+         * answered after a relaunch and no new request reuses it (iOS 22faadb6, STR-H5). Not written is not refused. */
+        try {
+            env.counters.p2pkConfirm(index)
+        } catch (e: Exception) {
+            Log.line("[foxy] lock keys: the index was not moved past a key a scan found (${problem(e)})")
+        }
         try {
             SeedReply.answer(P2PK.keyReply(pair))
         } finally {
@@ -866,6 +901,7 @@ object SeedActions {
         env.step(STEP_DELETED)
         changed(env, null)
         env.candidates.forgetAll()
+        env.resetProtection()
         try {
             env.counters.moveAside()
         } catch (e: Exception) {
