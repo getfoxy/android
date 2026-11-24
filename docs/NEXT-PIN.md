@@ -1,4 +1,31 @@
-# The build-2.1 re-pin (done) and what the next one needs
+# The build-3 re-pin (done) and what the next one needs
+
+Android is pinned to iOS **build 3**, `b30/final` at b377babd (`core/PIN`, 2026-11-24; the repository named stays
+getfoxy/iOS). The steps were run on `android-b3`, which carries `android-b3-fixes` (the Android audit of 2026-11-23):
+
+1. `tools/sync-core.sh b377babd17aa8a9d21fd3d202e419450eebcec74 ~/Desktop/Foxy`, `tools/verify-core.sh`: 31 files, page
+   hash `5c06d620…358265f5`.
+2. contract.json: refs moved to b377babd by git's line mapping from 69108290, each token checked on its new line (three
+   re-found by hand: `p2pkKey`, `pasteStart`, `captured`). Three actions added: `cardAuthNonce` (the card's proof of its
+   key over the phone's own sixteen bytes), `nameFieldStart` and `nameFieldStop` (NAME CARD's keyboard: Android keeps
+   the page's own field and raises its keyboard, `bridge/NameField.kt`); five pushes added (`_pasteAgain`, `_nameAgain`,
+   `_nameTyped`, `_nameDone`, `_nameGone`, of which Android sends only `_nameAgain`). `captured` is served but no longer
+   asked, and `_captured` and `_screenshot` land on nothing (iOS 0b5044bc took the page's capture code out: `notInPage`).
+   `share` may answer "cancelled"; `nostrSend` gains "That is not a message Foxy will send over Nostr.". 102 actions,
+   BRIDGE.md regenerated.
+3. Fixtures: `card-gate-flows.json` and `delivery-bodies.json` copied from b377babd; `native-store.json` and
+   `store-page.json` gain the two NAME CARD free actions; every other copied fixture the same bytes.
+4. `tools/money-vectors`, `tools/tap-vectors` and `tools/seed-order-vectors` run again. The last two needed a stand-in
+   each for what build 3's sources newly name (`P2PK.lastScanned`; `TapReceiver`'s two waits, read from TapLink.swift).
+5. Conformance: `lib/flashcard-card.js` refreshed from iOS's at b377babd; the fake host's owner-key rule
+   (`lib/card-gate.js`) follows iOS build 3's `cardGate` (the phone's nonce, the owner key noted, set-up numbers kept
+   only at a proved claim of ours, figures held at the first owner's read, rate bounds, whole reset only).
+
+Every native (Swift) change of build 3, `git log 69108290..b377babd -- Foxy/`, was read and either ported, found
+already on Android, or found to have nothing to match; the table for each area is in the build-3 catch-up report.
+Nothing that moves money behaves differently from iOS build 3 except where the report says so.
+
+## The build-2.1 re-pin (kept)
 
 Android is pinned to iOS **build 2.1**, `b28/build2` at 69108290 (`core/PIN`, 2026-11-23; the repository named stays
 getfoxy/iOS). The steps were run on `catch-up-build21`, as the build-2 re-pin's below:

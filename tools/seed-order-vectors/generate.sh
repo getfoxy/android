@@ -6,7 +6,7 @@
 #
 # The iOS files are read with `git show <commit>:<path>`; CounterStore.swift and CounterRules.swift are compiled
 # unchanged, with stand-ins (Stubs.swift) for the seed type and the tag, which belongTo(tag:) never reaches, and with
-# NUT13's `keysetVersion`, `derivationIndex` and `countersFit` and P2PK's `largestNext`, `lastIndex` and `indicesFit` cut out whole. The
+# NUT13's `keysetVersion`, `derivationIndex` and `countersFit` and P2PK's `largestNext`, `lastIndex`, `lastScanned` and `indicesFit` cut out whole. The
 # file is not compared byte for byte (a fingerprint holds a file's time): SeedOrderVectorsTest replays every case and
 # compares what came of it.
 set -euo pipefail
@@ -37,6 +37,7 @@ one_line() { [ "$(grep -cF "$2" "$1")" = 1 ] || { echo "generate: '$2' moved" >&
   echo "enum P2PK {"
   one_line "$work/P2PK.full" "static let largestNext"
   one_line "$work/P2PK.full" "static let lastIndex"
+  one_line "$work/P2PK.full" "static let lastScanned"
   cut_func "$work/P2PK.full" "    static func indicesFit(start: UInt64, count: Int) -> Bool {"
   echo "}"
   echo "enum StoreSeedTag { static func tag(_ seed: NUT13.Seed) -> String? { nil } }"

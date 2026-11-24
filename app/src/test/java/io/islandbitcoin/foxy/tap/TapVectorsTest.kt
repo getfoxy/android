@@ -203,18 +203,6 @@ class TapVectorsTest {
         }
     }
 
-    /**
-     * Where iOS build 3 (b30/final b377babd) answers otherwise than the pinned recording: an exact repeat of a frame
-     * opened already passes with nothing done (iOS 1d81ecc9), and a change receipt with no change sent stops by its
-     * order before its seal (iOS 288fb87a). A recording made from b377babd differs from the pinned one at these two
-     * ops and nowhere else, and the Kotlin replays it whole. Drop this once the pin takes build 3 and the vectors are
-     * made again (generate.sh).
-     */
-    private val build3Steps = mapOf(
-        ("a whole tap" to 23) to mapOf<String, Any?>("step" to "waiting"),
-        ("relabelled" to 7) to mapOf<String, Any?>("step" to "stop", "why" to "a changeTaken out of order"),
-    )
-
     @Test
     fun wholeConversationsReplayByteForByte() {
         val sessions = list(v["sessions"]).map(::map)
@@ -239,7 +227,7 @@ class TapVectorsTest {
                     "received" -> {
                         val got = side.received(bytesOf(op["in"]))
                         if (got is TapSession.Step.Send) keep(got.bytes)
-                        assertStep(build3Steps[s["name"] as String to i] ?: map(op["out"]), got, what)
+                        assertStep(map(op["out"]), got, what)
                     }
                     "framesSince" -> {
                         val frames = side.framesSince((op["arg"] as Double).toLong().toULong())

@@ -117,8 +117,9 @@ test('every action in the contract is one the page asks for, or says why not', (
   const unasked = CONTRACT.filter((e) => e.kind === 'action' && atPin(e) && !asked.has(e.name)).map((e) => e.name);
   // the store's own batch is posted by the page's store object, only when native gave it a store (Web/foxy-store.js)
   assert.equal(asked.get('storePut'), 'foxy-store.js', 'storePut is the store object\'s alone');
-  // isDebug: served by iOS, asked by nobody at the pinned commit (the page reads window.FOXY_DEBUG)
-  assert.deepEqual(unasked, ['isDebug']);
+  // isDebug: served by iOS, asked by nobody at the pinned commit (the page reads window.FOXY_DEBUG);
+  // captured: served by iOS, asked by nobody since the page's capture code went (iOS 0b5044bc, CAP-M3)
+  assert.deepEqual(unasked, ['isDebug', 'captured']);
   for (const name of unasked) assert.deepEqual(CONTRACT.find((e) => e.name === name).pageRef, [], name + ' has no caller to cite');
 });
 
@@ -147,6 +148,12 @@ test('every push the contract names is defined by the shipped page', () => {
     if (e.name in SET_BY_APP) {
       assert.match(html, SET_BY_APP[e.name], e.name + ' is put on FoxyWallet by the app in index.html');
       assert.ok(!new RegExp('\\n    ' + e.name + ': ').test(wallet), e.name + ' is not also a member in foxy-wallet.js: take it off SET_BY_APP');
+      continue;
+    }
+    // pushes iOS still makes, guarded, onto a member the page no longer has (each says why)
+    if (e.notInPage) {
+      assert.ok(!new RegExp('\\n    ' + e.name + ': ').test(wallet), e.name + ' is a member again: take notInPage off');
+      assert.deepEqual(e.pageRef, [], e.name + ' has no member to cite');
       continue;
     }
     // the store's pushes are its page object's (Web/foxy-store.js), not the wallet's

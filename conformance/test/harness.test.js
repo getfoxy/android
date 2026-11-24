@@ -666,6 +666,8 @@ test('the owner key\'s rule: the page\'s own taps replayed through the fake host
     flow.steps.forEach((step, n) => {
       const where = flow.flow + ' #' + n;
       if (step.step === 'approve') { assert.ok(CardOwner.approval(step.body), where + ': a yes the phone would ask'); g.approve(step.body); }
+      // this phone's owner key for a card, as cardOwnerKey answered it (iOS 8e70e8d6, B3-H7: a claim is noted and pegged only for it)
+      else if (step.step === 'ownerKey') g.ownerKey(step.card, step.pub);
       else if (step.step === 'begin') g.begin();
       else if (step.step === 'again') g.again();
       else if (step.step === 'end') g.end();

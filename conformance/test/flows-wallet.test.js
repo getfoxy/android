@@ -42,7 +42,6 @@ test('screens: everything a screen asks native for, through the wallet', async (
     await W.clearFieldLog();
     await W.keepAwake(true);
     await W.keepAwake(false);
-    await W.captureCheck();
     // the seed screens, and the protection in front of the seed
     await W.showSeedNative({ verify: true });
     const candidate = await W.enterSeedNative();
@@ -184,7 +183,7 @@ test('native pushes: each one the contract lists, delivered with a contract-shap
     await s.until(() => W.connected === true && typeof W._putAway === 'function', 30000, 'connected');
     const pushes = {
       _privacy: { tor: 'up', progress: 100, everUp: true, unprotected: false, transport: 'direct', orbot: 'none', firstSetup: false, vpn: false, orbotKey: false, network: 'wifi' },
-      _captured: true, _screenshot: undefined, _previewRefused: 'That pane is too small for a camera (1x1).', _liveScan: 'cashuBx', _pasted: '',
+      _previewRefused: 'That pane is too small for a camera (1x1).', _liveScan: 'cashuBx', _pasted: '',
       _resumed: 0, _tapQuote: '{}', _tapChange: 'cashuBx', _tapTerms: '{}', _turned: false, _tapChangeKeptLate: undefined,
       _tap: { side: 'pay', stage: 'searching' }, _card: { stage: 'lost', text: 'The card was taken away.' },
     };
@@ -193,7 +192,6 @@ test('native pushes: each one the contract lists, delivered with a contract-shap
       s.host.push(name, arg);
       await wait(20);
     }
-    W._captured(false);
     // _putAway is the app's: set once the app has booted, called with true as Foxy goes away
     assert.equal(typeof W._putAway, 'function', '_putAway set by the app');
     s.host.push('_putAway', true);

@@ -233,7 +233,18 @@ function cardAnswers(host) {
     return ['ok', null];
   };
 
-  return { cardBegin, cardSend, cardSendMany, cardSay, cardAgain, cardEnd, cardTimes };
+  /* cardAuthNonce (iOS 35e29be8, B3-H7; Android: CardBridge.authNonce over CardOwnerGate.authNonce): sixteen random bytes, as 32
+   * hex, for the card held to prove its key over in this tap, kept by the gate and used once by the AUTH answer it reads; refused
+   * "the tag was lost" with no card session, or before the card gave its key in it */
+  const cardAuthNonce = () => {
+    const s = session;
+    const g = host.cardGate;
+    if (!s || !g || typeof g.nonce !== 'function') return [null, WORDS.lost];
+    const nonce = g.nonce();
+    return nonce ? [nonce, null] : [null, WORDS.lost];
+  };
+
+  return { cardBegin, cardSend, cardSendMany, cardSay, cardAgain, cardEnd, cardTimes, cardAuthNonce };
 }
 
 module.exports = { cardAnswers, read, allows, chosen, MAJOR_THREE, line, bytes, INSTRUCTIONS, BATCH_MOST, APPLETS, CASHU_APPLET, CHECK_OUTCOMES, WORDS, NOT_A_COMMAND, NOT_FOXYS, SCANNING };

@@ -37,7 +37,7 @@
   var FREE = {
     storePut: 1, log: 1, covered: 1, fieldLog: 1, fieldLogClear: 1, scan: 1, clipboard: 1, biometric: 1, isDebug: 1,
     seedStatus: 1, counterReserve: 1, counterReserveAt: 1, counterSnapshot: 1, p2pkReserve: 1, p2pkPubkeys: 1,
-    previewStart: 1, previewStop: 1, pasteStart: 1, pasteStop: 1, awake: 1, shakeStart: 1, shakeStop: 1
+    previewStart: 1, previewStop: 1, pasteStart: 1, pasteStop: 1, nameFieldStart: 1, nameFieldStop: 1, awake: 1, shakeStart: 1, shakeStop: 1
   };
   var REFUSED = 'Foxy could not save to this phone, so nothing was sent.';
   var NEVER_COPIED = { 'foxy.seed.v1': 1, 'foxy.seed.v1.toPhone': 1 };

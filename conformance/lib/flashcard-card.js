@@ -58,9 +58,9 @@
  */
 const crypto = require('crypto');
 /* Android's conformance suite: this file is getfoxy/iOS tests/flashcard-card.js at the commit in core/PIN
- * (69108290, build 2.1: the Cashu Card of 2.3, and of 3.0 and 3.1 where a flow asks, `version` or FOXY_CARD_VERSION), byte for
+ * (b377babd, build 3: the Cashu Card of 2.3, and of 3.0 and 3.1 where a flow asks, `version` or FOXY_CARD_VERSION), byte for
  * byte but for this one change: p256Verify, which iOS takes from its tests/harness.js, is that function copied here
- * (harness.js:1416-1423), so the model needs nothing else of iOS's harness. lib/card-host.js puts it behind the fake host's
+ * (harness.js:1455-1462), so the model needs nothing else of iOS's harness. lib/card-host.js puts it behind the fake host's
  * card session, which carries the page's commands to it through the gate Android has (flashcard/CardGate.kt). The model
  * stays iOS's: refreshed with the pin, never edited for a test of ours. */
 function p256Verify(pubHex, message, sig) {
@@ -807,8 +807,10 @@ function makeCard(opts) {
     const data = b.length > 5 ? b.subarray(5, 5 + b[4]) : Buffer.alloc(0);
 
     if (s.pinState === 1 && s.tries === 0) s.pinState = 2;
-    // 3.1 (D231): whether the card had a PIN when this time in the field began, read at its first command
-    if (!s.tapBegun) { s.tapBegun = true; s.tapHadPin = s.pinState !== 0; }
+    // 3.1 (D234): whether the card had a PIN when this time in the field began, read at its first command; (D236) or had one before a
+    // reset: the persistent hadPin, read at the same first command, as the applet does (CashuApplet TAP_HADPIN). Read at the tap's start,
+    // not as the claim is asked: a blank card's own SET_PIN in its set-up tap sets hadPin and must not take its one-asking claim away.
+    if (!s.tapBegun) { s.tapBegun = true; s.tapHadPin = s.pinState !== 0 || s.hadPin; }
     // a held tap is the same command asked again: anything else begins its count again
     const holding = { 0x43: 0, 0x18: HELD_HISTORY, 0x40: HELD_PIN, 0x51: HELD_RESET }[ins];
     if (s.held.mark !== holding) s.held = { count: 0, mark: 0 };
@@ -1186,9 +1188,12 @@ function makeCard(opts) {
           if (gate.sw) return gate.sw;
           const under = underLimits(fig, false);
           if (under.sw) { s.all = null; return under.sw; }
-          const past = waitsFor(fig.net, pay.carry, tapSigned() && !s.grant);
+          const second = tapSigned() && !s.grant;
+          const past = waitsFor(fig.net, pay.carry, second);
           pay.waited = past > 0;
           pay.waits = Math.max(0, past + WAIT_FLOOR - 1 - (V31 ? Math.floor(pay.changes / 2) : Math.floor(2 * pay.changes / 3)));
+          // 3.1 (D231 as amended 2026-11-22): a second payment's two at the least are waited after the change's credit, whatever its change
+          if (V31 && second) pay.waits = Math.max(WAIT_SECOND_31, pay.waits);
         }
         if (pay.waits > 0) {
           pay.waits -= 1;
@@ -1651,7 +1656,8 @@ function makeCard(opts) {
           const asked = hex(sha256(key));
           if (s.held.count === 0 || s.claimHash !== asked) { s.claimHash = asked; s.held = { count: 0, mark: 0 }; }
           // 3.0: one asking right after this set-up's record written under its PIN in this time in the field (D221)
-          // (3.1, D231: one asking for a card that had no PIN when the tap began, a blank card, alone)
+          // (3.1, D234 with D236: one asking for a blank card alone: no PIN when the tap began and none ever before it (tapHadPin takes in
+          // the persistent hadPin), so a card reset by its PIN in an earlier tap, its field cut after the reset, is held for every asking)
           const hold = holdOn(V30 && s.tapSetup && !(V31 && s.tapHadPin) ? 1 : CLAIM_ASKINGS, 0);
           if (hold) return hold;
         }

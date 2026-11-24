@@ -136,7 +136,15 @@ function replyProblems(entry, text, error) {
   if (typeof text !== 'string') return ['text is not a string'];
   const parse = () => { try { return JSON.parse(text); } catch (e) { return undefined; } };
   switch (r.format) {
-    case 'text': return r.values && !r.values.includes(text) ? ['"' + text + '" is not one of ' + JSON.stringify(r.values)] : [];
+    case 'text': {
+      /* a value is the text itself, or a shape the contract names in angle brackets: "<32 lowercase hex>" (cardAuthNonce) is
+       * that many lowercase hex digits */
+      const fits = (v) => {
+        const hexOf = /^<(\d+) lowercase hex>$/.exec(v);
+        return hexOf ? new RegExp('^[0-9a-f]{' + hexOf[1] + '}$').test(text) : v === text;
+      };
+      return r.values && !r.values.some(fits) ? ['"' + text + '" is not one of ' + JSON.stringify(r.values)] : [];
+    }
     case 'json': { const j = parse(); return j === undefined ? ['not JSON'] : check(r.json, j); }
     case 'json-array': {
       const j = parse();
@@ -587,7 +595,17 @@ function makeHost(o) {
     /* As Android answers them since ENG-666 (lib/card-owner.js, CardOwner.kt, CardTime.kt):
      * the owner key and signatures from the seed's words, "bad request" for anything but
      * the six labels and their shapes, and the clock signed by the interim time key. */
-    cardOwnerKey: (m) => CardOwner.ownerKey(m, state.seed ? OWNER_SEED : null),
+    /* the owner key answered is noted for its card in the gate before the page hears it: a claim is this phone's only where it
+     * gives the card that key (SeedBridge.cardOwnerKey, CardOwnerGate.noteOwnerKey, iOS 8e70e8d6, B3-H7) */
+    cardOwnerKey: (m) => {
+      const answer = CardOwner.ownerKey(m, state.seed ? OWNER_SEED : null);
+      if (answer[0]) {
+        const pub = (() => { try { return JSON.parse(answer[0]).pub; } catch (e) { return null; } })();
+        const key = CardOwner.cardKey(m.key);
+        if (key && typeof pub === 'string' && /^04[0-9a-f]{128}$/.test(pub)) host.cardGate.ownerKey(key.toString('hex'), pub);
+      }
+      return answer;
+    },
     /* Build 27 (NativeSeedBridge.swift `handleCardOwnerC`; Android: SeedBridge.cardOwnerC, CardOwnerC.kt): a card's c from the
      * words, the envelope and its check only for the card held, as it gave its key in this tap. */
     cardOwnerC: (m) => {

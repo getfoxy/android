@@ -27,8 +27,7 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
     (await toBluetoothScreen(s)).click();
     await s.until(() => !w.document.getElementById('ftg-bt'), 10000, 'the Bluetooth screen to close after APPROVE');
     await s.until(() => W.connected === true, 30000, 'the page to connect to its default mint');
-    // the screen is not captured, and native's doors answer
-    assert.equal(await W.captureCheck(), false);
+    // native's doors answer (the page asks `captured` no more since iOS 0b5044bc, CAP-M3)
     assert.equal(await W.scan('Scan an ecash token'), 'cashuBconformance');
     await W.clipboard();
     assert.equal(W.share('cashuBconformance'), true);
@@ -66,11 +65,11 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
     await s.settle(800);
   });
   const p3 = CONTRACT.filter((e) => e.kind === 'action' && e.phase === 'P3').map((e) => e.name);
-  assert.equal(p3.length, 64);
+  assert.equal(p3.length, 67);
   // The page asks a card's owner key only inside a card session, which
   // opens with cardBegin: they are asked of a P3 host, as the page's card code asks them, by
   // the ENG-666 flows, and the session itself by the ENG-667 flows (both flows-card.test.js).
-  const inACardSession = ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove', 'cardOwnerC', 'cardSecretKeep', 'cardSecretRead', 'cardBegin', 'cardSend', 'cardSendMany', 'cardSay', 'cardAgain', 'cardEnd', 'cardTimes'];
+  const inACardSession = ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove', 'cardOwnerC', 'cardSecretKeep', 'cardSecretRead', 'cardBegin', 'cardSend', 'cardSendMany', 'cardSay', 'cardAgain', 'cardEnd', 'cardTimes', 'cardAuthNonce'];
   // And tap to pay's receiving side only over a link a payer has made, on a phone with
   // Bluetooth: asked of a P3 host by the ENG-670 flows (IN_A_TAP_LINK, flows-tap-ble.test.js).
   // And tap to pay's paying side only from a listen on a funded wallet, and over the link it makes:
@@ -91,6 +90,9 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
   // And a card's boxes only with the page's Drop Off switch on (CARD_DELIVERY), off as Foxy ships, on iOS and here alike
   // (b18/delivery): CardMailBridgeTest holds the Kotlin.
   afterAReturnOrForAWebsite.push('cardMailLook');
+  // And iOS build 3's NAME CARD keyboard only on a card set-up's NAME CARD screen (NameFieldTest holds the Kotlin), and
+  // `captured`, which the page asks no more (iOS 0b5044bc, CAP-M3; harness.test.js asks it of the host)
+  afterAReturnOrForAWebsite.push('nameFieldStart', 'nameFieldStop', 'captured');
   assert.deepEqual(p3.filter((a) => !inACardSession.includes(a) && !IN_A_TAP_LINK.includes(a) && !IN_A_PAY_LINK.includes(a) && !betweenTwoPhones.includes(a)
     && !afterAReturnOrForAWebsite.includes(a) && !(s.host.asked.get(a) > 0)), [],
     'every other P3 action was asked of the P3 host');

@@ -23,7 +23,7 @@ test('boot: a wallet with a seed, Tor up', async () => {
     await s.until(() => s.W.connected === true, 30000, 'the page to connect to its default mint over mintRequest');
     await s.until(() => s.host.asked.get('covered') > 0 && s.host.asked.get('price') > 0, 30000, 'covered and price');
   });
-  for (const a of ['covered', 'captured', 'hostsKnown', 'seedStatus', 'privacy', 'mintRequest', 'price', 'log']) {
+  for (const a of ['covered', 'hostsKnown', 'seedStatus', 'privacy', 'mintRequest', 'price', 'log']) {
     assert.ok(s.host.asked.get(a) > 0, 'boot asked ' + a);
   }
   assert.ok(s.host.asked.get('username') > 0, 'the actionless {username} message was posted and ignored');
@@ -92,14 +92,15 @@ test('P1: a host serving only P1 actions and the p1 stubs boots to a defined sta
     assert.equal(p.unprotected, false, 'no unprotected path until P2');
     assert.equal(await W.orbotRefresh(), 'none');
     await W.orbotAccess();
-    assert.equal(await W.captureCheck(), false);
+    // (the page asks `captured` no more since iOS 0b5044bc, CAP-M3)
+    assert.equal(s.host.asked.get('captured') || 0, 0, 'the page asks captured no more');
     // PROCEED OFFLINE: the wallet itself refuses what needs a route
     G.proceedOffline();
     await assert.rejects(async () => W.rate({ fresh: true }), /offline/);
     await assert.rejects(async () => W.candles(3600, 86400), /offline/);
     await staysQuiet(s, 'working offline');
   });
-  for (const a of ['hostsKnown', 'captured', 'privacy', 'seedStatus', 'torRetry', 'unprotected', 'orbotRefresh', 'orbotAccess']) {
+  for (const a of ['hostsKnown', 'privacy', 'seedStatus', 'torRetry', 'unprotected', 'orbotRefresh', 'orbotAccess']) {
     assert.ok(s.host.asked.get(a) > 0, 'P1 boot asked ' + a);
   }
   assert.equal(s.host.pushes.includes('_privacy'), false, 'P1 pushes no _privacy');
@@ -139,7 +140,7 @@ test('P2: a host serving P1 and P2 actions goes from connecting to up, mints and
     await W.orbotAccess();
   });
   assert.ok(s.host.pushes.includes('_privacy'), 'a P2 host pushes _privacy');
-  for (const a of ['privacy', 'hostsKnown', 'mintRequest', 'price', 'captured', 'seedStatus']) {
+  for (const a of ['privacy', 'hostsKnown', 'mintRequest', 'price', 'seedStatus']) {
     assert.ok(s.host.asked.get(a) > 0, 'the P2 flow asked ' + a);
   }
 });
