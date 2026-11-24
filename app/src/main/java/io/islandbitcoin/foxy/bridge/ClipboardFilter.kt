@@ -56,11 +56,17 @@ object ClipboardFilter {
 
     /**
      * The words in a text as the restore screen reads a cell
-     * (SeedScreens.swift `SeedEntry.parts`): lowercased, split at anything that
-     * is not a letter a to z.
+     * (SeedScreens.swift `SeedEntry.parts`): in NFKD form first, as BIP-39 reads
+     * the words (a word typed in fullwidth letters is that word; iOS 9b291834,
+     * red team FSV-L2), lowercased, split at anything that is not a letter a to z.
      */
     fun parts(typed: String): List<String> =
-        typed.lowercase(java.util.Locale.ROOT).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+        java.text.Normalizer.normalize(typed, java.text.Normalizer.Form.NFKD).lowercase(java.util.Locale.ROOT)
+            // a letter with marks on it is one character, and not a to z (as Swift reads "ü" in NFKD form)
+            .replace(MARKED, " ")
+            .split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+
+    private val MARKED = Regex("\\p{L}\\p{M}+")
 
     /**
      * Whether `text` holds a BIP-39 phrase: 12, 15, 18, 21 or 24 words in a row

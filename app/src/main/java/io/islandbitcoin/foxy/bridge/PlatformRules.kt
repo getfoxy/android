@@ -70,8 +70,17 @@ object PlatformRules {
         return if (text in SCANNER_PROMPTS) text else ""
     }
 
-    /** The biometric prompt's reason: one of these, never the page's own words (FoxyBridge.swift:826). */
-    val BIOMETRIC_REASONS = listOf("Unlock Foxy", "Leave POS mode")
+    /**
+     * The biometric prompt's reason: one of these, never the page's own words (FoxyBridge.swift `biometricReasons`). Every
+     * step the page puts its lock in front of says which (the till's, adding a mint, a PIN, the Ecash IDs; iOS 2d4b0d57,
+     * POS-M7), the trailing full stop left off; anything else is asked as "Unlock Foxy".
+     */
+    val BIOMETRIC_REASONS = listOf(
+        "Unlock Foxy", "Leave POS mode",
+        "To open the till", "To close the till", "To show the cashier codes",
+        "To work a till at a new mint", "To add a mint", "To add this mint", "To use this mint",
+        "To keep it at a new mint", "To set a PIN", "To change your PIN", "To see your Ecash IDs",
+    )
 
     fun biometricReason(asked: Any?): String {
         val text = asked as? String ?: ""

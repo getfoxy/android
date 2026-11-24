@@ -247,6 +247,9 @@ object NUT13 {
     /** BIP-32's CKDpriv. A hardened index hashes 0x00 || k; a normal one the compressed public key of k. */
     fun child(parent: ExtendedKey, index: Long, publicKey: ByteArray? = null): ExtendedKey {
         require(index in 0..0xFFFF_FFFFL)
+        /* The key and chain are 32 bytes, a point given 33: anything else is refused as invalid, never copied in part or
+         * handed to libsecp256k1 (iOS 9b291834, red team FSV-H3). */
+        if (parent.key.size != 32 || parent.chain.size != 32 || (publicKey != null && publicKey.size != 33)) throw Failure.InvalidKey()
         val data = ByteArray(37)
         val head: Int
         if (index and 0x8000_0000L != 0L) {
@@ -291,6 +294,7 @@ object NUT13 {
 
     /** The 33-byte compressed public key of a secret key. */
     fun publicKey(key: ByteArray): ByteArray {
+        if (key.size != 32) throw Failure.InvalidKey()
         val full = try {
             Secp256k1.pubkeyCreate(key)
         } catch (e: Exception) {
