@@ -26,7 +26,8 @@ class NameFieldTest {
         generate = { TestSupport.MADE }, migrationWindowOpen = { false }, closeMigrationWindow = {}, flags = Flags(dir),
     )
     private val host = FakeHost()
-    private val bridge = FoxyBridge(host, { env }, Executor { it.run() }, false, clock = { 0L })
+    private var now = 1_000_000L
+    private val bridge = FoxyBridge(host, { env }, Executor { it.run() }, false, clock = { now })
 
     private fun ask(id: String, x: Int = 24, y: Int = 200, w: Int = 300, h: Int = 40, bx: Int = 16, by: Int = 190, bw: Int = 320, bh: Int = 60) =
         bridge.onMessage(
@@ -101,5 +102,32 @@ class NameFieldTest {
         bridge.onMessage("""{"action":"nameFieldStop","id":"s1"}""", true, FoxyBridge.ORIGIN)
         bridge.cameBack()
         assertEquals(0, host.evaluated.count { it.contains("._nameAgain(") })
+    }
+
+    /** Review 2026-11-24, M1: the page asks again after every refusal (20 times, 0.8 s apart); the keyboard comes up once a visit. */
+    @Test
+    fun theKeyboardIsRaisedOnceAVisitHoweverOftenThePageAsks() {
+        repeat(20) { n ->
+            ask("r$n")
+            runLater()
+            now += 800
+        }
+        assertEquals("once, not twenty times", 1, host.keyboardRaised)
+        // NAME CARD again later, with no stop said in between: a new visit
+        now += NameField.NEW_VISIT_MS + 1
+        ask("later"); runLater()
+        assertEquals(2, host.keyboardRaised)
+        host.keyboardRaised = 1
+        // a new visit (the page took the field away) raises it again, once
+        bridge.onMessage("""{"action":"nameFieldStop","id":"st"}""", true, FoxyBridge.ORIGIN)
+        repeat(3) { n -> ask("v$n"); runLater() }
+        assertEquals(2, host.keyboardRaised)
+        // and so does Foxy coming back, and a new page
+        bridge.cameBack()
+        ask("b1"); runLater(); ask("b2"); runLater()
+        assertEquals(3, host.keyboardRaised)
+        bridge.pageGone()
+        ask("g1"); runLater()
+        assertEquals(4, host.keyboardRaised)
     }
 }

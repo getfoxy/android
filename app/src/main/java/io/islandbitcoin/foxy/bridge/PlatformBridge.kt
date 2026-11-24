@@ -21,7 +21,7 @@ class PlatformBridge(
     private val resolve: (id: String, text: String?, error: String?) -> Unit,
     private val environment: () -> SeedEnvironment,
     private val seedExecutor: Executor,
-    clock: () -> Long,
+    private val clock: () -> Long,
 ) {
     /** OPEN SETTINGS taken as the press a held Bluetooth waited for: true when it was (FoxyBridge wires TapBridge's). */
     var bluetoothPress: () -> Boolean = { false }
@@ -78,23 +78,40 @@ class PlatformBridge(
     fun pageGone() {
         letGo()
         nameAgainOwed = false
+        keyboardRaised = false
     }
 
     /** NAME CARD's field was refused because Foxy was not in front: the page is told once it is (`_nameAgain`, iOS 8d8728c7). */
     private var nameAgainOwed = false
 
+    /**
+     * The keyboard raised for NAME CARD's field this visit: the page asks again after every refusal (up to 20 times, 0.8 s
+     * apart), and the keyboard comes up once, not each time (review 2026-11-24, M1). A new visit raises it again: a
+     * nameFieldStop, Foxy coming back, a new page, or an ask after [NameField.NEW_VISIT_MS] with none (the page never
+     * says it left NAME CARD while the phone refuses its field).
+     */
+    private var keyboardRaised = false
+    private var lastNameAsk = Long.MIN_VALUE
+
     /** Foxy is in front again (PutAway's return). Main thread. */
     fun cameBack() {
+        keyboardRaised = false
         if (!nameAgainOwed) return
         nameAgainOwed = false
         host.evaluate(pushNoArgument("_nameAgain"))
     }
 
     private fun nameFieldStart(id: String, body: Map<String, Any?>) = host.post {
+        val now = clock()
+        if (lastNameAsk == Long.MIN_VALUE || now - lastNameAsk > NameField.NEW_VISIT_MS) keyboardRaised = false
+        lastNameAsk = now
         val why = NameField.refusal(body, host.pageSize(), host.inFront(), host.alertShowing())
         if (why == null) {
             // the page focuses its own field on this answer; its keyboard comes up once it has
-            host.later(NameField.RAISE_AFTER_MS, Runnable { if (host.inFront() && !host.alertShowing()) host.raiseKeyboard() })
+            if (!keyboardRaised) {
+                keyboardRaised = true
+                host.later(NameField.RAISE_AFTER_MS, Runnable { if (host.inFront() && !host.alertShowing()) host.raiseKeyboard() })
+            }
             nameAgainOwed = false
             return@post resolve(id, null, NameField.PAGE_FIELD)
         }
@@ -149,6 +166,7 @@ class PlatformBridge(
             "nameFieldStart" -> nameFieldStart(id, body)
             "nameFieldStop" -> host.post {
                 nameAgainOwed = false
+                keyboardRaised = false
                 resolve(id, "", null)
             }
             "exportText" -> exportText(id, body["text"] as? String ?: "", body["label"] as? String ?: "")

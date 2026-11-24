@@ -20,6 +20,9 @@ object NameField {
     /** After the refusal, the page focuses its own field; the keyboard is raised once it has. */
     const val RAISE_AFTER_MS = 300L
 
+    /** The page asks again 0.8 s after each refusal; an ask after this long with none is a new visit to NAME CARD. */
+    const val NEW_VISIT_MS = 3_000L
+
     const val NOT_HERE = "That is not where a name field goes."
     const val NOT_IN_FRONT = "Foxy is not in front."
     const val SCREEN_UP = "A screen of the phone's is up."
