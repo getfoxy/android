@@ -448,7 +448,7 @@ class CounterStore(
             bringBackLocked(tag)
             refreshRecordLocked(tag)
             restoreParkedReachLocked(tag)
-            settledTag = tag
+            settleLocked(tag)
             return@synchronized
         }
         val files = (stored as? SeedRecord.Record)?.files
@@ -571,6 +571,20 @@ class CounterStore(
         bringBackLocked(tag)
         step(STEP_BROUGHT_BACK)
         restoreParkedReachLocked(tag)
+        settleLocked(tag)
+    }
+
+    /**
+     * Lock held. The files are now `tag`'s. What a restore or a scan served is this session's and was served for the seed
+     * before, so a change from one tag to another clears it (iOS c04e0180, 00509a98, B3-H8; audit 2026-11-23 AND-H5); the
+     * first settle (nothing before it) keeps what was noted.
+     */
+    private fun settleLocked(tag: String) {
+        val was = settledTag
+        if (was != null && was != tag) {
+            served.clear()
+            p2pkServedEnd = 0
+        }
         settledTag = tag
     }
 
@@ -922,6 +936,19 @@ class CounterStore(
 
     fun highestP2PKServed(): Long = synchronized(lock) { p2pkServedEnd }
 
+    /**
+     * A scan's index whose key is asked for (p2pkKey): `next` moved past it, so the window still reaches it after a
+     * relaunch and a new request never reuses it (iOS 22faadb6, STR-H5). Only inside what a scan served this session, so a
+     * page cannot move it further than it walked. Never lowered; true when the file now reaches past `index`.
+     */
+    fun p2pkConfirm(index: Long): Boolean = synchronized(lock) {
+        if (index < 0 || index >= p2pkServedEnd || index >= P2PK.LAST_SCANNED) return@synchronized false
+        val next = loadP2PK()
+        if (index < next) return@synchronized true
+        saveP2PK(index + 1)
+        true
+    }
+
     // MARK: Set aside
 
     /**
@@ -937,8 +964,11 @@ class CounterStore(
      * the reach is dropped only with both.
      */
     private fun moveAsideLocked(only: Set<String>?): File? {
-        // the served lock-key window cleared at the very start, as iOS does (review X2)
+        /* the served lock-key window cleared at the very start, as iOS does (review X2), and the restores' served ends with
+         * it, so counterAdvance cannot reach what another seed's scan (a candidate's words) was served (iOS 22faadb6,
+         * P2-H13; audit 2026-11-23 AND-H5) */
         p2pkServedEnd = 0
+        served.clear()
         settledTag = null
         // named before anything moves, while the files can still be compared with the record
         val tag = asideTagLocked()
@@ -1039,6 +1069,7 @@ class CounterStore(
             if (f.exists() && !remove(f)) Log.line("[foxy] ${f.name}: could not be deleted either")
         }
         p2pkServedEnd = 0
+        served.clear()
         val reachGone = dropReach(tag)
         val gone = !file.exists() && !p2pkFile.exists()
         counters = if (gone) emptyMap() else null

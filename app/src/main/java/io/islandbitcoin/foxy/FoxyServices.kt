@@ -193,6 +193,7 @@ class FoxyServices(context: Context) {
         tag.log = { line -> Log.line("[foxy] store: $line") }
         vault.seedItemWritten = { words -> tag.writtenWords(words) }
         vault.seedItemDeleted = { tag.deleted() }
+        vault.seedTagInForce = { t -> tag.written(t) }
     }
 
     /**
@@ -220,6 +221,7 @@ class FoxyServices(context: Context) {
         delete = { vault.delete() },
         protection = { vault.protection() },
         setProtection = { vault.setProtection(it) },
+        resetProtection = { vault.resetProtection() },
         wordsForScreen = { vault.wordsForScreen() },
         seedLockRemoved = { vault.lockRemoved() },
         unlock = { reason, credential -> vault.unlock(reason, credential) },

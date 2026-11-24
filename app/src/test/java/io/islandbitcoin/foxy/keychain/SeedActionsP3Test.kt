@@ -45,6 +45,7 @@ class SeedActionsP3Test {
         delete = { order.add("delete"); if (deleteWorks) vault.delete() else false },
         protection = { vault.protection() },
         setProtection = { vault.setProtection(it) },
+        resetProtection = { order.add("reset"); vault.resetProtection() },
         wordsForScreen = { vault.wordsForScreen() },
     )
     private val replies = ArrayList<SeedReply>()
@@ -149,7 +150,7 @@ class SeedActionsP3Test {
         order.clear()
         val reply = run(SeedActions.wipe(env))
         assertEquals(mapOf("wiped" to true, "created" to true), parsed(reply))
-        assertEquals(listOf("delete", "generate", "write"), order)
+        assertEquals(listOf("delete", "reset", "generate", "write"), order)
         assertEquals(SeedVault.Answer.Found(TestSupport.MADE), vault.read())
         assertEquals("the counters start from zero", 0L, counters.next(v00))
         assertTrue(dir.listFiles()!!.any { it.name.startsWith("foxy-counters.replaced.") })
@@ -168,14 +169,21 @@ class SeedActionsP3Test {
         assertEquals(SeedVault.Answer.Found(TestSupport.SAVED), vault.read())
     }
 
+    /**
+     * iOS dd2bedf2 (STR-M7): an ERASE's new wallet starts as a new installation's does, with nothing in front of its seed;
+     * the page, wiped too, offers SECURE FOXY again. It was made behind the lock while the page said otherwise.
+     */
     @Test
-    fun aWipeUnderDeviceMakesTheNewSeedBehindTheLock() {
+    fun aWipeUnderDeviceStartsTheNewWalletWithNothingInFront() {
         assertNull(vault.write(TestSupport.SAVED))
         assertNull(vault.setProtection(SeedVault.DEVICE))
         assertEquals(mapOf("wiped" to true, "created" to true), parsed(run(SeedActions.wipe(env))))
-        assertTrue(File(dir, SeedVault.DEVICE_FILE_NAME).exists())
-        assertFalse(File(dir, SeedVault.FILE_NAME).exists())
+        assertEquals(SeedVault.NONE, vault.protection())
+        assertFalse(File(dir, SeedVault.DEVICE_FILE_NAME).exists())
+        assertTrue(File(dir, SeedVault.FILE_NAME).exists())
+        gate.asked.clear()
         assertEquals(SeedVault.Answer.Found(TestSupport.MADE), vault.read())
+        assertEquals("nothing in front: no one is asked", emptyList<Pair<String, Boolean>>(), gate.asked)
     }
 
     // MARK: The protection

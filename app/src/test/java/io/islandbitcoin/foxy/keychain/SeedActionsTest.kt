@@ -355,7 +355,98 @@ class SeedActionsTest {
         assertEquals(keys[180], key["pubkey"])
         assertEquals(64, (key["privkey"] as String).length)
         assertEquals(setOf("index", "privkey", "pubkey"), key.keys)
-        assertEquals("outside the lock-key window", run(SeedActions.p2pkKey(1600, env)).error)
+        // the key asked for moved the index past it (iOS 22faadb6, STR-H5), so the window is now next + 1000
+        assertEquals(1481L, env.counters.p2pkNext())
+        // and one past both is still refused
+        assertEquals("outside the lock-key window", run(SeedActions.p2pkKey(2481, env)).error)
+    }
+
+    /** STR-H5: a key a scan found on a restored phone stays answerable after a relaunch, and no new request reuses its index. */
+    @Test
+    fun aKeyAScanFoundIsStillAnsweredAfterARelaunch() {
+        val walked = run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(900, 300), env))
+        assertNotNull(parsed(run(SeedActions.p2pkKey(1000, env)))["privkey"])
+        assertEquals("written past the key the scan found", 1001L, env.counters.p2pkNext())
+        // a walk alone moves nothing
+        assertEquals(0L, int(parsed(walked)["next"]))
+        @Suppress("UNCHECKED_CAST")
+        val keys = parsed(walked)["pubkeys"] as List<String>
+
+        val relaunched = SeedEnvironment(env.savedSeed, env.seedPresent, env.write, CounterStore(folder), env.candidates,
+            env.wordlist, env.generate, env.migrationWindowOpen, env.closeMigrationWindow, env.flags)
+        assertEquals("a new process: nothing served", 0L, relaunched.counters.highestP2PKServed())
+        assertEquals(keys[100], parsed(run(SeedActions.p2pkKey(1000, relaunched)))["pubkey"])
+        // the next request starts past it
+        assertEquals(1001L, int(parsed(run(SeedActions.p2pkReserve(1, relaunched)))["start"]))
+        // and an index below next never moves it back
+        run(SeedActions.p2pkKey(5, relaunched))
+        assertEquals(1002L, relaunched.counters.p2pkNext())
+    }
+
+    /** STR-H5: only an index a scan served moves the file, and never past what it served. */
+    @Test
+    fun onlyAServedIndexMovesTheLockIndex() {
+        assertFalse("nothing served", env.counters.p2pkConfirm(10))
+        assertEquals(0L, env.counters.p2pkNext())
+        run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(0, 50), env))
+        assertFalse("one past what was served", env.counters.p2pkConfirm(50))
+        assertTrue(env.counters.p2pkConfirm(49))
+        assertEquals(50L, env.counters.p2pkNext())
+    }
+
+    /** STR-L1: counter files that cannot be read (here, the record of whose they are) do not stop a walk, nor the key it opened. */
+    @Test
+    fun aDamagedSeedRecordStillLetsAWalkFindAndOpenAKey() {
+        // a record that cannot be read: a folder where the file should be
+        File(folder, CounterStore.SEED_FILE_NAME).mkdirs()
+        assertEquals("the counters could not be read", run(SeedActions.p2pkReserve(4, env)).error)
+        val walked = run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(0, 300), env))
+        @Suppress("UNCHECKED_CAST")
+        val keys = parsed(walked)["pubkeys"] as List<String>
+        assertEquals(300, keys.size)
+        assertEquals(keys[250], parsed(run(SeedActions.p2pkKey(250, env)))["pubkey"])
+    }
+
+    /** B3-H8 (Android audit AND-H5): a candidate's words are served for the scan, but never widen what counterAdvance may reach. */
+    @Test
+    fun aCandidatesRestoreWidensNothingForTheCounter() {
+        val other = env.candidates.add(TestSupport.TYPED_OTHER)
+        for (start in 0L until 5_000L step 1_000L) {
+            assertNotNull(run(SeedActions.restoreSecrets(SeedActions.RestoreRequest(range(v00, start, 1_000), other), env)).text)
+        }
+        assertEquals("a candidate's words note nothing served", 0L, env.counters.highestServed(v00))
+        assertEquals("too far ahead", run(SeedActions.counterAdvance(SeedActions.AdvanceRequest(v00, 5_000), env)).error)
+        assertNull(run(SeedActions.counterAdvance(SeedActions.AdvanceRequest(v00, 100), env)).error)
+        // and the restore window for the saved seed stays next + 1000
+        assertEquals("outside the restore window",
+            run(SeedActions.restoreSecrets(SeedActions.RestoreRequest(range(v00, 5_000, 1), null), env)).error)
+    }
+
+    /** B3-H8: a seed's served ends do not carry over when the files are claimed for another seed; the first settle keeps them. */
+    @Test
+    fun servedEndsGoWithAClaimForAnotherSeedAndStayAtTheFirst() {
+        env.counters.noteP2PKServed(700)
+        env.counters.belongTo("0123456789abcdef")
+        assertEquals("the first settle keeps what was noted", 700L, env.counters.highestP2PKServed())
+        env.counters.noteServed(v00, 5_000)
+        // no record of whose the files are (an older build's files, or none): nothing is set aside, only claimed
+        assertTrue(File(folder, CounterStore.SEED_FILE_NAME).delete())
+        env.counters.belongTo("fedcba9876543210")
+        assertEquals(0L, env.counters.highestServed(v00))
+        assertEquals(0L, env.counters.highestP2PKServed())
+    }
+
+    /** P2-H13: what a restore was served goes with the seed: set aside or deleted, counterAdvance is held to 100 again. */
+    @Test
+    fun whatARestoreServedGoesWithTheSeed() {
+        run(SeedActions.restoreSecrets(SeedActions.RestoreRequest(range(v00, 0, 100), null), env))
+        assertEquals(100L, env.counters.highestServed(v00))
+        env.counters.moveAside()
+        assertEquals("set aside with the files", 0L, env.counters.highestServed(v00))
+        run(SeedActions.restoreSecrets(SeedActions.RestoreRequest(range(v00, 0, 100), null), env))
+        assertEquals(100L, env.counters.highestServed(v00))
+        assertTrue(env.counters.discard())
+        assertEquals("deleted with the files", 0L, env.counters.highestServed(v00))
     }
 
     @Test
