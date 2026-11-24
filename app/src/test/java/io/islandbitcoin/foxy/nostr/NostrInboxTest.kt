@@ -209,6 +209,31 @@ class NostrInboxTest {
         i.close()
     }
 
+    /**
+     * At most the cap of EVENT lines a second from one relay, each relay its own allowance, whitespace before the first
+     * element no way past it; other lines never dropped (iOS 5838785b, 532ddcd7, B3 audit).
+     */
+    @Test
+    fun eachRelayHasItsOwnPerSecondAllowanceOfEvents() {
+        val i = inbox()
+        i.eventCap.most = 2
+        var clock = 1_800_000_000.5
+        i.eventCap.secondsNow = { clock }
+        fun line(e: NostrEvent.Event, lead: String = "") = "$lead[\"EVENT\",\"${i.subscription}\"," + NostrEvent.json(e) + "]"
+        val wraps = (0 until 6).map { NostrEvent.giftWrapped("{\"id\":\"p$it\"}", i.pubkey) }
+        i.took(line(wraps[0]), 0)
+        i.took(line(wraps[1]), 0)
+        i.took(line(wraps[2], " \n"), 0)
+        assertEquals("the third in the second from one relay was dropped", 2, payments.size)
+        i.took(line(wraps[2]), 1)
+        assertEquals("another relay has its own allowance", 3, payments.size)
+        clock += 1
+        i.took(line(wraps[3]), 0)
+        assertEquals("the next second starts afresh", 4, payments.size)
+        i.took("""["EOSE","${i.subscription}"]""", 0)
+        i.close()
+    }
+
     /** A wrap that merely claims the genuine wrap's id must not make the genuine one drop as a copy. */
     @Test
     fun aWrapThatOnlyClaimsTheGenuineIdDoesNotShadowIt() {

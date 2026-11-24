@@ -49,6 +49,10 @@ class IdInbox private constructor(
     /** The REQs not built yet, by their place in [asks], with copies of their secrets (wiped once built, or at [close]). */
     private val unbuilt: HashMap<Int, Wanted>,
     private val pad: Boolean,
+    /** Fillers worked out ([stablePad]) rather than made fresh, for the REQs built later. */
+    private val stablePads: Boolean,
+    /** The salt the stable fillers are worked out from, a copy, for the REQs built later; wiped at [close]. */
+    private val padSalt: ByteArray,
     private val label: String,
     private val pages: Int,
     private val oneRelay: Boolean,
@@ -84,7 +88,32 @@ class IdInbox private constructor(
             return "[\"REQ\",\"$subscription\",{\"kinds\":[1059],\"#p\":[$keys],\"since\":$since$upTo,\"limit\":$limit}]"
         }
 
+        /* A subscription's name: 16 hex characters, fresh for each REQ and unrelated to any key. Never one fixed name for every
+         * subscription (iOS 33298144, NOSTR-L2): `newKey` throws rather than hand back a fixed one. */
         private fun newSubscription(): String = Bytes.hex(NostrCrypto.newKey().copyOf(8))
+
+        /**
+         * A filler key for a REQ whose real keys' secrets are `material` (concatenated, in their keys' order, after the salt
+         * and the REQ's day where there is a salt): the `n`th, as a secret, worked out from them (SHA-256 of a fixed label,
+         * the material and `n`), so the same set always has the same fillers, and nobody without those secrets can work them
+         * out (iOS NostrInbox.swift `stablePad`). Null for the rare hash that is not a key.
+         */
+        internal fun stablePad(material: ByteArray, n: Int): ByteArray? {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            digest.update("foxy-inbox-pad-v2".toByteArray(Charsets.UTF_8))
+            digest.update(material)
+            digest.update(u32(n.toLong()))
+            val secret = digest.digest()
+            return try {
+                NostrCrypto.publicKey(secret)
+                secret
+            } catch (e: NostrCrypto.Failure) {
+                Bytes.wipe(secret)
+                null
+            }
+        }
+
+        private fun u32(n: Long): ByteArray = byteArrayOf((n ushr 24).toByte(), (n ushr 16).toByte(), (n ushr 8).toByte(), n.toByte())
 
         /**
          * An inbox of one REQ per [Wanted]: each names exactly [ASK_KEYS] keys, the
@@ -99,11 +128,19 @@ class IdInbox private constructor(
             pages: Int = 1,
             everyRelay: Boolean = false,
             mostOpen: Int = Int.MAX_VALUE,
+            /**
+             * The filler keys worked out ([stablePad]) rather than made fresh: from `padSalt` (secret bytes, copied: the
+             * Ecash ID's, from its seed), the REQ's own day and its own secrets, so a REQ asked again is the same REQ, fillers
+             * and all, and nobody without the seed can work them out (iOS 1f3a3cd2, c2944757, red team EID-P3). Without a salt,
+             * a REQ with no real key gets fresh fillers: from nothing secret they would be the same for everyone.
+             */
+            stablePads: Boolean = false,
+            padSalt: ByteArray? = null,
             onPayment: (String) -> Unit,
             connect: RelayConnect,
             main: (Runnable) -> Unit,
             after: (Long, () -> Unit) -> Unit,
-        ): IdInbox? = build(wanted, true, label, pages, !everyRelay, mostOpen, onPayment, connect, main, after)
+        ): IdInbox? = build(wanted, true, label, pages, !everyRelay, mostOpen, stablePads, padSalt, onPayment, connect, main, after)
 
         /** The recovery key's inbox: one key, at every relay, from `since`. Null for a secret that is not a key. */
         fun single(
@@ -115,10 +152,11 @@ class IdInbox private constructor(
             connect: RelayConnect,
             main: (Runnable) -> Unit,
             after: (Long, () -> Unit) -> Unit,
-        ): IdInbox? = build(listOf(Wanted(listOf(secret), since)), false, label, pages, false, Int.MAX_VALUE, onPayment, connect, main, after)
+        ): IdInbox? = build(listOf(Wanted(listOf(secret), since)), false, label, pages, false, Int.MAX_VALUE, false, null, onPayment, connect, main, after)
 
         private fun build(
             wanted: List<Wanted>, pad: Boolean, label: String, pages: Int, oneRelay: Boolean, mostOpen: Int,
+            stablePads: Boolean, padSalt: ByteArray?,
             onPayment: (String) -> Unit, connect: RelayConnect, main: (Runnable) -> Unit, after: (Long, () -> Unit) -> Unit,
         ): IdInbox? {
             if (wanted.isEmpty() || wanted.none { it.secrets.isNotEmpty() } || wanted.any { it.secrets.size > ASK_KEYS } ||
@@ -130,11 +168,14 @@ class IdInbox private constructor(
             val byKey = HashMap<String, Int>()
             val later = HashMap<Int, Wanted>()
             val made = ArrayList<Ask>()
+            // (a copy of its own, not a second name for the caller's bytes: each side's wipe reaches its own)
+            val salt = padSalt?.copyOf() ?: ByteArray(0)
             for ((at, one) in wanted.withIndex()) {
                 if (at < now) {
-                    val b = reqKeys(one, pad)
+                    val b = reqKeys(one, pad, stablePads, salt, at)
                     if (b == null) {
                         held.values.forEach { Bytes.wipe(it) }
+                        Bytes.wipe(salt)
                         return null
                     }
                     held.putAll(b.held)
@@ -145,42 +186,67 @@ class IdInbox private constructor(
                     made.add(Ask(newSubscription(), emptyList(), one.since, one.until))
                 }
             }
-            return IdInbox(made, held, byKey, later, pad, label, maxOf(1, pages), oneRelay, maxOf(1, mostOpen), onPayment, connect, main, after)
+            return IdInbox(made, held, byKey, later, pad, stablePads, salt, label, maxOf(1, pages), oneRelay, maxOf(1, mostOpen), onPayment,
+                connect, main, after)
         }
 
         /** One REQ's keys, with copies of its secrets by key and whose each is. */
         private class Built(val keys: List<ByteArray>, val held: HashMap<String, ByteArray>, val byKey: HashMap<String, Int>)
 
         /**
-         * One REQ's keys from its secrets: the real ones' public halves, in order, then (with `pad`) fresh filler to
-         * [ASK_KEYS], shuffled; with copies of the secrets by key, and whose each is. Null for a secret that is not a key.
+         * One REQ's keys from its secrets: the real ones' public halves, in order, then (with `pad`) filler to [ASK_KEYS]
+         * ([stablePad] where `stablePads`, or fresh), sorted or shuffled; with copies of the secrets by key, and whose each
+         * is. Null for a secret that is not a key. `salt` and `at` (the REQ's place) go into stable fillers' material, `salt`
+         * first and then the REQ's own day: a REQ with no real key gets stable fillers only with a salt to make them from
+         * (iOS NostrInbox.swift `build`, red team EID-P3), and fresh ones without.
          */
-        private fun reqKeys(one: Wanted, pad: Boolean): Built? {
+        private fun reqKeys(one: Wanted, pad: Boolean, stablePads: Boolean = false, salt: ByteArray = ByteArray(0), at: Int = 0): Built? {
             val keys = ArrayList<ByteArray>()
             val held = HashMap<String, ByteArray>()
             val byKey = HashMap<String, Int>()
+            val stable = stablePads && !(one.secrets.isEmpty() && salt.isEmpty())
+            var material = ByteArray(0)
             try {
-                for ((at, secret) in one.secrets.withIndex()) {
+                for ((i, secret) in one.secrets.withIndex()) {
                     if (secret.size != 32) throw NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_KEY)
                     val p = NostrCrypto.publicKey(secret)
                     held[Bytes.hex(p)] = secret.copyOf()
-                    one.whose.getOrNull(at)?.let { byKey[Bytes.hex(p)] = it }
+                    one.whose.getOrNull(i)?.let { byKey[Bytes.hex(p)] = it }
                     keys.add(p)
                 }
                 if (pad) {
+                    if (stable) {
+                        /* The salt, then the REQ's own day (never the day it is asked on: a REQ for an earlier day asked again
+                         * the next day took other fillers, and the two laid side by side showed a relay which keys were real,
+                         * iOS c2944757), then its secrets in their keys' order, then its place where it has no real key. */
+                        val m = java.io.ByteArrayOutputStream()
+                        m.write(salt)
+                        if (salt.isNotEmpty()) m.write(u32(if (one.since >= 0) one.since / 86_400 else 0))
+                        for (i in keys.indices.sortedBy { Bytes.hex(keys[it]) }) m.write(one.secrets[i])
+                        if (one.secrets.isEmpty()) m.write(u32(at.toLong()))
+                        material = m.toByteArray()
+                    }
+                    var n = 0
                     while (keys.size < ASK_KEYS) {
-                        val filler = NostrCrypto.newKey()
+                        val filler = if (stable) stablePad(material, n) else NostrCrypto.newKey()
+                        n++
+                        if (filler == null) {
+                            if (n < ASK_KEYS * 4) continue
+                            throw NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_KEY)
+                        }
                         try {
                             keys.add(NostrCrypto.publicKey(filler))
                         } finally {
                             Bytes.wipe(filler)
                         }
                     }
-                    keys.shuffle(java.security.SecureRandom())
+                    if (stable) keys.sortBy { Bytes.hex(it) } else keys.shuffle(java.security.SecureRandom())
                 }
             } catch (e: NostrCrypto.Failure) {
                 held.values.forEach { Bytes.wipe(it) }
                 return null
+            } finally {
+                Bytes.wipe(material)
             }
             return Built(keys, held, byKey)
         }
@@ -252,8 +318,23 @@ class IdInbox private constructor(
     /** The REQs a relay cut short (a full last page with more before it, [pageEnded]), by the relay's place and the REQ's. */
     private val cutBy = HashMap<Int, HashMap<Int, Long>>()
 
+    /**
+     * The REQs a relay's lines were dropped from ([EventCap]), by the relay's place: their own set, never merged with
+     * [cutBy]'s seconds, so they stay cut whatever a later cut says. Asked again from their `since` (iOS a6b6405a).
+     */
+    private val droppedBy = HashMap<Int, HashSet<Int>>()
+
+    /** For each REQ, by its place in [asks]: how many relays have ended it with nothing cut (`onAskEnded` once [relaysWanted]). */
+    private val endedWhole = HashMap<Int, Int>()
+
     /** The relays that answered every REQ to its end, by place: only their cuts count. */
     private val endedPlaces = HashSet<Int>()
+
+    /** The per-second EVENT cap, each relay's own. Internal for a test. */
+    internal val eventCap = EventCap(label)
+
+    /** How many EVENTs each relay sent that were handled (read, and counted for their page). Internal for a test. */
+    internal val eventsBy = HashMap<Int, Int>()
 
     /**
      * The REQs cut short by a relay that is counted, each with the oldest second its last full page reached (the newest
@@ -263,6 +344,8 @@ class IdInbox private constructor(
         get() {
             val all = HashMap<Int, Long>()
             for (place in endedPlaces) for ((ask, oldest) in cutBy[place] ?: emptyMap<Int, Long>()) all[ask] = maxOf(all[ask] ?: Long.MIN_VALUE, oldest)
+            // a drop wins over any later cut: the REQ is asked again from its start
+            for (place in endedPlaces) for (ask in droppedBy[place] ?: emptySet<Int>()) all[ask] = asks[ask].since
             return all
         }
 
@@ -281,6 +364,9 @@ class IdInbox private constructor(
     private var order: List<String> = emptyList()
     private var tried = 0
     private var answer: ((Boolean) -> Unit)? = null
+
+    /** `open`'s answer while no relay of every one asked has listened yet (not `oneRelay`); answered no by a [close]. */
+    private var manyAnswer: ((Boolean) -> Unit)? = null
     private val finished = HashMap<Int, HashSet<Int>>()
     private val sentAsks = HashMap<Int, Int>()
     private var opened = 0
@@ -297,8 +383,8 @@ class IdInbox private constructor(
 
     /**
      * Ask the relays; `done(true)` once listening (for a one-relay inbox: once its
-     * relay has ended every REQ), `done(false)` when none will. A closed inbox's
-     * open is never answered after it closed. Main thread.
+     * relay has ended every REQ), `done(false)` when none will. An open still
+     * waiting when the inbox closes is answered no, once, on the next turn. Main thread.
      */
     fun open(done: (Boolean) -> Unit) {
         if (closed) return done(false)
@@ -311,18 +397,19 @@ class IdInbox private constructor(
             tryNextRelay()
             return
         }
-        var answered = false
         var left = urls.size
+        manyAnswer = done
         val report: (Boolean) -> Unit = { ok ->
-            if (!closed) {
-                if (ok && !answered) {
-                    answered = true
-                    done(true)
-                } else if (!ok) {
+            val waiting = manyAnswer
+            if (!closed && waiting != null) {
+                if (ok) {
+                    manyAnswer = null
+                    waiting(true)
+                } else {
                     left--
-                    if (left == 0 && !answered) {
-                        answered = true
-                        done(false)
+                    if (left == 0) {
+                        manyAnswer = null
+                        waiting(false)
                     }
                 }
             }
@@ -430,7 +517,7 @@ class IdInbox private constructor(
     private fun built(index: Int): Ask {
         val one = unbuilt.remove(index) ?: return asks[index]
         try {
-            val b = reqKeys(one, pad)
+            val b = reqKeys(one, pad, stablePads, padSalt, index)
             if (b == null) {
                 // its keys were not asked: its end is no end for the IDs it was to carry (`onAskEnded` is not called)
                 unasked.add(index)
@@ -495,12 +582,26 @@ class IdInbox private constructor(
         p.count = 0
         p.oldest = Long.MAX_VALUE
         p.newest = Long.MIN_VALUE
-        // (a full page, older wraps before it, and no page left to ask: the answer is cut short, and the look says so)
-        if (full && p.asked >= pages && oldest != Long.MAX_VALUE && oldest > since) cutBy.getOrPut(relay) { HashMap() }[index] = oldest
-        if (!full || p.asked >= pages || oldest == Long.MAX_VALUE || oldest <= since) return false
+        if (!full) return false
+        /* A full page that is not read to its end is a cut answer, and the look says so (`cutBy`): with no page left to ask,
+         * and also where the relay's ceiling was filled by wraps too large to read ([took] counts them, but they say no
+         * second), by a page whose wraps all sat in one second (stepped past below: what else sat in it is not read), or by one
+         * that reached `since` itself. Each was taken for the whole answer, and the Ecash ID's listen marked every ID of that
+         * REQ heard (iOS 1f3a3cd2, red team M9.1, EID-S4). Where several cut one REQ, the newest second counts. */
+        val cut = { at: Long -> cutBy.getOrPut(relay) { HashMap() }.merge(index, at) { a, b -> maxOf(a, b) } }
+        if (oldest == Long.MAX_VALUE || oldest <= since) {
+            cut(if (oldest == Long.MAX_VALUE) since else oldest)
+            return false
+        }
+        val sameSecond = newest == oldest || p.until?.let { oldest >= it } == true
+        if (sameSecond) cut(oldest)
+        if (p.asked >= pages) {
+            cut(oldest)
+            return false
+        }
         /* a page whose wraps all sat in one second, the first page's too, is asked past that second: asked again `until` it,
          * the same page would come back, as a relay can be asked no finer than a second (iOS b18/delivery 85017621) */
-        val until = if (p.until?.let { oldest >= it } == true || newest == oldest) oldest - 1 else oldest
+        val until = if (sameSecond) oldest - 1 else oldest
         if (until <= since) return false
         p.until = until
         p.asked++
@@ -540,7 +641,28 @@ class IdInbox private constructor(
      * -1 where no page is followed. Main thread.
      */
     fun took(text: String, relay: Int = -1) {
-        if (closed || text.length > NostrInbox.LARGEST_PAYMENT || text.toByteArray(Charsets.UTF_8).size > NostrInbox.LARGEST_PAYMENT) return
+        if (closed) return
+        if (EventCap.isEventLine(text) && !eventCap.within(relay)) {
+            // over the second's allowance: dropped, and its REQ at this relay (every REQ, where that cannot be told) not read whole
+            if (relay >= 0) {
+                val named = EventCap.eventSubscription(text)?.let { sub -> asks.indexOfFirst { it.subscription == sub }.takeIf { it >= 0 } }
+                droppedBy.getOrPut(relay) { HashSet() }.addAll(named?.let { listOf(it) } ?: asks.indices)
+            }
+            return
+        }
+        if (text.length > NostrInbox.LARGEST_PAYMENT || text.toByteArray(Charsets.UTF_8).size > NostrInbox.LARGEST_PAYMENT) {
+            /* Too large to read, but the relay's limit counted it: so does its page. One such wrap and the limit less one of
+             * small ones read as a page not full, and the answer as whole (iOS 1f3a3cd2, red team EID-S4). */
+            if (relay >= 0 && pages > 1) {
+                val sub = EventCap.eventSubscription(text)
+                val index = asks.indexOfFirst { it.subscription == sub }
+                if (sub != null && index >= 0) {
+                    paging.getOrPut(relay to index) { Paging() }.count++
+                    eventsBy[relay] = (eventsBy[relay] ?: 0) + 1
+                }
+            }
+            return
+        }
         val parts = try {
             Json.parse(text) as? List<*>
         } catch (e: Json.Malformed) {
@@ -567,7 +689,13 @@ class IdInbox private constructor(
                 if (oneRelay && answer != null) armDeadline(relay)
                 if (more) return
                 if (!finished.getOrPut(relay) { HashSet() }.add(index)) return
-                if (oneRelay && index !in unasked) onAskEnded?.invoke(index)
+                /* A REQ is heard once [relaysWanted] relays have each ended it whole: never where this relay cut it short (its
+                 * day is asked again), and not at the first relay where more are wanted (iOS 1f3a3cd2, red team M9.1, EID-S3, EID-S4). */
+                if (oneRelay && index !in unasked && cutBy[relay]?.containsKey(index) != true && droppedBy[relay]?.contains(index) != true) {
+                    val n = (endedWhole[index] ?: 0) + 1
+                    endedWhole[index] = n
+                    if (n == relaysWanted) onAskEnded?.invoke(index)
+                }
                 sendNextAsk(index, relay)
                 if (finished[relay]?.size != asks.size) return
                 if (oneRelay) {
@@ -618,6 +746,7 @@ class IdInbox private constructor(
             p.oldest = minOf(p.oldest, wrap.createdAt)
             p.newest = maxOf(p.newest, wrap.createdAt)
         }
+        if (relay >= 0) eventsBy[relay] = (eventsBy[relay] ?: 0) + 1
         /* Every relay sends the same wrap: one that has opened is not opened again. An id
          * is remembered only once its wrap has opened and checked out, so a relay sending
          * a wrap that only claims the id cannot make the genuine one drop as a copy. */
@@ -644,7 +773,12 @@ class IdInbox private constructor(
         closed = true
         sockets.values.forEach { it.close() }
         sockets.clear()
+        /* an open still waiting is answered no, once, and on the next turn, when its caller has let go of this inbox (iOS
+         * NostrInbox close, 9274f963, red team 2026-11-23) */
+        val waiting = answer ?: manyAnswer
         answer = null
+        manyAnswer = null
+        if (waiting != null) main(Runnable { waiting(false) })
         onEnded = null
         onAskEnded = null
         onPaymentFrom = null
@@ -656,6 +790,7 @@ class IdInbox private constructor(
         secrets.clear()
         for (one in unbuilt.values) one.secrets.forEach { Bytes.wipe(it) }
         unbuilt.clear()
+        Bytes.wipe(padSalt)
         Log.line("[foxy] $label closed")
     }
 }

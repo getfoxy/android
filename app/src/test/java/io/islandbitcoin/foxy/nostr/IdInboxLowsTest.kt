@@ -1,0 +1,316 @@
+package io.islandbitcoin.foxy.nostr
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The Ecash ID's inbox against the red team's lows of 2026-11-22 and the B3 audit, as iOS build 3 answers them
+ * (FoxyTests/LowsaNostrTests.swift at b377babd, case for case where Android has the piece; the till's are not, the till
+ * being LATER on Android): a relay's page ceiling that hid a cut answer (M9.1, EID-S4), one relay taken for all (EID-S3),
+ * fillers made fresh on every listen (EID-P3), and a flood of wraps (the per-second cap). The relays are [FakeRelays].
+ */
+@Suppress("UNCHECKED_CAST")
+class IdInboxLowsTest {
+    private val relays = FakeRelays()
+
+    /** A wrap that parses and opens for nobody, made at `at`. */
+    private fun fake(n: Int, at: Long): String =
+        "{\"id\":\"${"%064x".format(n)}\",\"pubkey\":\"${"a".repeat(64)}\",\"created_at\":$at," +
+            "\"kind\":1059,\"tags\":[],\"content\":\"x\",\"sig\":\"${"b".repeat(128)}\"}"
+
+    /** `count` wraps for REQ `sub` at `relay`, one a second back from `top` (all in `top` where `oneSecond`), then its EOSE. */
+    private fun page(inbox: IdInbox, sub: String, relay: Int, top: Long, count: Int, oneSecond: Boolean = false, salt: Int = 0) {
+        for (k in 0 until count) inbox.took("[\"EVENT\",\"$sub\",${fake(salt * 100_000 + k + 1, if (oneSecond) top else top - k)}]", relay)
+        inbox.took("[\"EOSE\",\"$sub\"]", relay)
+    }
+
+    /** An Ecash ID's inbox of two REQs at one relay, read back `pages` pages, opened on stand-ins. */
+    private fun idInbox(pages: Int, since: Long, wanted: Int = 1, heard: (Int) -> Unit, answer: (Boolean) -> Unit): IdInbox {
+        val asks = (0 until 2).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), since) }
+        val inbox = IdInbox.make(asks, "test id inbox", pages, onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.relaysWanted = wanted
+        inbox.onAskEnded = heard
+        inbox.open(answer)
+        relays.sockets.last().listener.opened()
+        return inbox
+    }
+
+    // MARK: M9.1, EID-S4: a cut REQ is not heard
+
+    /** A REQ whose last page was full, with older wraps before it, was cut short by the relay's ceiling: its IDs are not heard. */
+    @Test
+    fun aReqCutAtTheCeilingIsNotHeard() {
+        val since = 1_700_000_000L
+        val heard = mutableListOf<Int>()
+        var answer: Boolean? = null
+        val inbox = idInbox(2, since, heard = { heard.add(it) }, answer = { answer = it })
+        page(inbox, inbox.asks[0].subscription, 0, since + 9000, 500)
+        page(inbox, inbox.asks[0].subscription, 0, since + 8000, 500, salt = 1)
+        page(inbox, inbox.asks[1].subscription, 0, since + 9000, 3, salt = 2)
+        assertEquals("a REQ the relay's ceiling cut short was heard", listOf(1), heard)
+        assertEquals("the relay ended every REQ: the inbox listens", true, answer)
+        assertTrue(inbox.cutShort)
+        assertEquals(listOf(0), inbox.cutAsks)
+        inbox.close()
+    }
+
+    /** A full page whose wraps all sit in one second is read past that second, and what else sat in it is not: cut. */
+    @Test
+    fun aFullPageInOneSecondIsACut() {
+        val since = 1_700_000_000L
+        val heard = mutableListOf<Int>()
+        val inbox = idInbox(4, since, heard = { heard.add(it) }, answer = {})
+        page(inbox, inbox.asks[0].subscription, 0, since + 5000, 500, oneSecond = true)
+        assertTrue("still read past that second", relays.sockets[0].sent.last().contains("\"until\":${since + 4999},"))
+        page(inbox, inbox.asks[0].subscription, 0, since + 4000, 7, salt = 1)
+        page(inbox, inbox.asks[1].subscription, 0, since + 4000, 0)
+        assertEquals("a REQ with a second it could not read was heard", listOf(1), heard)
+        assertEquals("the look is told the second to ask again until", since + 5000, inbox.cutOldest[0])
+        inbox.close()
+    }
+
+    /** A full page that reaches the REQ's `since` itself is a cut too: more may sit in that second. */
+    @Test
+    fun aFullPageAtSinceIsACut() {
+        val since = 1_700_000_000L
+        val heard = mutableListOf<Int>()
+        val inbox = idInbox(4, since, heard = { heard.add(it) }, answer = {})
+        page(inbox, inbox.asks[0].subscription, 0, since + 499, 500)
+        page(inbox, inbox.asks[1].subscription, 0, since + 10, 0)
+        assertEquals(listOf(1), heard)
+        assertEquals(listOf(0), inbox.cutAsks)
+        inbox.close()
+    }
+
+    /** One wrap too large to read and the ceiling less one of small ones: the page is still full, and the next is asked. */
+    @Test
+    fun aWrapTooLargeToReadStillFillsItsPage() {
+        val since = 1_700_000_000L
+        val inbox = IdInbox.single(NostrCrypto.newKey(), since, "test", pages = 3, onPayment = {}, connect = relays.connect,
+            main = relays.main, after = relays.after)!!
+        inbox.open {}
+        relays.sockets.forEach { it.listener.opened() }
+        val sub = inbox.asks[0].subscription
+        val huge = "[\"EVENT\",\"$sub\",{\"content\":\"" + "x".repeat(NostrInbox.LARGEST_PAYMENT) + "\"}]"
+        inbox.took(huge, 2)
+        // one too large for somebody else's REQ counts for nobody's
+        inbox.took("[\"EVENT\",\"0123456789abcdef\",{\"content\":\"" + "x".repeat(NostrInbox.LARGEST_PAYMENT) + "\"}]", 2)
+        page(inbox, sub, 2, since + 5000, 499)
+        val asked = relays.sockets[2].sent.drop(1)
+        assertEquals("a page of the relay's limit, one too large to read, asked for no next page", 1, asked.size)
+        assertTrue(asked.first(), asked.first().contains("\"until\":${since + 4502},"))
+        assertEquals(sub, EventCap.eventSubscription(huge))
+        assertNull(EventCap.eventSubscription("[\"EOSE\",\"$sub\"]"))
+        inbox.close()
+    }
+
+    /** A page every wrap of which was too large to read says no second to read back from: it is a cut, at `since`. */
+    @Test
+    fun aPageOfWrapsTooLargeToReadIsACut() {
+        val since = 1_700_000_000L
+        val heard = mutableListOf<Int>()
+        val inbox = idInbox(2, since, heard = { heard.add(it) }, answer = {})
+        val sub = inbox.asks[0].subscription
+        val huge = "[\"EVENT\",\"$sub\",{\"content\":\"" + "x".repeat(NostrInbox.LARGEST_PAYMENT) + "\"}]"
+        repeat(500) { inbox.took(huge, 0) }
+        inbox.took("[\"EOSE\",\"$sub\"]", 0)
+        page(inbox, inbox.asks[1].subscription, 0, since + 10, 0)
+        assertEquals(listOf(1), heard)
+        assertEquals(since, inbox.cutOldest[0])
+        inbox.close()
+    }
+
+    // MARK: B3 audit: a flood of wraps
+
+    /** A relay streaming wraps faster than the cap gets the excess dropped, and the next second a fresh allowance. */
+    @Test
+    fun aFloodOfWrapsIsHandledOnlyToTheCapEachSecond() {
+        val since = 1_700_000_000L
+        val inbox = idInbox(1, since, heard = {}, answer = {})
+        inbox.eventCap.most = 50
+        var clock = 1_800_000_000.2
+        inbox.eventCap.secondsNow = { clock }
+        val sub = inbox.asks[0].subscription
+        for (k in 0 until 200) inbox.took("[\"EVENT\",\"$sub\",${fake(k + 1, since + 10)}]", 0)
+        assertEquals("only the cap was handled in the second", 50, inbox.eventsBy[0])
+        // whitespace before the first element does not get past the cap
+        for (k in 0 until 20) inbox.took("[ \n\"EVENT\", \"$sub\",${fake(500 + k, since + 10)}]", 0)
+        assertEquals(50, inbox.eventsBy[0])
+        clock += 1
+        for (k in 0 until 30) inbox.took("[\"EVENT\",\"$sub\",${fake(1_000 + k, since + 10)}]", 0)
+        assertEquals("the next second starts afresh", 80, inbox.eventsBy[0])
+        inbox.took("[\"EOSE\",\"$sub\"]", 0) // other lines are never dropped
+        assertTrue(EventCap.isEventLine(" \t[ \r\n\"EVENT\",\"x\"]"))
+        assertFalse(EventCap.isEventLine("[\"EOSE\",\"x\"]"))
+        assertFalse(EventCap.isEventLine("x[\"EVENT\"]"))
+        inbox.close()
+    }
+
+    /**
+     * The allowance is each relay's own, and a REQ a relay's lines were dropped from is never heard: with two relays wanted
+     * and one flooding, the honest relay's wraps are all read and the cut REQ is asked again (cut from `since`).
+     */
+    @Test
+    fun aDroppedLineCutsItsReqAndTheHonestRelayIsStillRead() {
+        val since = 1_700_000_000L
+        val heard = mutableListOf<Int>()
+        val inbox = idInbox(2, since, wanted = 2, heard = { heard.add(it) }, answer = {})
+        inbox.eventCap.most = 20
+        inbox.eventCap.secondsNow = { 1_800_000_000.5 }
+        val sub0 = inbox.asks[0].subscription
+        val sub1 = inbox.asks[1].subscription
+        for (k in 0 until 60) inbox.took("[\"EVENT\",\"$sub0\",${fake(k + 1, since + 100 - k)}]", 0)
+        for (k in 0 until 15) inbox.took("[\"EVENT\",\"$sub0\",${fake(10_000 + k, since + 100 - k)}]", 1)
+        assertEquals(20, inbox.eventsBy[0])
+        assertEquals("the honest relay is not starved by the flooding one", 15, inbox.eventsBy[1])
+        for (relay in 0..1) for (sub in listOf(sub0, sub1)) inbox.took("[\"EOSE\",\"$sub\"]", relay)
+        assertFalse("a REQ a relay's lines were dropped from is not heard", 0 in heard)
+        assertEquals("it is asked again from its start", since, inbox.cutOldest[0])
+        inbox.close()
+    }
+
+    /** An every-relay inbox's dropped REQ is told (`cutAsks`) for the ANY WALLET asks, and a drop's mark is its own set. */
+    @Test
+    fun anEveryRelayInboxTellsADroppedReqAndKeepsItsOwnMark() {
+        val since = 1_700_000_000L
+        val asks = (0 until 2).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), since) }
+        val inbox = IdInbox.make(asks, "test any inbox", pages = 2, everyRelay = true, onPayment = {}, connect = relays.connect,
+            main = relays.main, after = relays.after)!!
+        val ended = mutableListOf<List<Int>>()
+        inbox.onEnded = { ended.add(inbox.cutAsks) }
+        inbox.open {}
+        relays.sockets.forEach { it.listener.opened() }
+        inbox.eventCap.most = 20
+        inbox.eventCap.secondsNow = { 1_800_000_000.5 }
+        val sub0 = inbox.asks[0].subscription
+        val sub1 = inbox.asks[1].subscription
+        for (k in 0 until 30) inbox.took("[\"EVENT\",\"$sub0\",${fake(k + 1, since + 100 - k)}]", 0)
+        for (relay in NostrInbox.RELAYS.indices) for (sub in listOf(sub0, sub1)) inbox.took("[\"EOSE\",\"$sub\"]", relay)
+        assertEquals("the REQ a relay's lines were dropped from is told as cut", listOf(0), inbox.cutAsks)
+        assertEquals("a drop asks the REQ again from its start", since, inbox.cutOldest[0])
+        assertEquals(listOf(listOf(0)), ended)
+        inbox.close()
+    }
+
+    // MARK: EID-S3: two relays, each to the end
+
+    /** With two relays wanted, a REQ is heard once both have ended it whole: the first relay's ends are not enough. */
+    @Test
+    fun withTwoRelaysWantedAReqIsHeardOnlyAtTheSecond() {
+        val since = 1_700_000_000L
+        val heard = mutableListOf<Int>()
+        var answer: Boolean? = null
+        val inbox = idInbox(2, since, wanted = 2, heard = { heard.add(it) }, answer = { answer = it })
+        for (ask in inbox.asks) inbox.took("[\"EOSE\",\"${ask.subscription}\"]", 0)
+        assertEquals("heard at one relay of the two wanted", emptyList<Int>(), heard)
+        assertNull(answer)
+        assertEquals("the second relay is asked", 2, relays.sockets.size)
+        for (ask in inbox.asks) inbox.took("[\"EOSE\",\"${ask.subscription}\"]", 1)
+        assertEquals(listOf(0, 1), heard.sorted())
+        assertEquals(true, answer)
+        assertEquals(2, inbox.relaysEnded)
+        inbox.close()
+    }
+
+    // MARK: EID-P3: the same fillers all day, from a secret
+
+    private fun keys(wanted: List<IdInbox.Wanted>, salt: ByteArray?, stable: Boolean = true, everyRelay: Boolean = false): List<List<String>> {
+        val inbox = IdInbox.make(wanted, "test", stablePads = stable, padSalt = salt, everyRelay = everyRelay, onPayment = {},
+            connect = relays.connect, main = relays.main, after = relays.after)!!
+        val out = inbox.asks.map { a -> a.pubkeys.map { NostrEvent.hex(it) } }
+        inbox.close()
+        return out
+    }
+
+    /**
+     * With a salt, a listen asked twice is the same REQs, fillers and all, a REQ with no real key among them; with another
+     * salt (another seed) they are others; and two REQs with no real key are not one another.
+     */
+    @Test
+    fun saltedStableFillersAreTheSameEachListenAndNobodyElses() {
+        val real = List(3) { NostrCrypto.newKey() }
+        val wanted = listOf(IdInbox.Wanted(real, 100), IdInbox.Wanted(emptyList(), 200), IdInbox.Wanted(emptyList(), 300))
+        val salt = ByteArray(32) { 7 }
+        val one = keys(wanted, salt)
+        val two = keys(wanted, salt)
+        assertEquals("the same listen asked again was another REQ: laid side by side, only the real keys are in both", one, two)
+        assertTrue(one.all { it.size == IdInbox.ASK_KEYS })
+        assertNotEquals("two REQs with no real key were the same REQ", one[1], one[2])
+        val other = keys(wanted, ByteArray(32) { 8 })
+        assertTrue("another salt, the same fillers", other[1].toSet().intersect(one[1].toSet()).isEmpty())
+        assertEquals("only the real keys in both", 3, other[0].toSet().intersect(one[0].toSet()).size)
+        // without a salt, a REQ with no real key is made fresh: from nothing secret, its fillers would be everybody's
+        val bare1 = keys(wanted, null)
+        val bare2 = keys(wanted, null)
+        assertEquals("REQs with real keys and no salt are worked out from their secrets", bare1[0], bare2[0])
+        assertTrue("fillers worked out from nothing secret", bare1[1].toSet().intersect(bare2[1].toSet()).isEmpty())
+        // and without stable fillers, as before: fresh and shuffled
+        assertNotEquals(keys(wanted, salt, stable = false)[0].toSet(), keys(wanted, salt, stable = false)[0].toSet())
+    }
+
+    /** A salted REQ's fillers are worked out with its own day (its `since`), not the day it is asked on. */
+    @Test
+    fun aSaltedReqsFillersFollowItsOwnDay() {
+        val real = List(3) { NostrCrypto.newKey() }
+        val salt = ByteArray(32) { 7 }
+        val dayD = 20_000L * 86_400
+        fun at(wanted: List<IdInbox.Wanted>, index: Int) = keys(wanted, salt)[index].toSet()
+        val other = List(2) { NostrCrypto.newKey() }
+        // day D's REQ asked on day D, and again on day D + 1 beside that day's own REQ: the same keys
+        val onD = at(listOf(IdInbox.Wanted(real, dayD)), 0)
+        val onNext = at(listOf(IdInbox.Wanted(other, dayD + 86_400), IdInbox.Wanted(real, dayD)), 1)
+        assertEquals("the same REQ asked the next day took other fillers", onD, onNext)
+        // another second of the same day: the same; another day: other fillers
+        assertEquals(onD, at(listOf(IdInbox.Wanted(real, dayD + 3_600)), 0))
+        val nextDay = at(listOf(IdInbox.Wanted(real, dayD + 86_400)), 0)
+        assertEquals("only the real keys in both", 3, nextDay.intersect(onD).size)
+    }
+
+    /** With no salt, stable fillers are worked out from the REQ's own secrets in their keys' order, as iOS's till's are. */
+    @Test
+    fun stableFillersWithNoSaltAreTheReqsOwn() {
+        val real = List(2) { NostrCrypto.newKey() }
+        val got = keys(listOf(IdInbox.Wanted(real, 1)), null, everyRelay = true)[0].toSet()
+        val pubs = real.map { NostrCrypto.publicKey(it) }
+        val material = java.io.ByteArrayOutputStream()
+        for (i in pubs.indices.sortedBy { NostrEvent.hex(pubs[it]) }) material.write(real[i])
+        val expected = pubs.toMutableList()
+        var n = 0
+        while (expected.size < IdInbox.ASK_KEYS) {
+            IdInbox.stablePad(material.toByteArray(), n)?.let { expected.add(NostrCrypto.publicKey(it)) }
+            n++
+        }
+        assertEquals(expected.map { NostrEvent.hex(it) }.toSet(), got)
+    }
+
+    // MARK: iOS 9274f963: a close answers an open still waiting
+
+    @Test
+    fun aCloseAnswersAnOpenStillWaitingNoOnce() {
+        val since = 1_700_000_000L
+        val answers = mutableListOf<Boolean>()
+        val one = idInbox(2, since, heard = {}, answer = { answers.add(it) })
+        one.close()
+        one.took("[\"EOSE\",\"${one.asks[0].subscription}\"]", 0)
+        assertEquals("closed first: answered no, once", listOf(false), answers)
+        // an every-relay inbox's open too
+        val any = IdInbox.make(listOf(IdInbox.Wanted(listOf(NostrCrypto.newKey()), since)), "test any", everyRelay = true, onPayment = {},
+            connect = relays.connect, main = relays.main, after = relays.after)!!
+        val anyAnswers = mutableListOf<Boolean>()
+        any.open { anyAnswers.add(it) }
+        any.close()
+        assertEquals(listOf(false), anyAnswers)
+        // one already answered hears nothing more
+        val done = mutableListOf<Boolean>()
+        val opened = IdInbox.make(listOf(IdInbox.Wanted(listOf(NostrCrypto.newKey()), since)), "test any", everyRelay = true, onPayment = {},
+            connect = relays.connect, main = relays.main, after = relays.after)!!
+        opened.open { done.add(it) }
+        relays.sockets.last().listener.opened()
+        opened.close()
+        assertEquals(listOf(true), done)
+    }
+}

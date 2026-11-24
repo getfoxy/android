@@ -100,9 +100,11 @@ class IdInboxTest {
         assertNull("ten of eleven ended: not yet listening", answer)
         early.close()
         eose(early, early.asks.size - 1, 0)
-        assertNull("closed first: never answered (the bridge answers 0)", answer)
+        // (a close while the open waits answers it no, once: iOS 9274f963, NostrInbox close)
+        assertEquals("closed first: answered no, never listening (the bridge answers 0)", false, answer)
         // the relay refuses one REQ half-way: the next relay is asked all eleven, and its ends answer
         relays.sockets.clear()
+        answer = null
         val cut = dayInbox(q, day, day)
         cut.open { answer = it }
         relays.sockets[0].listener.opened()
