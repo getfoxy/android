@@ -185,7 +185,7 @@ class StoreStagesTest {
     /** The page's free actions and the rest of the gate's constants, as the vectors have them, for stage two's gate. */
     @Test
     fun theFixtureIsTheOneTheGateWillBeHeldTo() {
-        assertEquals(22, (vectors["free"] as Map<String, Any?>).size)
+        assertEquals(24, (vectors["free"] as Map<String, Any?>).size)
         assertEquals(listOf("storePut", "log"), vectors["neverWait"])
         assertEquals("Foxy could not save to this phone, so nothing was sent.", vectors["refusal"])
         assertEquals(500.0, vectors["deadlineMarginMs"])

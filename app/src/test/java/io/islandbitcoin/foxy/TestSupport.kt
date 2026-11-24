@@ -192,6 +192,10 @@ class FakeHost : PageHost {
     override fun pageSize() = page
     override fun inFront() = front
 
+    /** NAME CARD: how many times the keyboard was raised for the page's field. */
+    var keyboardRaised = 0
+    override fun raiseKeyboard() { keyboardRaised += 1 }
+
     override fun scan(prompt: String, done: (String?, String?) -> Unit) {
         scans.add(prompt)
         done(scanAnswer.first, scanAnswer.second)

@@ -426,16 +426,19 @@ class StoreHostTest {
         launchTo(page, h, 1)
         val link = page.attached.last()!!
         // far apart: never stops
-        repeat(5) {
+        repeat(5) { n ->
             now += StoreLink.QUIET_RESET_MS
             onMain { link.onBroken!!("a commit failed") }
+            // the page is loaded again off the main thread: waited for, one at a time
+            until(what = "load ${n + 2}") { page.loads.size >= n + 2 }
         }
         assertEquals("loaded again each time", 6, page.loads.size)
         assertTrue(page.stops.isEmpty())
         // close together: with the last far one, three loads again, then the stop
-        repeat(2) {
+        repeat(2) { n ->
             now += 1_000
             onMain { link.onBroken!!("a commit failed") }
+            until(what = "load ${n + 7}") { page.loads.size >= n + 7 }
         }
         assertEquals(8, page.loads.size)
         assertTrue(page.stops.isEmpty())

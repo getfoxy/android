@@ -32,6 +32,8 @@ class PlatformBridge(
             "clipboard", "copy", "share", "notify", "biometric", "openSettings", "openCompany",
             // Build 26: a text kept outside Foxy as a file the person puts where they choose (TextExport)
             "exportText",
+            // iOS build 3: NAME CARD's keyboard (NameField: Android raises it for the page's own field)
+            "nameFieldStart", "nameFieldStop",
         )
 
         /**
@@ -75,6 +77,30 @@ class PlatformBridge(
     /** The page went (its process ended, or it is loading again): what [letGo] lets go. Main thread. */
     fun pageGone() {
         letGo()
+        nameAgainOwed = false
+    }
+
+    /** NAME CARD's field was refused because Foxy was not in front: the page is told once it is (`_nameAgain`, iOS 8d8728c7). */
+    private var nameAgainOwed = false
+
+    /** Foxy is in front again (PutAway's return). Main thread. */
+    fun cameBack() {
+        if (!nameAgainOwed) return
+        nameAgainOwed = false
+        host.evaluate(pushNoArgument("_nameAgain"))
+    }
+
+    private fun nameFieldStart(id: String, body: Map<String, Any?>) = host.post {
+        val why = NameField.refusal(body, host.pageSize(), host.inFront(), host.alertShowing())
+        if (why == null) {
+            // the page focuses its own field on this answer; its keyboard comes up once it has
+            host.later(NameField.RAISE_AFTER_MS, Runnable { if (host.inFront() && !host.alertShowing()) host.raiseKeyboard() })
+            nameAgainOwed = false
+            return@post resolve(id, null, NameField.PAGE_FIELD)
+        }
+        Log.line("[foxy] name field refused: $why")
+        nameAgainOwed = why == NameField.NOT_IN_FRONT
+        resolve(id, null, why)
     }
 
     fun handle(action: String, id: String, body: Map<String, Any?>) {
@@ -119,6 +145,11 @@ class PlatformBridge(
                     val refused = host.share(text)
                     if (refused == null) resolve(id, "ok", null) else resolve(id, null, refused)
                 }
+            }
+            "nameFieldStart" -> nameFieldStart(id, body)
+            "nameFieldStop" -> host.post {
+                nameAgainOwed = false
+                resolve(id, "", null)
             }
             "exportText" -> exportText(id, body["text"] as? String ?: "", body["label"] as? String ?: "")
             "notify" -> notify(id, body["kind"])

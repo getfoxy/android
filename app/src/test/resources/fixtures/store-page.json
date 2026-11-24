@@ -71,6 +71,8 @@
     "previewStop": "takes the camera away",
     "pasteStart": "lays the system paste button over the page's",
     "pasteStop": "takes the paste button away",
+    "nameFieldStart": "lays NAME CARD's field of the phone's own over the page's",
+    "nameFieldStop": "takes NAME CARD's field away",
     "awake": "keeps the screen lit",
     "shakeStart": "arms a shake of the phone",
     "shakeStop": "disarms a shake of the phone"

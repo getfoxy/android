@@ -87,6 +87,8 @@ class StoreGate(val mode: Mode) {
             "previewStop" to "takes the camera away",
             "pasteStart" to "lays the system paste button over the page's",
             "pasteStop" to "takes the paste button away",
+            "nameFieldStart" to "lays NAME CARD's field of the phone's own over the page's",
+            "nameFieldStop" to "takes NAME CARD's field away",
             "awake" to "keeps the screen lit",
             "shakeStart" to "arms a shake of the phone",
             "shakeStop" to "disarms a shake of the phone",

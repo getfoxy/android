@@ -388,6 +388,15 @@ class WebHost(
 
     override fun inFront(): Boolean = inFront
 
+    /** NAME CARD (NameField): the keyboard for the field the page focused, which a WebView raises only inside a touch. */
+    override fun raiseKeyboard() {
+        val view = webView ?: return
+        if (destroyed) return
+        view.requestFocus()
+        val keys = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        keys?.showSoftInput(view, 0)
+    }
+
     /**
      * A text kept outside Foxy (TextExport, iOS `presentTextExport`): the system's
      * "save as" screen, where the person picks the folder and may rename the file;

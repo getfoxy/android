@@ -69,6 +69,9 @@ interface PageHost {
      */
     fun inFront(): Boolean = true
 
+    /** The soft keyboard raised for the field the page has focused (NAME CARD, [NameField]). Main thread. */
+    fun raiseKeyboard() {}
+
     /** The share sheet with `text` as plain text: null when it went up, else why not. */
     fun share(text: String): String? = PlatformRules.ALREADY_OPEN
 
@@ -312,7 +315,10 @@ class FoxyBridge(
     }
 
     /** Foxy is back from being put away: an onion address may be made again (`torResumed` → `warmSpare`). Main thread. */
-    fun cameBack() = delivery.cameBack()
+    fun cameBack() {
+        delivery.cameBack()
+        platform.cameBack()
+    }
 
     /** A screenshot was taken (API 34+): `_screenshot`. */
     fun pushScreenshot() = platform.pushScreenshot()
