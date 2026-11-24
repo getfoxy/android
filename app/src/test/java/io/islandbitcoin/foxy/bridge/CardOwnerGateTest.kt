@@ -52,7 +52,7 @@ class CardOwnerGateTest {
      * the rate it says to its owner's grant; `owner`, read after that grant in this tap, which is given first (by default for a
      * card that is not quick). And its record's budget and switch, as a card of 2.3 says them (iOS BridgeTests, Build 27).
      */
-    private fun sawInfo(day: Long, tap: Long, noPin: Long, quick: Boolean = false, length: Int = 51, rate: Long = 97_000, owner: Boolean? = null) {
+    private fun sawInfo(day: Long, tap: Long, noPin: Long, quick: Boolean = false, length: Int = 51, rate: Long = 9_700, owner: Boolean? = null) {
         if (owner ?: !quick) sawGrant()
         val info = ByteArray(length)
         info[0] = 1
@@ -175,41 +175,41 @@ class CardOwnerGateTest {
         gate.sessionBegan()
         sawKey()
         sawInfo(1000, 200, 50)
-        assertFalse("a lift nobody said yes to", gate.allows(limit(0, 0, 50, 97_000)))
+        assertFalse("a lift nobody said yes to", gate.allows(limit(0, 0, 50, 9_700)))
         gate.sessionEnded()
         given(mapOf("label" to "set-limit", "lift" to true))
         gate.sessionBegan()
         sawKey()
         sawInfo(1000, 200, 50)
-        assertFalse("a limit raised is no lift", gate.allows(limit(5000, 200, 50, 97_000)))
-        assertFalse("nor one with another allowance", gate.allows(limit(0, 0, 999, 97_000)))
-        assertTrue("the lift", gate.allows(limit(0, 0, 50, 97_000)))
+        assertFalse("a limit raised is no lift", gate.allows(limit(5000, 200, 50, 9_700)))
+        assertFalse("nor one with another allowance", gate.allows(limit(0, 0, 999, 9_700)))
+        assertTrue("the lift", gate.allows(limit(0, 0, 50, 9_700)))
         assertFalse("a second lift before the first is put back", gate.allows(limit(0, 0)))
-        assertFalse("nor one that takes the allowance with it", gate.allows(limit(0, 0, 0, 97_000)))
-        assertFalse("limits put back that are not the card's", gate.allows(limit(2000, 200, 50, 97_000)))
-        assertTrue("the card's own put back", gate.allows(limit(1000, 200, 50, 97_000)))
-        assertFalse("and nothing after that", gate.allows(limit(9000, 200, 50, 97_000)))
+        assertFalse("nor one that takes the allowance with it", gate.allows(limit(0, 0, 0, 9_700)))
+        assertFalse("limits put back that are not the card's", gate.allows(limit(2000, 200, 50, 9_700)))
+        assertTrue("the card's own put back", gate.allows(limit(1000, 200, 50, 9_700)))
+        assertFalse("and nothing after that", gate.allows(limit(9000, 200, 50, 9_700)))
         // a card of two currencies: lifted for the second, and put back again, in the same tap
-        assertTrue(gate.allows(limit(0, 0, 50, 97_000)))
-        assertTrue(gate.allows(limit(1000, 200, 50, 97_000)))
+        assertTrue(gate.allows(limit(0, 0, 50, 9_700)))
+        assertTrue(gate.allows(limit(1000, 200, 50, 9_700)))
         // the yes lasts the session it was for, past its ninety seconds
         now += 120_000
-        assertTrue("lifted again, the card having come back to the sheet", gate.allows(limit(0, 0, 50, 97_000)))
+        assertTrue("lifted again, the card having come back to the sheet", gate.allows(limit(0, 0, 50, 9_700)))
         // the card leaves lifted; the next tap finds it so and puts it back, with no yes
         gate.sessionEnded()
         assertTrue("the lift's yes went with its session", gate.approvals.isEmpty())
         gate.sessionBegan()
         sawKey()
         sawInfo(0, 0, 50)
-        assertFalse("not to other figures", gate.allows(limit(3000, 200, 50, 97_000)))
-        assertFalse("nor with the limit on one payment left lifted", gate.allows(limit(1000, 0, 50, 97_000)))
-        assertTrue("put back as it was before it was lifted", gate.allows(limit(1000, 200, 50, 97_000)))
+        assertFalse("not to other figures", gate.allows(limit(3000, 200, 50, 9_700)))
+        assertFalse("nor with the limit on one payment left lifted", gate.allows(limit(1000, 0, 50, 9_700)))
+        assertTrue("put back as it was before it was lifted", gate.allows(limit(1000, 200, 50, 9_700)))
         gate.sessionEnded()
         // that put-back never reached the card: the next tap that finds it lifted is let put it back again
         gate.sessionBegan()
         sawKey()
         sawInfo(0, 0, 50)
-        assertTrue("a put-back that did not land is asked again", gate.allows(limit(1000, 200, 50, 97_000)))
+        assertTrue("a put-back that did not land is asked again", gate.allows(limit(1000, 200, 50, 9_700)))
         sawKey()
         sawInfo(1000, 200, 50)
         assertTrue("seen put back", lifts().isEmpty())
@@ -220,8 +220,8 @@ class CardOwnerGateTest {
         sawInfo(0, 0, 50)
         /* (AND-H10, iOS build 3's flashcard-gate.js: the figures this card said to its owner's grant at its first read here are held
          * as the keeper's; a card found lifted with no lift kept is written back to them with nobody asked, and to nothing else) */
-        assertTrue("after that, only the keeper's figures, held at its first owner's read", gate.allows(limit(1000, 200, 50, 97_000)))
-        assertFalse("and nothing else", gate.allows(limit(0, 0, 50, 97_000)))
+        assertTrue("after that, only the keeper's figures, held at its first owner's read", gate.allows(limit(1000, 200, 50, 9_700)))
+        assertFalse("and nothing else", gate.allows(limit(0, 0, 50, 9_700)))
         gate.sessionEnded()
     }
 
@@ -231,19 +231,19 @@ class CardOwnerGateTest {
         gate.sessionBegan()
         sawKey()
         sawInfo(1000, 0, 50, quick = true, length = 55)
-        assertFalse("the limit on one payment written to 0 with nobody asked", gate.allows(limit(1000, 0, 50, 97_000)))
+        assertFalse("the limit on one payment written to 0 with nobody asked", gate.allows(limit(1000, 0, 50, 9_700)))
         gate.sessionEnded()
         given(mapOf("label" to "set-limit", "lift" to true))
         gate.sessionBegan()
         sawKey()
         sawInfo(1000, 0, 50, quick = true, length = 55)
-        assertFalse("a lift from a figure the card has not said", gate.allows(limit(0, 0, 50, 97_000)))
+        assertFalse("a lift from a figure the card has not said", gate.allows(limit(0, 0, 50, 9_700)))
         assertTrue(lifts().isEmpty())
         sawGrant()
         sawInfo(1000, 200, 50, quick = true, length = 55)
-        assertTrue(gate.allows(limit(0, 0, 50, 97_000)))
-        assertFalse("put back without the limit on one payment", gate.allows(limit(1000, 0, 50, 97_000)))
-        assertTrue(gate.allows(limit(1000, 200, 50, 97_000)))
+        assertTrue(gate.allows(limit(0, 0, 50, 9_700)))
+        assertFalse("put back without the limit on one payment", gate.allows(limit(1000, 0, 50, 9_700)))
+        assertTrue(gate.allows(limit(1000, 200, 50, 9_700)))
         // the grant is the tap's: the sheet that looks for the card again starts without it
         gate.again()
         sawInfo(1000, 0, 50, quick = true, length = 55)
@@ -274,7 +274,7 @@ class CardOwnerGateTest {
         assertFalse("C: no lift from them", gate.allows(limit(0, 0)))
         sawKey(byteArrayOf(0x03) + ByteArray(32) { 0x22 })
         sawInfo(1000, 200, 50)
-        assertFalse("a request for another card than the one held", gate.allows(limit(1000, 200, 50, 97_000)))
+        assertFalse("a request for another card than the one held", gate.allows(limit(1000, 200, 50, 9_700)))
         gate.sessionEnded()
     }
 
@@ -285,17 +285,17 @@ class CardOwnerGateTest {
         gate.sessionBegan()
         sawKey()
         sawInfo(1000, 200, 50)
-        // the card says 97,000 to its owner; with none agreed on file, that is taken as the rate agreed at this first owner's read,
-        // so 98,000 is within half and twice of both (iOS d7a00a41)
-        assertEquals(97_000L, gate.seen.rate)
-        assertEquals("the rate agreed, taken at the first owner's read", 97_000L, gate.rateAgreed(key))
+        // the card says 9,700 to its owner; with none agreed on file, that is taken as the rate agreed at this first owner's read,
+        // so 9,800 is within half and twice of both (iOS d7a00a41)
+        assertEquals(9_700L, gate.seen.rate)
+        assertEquals("the rate agreed, taken at the first owner's read", 9_700L, gate.rateAgreed(key))
         // a dollar card: the yes's numbers are in the card's own unit, which its record says in this tap
         sawRecord(1)
-        assertTrue("the rate, unasked", gate.allows(limit(1000, 200, 50, 98_000)))
+        assertTrue("the rate, unasked", gate.allows(limit(1000, 200, 50, 9_800)))
         assertEquals("and the keeper's yes is still there", 1, gate.approvals.size)
-        assertTrue("for the allowance the keeper set", gate.allows(limit(1000, 200, 800, 98_000)))
+        assertTrue("for the allowance the keeper set", gate.allows(limit(1000, 200, 800, 9_800)))
         assertTrue(gate.approvals.isEmpty())
-        assertFalse("once", gate.allows(limit(1000, 200, 900, 98_000)))
+        assertFalse("once", gate.allows(limit(1000, 200, 900, 9_800)))
         gate.sessionEnded()
     }
 
@@ -318,7 +318,7 @@ class CardOwnerGateTest {
                 }
                 // a card of 2.3 says its rate to its owner's grant, given first, and its record's budget (Build 27)
                 if (!g.seen.granted) g.saw(byteArrayOf(0xB0.toByte(), 0x45, 0x00, 0x00), byteArrayOf(0x62, 0x00))
-                if (length >= 51) u32(97_000).copyInto(b, 44)
+                if (length >= 51) u32(9_700).copyInto(b, 44)
                 g.saw(byteArrayOf(0xB0.toByte(), 0x01, if (length == 30) 0x00 else 0x03, 0x00, 0x00), b + ok)
                 if (g.seen.budget == null) g.seen.budget = 7
             }
@@ -326,15 +326,15 @@ class CardOwnerGateTest {
             g.sessionBegan()
             k()
             info(1000, 200, 50)
-            assertTrue(g.allows(limit(0, 0, 50, 97_000)))
-            assertTrue("the put-back, signed and never sent", g.allows(limit(1000, 200, 50, 97_000)))
+            assertTrue(g.allows(limit(0, 0, 50, 9_700)))
+            assertTrue("the put-back, signed and never sent", g.allows(limit(1000, 200, 50, 9_700)))
             if (answer == "key") k() else info(1000, 200, 50, length = 30)
             assertEquals("F/G ($answer): the lift is still kept", 1, g.keptLifts().size)
             g.sessionEnded()
             g.sessionBegan()
             k()
             info(0, 0, 50)
-            assertTrue("F/G ($answer): the next tap that finds it lifted puts it back", g.allows(limit(1000, 200, 50, 97_000)))
+            assertTrue("F/G ($answer): the next tap that finds it lifted puts it back", g.allows(limit(1000, 200, 50, 9_700)))
             g.sessionEnded()
         }
     }
@@ -345,10 +345,10 @@ class CardOwnerGateTest {
         given(mapOf("label" to "set-limit", "lift" to true))
         gate.sessionBegan()
         sawInfo(1000, 200, 50)
-        assertFalse("no key said in this tap", gate.allows(limit(0, 0, 50, 97_000)))
-        assertFalse("not even a rate", gate.allows(limit(1000, 200, 50, 98_000)))
+        assertFalse("no key said in this tap", gate.allows(limit(0, 0, 50, 9_700)))
+        assertFalse("not even a rate", gate.allows(limit(1000, 200, 50, 9_800)))
         sawKey()
-        assertTrue(gate.allows(limit(0, 0, 50, 97_000)))
+        assertTrue(gate.allows(limit(0, 0, 50, 9_700)))
         gate.sessionEnded()
         // and with no session open at all, nothing: a yes is for a session, the card's answers too
         given(mapOf("label" to "set-limit", "figures" to listOf("day"), "numbers" to mapOf("day" to 5000.0), "unit" to "sat"))
@@ -476,6 +476,8 @@ class CardOwnerGateTest {
                         assertTrue("$name #$n: a yes the phone would refuse to ask", a != null && CardOwner.question(a) != null)
                         g.approved(a!!)
                     }
+                    // this phone's owner key for a card, as cardOwnerKey answered it (iOS 8e70e8d6, B3-H7: a claim is noted and pegged only for it)
+                    "ownerKey" -> g.noteOwnerKey(Bytes.fromHex(step["card"] as String)!!, Bytes.fromHex(step["pub"] as String)!!)
                     "begin" -> g.sessionBegan()
                     "again" -> g.again()
                     "end" -> g.sessionEnded()
@@ -485,7 +487,7 @@ class CardOwnerGateTest {
                         assertTrue("$name #$n", request != null)
                         val recorded = step["allowed"] as? Boolean ?: false
                         // where the keeper's 10% rule (2026-11-19) refuses what iOS d7a00a41 recorded as signed
-                        val want = if ((name to n) in TEN_PERCENT_REFUSES || (name to n) in H10_REFUSES) false else if ((name to n) in H10_SIGNS) true else recorded
+                        val want = if ((name to n) in TEN_PERCENT_REFUSES) false else recorded
                         assertEquals("$name #$n: ${request!!.label.raw} ${Bytes.hex(request.value)}", want, g.allows(request))
                         if (want) signed++ else refused++
                         if (want && request.label == CardOwner.Label.SET_LIMIT && Bytes.hex(request.value.copyOf(4)) == "00000000") lifted = true
@@ -502,21 +504,6 @@ class CardOwnerGateTest {
 
     /** The steps of iOS's recorded flows the phone refuses where iOS signed them: none, since the recording at f54e2b2a (b19/rate10). */
     private val TEN_PERCENT_REFUSES = emptySet<Pair<String, Int>>()
-
-    /**
-     * The steps the phone signs where iOS 69108290 recorded a refusal, by AND-H10 (red team 2026-11-23): a card found lifted with no lift
-     * kept is written back to the figures held as the keeper's at its first owner's read. iOS build 3's model says the same (its
-     * flashcard-gate.js, not yet recorded again); this set goes when the recording is copied from the pin that takes build 3.
-     */
-    private val H10_SIGNS = setOf("ATTACKS" to 68)
-
-    /**
-     * And the steps it refuses where iOS 69108290 recorded a signature: the figures a yes earlier in the same flow set (1,000-wide, 700,
-     * 500 at #170) are kept as the keeper's now on either unit, so the card's other figures are no longer written with nobody asked.
-     * iOS build 3's model clears what the phone keeps before these steps (flashcard-gate.js L, `g.pegs = []`); the replay, one phone
-     * for the whole flow, cannot.
-     */
-    private val H10_REFUSES = setOf("ATTACKS" to 185, "ATTACKS" to 187)
 
     /** A kept list that is never kept: writes report failure and nothing reads back. */
     private class Broken : CardKept {
@@ -537,7 +524,7 @@ class CardOwnerGateTest {
         u32(noPin).copyInto(info, 34)
         // the owner's grant first, as a card of 2.3 answers it (6200), so the rate is said; then the record: dollars, budget 7
         saw(byteArrayOf(0xB0.toByte(), 0x45, 0x00, 0x00), byteArrayOf(0x62, 0x00))
-        u32(97_000).copyInto(info, 44)
+        u32(9_700).copyInto(info, 44)
         saw(byteArrayOf(0xB0.toByte(), 0x01, 0x03, 0x00, 0x00), info + ok)
         val mint = "https://mint.example.com".toByteArray()
         val record = ByteArray(106)
@@ -554,13 +541,13 @@ class CardOwnerGateTest {
         val working = CardOwnerGate(CardKept.Memory()) { now }
         assertTrue(working.approved(approval(lift)))
         working.tap(1000, 200, 50)
-        assertTrue(working.allows(limit(0, 0, 50, 97_000)))
+        assertTrue(working.allows(limit(0, 0, 50, 9_700)))
 
         val gate = CardOwnerGate(Broken()) { now }
         assertTrue("a lift's yes keeps nothing on the phone until it is used", gate.approved(approval(lift)))
         gate.tap(1000, 200, 50)
-        assertFalse("nothing kept to put it back from: not lifted", gate.allows(limit(0, 0, 50, 97_000)))
-        assertFalse("nor on a second try in the same session", gate.allows(limit(0, 0, 50, 97_000)))
+        assertFalse("nothing kept to put it back from: not lifted", gate.allows(limit(0, 0, 50, 9_700)))
+        assertFalse("nor on a second try in the same session", gate.allows(limit(0, 0, 50, 9_700)))
     }
 
     /** The file the lifts and moves are kept in says when it could not be written, and a failed write is no list kept. */
@@ -579,7 +566,7 @@ class CardOwnerGateTest {
         val gate = CardOwnerGate(gone) { now }
         gate.approved(approval(mapOf("label" to "set-limit", "lift" to true, "card" to Bytes.hex(key))))
         gate.tap(1000, 200, 50)
-        assertFalse(gate.allows(limit(0, 0, 50, 97_000)))
+        assertFalse(gate.allows(limit(0, 0, 50, 9_700)))
     }
 
     /** A move the phone could not keep is no yes: nothing of it is kept, and the page is told no. */
@@ -602,7 +589,7 @@ class CardOwnerGateTest {
         val gate = CardOwnerGate(stuck) { now }
         gate.approved(approval(mapOf("label" to "set-limit", "figures" to listOf("day"), "numbers" to mapOf("day" to 5000.0), "unit" to "usd")))
         gate.tap(0, 0, 50)
-        assertFalse(gate.allows(limit(5000, 200, 50, 97_000)))
+        assertFalse(gate.allows(limit(5000, 200, 50, 9_700)))
         assertEquals("the yes is not used up", 1, gate.approvals.size)
     }
 
@@ -670,8 +657,17 @@ class CardOwnerGateTest {
 
     private fun CardOwnerGate.sawKeyOf(k: ByteArray) = saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), k + ok)
 
-    /** SET_OWNER answered 9000: the card took an owner. */
-    private fun CardOwnerGate.sawOwnerTaken() = saw(byteArrayOf(0xB0.toByte(), 0x43, 0x00, 0x00, 0x41, 0x04) + ByteArray(64) { 0x55 }, ok)
+    /** This phone's owner key for a card in these tests (cardOwnerKey's answer, as the gate notes it). */
+    private val ownerPub = byteArrayOf(0x04) + ByteArray(64) { 0x55 }
+
+    /**
+     * SET_OWNER answered 9000: the card took an owner. The key it took is the one this phone derived for the card held
+     * (noted as cardOwnerKey notes it), unless `ours` is false (iOS 8e70e8d6, B3-H7).
+     */
+    private fun CardOwnerGate.sawOwnerTaken(ours: Boolean = true) {
+        if (ours) seen.key?.let { noteOwnerKey(it, ownerPub) }
+        saw(byteArrayOf(0xB0.toByte(), 0x43, 0x00, 0x00, 0x41) + ownerPub, ok)
+    }
 
     /**
      * "No owner" signs nothing unasked, from any key (iOS b19/cardapp 1a7de815; red team 2026-11-19): a phone restored
@@ -770,6 +766,10 @@ class CardOwnerGateTest {
         assertTrue("not before the card said it has no owner", gate.keptPegs().isEmpty())
         sawNoOwner()
         gate.saw(byteArrayOf(0xB0.toByte(), 0x33, 0x00, 0x00, 0x0C) + u32(1000) + u32(200) + u32(50), ok)
+        // held until the card takes this phone as its owner, having proved its key in this tap (iOS cf8ab472, H3)
+        assertTrue("held, not pegged, at the SET_LIMIT_PIN", gate.keptPegs().isEmpty())
+        gate.seen.proved = true
+        gate.sawOwnerTaken()
         assertEquals(listOf(CardOwner.Peg(key, 1000, 200, 50)), gate.keptPegs())
         assertTrue("on the phone, in its own file", kept.files.containsKey(CardKept.PEGS))
         gate.sessionEnded()
@@ -778,15 +778,15 @@ class CardOwnerGateTest {
         sawKey()
         sawRecord(0)
         sawInfo(1000, 200, 50)
-        assertTrue("re-pegged within twice", gate.allows(limit(1900, 200, 50, 97_000)))
-        assertFalse("past twice the sats it was set at", gate.allows(limit(4100, 200, 50, 97_000)))
+        assertTrue("re-pegged within twice", gate.allows(limit(1900, 200, 50, 9_700)))
+        assertFalse("past twice the sats it was set at", gate.allows(limit(4100, 200, 50, 9_700)))
         gate.sessionEnded()
         // a dollar card's figures never move
         gate.sessionBegan()
         sawKey()
         sawRecord(1)
         sawInfo(1000, 200, 50)
-        assertFalse(gate.allows(limit(1900, 200, 50, 97_000)))
+        assertFalse(gate.allows(limit(1900, 200, 50, 9_700)))
         gate.sessionEnded()
         // a yes's numbers on a bitcoin card are pegged as it signs
         given(mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 700.0), "unit" to "sat"))
@@ -794,10 +794,10 @@ class CardOwnerGateTest {
         sawKey()
         sawRecord(0)
         sawInfo(1000, 200, 50)
-        assertTrue(gate.allows(limit(1000, 700, 50, 97_000)))
+        assertTrue(gate.allows(limit(1000, 700, 50, 9_700)))
         // with the rate the card said at the first owner's read that found none kept (iOS d7a00a41)
-        assertEquals(listOf(CardOwner.Peg(key, 1000, 700, 50, 97_000)), gate.keptPegs())
-        gate.saw(byteArrayOf(0xB0.toByte(), 0x43, 0x00, 0x00), ok)
+        assertEquals(listOf(CardOwner.Peg(key, 1000, 700, 50, 9_700)), gate.keptPegs())
+        gate.sawOwnerTaken()
         assertTrue(gate.setUpBefore(key))
         // a reset answered 9000 that this phone did not sign moves nothing (iOS f54e2b2a, CardOwner.dropsAtReset)
         gate.saw(byteArrayOf(0xB0.toByte(), 0x51, 0x00, 0x00), ok)
@@ -826,14 +826,14 @@ class CardOwnerGateTest {
         sawInfo(1000, 200, 50, owner = false)
         assertNull("read before the grant", gate.seen.rate)
         assertTrue(gate.seen.owned)
-        assertFalse("no rate said to its owner: nothing unasked", gate.allows(limit(1000, 200, 50, 97_000)))
+        assertFalse("no rate said to its owner: nothing unasked", gate.allows(limit(1000, 200, 50, 9_700)))
         sawInfo(1000, 200, 50)
-        assertEquals(97_000L, gate.seen.rate)
-        assertFalse("past twice the card's", gate.allows(limit(1000, 200, 50, 195_000)))
-        assertTrue("the price moved 7%", gate.allows(limit(1000, 200, 50, 104_000)))
-        assertEquals("and the card holds that from here", 104_000L, gate.seen.rate)
+        assertEquals(9_700L, gate.seen.rate)
+        assertFalse("past twice the card's", gate.allows(limit(1000, 200, 50, 19_500)))
+        assertTrue("the price moved 7%", gate.allows(limit(1000, 200, 50, 10_400)))
+        assertEquals("and the card holds that from here", 10_400L, gate.seen.rate)
         assertFalse("another rollover budget", gate.allows(CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 },
-            u32(1000) + u32(200) + u32(50) + byteArrayOf(30) + u32(104_000))))
+            u32(1000) + u32(200) + u32(50) + byteArrayOf(30) + u32(10_400))))
         // a refresh, for the card held that has an owner
         assertTrue(gate.allows(CardOwner.SignRequest(key, CardOwner.Label.REFRESH, ByteArray(16) { 7 }, ByteArray(80) { 0x11 })))
         gate.sessionEnded()
@@ -853,6 +853,8 @@ class CardOwnerGateTest {
         // the holder's numbers and rate at a first set-up: 17 bytes, the rate 1,000 ($100,000 for one bitcoin)
         val setUp = u32(1000) + u32(200) + u32(50) + byteArrayOf(7) + u32(1_000)
         gate.saw(byteArrayOf(0xB0.toByte(), 0x33, 0x00, 0x00, setUp.size.toByte()) + setUp, ok)
+        gate.seen.proved = true
+        gate.sawOwnerTaken()
         assertEquals("the rate written at its set-up, kept as the one agreed", 1_000L, gate.rateAgreed(key))
         gate.sessionEnded()
         // a later visit: the card holds 2,000 (twice), and a rate of 3,000 is near that but three times the agreed
@@ -902,16 +904,16 @@ class CardOwnerGateTest {
     fun theAgreedRateIsTakenWhicheverWayTheTapAsks() {
         gate.sessionBegan()
         sawGrant()
-        sawInfo(1000, 200, 50, rate = 97_000, owner = false)
+        sawInfo(1000, 200, 50, rate = 9_700, owner = false)
         assertEquals("no key yet: nothing kept", 0L, gate.rateAgreed(key))
         sawKey()
-        assertEquals("the card's own rate, said before its key", 97_000L, gate.rateAgreed(key))
-        assertEquals(97_000L, gate.seen.agreed)
+        assertEquals("the card's own rate, said before its key", 9_700L, gate.rateAgreed(key))
+        assertEquals(9_700L, gate.seen.agreed)
         sawRecord(1)
-        assertFalse("twice it, unasked", gate.allows(limit(1000, 200, 50, 194_000)))
-        assertTrue(gate.allows(limit(1000, 200, 50, 100_000)))
+        assertFalse("twice it, unasked", gate.allows(limit(1000, 200, 50, 19_400)))
+        assertTrue(gate.allows(limit(1000, 200, 50, 10_000)))
         assertTrue("signed, so never agreed", gate.seen.rateSigned)
-        assertEquals(97_000L, gate.rateAgreed(key))
+        assertEquals(9_700L, gate.rateAgreed(key))
         gate.sessionEnded()
     }
 }

@@ -458,7 +458,7 @@ class SeedBridge(
             "seedWipe" -> seedWipe(id)
             "seedProtection" -> onSeedQueue(id) { SeedActions.protection(it) }
             "seedProtect" -> run(id, protectCheck(body)) { mode, env -> SeedActions.setProtection(env, mode) }
-            "cardOwnerKey" -> run(id, cardOwnerKeyCheck(body)) { key, env -> SeedActions.cardOwnerKey(key, env) }
+            "cardOwnerKey" -> cardOwnerKey(id, body)
             "cardOwnerSign" -> cardOwnerSign(id, body)
             "cardOwnerApprove" -> cardOwnerApprove(id, body)
             "cardOwnerC" -> cardOwnerC(id, body)
@@ -510,6 +510,23 @@ class SeedBridge(
     }
 
     // MARK: A card's owner commands (Build 26: NativeSeedBridge.swift `handleCardOwnerSign`, `handleCardOwnerApprove`)
+
+    /**
+     * {key} → {"pub"}: the owner public key for the card at `key`, 130 hex characters; the private half is derived from
+     * the seed and never leaves. The key answered is noted for the card ([CardOwnerGate.noteOwnerKey]) before the page
+     * hears it: a claim is this phone's only where it gives the card that key (CardOwner.claimIsOurs, iOS 8e70e8d6, B3-H7).
+     */
+    private fun cardOwnerKey(id: String, body: Map<String, Any?>) {
+        val key = when (val c = cardOwnerKeyCheck(body)) {
+            is Check.Refuse -> return resolve(id, null, c.why)
+            is Check.Ok -> c.value
+        }
+        executor.execute {
+            val reply = guarded { SeedActions.cardOwnerKey(key, environment()) }
+            CardOwner.ownerKeyAnswered(reply.text)?.let { cardGate.noteOwnerKey(key, it) }
+            resolve(id, reply.text, reply.error)
+        }
+    }
 
     /**
      * {key, label, nonce, value, refundIndex?} → {"sig"}. Load, which is every top-up,

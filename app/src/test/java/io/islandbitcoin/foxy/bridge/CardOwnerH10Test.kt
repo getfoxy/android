@@ -49,19 +49,19 @@ class CardOwnerH10Test {
         for (unit in listOf(0, 1)) {
             kept.files.clear()
             // an honest owner visit: the rate and the card's figures adopted as the keeper's
-            tap(unit, 100_000, 5_000, 2_000, 97_000)
-            assertEquals(97_000L, gate.rateAgreed(key))
-            assertTrue("unit $unit: the honest routine update still signs", gate.allows(limit(100_000, 5_000, 2_000, 97_970)))
+            tap(unit, 100_000, 5_000, 2_000, 9_700)
+            assertEquals(9_700L, gate.rateAgreed(key))
+            assertTrue("unit $unit: the honest routine update still signs", gate.allows(limit(100_000, 5_000, 2_000, 9_797)))
             gate.sessionEnded()
             // a relay rewrites GET_INFO's figures to 0
-            tap(unit, 0, 0, 0, 97_000)
+            tap(unit, 0, 0, 0, 9_700)
             assertTrue(gate.approvals.isEmpty())
-            assertFalse("unit $unit: limits off with nobody asked", gate.allows(limit(0, 0, 0, 97_970)))
+            assertFalse("unit $unit: limits off with nobody asked", gate.allows(limit(0, 0, 0, 9_797)))
             gate.sessionEnded()
-            tap(unit, 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 97_000)
-            assertFalse("unit $unit: past-any-limit figures", gate.allows(limit(0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 97_970)))
+            tap(unit, 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 9_700)
+            assertFalse("unit $unit: past-any-limit figures", gate.allows(limit(0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 9_797)))
             // the keeper's figures are what it may write back, even to a card that says otherwise
-            assertTrue("unit $unit: the kept figures", gate.allows(limit(100_000, 5_000, 2_000, 97_970)))
+            assertTrue("unit $unit: the kept figures", gate.allows(limit(100_000, 5_000, 2_000, 9_797)))
             gate.sessionEnded()
         }
     }
@@ -83,15 +83,15 @@ class CardOwnerH10Test {
 
     @Test
     fun theFiguresAreKeptAtTheFirstOwnersReadAndReadBack() {
-        tap(1, 100_000, 5_000, 2_000, 97_000)
+        tap(1, 100_000, 5_000, 2_000, 9_700)
         val peg = gate.keptPegs().single()
         assertEquals(mapOf(CardOwner.Figure.DAY to 100_000L, CardOwner.Figure.TAP to 5_000L, CardOwner.Figure.NO_PIN to 2_000L), peg.held)
         gate.sessionEnded()
         // a later read never moves them
-        tap(1, 1, 1, 1, 97_000)
+        tap(1, 1, 1, 1, 9_700)
         assertEquals(peg, gate.keptPegs().single())
         // a peg kept before `held` reads with none
-        kept.files[CardKept.PEGS] = "[{\"card\":\"${Bytes.hex(key)}\",\"rate\":97000}]"
+        kept.files[CardKept.PEGS] = "[{\"card\":\"${Bytes.hex(key)}\",\"rate\":9700}]"
         assertNull(gate.keptPegs().single().held)
         kept.files[CardKept.PEGS] = "[{\"card\":\"${Bytes.hex(key)}\",\"held\":{\"week\":1}}]"
         assertTrue("a figure it does not know is not a peg", gate.keptPegs().isEmpty())
@@ -100,23 +100,23 @@ class CardOwnerH10Test {
     @Test
     fun aKeeperYesToADollarCardsFiguresIsKeptAsTheirs() {
         gate.approved(CardOwner.approval(mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 700.0), "unit" to "usd", "card" to Bytes.hex(key)), now)!!)
-        tap(1, 100_000, 5_000, 2_000, 97_000)
-        assertTrue(gate.allows(limit(100_000, 700, 2_000, 97_000)))
+        tap(1, 100_000, 5_000, 2_000, 9_700)
+        assertTrue(gate.allows(limit(100_000, 700, 2_000, 9_700)))
         assertEquals(700L, gate.keptPegs().single().tap)
         gate.sessionEnded()
-        tap(1, 100_000, 0, 2_000, 97_000)
-        assertFalse("not back to what a relay says", gate.allows(limit(100_000, 0, 2_000, 97_000)))
-        assertTrue("the keeper's 700, exactly", gate.allows(limit(100_000, 700, 2_000, 97_000)))
+        tap(1, 100_000, 0, 2_000, 9_700)
+        assertFalse("not back to what a relay says", gate.allows(limit(100_000, 0, 2_000, 9_700)))
+        assertTrue("the keeper's 700, exactly", gate.allows(limit(100_000, 700, 2_000, 9_700)))
     }
 
     @Test
     fun anotherKeyInTheSameTapIsAnotherCard() {
-        gate.sessionBegan(); sawKey(keyB); sawRecord(0); sawGrant(); sawInfo(0, 0, 0, 97_000)
+        gate.sessionBegan(); sawKey(keyB); sawRecord(0); sawGrant(); sawInfo(0, 0, 0, 9_700)
         sawKey(key)
         assertEquals("nothing of B's is A's", 0L, gate.rateAgreed(key))
         assertNull(gate.seen.limits)
         assertFalse(gate.seen.granted)
-        assertFalse("B's figures sign nothing for A", gate.allows(limit(0, 0, 0, 97_000)))
+        assertFalse("B's figures sign nothing for A", gate.allows(limit(0, 0, 0, 9_700)))
     }
 
     @Test
@@ -125,6 +125,10 @@ class CardOwnerH10Test {
         gate.saw(byteArrayOf(0xB0.toByte(), 0x43, 0x01, 0x00, 0x00), ok)
         assertFalse("SET_OWNER with another P1 takes no owner", gate.setUpBefore(key))
         gate.saw(byteArrayOf(0xB0.toByte(), 0x43, 0x00, 0x00, 0x00), ok)
+        assertFalse("a claim with no owner key in it is not this phone's (iOS 8e70e8d6, B3-H7)", gate.setUpBefore(key))
+        val pub = byteArrayOf(0x04) + ByteArray(64) { 0x55 }
+        gate.noteOwnerKey(key, pub)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x43, 0x00, 0x00, 0x41) + pub, ok)
         assertTrue(gate.setUpBefore(key))
     }
 
@@ -149,19 +153,19 @@ class CardOwnerH10Test {
     fun aFirstReadOfOffOrNoLimitKeepsNothing() {
         for (bad in listOf(0L, 0x7FFFFFFFL, 0xFFFFFFFFL)) {
             kept.files.clear()
-            tap(1, bad, bad, bad, 97_000)
+            tap(1, bad, bad, bad, 9_700)
             assertTrue("$bad: nothing held", gate.keptPegs().all { it.held.isNullOrEmpty() })
-            assertFalse("$bad: not written back unasked", gate.allows(limit(bad, bad, bad, 97_000)))
+            assertFalse("$bad: not written back unasked", gate.allows(limit(bad, bad, bad, 9_700)))
             gate.sessionEnded()
             // the honest figures at the next read are then adopted, and nothing else
-            tap(1, 100_000, 5_000, 2_000, 97_000)
+            tap(1, 100_000, 5_000, 2_000, 9_700)
             assertEquals(mapOf(CardOwner.Figure.DAY to 100_000L, CardOwner.Figure.TAP to 5_000L, CardOwner.Figure.NO_PIN to 2_000L), gate.keptPegs().single().held)
             gate.sessionEnded()
         }
         // one figure off: the others are kept, that one is asked
         kept.files.clear()
-        tap(1, 100_000, 5_000, 0, 97_000)
+        tap(1, 100_000, 5_000, 0, 9_700)
         assertEquals(mapOf(CardOwner.Figure.DAY to 100_000L, CardOwner.Figure.TAP to 5_000L), gate.keptPegs().single().held)
-        assertFalse(gate.allows(limit(100_000, 5_000, 0, 97_000)))
+        assertFalse(gate.allows(limit(100_000, 5_000, 0, 9_700)))
     }
 }

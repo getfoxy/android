@@ -523,7 +523,7 @@ class CardOwnerApproveTest {
     }
 
     /** What a card of 2.3 says to its owner in a tap, as the page reads it: the grant (6200), its limits and rate, its record (dollars). */
-    private fun ownerSaid(card: Card, day: Long, tap: Long, noPin: Long, rate: Long = 97_000, unit: Int = 1) {
+    private fun ownerSaid(card: Card, day: Long, tap: Long, noPin: Long, rate: Long = 9_700, unit: Int = 1) {
         card.answer = { byteArrayOf(0x62, 0x00) }
         ask("cardSend", mapOf("apdu" to "b045000003300100"))
         val info = ByteArray(59)
@@ -552,8 +552,8 @@ class CardOwnerApproveTest {
             host.prompts.last().message,
         )
         ownerSaid(session(), 1000, 200, 50)
-        val some = "000003e8" + "000001f4" + "00000032" + "07" + "00017b08"
-        val none = "000003e8" + "00000000" + "00000032" + "07" + "00017b08"
+        val some = "000003e8" + "000001f4" + "00000032" + "07" + "000025e7"
+        val none = "000003e8" + "00000000" + "00000032" + "07" + "000025e7"
         assertEquals("a limit where none was chosen", declined, sign("set-limit", some))
         assertTrue("no limit, as chosen", verifies(sign("set-limit", none), "set-limit", none))
         // and a yes to a limit is no yes to none, nor to another number
@@ -561,7 +561,7 @@ class CardOwnerApproveTest {
         assertEquals(approved, reply(ask("cardOwnerApprove", mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 500), "unit" to "usd", "card" to cardKey))))
         ownerSaid(session(), 1000, 200, 50)
         assertEquals(declined, sign("set-limit", none))
-        assertEquals("another number than the one shown", declined, sign("set-limit", "000003e8" + "000001f5" + "00000032" + "07" + "00017b08"))
+        assertEquals("another number than the one shown", declined, sign("set-limit", "000003e8" + "000001f5" + "00000032" + "07" + "000025e7"))
         assertTrue(verifies(sign("set-limit", some), "set-limit", some))
     }
 
@@ -576,7 +576,7 @@ class CardOwnerApproveTest {
         assertTrue("what it was is kept on the phone", kept.files.containsKey(CardKept.LIFTS))
         val back = "000003e8" + "00000000" + "00000000"
         assertEquals("not other figures", declined, sign("set-limit", "000007d0" + "00000000" + "00000000"))
-        assertEquals("nor with a rate the card never said", declined, sign("set-limit", back + "07" + "00017b08"))
+        assertEquals("nor with a rate the card never said", declined, sign("set-limit", back + "07" + "000025e7"))
         assertTrue(verifies(sign("set-limit", back), "set-limit", back))
     }
 
