@@ -28,6 +28,10 @@ class IdInboxLowsTest {
         inbox.took("[\"EOSE\",\"$sub\"]", relay)
     }
 
+    /** A real-shaped wrap (kind 1059, its own id) to `keyHex` at `at`: what a relay can make for nothing. */
+    private fun shaped(keyHex: String, at: Long): String = NostrEvent.json(NostrEvent.withId(
+        NostrEvent.Event("", "a".repeat(64), at, 1059, listOf(listOf("p", keyHex)), "x", "b".repeat(128))))
+
     /** An Ecash ID's inbox of two REQs at one relay, read back `pages` pages, opened on stand-ins. */
     private fun idInbox(pages: Int, since: Long, wanted: Int = 1, heard: (Int) -> Unit, answer: (Boolean) -> Unit): IdInbox {
         val asks = (0 until 2).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), since) }
@@ -417,21 +421,27 @@ class IdInboxLowsTest {
         var clock = 0L
         val since = 1_700_000_000L
         var answer: Boolean? = null
-        val asks = (0 until 2).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), since) }
+        val secret = NostrCrypto.newKey()
+        val key = NostrEvent.hex(NostrCrypto.publicKey(secret))
+        val asks = listOf(IdInbox.Wanted(listOf(secret), since), IdInbox.Wanted(listOf(NostrCrypto.newKey()), since))
         val inbox = IdInbox.make(asks, "test id inbox", 8, onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
         inbox.now = { clock }
+        inbox.eventCap.secondsNow = { clock / 1000.0 }
         inbox.open { answer = it }
         relays.sockets[0].listener.opened()
         val sub = inbox.asks[0].subscription
+        // each page of wraps to the REQ's own key, none read before (review r2: only such a page starts the clock again)
         for (n in 0 until 6) {
             clock += 29_000
-            page(inbox, sub, 0, since + 100_000 - n * 1_000L, IdInbox.LIMIT, salt = n + 1)
+            for (k in 0 until IdInbox.LIMIT) inbox.took("[\"EVENT\",\"$sub\",${shaped(key, since + 100_000 - n * 1_000L - k)}]", 0)
+            inbox.took("[\"EOSE\",\"$sub\"]", 0)
             assertEquals("page ${n + 1}, ${(n + 1) * 29} s in: a whole deadline", IdInbox.RELAY_DEADLINE_MS, relays.timers.last().first)
         }
         assertFalse("never let go", relays.sockets[0].closed)
         assertEquals(1, relays.sockets.size)
-        // a short page ends the REQ: progress too
+        // a short page of new wraps ends the REQ: progress too
         clock += 29_000
+        inbox.took("[\"EVENT\",\"$sub\",${shaped(key, since + 10)}]", 0)
         inbox.took("[\"EOSE\",\"$sub\"]", 0)
         assertEquals(IdInbox.RELAY_DEADLINE_MS, relays.timers.last().first)
         // the same end again, every 29 s, is no progress: at most 120 s from the last real end
@@ -620,5 +630,120 @@ class IdInboxLowsTest {
         relays.sockets.last().listener.opened()
         assertFalse("asked whole again", relays.sockets.last().sent.any { it.contains("until") })
         second.close()
+    }
+
+    /**
+     * Review r2, MEDIUM 1: a card box's inbox has fresh fillers every listen (no stable pads), and still resumes: the resume
+     * point is keyed on its real keys alone. A flood on that relay, then the next listen there sends `until` and fetches the
+     * old payment.
+     */
+    @Test
+    fun aCardBoxWithFreshFillersResumesAfterAFlood() {
+        var clock = 0L
+        val since = 1_700_000_000L
+        val secret = NostrCrypto.newKey()
+        val key = NostrCrypto.publicKey(secret)
+        val got = mutableListOf<String>()
+        fun listen() = IdInbox.make(listOf(IdInbox.Wanted(listOf(secret), since)), "card box", 2, onPayment = { got.add(it) },
+            connect = relays.connect, main = relays.main, after = relays.after)!!.also { it.now = { clock } }
+        val first = listen()
+        first.open {}
+        relays.sockets[0].listener.opened()
+        val slow = relays.sockets[0].url
+        val sub = first.asks[0].subscription
+        val top = since + 100_000
+        for (k in 0 until 4) {
+            clock += 29_000
+            first.took(bigWrap(sub, key, top - k * 10L), 0)
+        }
+        relays.timers.last().second()
+        assertTrue("let go mid-flood", relays.sockets[0].closed)
+        first.close()
+        val second = listen()
+        val before = relays.sockets.size
+        var answer: Boolean? = null
+        second.open { answer = it }
+        assertNotEquals("fresh fillers: another REQ on the wire", first.asks[0].pubkeys.map { NostrEvent.hex(it) }.toSet(),
+            second.asks[0].pubkeys.map { NostrEvent.hex(it) }.toSet())
+        while (relays.sockets.last().url != slow) relays.sockets.last().listener.ended("refused")
+        val at = relays.sockets.size - 1 - before
+        relays.sockets.last().listener.opened()
+        val req = relays.sockets.last().sent[0]
+        assertTrue(req, req.contains("\"since\":$since,\"until\":${top - 30},"))
+        val sub2 = second.asks[0].subscription
+        second.took("[\"EVENT\",\"$sub2\"," + NostrEvent.json(NostrEvent.giftWrapped("{\"old\":1}", key, since + 50)) + "]", at)
+        second.took("[\"EOSE\",\"$sub2\"]", at)
+        assertEquals("the old payment arrived", listOf("{\"old\":1}"), got)
+        assertEquals(true, answer)
+        second.close()
+    }
+
+    /**
+     * Review r2, LOW 1, the reviewer's case: 2 REQs of 8 pages, each page 4 small real-shaped wraps 29 s apart and then 496
+     * junk events and its end. Before, the relay held the listen 31 minutes; now it is let go by the 10 minute ceiling. And
+     * pages of junk alone never start the clock again: let go at 120 s.
+     */
+    @Test
+    fun junkPagesCannotHoldAListen() {
+        for (junkOnly in listOf(false, true)) {
+            relays.sockets.clear()
+            relays.timers.clear()
+            var clock = 0L
+            val since = 1_700_000_000L
+            val secrets = (0 until 2).map { NostrCrypto.newKey() }
+            val inbox = IdInbox.make(secrets.map { IdInbox.Wanted(listOf(it), since) }, "test id inbox", 8, onPayment = {},
+                connect = relays.connect, main = relays.main, after = relays.after)!!
+            inbox.now = { clock }
+            inbox.eventCap.secondsNow = { clock / 1000.0 }
+            inbox.open {}
+            var seen = relays.timers.size
+            var armedAt = 0L
+            fun did(action: () -> Unit) {
+                action()
+                if (relays.timers.size != seen) {
+                    seen = relays.timers.size
+                    armedAt = clock
+                }
+            }
+            did { relays.sockets[0].listener.opened() }
+            // the clock moves on `ms`, firing the live deadline where it falls due first; true once the relay is let go
+            fun advance(ms: Long): Boolean {
+                val due = armedAt + relays.timers.last().first
+                if (due <= clock + ms) {
+                    clock = due
+                    relays.timers.last().second()
+                    return relays.sockets[0].closed
+                }
+                clock += ms
+                return false
+            }
+            var n = 0
+            var letGo = false
+            run {
+                for (req in 0 until 2) {
+                    val sub = inbox.asks[req].subscription
+                    val key = NostrEvent.hex(NostrCrypto.publicKey(secrets[req]))
+                    for (page in 0 until 8) {
+                        val real = if (junkOnly) 0 else 4
+                        repeat(real) {
+                            if (advance(29_000)) { letGo = true; return@run }
+                            did { inbox.took("[\"EVENT\",\"$sub\",${shaped(key, since + 900_000 - n++)}]", 0) }
+                        }
+                        if (junkOnly && advance(29_000)) { letGo = true; return@run }
+                        did { for (k in 0 until IdInbox.LIMIT - real) inbox.took("[\"EVENT\",\"$sub\",${fake(1_000_000 + n++, since + 900_000 - n)}]", 0) }
+                        did { inbox.took("[\"EOSE\",\"$sub\"]", 0) }
+                    }
+                }
+            }
+            if (!letGo) letGo = advance(IdInbox.RELAY_LISTEN_CEILING_MS)
+            assertTrue("let go ($junkOnly)", letGo)
+            if (junkOnly) {
+                assertTrue("junk pages give no time: let go at $clock ms", clock <= IdInbox.RELAY_OVERALL_MS)
+            } else {
+                assertTrue("let go at $clock ms, by the ceiling", clock <= IdInbox.RELAY_LISTEN_CEILING_MS)
+                assertTrue("after pages that held new wraps ($clock ms)", clock > IdInbox.RELAY_OVERALL_MS)
+            }
+            inbox.close()
+        }
     }
 }

@@ -101,6 +101,15 @@ class IdInbox private constructor(
          */
         const val PAGE_CEILING_MS = 600_000L
 
+        /**
+         * The most one relay is given in one listen, from its socket coming up, however many pages it ends (review r2, LOW 1):
+         * pages of junk ended every 29 s held a listen past the page's own 15 minute wait.
+         */
+        const val RELAY_LISTEN_CEILING_MS = 600_000L
+
+        /** How many wrap ids one listen remembers to tell a page of new wraps from one sent again; past it none is new. */
+        const val MOST_IDS_READ = 50_000
+
         /** How many resume points are kept, the least recently used let go first. */
         const val MOST_RESUMES = 1_024
 
@@ -221,7 +230,7 @@ class IdInbox private constructor(
                     }
                     held.putAll(b.held)
                     byKey.putAll(b.byKey)
-                    made.add(Ask(newSubscription(), b.keys, one.since, one.until))
+                    made.add(Ask(newSubscription(), b.keys, one.since, one.until).also { it.realKeys = b.held.keys.sorted() })
                 } else {
                     later[at] = Wanted(one.secrets.map { it.copyOf() }, one.since, one.whose, one.until)
                     made.add(Ask(newSubscription(), emptyList(), one.since, one.until))
@@ -303,6 +312,13 @@ class IdInbox private constructor(
     class Ask(val subscription: String, pubkeys: List<ByteArray>, val since: Long, val until: Long? = null) {
         /** Empty for a REQ not built yet: its keys are worked out when it is about to go ([built]). */
         var pubkeys: List<ByteArray> = pubkeys
+            internal set
+
+        /**
+         * The real keys' hex, sorted, without the fillers: what a resume point is keyed on ([resumes]), as fillers made
+         * fresh each listen (a card box's) would make every key new (review r2, MEDIUM 1; iOS `progressKey(realKeys:)`).
+         */
+        var realKeys: List<String> = emptyList()
             internal set
     }
 
@@ -424,6 +440,15 @@ class IdInbox private constructor(
     /** When each relay tried came up, or last ended a page: [RELAY_OVERALL_MS] from here, whatever it streams. */
     private val triedAt = HashMap<Int, Long>()
 
+    /** When each relay's socket came up in this listen: [RELAY_LISTEN_CEILING_MS] from here, whatever it ends. */
+    private val upAt = HashMap<Int, Long>()
+
+    /** The ids of real wraps read in this listen, at most [MOST_IDS_READ]: a page restarts the clock only with one not among them. */
+    private val idsRead = HashSet<String>()
+
+    /** Real wraps not read before in this listen, in each REQ's open page at each relay. */
+    private val freshInPage = HashMap<Pair<Int, Int>, Int>()
+
     /** Bytes of real wraps each relay delivered since [triedAt]: each [BYTES_PER_GRACE] gives [BYTES_GRACE_MS] more. */
     private val realBytes = HashMap<Int, Long>()
 
@@ -456,13 +481,17 @@ class IdInbox private constructor(
     /** Each relay's address, by its place in this listen. */
     private val urlAt = HashMap<Int, String>()
 
-    /** The [resumes] key of REQ `index` at the relay at `place`: its address and a hash of the REQ's keys, since and until. */
+    /**
+     * The [resumes] key of REQ `index` at the relay at `place`: its address and a hash of the REQ's real keys (never its
+     * fillers), since and until. None for an every-relay inbox (iOS guards on the one relay too).
+     */
     private fun resumeKey(place: Int, index: Int): String? {
+        if (!oneRelay) return null
         val url = urlAt[place] ?: return null
         val a = asks[index]
-        if (a.pubkeys.isEmpty()) return null
+        if (a.realKeys.isEmpty()) return null
         val d = java.security.MessageDigest.getInstance("SHA-256")
-        for (k in a.pubkeys.map { Bytes.hex(it) }.sorted()) d.update(k.toByteArray(Charsets.UTF_8))
+        for (k in a.realKeys) d.update(k.toByteArray(Charsets.UTF_8))
         d.update("|${a.since}|${a.until}".toByteArray(Charsets.UTF_8))
         return url + "|" + Bytes.hex(d.digest())
     }
@@ -534,7 +563,10 @@ class IdInbox private constructor(
         val mine = ++deadline
         // never past the relay's overall deadline (RT-AND5)
         val grace = BYTES_GRACE_MS * (realBytes[place] ?: 0L) / BYTES_PER_GRACE
-        val left = triedAt[place]?.let { minOf(RELAY_OVERALL_MS + grace, PAGE_CEILING_MS) - (now() - it) } ?: RELAY_DEADLINE_MS
+        val t = now()
+        val page = triedAt[place]?.let { minOf(RELAY_OVERALL_MS + grace, PAGE_CEILING_MS) - (t - it) } ?: RELAY_DEADLINE_MS
+        // and never past its ceiling for the whole listen (review r2, LOW 1)
+        val left = upAt[place]?.let { minOf(page, RELAY_LISTEN_CEILING_MS - (t - it)) } ?: page
         after(left.coerceIn(0L, RELAY_DEADLINE_MS)) {
             main(Runnable {
                 if (closed || mine != deadline || answer == null || sockets[place] == null) return@Runnable
@@ -562,6 +594,7 @@ class IdInbox private constructor(
                     up = true
                     // the overall clock starts here, once the circuit and the handshake are done (L1, REVIEW-rt2)
                     triedAt[place] = now()
+                    upAt[place] = now()
                     realBytes.remove(place)
                     if (oneRelay && answer != null) armDeadline(place)
                     once(true)
@@ -628,6 +661,7 @@ class IdInbox private constructor(
                 secrets.putAll(made.held)
                 whose.putAll(made.byKey)
                 asks[index].pubkeys = made.keys
+                asks[index].realKeys = b?.held?.keys?.sorted() ?: emptyList()
             }
         } finally {
             one.secrets.forEach { Bytes.wipe(it) }
@@ -661,8 +695,11 @@ class IdInbox private constructor(
         // how far back it read each REQ it had not ended: this relay resumes there at the next listen (never another relay)
         for (i in asks.indices) {
             if (finished[place]?.contains(i) == true) continue
-            // a REQ dropped or cut here is asked again from its start, not resumed (iOS round 4)
-            if (droppedBy[place]?.contains(i) == true || cutBy[place]?.containsKey(i) == true) continue
+            // a REQ dropped or cut here is asked again from its start, not resumed, and an older point for it goes (iOS round 4)
+            if (droppedBy[place]?.contains(i) == true || cutBy[place]?.containsKey(i) == true) {
+                resumeKey(place, i)?.let { k -> synchronized(resumes) { resumes.remove(k) } }
+                continue
+            }
             val oldest = readOldest[place to i] ?: continue
             val key = resumeKey(place, i) ?: continue
             synchronized(resumes) { resumes[key] = minOf(resumes[key] ?: Long.MAX_VALUE, oldest) }
@@ -826,12 +863,14 @@ class IdInbox private constructor(
                 if (relay >= 0 && index >= (sentAsks[relay] ?: asks.size)) return
                 // the page ended: the next one, if asked, is counted from nothing
                 if (relay >= 0) pageEvents.remove(relay to index)
+                val fresh = if (relay >= 0) freshInPage.remove(relay to index) ?: 0 else 0
                 val more = pages > 1 && relay >= 0 && pageEnded(relay, index)
                 if (relay < 0 || sockets[relay] == null) return
                 if (oneRelay && answer != null) {
-                    /* a page or a REQ ended: the relay is answering, and its overall clock starts again (L1, REVIEW-rt2); an
-                     * EOSE again for a REQ already ended is no progress, or one repeated every 29 s would hold the listen */
-                    if (more || finished[relay]?.contains(index) != true) {
+                    /* a page or a REQ ended with real wraps not read before: the relay is answering, and its overall clock
+                     * starts again (L1, REVIEW-rt2). An EOSE again for a REQ already ended is no progress, nor is a page of
+                     * junk or of wraps already read (review r2, LOW 1): either repeated every 29 s would hold the listen. */
+                    if (fresh > 0 && (more || finished[relay]?.contains(index) != true)) {
                         triedAt[relay] = now()
                         realBytes.remove(relay)
                     }
@@ -899,6 +938,7 @@ class IdInbox private constructor(
             val named = wrap.tags.firstOrNull { it.size >= 2 && it[0] == "p" }?.get(1)?.lowercase()
             if (named != null && asks[index].pubkeys.any { Bytes.hex(it) == named }) {
                 realBytes[relay] = (realBytes[relay] ?: 0L) + text.length
+                if (idsRead.size < MOST_IDS_READ && idsRead.add(wrap.id)) freshInPage.merge(relay to index, 1, Int::plus)
                 readOldest[relay to index] = minOf(readOldest[relay to index] ?: Long.MAX_VALUE, wrap.createdAt)
             }
         }
