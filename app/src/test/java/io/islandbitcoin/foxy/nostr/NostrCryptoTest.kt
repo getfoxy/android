@@ -398,4 +398,42 @@ class NostrCryptoTest {
         assertNull(NostrDelivery.reading("[\"OK\",\"someone else\",true,\"\"]", id))
         assertNull(NostrDelivery.reading("not json", id))
     }
+
+    // MARK: Bech32 (iOS 2a76e127, red team 2026-11-22 NOSTR-H1, NOSTR-L3)
+
+    /** A prefix that is not printable ASCII is refused before the checksum reads it (on iOS it trapped: Foxy ended on a crafted nprofile). */
+    @Test
+    fun aPrefixThatIsNotPrintableAsciiIsRefusedNotACrash() {
+        assertNull(Bech32.decode("\u20ac1qqqqqqqqqqqq"))
+        assertNull(Bech32.decode("n\u2000profile1qqqqqqqqqqqq"))
+        assertNull(Bech32.decode("\u007f1qqqqqqqqqqqq"))
+        // one whose checksum is right for the prefix as it is read is refused all the same
+        val values = byteArrayOf(31, 28)
+        val alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+        val crafted = "\u0101" + "1" + (values + Bech32.checksum("\u0101", values)).joinToString("") { alphabet[it.toInt()].toString() }
+        assertNull(Bech32.decode(crafted))
+    }
+
+    @Test
+    fun foxysOwnNprofileStillReadsBack() {
+        val key = ByteArray(32) { 7 }
+        val text = Bech32.nprofile(key, listOf("wss://relay.example")) ?: return fail("not made")
+        val read = Bech32.nprofile(text)
+        assertArrayEquals(key, read?.pubkey)
+        assertEquals(listOf("wss://relay.example"), read?.relays)
+    }
+
+    /** More than four bits left over, or those bits not zero: refused, as BIP-173 says (NOSTR-L3). */
+    @Test
+    fun loosePaddingIsRefused() {
+        val alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+        fun make(vararg v: Int): String {
+            val values = ByteArray(v.size) { v[it].toByte() }
+            return "x1" + (values + Bech32.checksum("x", values)).joinToString("") { alphabet[it.toInt()].toString() }
+        }
+        assertNotNull(Bech32.decode(make(31, 28)))                       // 0xFF, two zero bits of padding
+        assertArrayEquals(byteArrayOf(0xFF.toByte()), Bech32.decode(make(31, 28))?.data)
+        assertNull(Bech32.decode(make(31, 31)))                          // the same, padding not zero
+        assertNull(Bech32.decode(make(31, 28, 0)))                       // seven bits left over
+    }
 }
