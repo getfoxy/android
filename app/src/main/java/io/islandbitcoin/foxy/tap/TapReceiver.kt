@@ -156,6 +156,9 @@ class TapReceiver(
     fun expectChange() = link.expectChange()
     fun sendTerms(text: String) = link.sendTerms(text)
     fun sendAsking() = link.sendAsking()
+
+    /** When the last M9 went ([TapClock.now]): the bridge keeps the page's answer key to its clock (iOS a98b8458). */
+    val askingAt: Double? get() = link.askingAt
     fun sendChange(text: String) = link.sendChange(text)
     fun handOverChange(token: String, tell: (ChangeHandover.Word) -> Unit) = link.handOverChange(token, tell)
 

@@ -279,7 +279,7 @@ class TapLinkTest {
         assertFalse(air.receiver.handOverChange("") { words.add(it) })
     }
 
-    /** A stop with a payment in flight waits for the answer, and goes two seconds after it. */
+    /** A stop with a payment in flight waits for the answer, and goes two seconds after it, telling the stop then (iOS 2d716b19). */
     @Test
     fun aStopWaitsForThePaymentInFlight() {
         val air = TapAir()
@@ -300,9 +300,7 @@ class TapLinkTest {
         assertFalse(air.receiverClosed)
         air.advance(0.2)
         assertTrue("two seconds after the answer", air.receiverClosed)
-        assertFalse(idle)
-        air.advance(30.0)
-        assertTrue("and the stop's own fuse still says idle", idle)
+        assertTrue("and the stop is told then, not at its own deadline", idle)
     }
 
     @Test
@@ -855,12 +853,12 @@ class TapLinkTest {
     }
 
     /**
-     * As iOS (TapLink.swift:1064-1079 at 8df0bb1): every two seconds the stop
-     * is asked again, and it waits again while the write is still out and the
-     * link is up. The link closes when the link itself goes.
+     * As iOS build 3 (3800889d): the stop waits two seconds for a word still
+     * out, and then closes the link whatever is still going out. It asked the
+     * stop again, which waited again for as long as the write hung.
      */
     @Test
-    fun aPayerStopWaitsWhileAWordIsOutAndClosesWhenTheLinkGoes() {
+    fun aPayerStopWaitsWhileAWordIsOutAndClosesAfterTwoSeconds() {
         val air = TapAir()
         air.link()
         air.payer.sendQuote("{\"sats\":21}")
@@ -869,19 +867,14 @@ class TapLinkTest {
         air.advance(1.9)
         assertFalse(air.payerClosed)
         air.advance(0.2)
-        assertFalse("still out and the link still up: it waits again", air.payerClosed)
-        air.advance(20.0)
-        assertFalse(air.payerClosed)
-        air.connected = false
-        air.advance(2.0)
-        assertTrue("the next look finds the link gone and closes", air.payerClosed)
+        assertTrue("still out after two seconds: closed anyway", air.payerClosed)
     }
 
     /**
      * The page keeps the change and lets the link go with M8 the one write in
-     * flight, its acknowledgement five seconds away: the link waits for it,
-     * so the receiver hears KEPT, not NOT_HANDED and a change code for change
-     * the payer already holds.
+     * flight: the link waits for it, two seconds at the most, so the receiver
+     * hears KEPT when the word lands in time (iOS 3800889d: no longer for as
+     * long as the write hangs).
      */
     @Test
     fun aPayerStopWaitsForTheWordThatTheChangeWasKept() {
@@ -894,10 +887,8 @@ class TapLinkTest {
         air.settle()
         assertEquals(listOf("cashuBchange"), air.changes)
         air.payer.stop()
-        air.advance(2.1)
+        air.advance(1.5)
         assertFalse("M8 is still going out: the link stays", air.payerClosed)
-        air.advance(2.9)
-        assertFalse(air.payerClosed)
         assertTrue(words.isEmpty())
         air.releaseWrites()
         air.settle()

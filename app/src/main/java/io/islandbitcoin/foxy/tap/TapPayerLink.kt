@@ -121,6 +121,8 @@ class TapPayerLink(
     private var againOut = false
     private var ackOut = false
     private var closingAfterWrites = false
+    /** Which drain the [CLOSE_WAIT] clock was set for: one set for an earlier drain does nothing (iOS 3800889d). */
+    private var drainRun = 0
     /** A held link ending ([endHeld]) once the word going out has gone: why it ends. */
     private var ending: String? = null
     /** Change handed to the page, whose word that it was kept is still to go back. */
@@ -219,6 +221,14 @@ class TapPayerLink(
                 onChange(step.text) { kept -> clock.after(0.0) { ackChange(kept) } }
             }
             TapSession.Step.Asking -> {
+                /* Before the payment it is the price card: nothing of this phone's is held yet, and the page's own price
+                 * clock ends the wait. The person clock and the once-only guard are for a payment handed over (iOS
+                 * 81ee1474, external audit 2026-11-23, TAP-H1). */
+                if (!paymentSent) {
+                    say("they are asking a person about the price")
+                    onStage(TapStage.ASKING)
+                    return
+                }
                 // once only: a second M9 would let the other side hold this link open for as long as it kept sending them
                 if (waitingOnPerson) {
                     say("a second asking; ignored")
@@ -346,23 +356,29 @@ class TapPayerLink(
 
     /**
      * Ends this link once a word still going out has gone (TapLink.swift
-     * `TapPayer.stop`, 1064-1079 at 8df0bb1). Every [CLOSE_WAIT] seconds the
-     * stop is asked again: while a write is still out and the link is up it
-     * waits again, so the link closes when [wrote] hears the write land or
-     * fail (the radio's own ATT timeout bounds that), or when the link drops.
-     * This is iOS's behaviour, not its comment's "two seconds at most": a
-     * word that the change was kept (M8) is never cut off mid-flight.
+     * `TapPayer.stop`), [CLOSE_WAIT] seconds at the most: the link closes when
+     * [wrote] hears the write land or fail, or when the drain's own clock runs
+     * out, whatever is still going out then (iOS 3800889d: the clock asked
+     * `stop()` again, which saw the write still going and began another two
+     * seconds, for as long as the write hung). A stop while a drain runs waits
+     * for that drain (iOS 2f0b29fd, TAP-H4): it closed at once and cut the word
+     * off. Only the drain a clock was set for is closed by it: a drain that ended
+     * with its write gone, followed by another, is not cut short by the first
+     * one's clock.
      */
-    fun stop() {
-        if ((writing || !outgoing.isEmpty) && radio.connected && !closingAfterWrites) {
+    fun stop() = stop(force = false)
+
+    private fun stop(force: Boolean) {
+        if (closingAfterWrites && !force) return
+        if (!force && (writing || !outgoing.isEmpty) && radio.connected) {
             closingAfterWrites = true
+            val run = ++drainRun
             say("a word is still going out; the link closes once it has")
             clock.after(CLOSE_WAIT) {
-                if (!closingAfterWrites) return@after
+                if (!TapPlace.drainEndCloses(closingAfterWrites, run, drainRun)) return@after
                 say("the word did not finish going out in ${CLOSE_WAIT.toInt()}s; closing anyway")
                 closingAfterWrites = false
-                // as iOS: asked again, which waits again while the write is still out and the link up
-                stop()
+                stop(force = true)
             }
             return
         }
@@ -504,12 +520,21 @@ class TapPayerLink(
         }
         // the size first, sealed first, when it will take a while; never for an ordinary payment
         val wire = made.paymentWireEstimate(body)
+        val countBefore = made.sealedCount
         val size = if (wire > SAY_SIZE_ABOVE && body.toByteArray(Charsets.UTF_8).size <= TapCrypto.MOST_PAYMENT_TOTAL) {
             made.sealPaymentSize(wire)
         } else {
             null
         }
         val frames = made.sealPaymentFrames(body) ?: run {
+            /* A size (or a first part) took its place in the count as it was sealed, and nothing went: every later word
+             * would be sealed ahead of what the receiver expects and would not open there. A place is never given back,
+             * so the held link goes, as for a word that did not get through (iOS 037c4058, external audit 2026-11-23;
+             * any place taken, not only the size's, as the review's L3 asks). */
+            if (made.sealedCount != countBefore) {
+                say("the payment's size was sealed and the payment was not; letting the link go")
+                endHeld("a payment that took its place in the count and did not go")
+            }
             then(Handover.Lost("That payment could not be sealed."))
             return
         }

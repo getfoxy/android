@@ -113,6 +113,19 @@ class TapReceiverLink(
     private var changeTaken = false
     private val subscribed = ArrayList<String>()
     private var resultTimer: TapClock.Timer? = null
+    /** The session the answer's clock ([resultTimer]) runs for: a stale answer stops only its own session's clock (iOS 930000f8). */
+    private var clockFor: TapSession? = null
+    /** M9 went: the answer may take [ASKING_WAIT], and a stop waits that long for it (iOS a9d554cd). */
+    private var askingSent = false
+    /** When the last M9 went ([TapClock.now]): the bridge keeps the page's answer key to its clock ([TapPlace.answerKeyLeft]). */
+    var askingAt: Double? = null
+        private set
+    /** When a waiting stop lets go ([TapClock.now]): an M9 sent while it waits pushes it out ([TapPlace.stopUntil]). */
+    private var stopUntil = 0.0
+    /** The `whenIdle` of every stop that waits on the one deadline (iOS 2f0b29fd, TAP-H4). */
+    private val idleWaiters = ArrayList<() -> Unit>()
+    /** When the payer's M12 last made this receiver say again ([TapAgain], iOS 2f0b29fd, TAP-M2). */
+    private val again = TapAgain()
     private var resultSent = false
     private var paymentHeard = false
     private var expecting = 0L
@@ -262,6 +275,14 @@ class TapReceiverLink(
         val heardBy = made
         val heardFrom = talkingTo
         resultTimer?.cancel()
+        clockFor = heardBy
+        askingSent = true
+        /* And a stop already waiting waits for this clock too: it was set at 27 s when M9 had not gone, and let the link go
+         * under a person still reading (iOS a98b8458, external audit 2026-11-23). The page's answer key is kept to it (the
+         * bridge). */
+        val now = clock.now()
+        askingAt = now
+        if (stopping) stopUntil = TapPlace.stopUntil(now, askingSent = true, waiting = stopUntil)
         resultTimer = clock.after(ASKING_WAIT) { sealResult(504, "They did not answer in time.", heardBy, heardFrom) }
         push(sealed, central)
         say("telling the payer a person is deciding")
@@ -322,19 +343,48 @@ class TapReceiverLink(
      * [whenIdle] runs.
      */
     fun stop(whenIdle: (() -> Unit)? = null): Boolean {
-        // a second stop while the first waits for the answer changes nothing: it would end the payment mid-flight (TAP-H1 c)
-        if (busy && stopping) return false
-        if (busy) {
-            stopping = true
-            say("a payment is crossing; the link stays until it is answered")
-            clock.after(RESULT_WAIT + 2) {
-                reallyStop()
-                whenIdle?.invoke()
+        /* A second stop while the first waits waits too, on the first's one deadline, and its `whenIdle` is called with the
+         * first's (TAP-H1 c; iOS 2f0b29fd, TAP-H4). The wait is the asking clock's once a person is asked (iOS a9d554cd). */
+        return when (TapPlace.stopStep(busy, stopping)) {
+            TapPlace.StopStep.STILL_WAITING -> {
+                whenIdle?.let { idleWaiters.add(it) }
+                false
             }
-            return false
+            TapPlace.StopStep.WAIT -> {
+                stopping = true
+                whenIdle?.let { idleWaiters.add(it) }
+                say("a payment is crossing; the link stays until it is answered")
+                stopUntil = TapPlace.stopUntil(clock.now(), askingSent, waiting = null)
+                clock.after((if (askingSent) ASKING_WAIT else RESULT_WAIT) + 2) { letGoAtStopUntil() }
+                false
+            }
+            TapPlace.StopStep.NOW -> {
+                reallyStop()
+                true
+            }
         }
+    }
+
+    /** The stop's deadline: let go, unless an M9 sent while it waited pushed it out ([stopUntil]), and then wait the rest. */
+    private fun letGoAtStopUntil() {
+        val left = stopUntil - clock.now()
+        if (stopping && !finished && left > 0.05) {
+            clock.after(left) { letGoAtStopUntil() }
+            return
+        }
+        letGoAndTellWaiters()
+    }
+
+    /**
+     * Off the air, and every stop that waited told: at the stop's own deadline, or [AFTER_RESULT] seconds after M6 when
+     * that comes first. That teardown told nobody, so the bridge held a finished receiver until the deadline (iOS
+     * 2d716b19, external audit 2026-11-23). Safe twice: the second finds nothing left to stop and nobody left to tell.
+     */
+    private fun letGoAndTellWaiters() {
         reallyStop()
-        return true
+        val waiting = idleWaiters.toList()
+        idleWaiters.clear()
+        waiting.forEach { it() }
     }
 
     /**
@@ -547,11 +597,18 @@ class TapReceiverLink(
                 val heardFrom = talkingTo
                 // the page's word drives M6; nothing is sealed until it comes
                 resultTimer?.cancel()
+                clockFor = heardBy
                 resultTimer = clock.after(RESULT_WAIT) { sealResult(504, "Their wallet did not answer in time.", heardBy, heardFrom) }
                 onPaid(step.text) { status, why -> clock.after(0.0) { sealResult(status, why, heardBy, heardFrom) } }
             }
             is TapSession.Step.Again -> {
                 val frames = made.framesSince(step.from)
+                // once in two seconds, and only while the queue stays under its cap (TapAgain, iOS 2f0b29fd, TAP-M2)
+                val waiting = queued.sumOf { it.second.size }
+                if (!again.allow(clock.now(), waiting, frames.sumOf { it.size + 2 })) {
+                    say("asked to say ${frames.size} message(s) again too soon or too much; not now")
+                    return
+                }
                 say("the payer was away; saying ${frames.size} message(s) again")
                 for (f in frames) push(f, central)
             }
@@ -609,6 +666,12 @@ class TapReceiverLink(
          * neither the clock nor the "said" of the session now in hand, whose own answer is still to come (TAP-H2). */
         if (heard != null && !TapPlace.answerGoesTo(heard, from, session, talkingTo)) {
             say("the page answered $code for a payer whose session is over; nobody else is told")
+            // its own clock, still standing, stops with it ([busy] reads it); the clock of a session since is that session's (iOS 930000f8)
+            if (clockFor === heard) {
+                resultTimer?.cancel()
+                resultTimer = null
+                resultSent = true
+            }
             return
         }
         if (resultSent) return
@@ -636,7 +699,7 @@ class TapReceiverLink(
         if (stopping && !(changeOwed && !changeTaken)) {
             clock.after(AFTER_RESULT) {
                 if (changeOwed && !changeTaken) return@after
-                reallyStop()
+                letGoAndTellWaiters()
             }
         }
     }

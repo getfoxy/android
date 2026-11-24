@@ -100,6 +100,12 @@ class TapSessionTest {
         assertNull("and a receiver cannot ask", receiver.sealAgain())
     }
 
+    /** The offer and a payment across, so what comes after a payment (the result, change) is in its place. */
+    private fun paid(payer: TapSession, receiver: TapSession) {
+        expect<Step.Offer>(payer.received(receiver.sealOffer("{\"v\":2,\"req\":\"creqA\"}")!!), "no offer")
+        expect<Step.Payment>(receiver.received(payer.sealPayment("{\"proofs\":[]}")!!), "no payment")
+    }
+
     private fun paidPair(): Pair<TapSession, TapSession> {
         val service = TapCrypto.newService()
         val payer = payer(service)
@@ -140,12 +146,51 @@ class TapSessionTest {
         expect<Step.Stop>(p2.received(r2.sealResult("{\"ok\":true}")!!), "a result opened with a message missing before it")
     }
 
+    /**
+     * The same message twice is not opened twice: it is the receiver saying again what it said already (an M12 that
+     * crossed the answer it asked for), so it is let pass with nothing done, and the link stays up. It stopped the link,
+     * and since a stop on a link lets the link go, change still to come was cut off (iOS 1d81ecc9, review of 2026-11-23).
+     */
     @Test
     fun aMessageAlreadyOpenedIsNotOpenedAgain() {
         val (payer, receiver) = paidPair()
         val m6 = receiver.sealResult("{\"ok\":true}")!!
         expect<Step.Result>(payer.received(m6), "no result")
-        expect<Step.Stop>(payer.received(m6), "the same result opened twice")
+        assertEquals("the same result twice", Step.Waiting, payer.received(m6))
+    }
+
+    /** After M12 the receiver repeats what it sealed, and a result the payer had opened already comes again ahead of the change. */
+    @Test
+    fun aRepeatedResultAfterAskingAgainLeavesTheChangeToArrive() {
+        val (payer, receiver) = paidPair()
+        val m6 = receiver.sealResult("{\"ok\":true}")!!
+        expect<Step.Result>(payer.received(m6), "no result")
+        val m7 = receiver.sealChange("cashuBchange")!!
+        // M12 asked before the result was opened, so it asks from the result on
+        expect<Step.Again>(receiver.received(payer.sealAgain()!!), "no repeat request")
+        val repeated = receiver.framesSince(0u)
+        assertEquals(2, repeated.size)
+        assertArrayEquals(m6, repeated[0])
+        assertArrayEquals(m7, repeated[1])
+        assertEquals("the repeated result stopped the link", Step.Waiting, payer.received(repeated[0]))
+        assertEquals("cashuBchange", expect<Step.Change>(payer.received(repeated[1]), "no change after the repeat").text)
+        assertEquals("the repeated change stopped the link", Step.Waiting, payer.received(m7))
+        assertEquals(Step.ChangeTaken, receiver.received(payer.sealChangeTaken()!!))
+    }
+
+    /** Only an exact repeat passes: a frame changed by one byte, or one the session never opened, still stops it. */
+    @Test
+    fun onlyAnExactRepeatPasses() {
+        val (payer, receiver) = paidPair()
+        val m6 = receiver.sealResult("{\"ok\":true}")!!
+        expect<Step.Result>(payer.received(m6), "no result")
+        val bent = m6.copyOf()
+        bent[bent.size - 1] = (bent[bent.size - 1].toInt() xor 0x01).toByte()
+        expect<Step.Stop>(payer.received(bent), "a changed copy passed")
+        val (p2, r2) = paidPair()
+        val other = r2.sealResult("{\"ok\":true}")!!
+        expect<Step.Result>(p2.received(other), "no result")
+        expect<Step.Stop>(payer.received(other), "another link's frame passed")
     }
 
     @Test
@@ -255,6 +300,8 @@ class TapSessionTest {
         val payer = payer(service)
         val receiver = receiver(service)
         linked(payer, receiver)
+        // change comes back for a payment that went (TapOrderTest)
+        paid(payer, receiver)
         val big = "cashuB" + "y".repeat(3000)
         assertEquals(big, expect<Step.Change>(payer.received(receiver.sealChange(big)!!), "no change").text)
     }
@@ -271,6 +318,7 @@ class TapSessionTest {
         val payer = payer(service)
         val receiver = receiver(service)
         linked(payer, receiver)
+        paid(payer, receiver)
 
         val most = "cashuB" + "z".repeat(TapCrypto.PART_BODY - 6)
         assertEquals(TapCrypto.PART_BODY, most.toByteArray(Charsets.UTF_8).size)
@@ -526,8 +574,10 @@ class TapSessionTest {
         expect<Step.Offer>(payer.received(receiver.sealOffer("{\"v\":2,\"req\":\"creqA\"}")!!), "no offer")
         val asked = payer.sealAgain()!!
         assertEquals(0x0C.toByte(), asked[0])
-        asked[0] = 0x08
-        val why = expect<Step.Stop>(receiver.received(asked), "a question relabelled as a receipt for change was believed").why
+        // on the air it becomes "this many bytes are coming" (a kind the receiver expects here, so it is the seal that
+        // refuses it, not the order)
+        asked[0] = 0x0E
+        val why = expect<Step.Stop>(receiver.received(asked), "a question relabelled as a payment's size was believed").why
         assertTrue(why, why.contains("would not open"))
     }
 
