@@ -272,8 +272,11 @@ class DeliveryBridge(
      * "nostr": "nprofile1..."}` (FoxyBridge+Delivery.swift `answerInboxOpen`):
      * either may be missing, the page leaves out what it did not get.
      */
-    private fun answerInboxOpen(id: String, onion: String?) {
+    private fun answerInboxOpen(id: String, onion: String?, of: Inbox? = null) {
         openNostrInbox { nprofile ->
+            /* the onion is still the one the request is paid to: one closed or replaced while Nostr was opened (a second
+             * open, Foxy put away) is answered as closed, never handed to the page (iOS 9274f963, red team 2026-11-23) */
+            if (of != null && (inbox !== of || !of.isOpen)) return@openNostrInbox resolve(id, null, NO_ONION)
             val parts = mutableListOf<String>()
             if (!onion.isNullOrEmpty()) parts.add("\"onion\":" + FoxyBridge.literal(onion))
             if (nprofile != null) parts.add("\"nostr\":" + FoxyBridge.literal(nprofile))
@@ -337,7 +340,7 @@ class DeliveryBridge(
         if (away) return resolve(id, null, NO_ONION)
         inbox?.let { open ->
             val url = open.url
-            if (open.isOpen && url != null && current(inboxGeneration)) return answerInboxOpen(id, url)
+            if (open.isOpen && url != null && current(inboxGeneration)) return answerInboxOpen(id, url, open)
         }
         // a spare made under a Tor daemon that has since ended is no address: replaced, below or by warmSpare
         spare?.let { old ->
@@ -356,7 +359,7 @@ class DeliveryBridge(
                 inboxGeneration = spareGeneration
                 spare = null
                 Log.line("[foxy] onion inbox handed the spare, already published")
-                answerInboxOpen(id, url)
+                answerInboxOpen(id, url, ready)
                 warmSpare()
                 return
             }
@@ -372,7 +375,7 @@ class DeliveryBridge(
                 made.close()
                 return@open resolve(id, null, NO_ONION)
             }
-            answerInboxOpen(id, url)
+            answerInboxOpen(id, url, made)
         }
     }
 
@@ -427,9 +430,12 @@ class DeliveryBridge(
         val url = body["url"] as? String ?: return resolve(id, null, OnionPost.Failure.NotOnion.text)
         val payment = (body["body"] as? String ?: "").toByteArray(Charsets.UTF_8)
         // no dialog (every first payment between two Foxys would have one): one payment, as the receiver reads one, and
-        // nothing else, no larger than its inbox takes (DeliveryRules, iOS ecc4d0c3, red team 2026-11-22 NET-H2)
+        // nothing else, no larger than its inbox takes (DeliveryRules, iOS ecc4d0c3, red team 2026-11-22 NET-H2), each
+        // field held to its shape (iOS B3-H11, AND-H12)
         DeliveryRules.onionPaymentProblem(payment)?.let { return resolve(id, null, it) }
-        env.post(url, payment, MintCircuit.label(body["circuit"]), postCeilingMs(body["timeout"])) { result ->
+        // and only what a payment holds goes: made again from it, anything else the page put in it left out (iOS F9, d86041bf)
+        val sent = DeliveryRules.onionPaymentBody(payment) ?: return resolve(id, null, DeliveryRules.NOT_A_PAYMENT)
+        env.post(url, sent, MintCircuit.label(body["circuit"]), postCeilingMs(body["timeout"])) { result ->
             when (result) {
                 is OnionPost.Result.Done -> resolve(id, "${result.status}\n" + result.body, null)
                 is OnionPost.Result.Failed -> {
@@ -450,7 +456,10 @@ class DeliveryBridge(
     private fun nostrSend(id: String, body: Map<String, Any?>) {
         val target = (body["target"] as? String)?.takeIf { it.isNotEmpty() } ?: return resolve(id, null, NO_NOSTR_ADDRESS)
         val payload = body["body"] as? String ?: ""
-        // no dialog: a size no larger than the page ever sends (DeliveryRules, NET-H2)
+        /* No dialog for the body (every first payment between two Foxys would have one): one of the messages the page
+         * sends, each held to its shape, no larger than the page ever sends (DeliveryRules, NET-H2; iOS B3-H11, AND-H12).
+         * The relays are every one the request names, as in 2.1: DeliveryRules.GATE_RELAYS is off for build 3, as on iOS
+         * (relaysToTry hands back the list as it is, and NostrDelivery.relays reads it as before). */
         DeliveryRules.nostrProblem(payload)?.let { return resolve(id, null, it) }
         env.nostrSend(payload, target) { result ->
             when (result) {

@@ -87,8 +87,12 @@ class DeliveryNostrTest {
     private var sendAnswer: NostrDelivery.Result =
         NostrDelivery.Result.Sent(NostrDelivery.Outcome(listOf("wss://a.example", "wss://b.example"), mapOf("wss://c.example" to "blocked: no")))
 
+    /** The Tor daemon's generation: one more is a relaunch, which takes every address with the old one. */
+    private var generation = 0
+
     private val env = DeliveryEnvironment(
         torRunning = { true },
+        daemonGeneration = { generation },
         newInbox = { note, _: (String, InboxAnswer) -> Unit -> OpenInbox(note, inboxes.size).also { inboxes.add(it) } },
         post = { _, _, _, _, done -> done(OnionPost.Result.Failed(OnionPost.Failure.NoTor)) },
         after = { _, _ -> },
@@ -184,6 +188,26 @@ class DeliveryNostrTest {
         assertTrue("the first still waits", replies().none { it.first == "o1" })
         keys[0].listen(true)
         assertEquals("and the first is answered with the same key", keys[0].nprofile, opened("o1")["nostr"])
+    }
+
+    /**
+     * The onion an answer names is still the one the request is paid to: one replaced while the Nostr key waited on its
+     * relays (here a Tor relaunch and a second ask) is answered as no onion, never handed to the page (iOS 9274f963, red team
+     * 2026-11-23).
+     */
+    @Test
+    fun anOnionReplacedWhileNostrOpenedIsNeverHandedToThePage() {
+        autoListen = false
+        send("""{"action":"inboxOpen","id":"o1"}""")
+        assertTrue(replies().none { it.first == "o1" })
+        generation += 1
+        send("""{"action":"inboxOpen","id":"o2"}""")
+        assertEquals("a new onion for the new daemon", 2, inboxes.size)
+        assertTrue(inboxes[0].closed)
+        assertEquals(inboxes[1].url, opened("o2")["onion"])
+        keys[0].listen(true)
+        assertEquals("the first ask, its onion gone, is told there is none", Triple("o1", null, DeliveryBridge.NO_ONION), reply("o1"))
+        assertTrue("the dead onion named nowhere", host.evaluated.none { it.contains(inboxes[0].url) })
     }
 
     @Test
@@ -326,25 +350,25 @@ class DeliveryNostrTest {
 
     @Test
     fun nostrSendAnswersHowManyRelaysTookIt() {
-        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":"{\"id\":\"x\"}"}""")
-        assertEquals(listOf("{\"id\":\"x\"}" to "nprofile1abc"), sends)
+        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
+        assertEquals(listOf(MESSAGE to "nprofile1abc"), sends)
         assertEquals(Triple("s1", "2", null), reply("s1"))
     }
 
     @Test
     fun nostrSendWhenNoRelayTookItSaysWhy() {
         sendAnswer = NostrDelivery.Result.Sent(NostrDelivery.Outcome(emptyList(), linkedMapOf("wss://a.example" to "blocked: no", "wss://b.example" to "no answer in time")))
-        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":"x"}""")
+        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
         assertEquals(Triple("s1", null, "No relay took the payment: blocked: no"), reply("s1"))
         sendAnswer = NostrDelivery.Result.Sent(NostrDelivery.Outcome(emptyList(), emptyMap()))
-        send("""{"action":"nostrSend","id":"s2","target":"nprofile1abc","body":"x"}""")
+        send("""{"action":"nostrSend","id":"s2","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
         assertEquals(Triple("s2", null, "No relay took the payment: no relay took it"), reply("s2"))
     }
 
     @Test
     fun nostrSendThatCouldNotWrapIsIosWords() {
         sendAnswer = NostrDelivery.Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER))
-        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":"x"}""")
+        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
         assertEquals(Triple("s1", null, "The payment could not be sent over Nostr."), reply("s1"))
     }
 
@@ -358,7 +382,10 @@ class DeliveryNostrTest {
         // half of NIP-44's largest message, in UTF-8 bytes: 32767 goes, 32768 does not, and a two-byte character counts twice
         send("""{"action":"nostrSend","id":"s6","target":"nprofile1abc","body":"${"a".repeat(32768)}"}""")
         send("""{"action":"nostrSend","id":"s7","target":"nprofile1abc","body":"${"é".repeat(16384)}"}""")
-        send("""{"action":"nostrSend","id":"s8","target":"nprofile1abc","body":"${"a".repeat(32767)}"}""")
+        send("""{"action":"nostrSend","id":"s8","target":"nprofile1abc","body":${Json.quote(padded(32767))}}""")
+        // since B3-H11 (AND-H12) a body is one of the page's own messages, each key held to its shape
+        send("""{"action":"nostrSend","id":"s9","target":"nprofile1abc","body":"${"a".repeat(32767)}"}""")
+        send("""{"action":"nostrSend","id":"s10","target":"nprofile1abc","body":"{\"seed\":\"abandon about\"}"}""")
         assertEquals(DeliveryBridge.NO_NOSTR_ADDRESS, reply("s1").third)
         assertEquals(DeliveryBridge.NO_NOSTR_ADDRESS, reply("s2").third)
         assertEquals(DeliveryBridge.NO_NOSTR_ADDRESS, reply("s3").third)
@@ -367,7 +394,10 @@ class DeliveryNostrTest {
         assertEquals(DeliveryBridge.TOO_LARGE_FOR_NOSTR, reply("s6").third)
         assertEquals(DeliveryBridge.TOO_LARGE_FOR_NOSTR, reply("s7").third)
         assertEquals(Triple("s8", "2", null), reply("s8"))
-        assertEquals("only the last one was sent", 1, sends.size)
+        assertEquals(DeliveryRules.NOT_A_NOSTR_MESSAGE, reply("s9").third)
+        assertEquals(DeliveryRules.NOT_A_NOSTR_MESSAGE, reply("s10").third)
+        assertEquals("only the page's own message at its very largest was sent", 1, sends.size)
+        assertEquals(32767, sends.single().first.toByteArray().size)
     }
 
     @Test
@@ -375,9 +405,17 @@ class DeliveryNostrTest {
         val plain = FoxyBridge(host, { seeds }, Executor { it.run() }, isDebug = false)
         host.evaluated.clear()
         val target = Bech32.nprofile(NostrCrypto.publicKey(NostrCrypto.newKey()), listOf("wss://relay.example"))!!
-        plain.onMessage("""{"action":"nostrSend","id":"n1","target":"$target","body":"{}"}""", true, FoxyBridge.ORIGIN)
-        plain.onMessage("""{"action":"nostrSend","id":"n2","target":"nprofile1bent","body":"{}"}""", true, FoxyBridge.ORIGIN)
+        plain.onMessage("""{"action":"nostrSend","id":"n1","target":"$target","body":${Json.quote(MESSAGE)}}""", true, FoxyBridge.ORIGIN)
+        plain.onMessage("""{"action":"nostrSend","id":"n2","target":"nprofile1bent","body":${Json.quote(MESSAGE)}}""", true, FoxyBridge.ORIGIN)
         assertEquals(Triple("n1", null, "No relay took the payment: " + Route.REFUSAL), reply("n1"))
         assertEquals(Triple("n2", null, DeliveryBridge.NOSTR_FAILED), reply("n2"))
+    }
+
+    private companion object {
+        /** One of the page's own Nostr messages (an Ecash ID payment), as 08e-cashu-id.js makes it. */
+        const val MESSAGE = """{"v":2,"type":"foxy-cashu-id","token":"cashuBo2F0gaJhaUgA","pad":""}"""
+
+        /** [MESSAGE] filled with its filler to `size` bytes. */
+        fun padded(size: Int): String = MESSAGE.replace("\"pad\":\"\"", "\"pad\":\"" + "0".repeat(size - MESSAGE.length) + "\"")
     }
 }

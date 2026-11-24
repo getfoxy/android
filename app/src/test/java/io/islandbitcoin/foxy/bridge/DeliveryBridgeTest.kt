@@ -438,6 +438,20 @@ class DeliveryBridgeTest {
         assertEquals(1, posts.size)
     }
 
+    /** iOS d86041bf (F9): what is posted is the payment made again from what a payment holds; anything else the page put in it stays. */
+    @Test
+    fun onionPostPostsThePaymentMadeAgainAndNothingElse() {
+        val url = "http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd.onion/0123456789abcdef0123456789abcdef"
+        val padded = PAYMENT.removeSuffix("}") + ",\"exfil\":\"${"x".repeat(100_000)}\",\"mint\":\"https://mint.example\"}"
+        send("""{"action":"onionPost","id":"p","url":"$url","body":${Json.quote(padded)}}""")
+        assertEquals(Triple("p", "200\n{\"ok\":true}", null), reply("p"))
+        assertEquals("only the payment's own keys go", "{\"mint\":\"https://mint.example\"," + PAYMENT.removePrefix("{"), posts.single()[1])
+        // a field of another shape: nothing posted
+        send("""{"action":"onionPost","id":"q","url":"$url","body":${Json.quote(PAYMENT.replace("00ad268c4d1f5826", "not a keyset"))}}""")
+        assertEquals(Triple("q", null, DeliveryRules.NOT_A_PAYMENT), reply("q"))
+        assertEquals(1, posts.size)
+    }
+
     @Test
     fun withNothingWiredEveryOnionActionAnswersAsAPhoneWithoutTor() {
         val plain = FoxyBridge(host, { seeds }, Executor { it.run() }, isDebug = false)
@@ -450,8 +464,11 @@ class DeliveryBridgeTest {
     }
 
     private companion object {
-        /** One payment as the page makes it: a proofs list of proofs with an id, a secret and a C. */
-        const val PAYMENT = """{"proofs":[{"id":"00ad268c4d1f5826","amount":1,"secret":"s","C":"02bb"}]}"""
+        /**
+         * One payment as the page makes it: a proofs list of proofs with a keyset id, an amount, a secret and a C, each of its
+         * shape (since B3-H11, AND-H12), its keys in the order the bridge writes them again (sorted), so what is posted is it.
+         */
+        val PAYMENT = """{"proofs":[{"C":"02${"b".repeat(64)}","amount":1,"id":"00ad268c4d1f5826","secret":"${"a".repeat(64)}"}]}"""
         /** The same, as it sits inside the bridge message's JSON string. */
         val PAYMENT_JSON = PAYMENT.replace("\"", "\\\"")
     }

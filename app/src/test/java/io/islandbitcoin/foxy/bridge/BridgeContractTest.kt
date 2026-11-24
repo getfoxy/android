@@ -213,8 +213,9 @@ class BridgeContractTest {
             "tapChangeKept" to ""","kept":true""", "tapQuote" to ""","body":"{}"""",
             "inboxOpen" to "", "inboxClose" to ""","hold":30""",
             "onionPost" to ""","url":"http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd.onion/0123456789abcdef0123456789abcdef","body":"{}","timeout":30000""",
-            // ENG-677, on a host with no relay to reach (nothing wired): "No relay took the payment: …"
-            "nostrSend" to ""","target":"nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gpp4mhxue69uhhytnc9e3k7mgpz4mhxue69uhkg6nzv9ejuumpv34kytnrdaksjlyr9p","body":"{}"""",
+            // ENG-677, on a host with no relay to reach (nothing wired): "No relay took the payment: …"; the body one of the
+            // page's own messages, as nostrSend sends nothing else since B3-H11 (AND-H12)
+            "nostrSend" to ""","target":"nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gpp4mhxue69uhhytnc9e3k7mgpz4mhxue69uhkg6nzv9ejuumpv34kytnrdaksjlyr9p","body":"{\"v\":2,\"type\":\"foxy-cashu-id\",\"token\":\"cashuBo2F0gaJhaUgA\"}"""",
             // Build 26's network doors on a host with no Tor: no control link to ask on, and the route's refusal
             "torRebuild" to ""","silent":3""",
             "httpsPost" to ""","url":"https://shop.example.com/pay","body":"{}","timeout":30000""",
