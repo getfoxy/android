@@ -738,7 +738,7 @@
     },
     "behaviour": "Once, the first time a version with host approvals runs: the mints and contact domains the wallet already used are carried over as approved (each approves only itself). Later calls change nothing.",
     "pageRef": [
-      "Web/foxy-wallet.js:62844@'hostsKnown'"
+      "Web/foxy-wallet.js:62846@'hostsKnown'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:515@\"hostsKnown\"",

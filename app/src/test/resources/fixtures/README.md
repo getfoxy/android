@@ -16,7 +16,7 @@ the commit in `core/PIN` (and at `34b338a6681d0ee9dee97a2e5243cc33d2fcc806` and
 | `nip44.vectors.json` (sha256 `269ed0f6…3ce25040`, copied at `8df0bb19992cceda44d04e947bce211e1415975e`) | the NIP-44 reference vectors (paulmillr/nip44 `nip44.vectors.json`, the file and hash NIP-44 itself names): conversation keys, message keys, padding, encrypt/decrypt and the long messages, valid and invalid | paulmillr/nip44's own file, unchanged (its sha256 is the one NIP-44 names) |
 
 `cashu-id-vectors.json` (sha256 `2046537e…43c8fde7`) is copied unchanged from iOS's `tests/fixtures/` at the commit in
-`core/PIN` (b377babd, build 3, the same bytes as at 69108290, the same bytes as at c5754036; only its "about" changed since the Ecash ID build's copy): NUT-28's own vectors (cashubtc/nuts tests/28-tests.md) and
+`core/PIN` (7df1ac05, build 3, the same bytes as at b377babd, the same bytes as at 69108290, the same bytes as at c5754036; only its "about" changed since the Ecash ID build's copy): NUT-28's own vectors (cashubtc/nuts tests/28-tests.md) and
 Foxy's, worked out by the iOS harness's BigInt arithmetic, which shares no code
 with libsecp256k1: the ID, delivery, paying and recovery keys of one phrase,
 several IDs' keys and strings, a one-time key both ways, the payer's tag, a
@@ -77,7 +77,7 @@ still what the iOS code writes.
 `money-vectors.json`, written by `tools/money-vectors/generate.sh` from
 getfoxy/iOS's own `Foxy/Keychain/CounterRules.swift`, the `RestoreWindow` enum of
 `SeedCandidates.swift` and NUT13.swift's `keysetVersion` and `derivationIndex`
-at the commit in `core/PIN` (b377babd, build 3, the same bytes as at 69108290, build 2.1: none of the three changed since 2dd2b216, b19/money's rules and the tie rule
+at the commit in `core/PIN` (7df1ac05, build 3, the same bytes as at b377babd, the same bytes as at 69108290, build 2.1: none of the three changed since 2dd2b216, b19/money's rules and the tie rule
 iOS took from Android in 46263506), unchanged, compiled with a driver of
 Android's (`tools/money-vectors/Vectors.swift`) over one fixed pseudorandom
 stream: 301 cases of the page's counters merged by slot and capped
@@ -142,7 +142,7 @@ own work at set-up and the PIN first for SEND > FOXY CARD), what the page says t
 2.3 card in its common flows, command by command (iOS `tests/flashcard-counts.js`).
 
 `flashcard-transcript-31.json` (sha256 `dc2c139f…a0a7dd78f60f6b`) is copied unchanged from iOS's `tests/fixtures/` at the commit
-in `core/PIN` (b377babd, build 3, the same bytes as at 69108290, build 2.1; recorded again by iOS f0bfc7b2 from card-3.1-on-ib, 3.1 merged onto D228, GET_INFO's byte 55
+in `core/PIN` (7df1ac05, build 3, the same bytes as at b377babd, the same bytes as at 69108290, build 2.1; recorded again by iOS f0bfc7b2 from card-3.1-on-ib, 3.1 merged onto D228, GET_INFO's byte 55
 F7): the 3.1 applet's own recording (first the card repository's wait-per-second branch
 `spec/vectors/transcript.json`, 855 exchanges), which `CardGate30ReplayTest` replays as it does 3.0's: the answer 03 01
 chosen, every command one the gate carries but the card repository's own test commands, every GET_INFO one of the

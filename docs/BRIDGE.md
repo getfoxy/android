@@ -980,7 +980,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 
 - **Shape:** page → native, action: `{ action: "hostsKnown", id, hosts }`
 - **Payload:** `hosts`: string[]
-- **Called from:** `Web/foxy-wallet.js:62844`
+- **Called from:** `Web/foxy-wallet.js:62846`
 - **Native:** Once, the first time a version with host approvals runs: the mints and contact domains the wallet already used are carried over as approved (each approves only itself). Later calls change nothing.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
 - **In P1:** `ok`. No host approvals until P2, so nothing to carry over.

@@ -1,10 +1,11 @@
 # The build-3 re-pin (done) and what the next one needs
 
-Android is pinned to iOS **build 3**, `b30/final` at b377babd (`core/PIN`, 2026-11-24; the repository named stays
+Android is pinned to iOS **build 3**, `b30/final` at 7df1ac05 (`core/PIN`, 2026-11-24, the final build 3; first taken at b377babd, whose
+native code is the same: since it, the page's store-doors list frees `_onNameAgain` and `_onPasteAgain`, and the rest is tests; the repository named stays
 getfoxy/iOS). The steps were run on `android-b3`, which carries `android-b3-fixes` (the Android audit of 2026-11-23):
 
-1. `tools/sync-core.sh b377babd17aa8a9d21fd3d202e419450eebcec74 ~/Desktop/Foxy`, `tools/verify-core.sh`: 31 files, page
-   hash `5c06d620…358265f5`.
+1. `tools/sync-core.sh 7df1ac05dae90f7324ed27f28dc4785d51ce2c5e ~/Desktop/Foxy`, `tools/verify-core.sh`: 31 files, page
+   hash `80725c39…f5c19a246c7a` (at b377babd `5c06d620…358265f5`).
 2. contract.json: refs moved to b377babd by git's line mapping from 69108290, each token checked on its new line (three
    re-found by hand: `p2pkKey`, `pasteStart`, `captured`). Three actions added: `cardAuthNonce` (the card's proof of its
    key over the phone's own sixteen bytes), `nameFieldStart` and `nameFieldStop` (NAME CARD's keyboard: Android keeps
