@@ -369,4 +369,22 @@ class PutAwayLeavingTest {
         assertEquals(2, page.letGo)
         assertEquals(2, page.cameBack)
     }
+
+    /**
+     * RT-AND1: the activity made again while Foxy was away (a language or Bold text change) has a new PutAway, whose
+     * first start returned before anything came back, so the one process-wide question queue stayed closed and every
+     * question was a no. The first start of a new PutAway now reopens it.
+     */
+    @Test
+    fun aNewActivitysFirstStartReopensTheQuestionsTheOldOneClosed() {
+        val prompts = io.islandbitcoin.foxy.bridge.PromptQueue { _, _ -> io.islandbitcoin.foxy.bridge.PromptQueue.Shown {} }
+        // the old activity was put away: its letGo closed the queue
+        prompts.closeForAway()
+        val fresh = PutAway({ page }, vault, parkTor = { parks++ }, torBack = { backs.add(it) }, sched = sched, firstStart = { prompts.reopen() })
+        fresh.back()
+        var answer: Boolean? = null
+        prompts.ask(io.islandbitcoin.foxy.bridge.Prompt("Allow Foxy to contact x?", "", "No", "Yes", false)) { answer = it }
+        assertEquals("the question waits for the person, not a no at once", null, answer)
+        assertEquals("the first start is still no return", 0, page.cameBack)
+    }
 }

@@ -56,6 +56,9 @@ class TapGattServer(
         /** A notification Android said nothing more about in this long is taken as gone, and the next one goes. */
         const val NOTIFY_STALL = 1.0
 
+        /** How long a stale credit lasts ([staleSent]): a callback later than this is the piece in the air's. */
+        const val STALE_FOR = 2 * NOTIFY_STALL
+
         /** After the stack refused a notification, it is offered again this soon. */
         const val NOTIFY_RETRY = 0.05
 
@@ -115,7 +118,10 @@ class TapGattServer(
      * Per phone, callbacks still owed for pieces the stall clock gave up on: Android's onNotificationSent names no piece,
      * so the next one from that phone is the old piece's, never the new one's (review of 2026-11-23, T3).
      */
-    private val staleSent = HashMap<String, Int>()
+    private val staleSent = HashMap<String, Double>()
+
+    /** Per phone: a stale credit was used up since the piece in the air went, so that callback was likely this piece's. */
+    private val staleUsed = HashSet<String>()
     private var stallTimer: TapClock.Timer? = null
     private var retryTimer: TapClock.Timer? = null
 
@@ -171,6 +177,7 @@ class TapGattServer(
         offAirTimer?.cancel()
         offAirTimer = null
         staleSent.clear()
+        staleUsed.clear()
         val p = peripheral ?: return
         peripheral = null
         p.close()
@@ -334,6 +341,7 @@ class TapGattServer(
         prepared.remove(device)
         preparedBytes.remove(device)
         staleSent.remove(device)
+        staleUsed.remove(device)
         val held = subscriptions.remove(device).orEmpty()
         mtu.remove(device)
         if (inFlightTo == device) {
@@ -453,9 +461,21 @@ class TapGattServer(
     fun notificationSent(device: String, status: Int) {
         if (closed) return
         // a callback for a piece the stall clock already gave up on: not the piece in the air now
-        val stale = staleSent[device] ?: 0
-        if (stale > 0) {
-            if (stale == 1) staleSent.remove(device) else staleSent[device] = stale - 1
+        /* At most one credit, for [STALE_FOR]; and a failure is never swallowed as the abandoned piece's: that piece (or this
+         * one) did not go, and the message has a hole either way. Before, one lost callback used up every later piece's in
+         * turn, a piece a second from then on, and a failure among them was taken as sent (outside red team 2, RT-TAP-H4). */
+        val staleAt = staleSent.remove(device)
+        if (staleAt != null && clock.now() - staleAt <= STALE_FOR) {
+            if (status == TapGatt.SUCCESS) {
+                staleUsed.add(device)
+                return
+            }
+            if (inFlightTo == device && inFlightDoor == layout.out.uuid) {
+                say("a notification given up on was not sent (status $status); the message has a hole")
+                clearInFlight()
+                link.pieceLost(device)
+                return ready()
+            }
             return
         }
         // only the one in the air: another phone's late word frees nothing (TAP-H3 c)
@@ -488,6 +508,7 @@ class TapGattServer(
     // MARK: one notification at a time
 
     private fun sent(device: String, door: UUID, bytes: ByteArray) {
+        staleUsed.remove(device)
         inFlightTo = device
         inFlightDoor = door
         inFlightBytes = bytes
@@ -498,7 +519,9 @@ class TapGattServer(
             stallTimer = null
             if (inFlightTo == null || closed) return@after
             say("Android said nothing of the last notification in ${NOTIFY_STALL}s; going on")
-            inFlightTo?.let { staleSent[it] = (staleSent[it] ?: 0) + 1 }
+            /* one credit at most, and none where a callback was already taken as a stale one since this piece went: that
+             * callback was this piece's, and a credit now would swallow the next piece's in turn (RT-TAP-H4) */
+            inFlightTo?.let { if (it !in staleUsed && it !in staleSent) staleSent[it] = clock.now() }
             clearInFlight()
             ready()
         }

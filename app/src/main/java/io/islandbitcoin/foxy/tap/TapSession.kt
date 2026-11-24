@@ -164,7 +164,8 @@ class TapSession(
     private fun expected(kind: Kind): Boolean = when (role) {
         Role.PAYER -> when (kind) {
             Kind.OFFER -> !offerHeard && !paymentSent
-            Kind.TERMS -> offerHeard
+            // terms are before the payment: none once it went (outside red team 2, defence in depth)
+            Kind.TERMS -> offerHeard && !paymentSent
             Kind.ASKING -> offerHeard && !resultHeard
             Kind.RESULT -> paymentSent && !resultHeard
             Kind.CHANGE -> paymentSent

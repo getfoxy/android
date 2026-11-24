@@ -383,7 +383,12 @@ class IdInboxTest {
             assertEquals("each EOSE gives the relay the deadline again", 2, relays.sockets.size)
             relays.timers.add(due.last())
         }
+        // an EVENT that is no wrap does not (RT-AND5)
+        val before = relays.timers.size
         inbox.took("[\"EVENT\",\"${inbox.asks[3].subscription}\",{}]", 1)
+        assertEquals("an EVENT of nothing gives no more time", before, relays.timers.size)
+        val wrap = NostrEvent.json(NostrEvent.giftWrapped("{}", NostrCrypto.publicKey(NostrCrypto.newKey())))
+        inbox.took("[\"EVENT\",\"${inbox.asks[3].subscription}\",$wrap]", 1)
         val due = relays.timers.toList()
         relays.timers.clear()
         due.dropLast(1).forEach { it.second() }

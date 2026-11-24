@@ -253,6 +253,17 @@ class CardOwnerGate(
     fun pageGone() {
         sessionEnded()
         approvals.clear()
+        // and the owner keys it was handed: a claim with one is only this page's (outside red team 2, B3-H7 reopened)
+        ownerKeys.clear()
+    }
+
+    /**
+     * The seed was made, replaced or erased: the owner keys noted were the old seed's, and a claim with one of them made the
+     * card the old words' holder's, never this phone's (outside red team 2: B3-H7 reopened for up to 16 keys until restart).
+     */
+    @Synchronized
+    fun seedChanged() {
+        ownerKeys.clear()
     }
 
     /**

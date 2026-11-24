@@ -239,13 +239,15 @@ class DeliveryBridge(
         away = true
         spare?.close()
         spare = null
-        nostr?.close()
-        nostr = null
         retiring.forEach { it.close() }
         retiring.clear()
-        if (inbox == null) return
+        // the onion before the key: closing the key answers an open still waiting, which must find its onion gone (RT-AND3)
+        val hadInbox = inbox != null
         inbox?.close()
         inbox = null
+        nostr?.close()
+        nostr = null
+        if (!hadInbox) return
         /* The onion's answers go with its address. A tap's does not
          * (FoxyBridge+Delivery.swift `closeInboxForBackground`, `tapAnswerKeys`):
          * the payer deletes its only copy of a tap payment on this answer, and
@@ -282,7 +284,8 @@ class DeliveryBridge(
         openNostrInbox { nprofile ->
             /* the onion is still the one the request is paid to: one closed or replaced while Nostr was opened (a second
              * open, Foxy put away) is answered as closed, never handed to the page (iOS 9274f963, red team 2026-11-23) */
-            if (of != null && (inbox !== of || !of.isOpen)) return@openNostrInbox resolve(id, null, NO_ONION)
+            // and none while Foxy is put away: closeForBackground ends the onion a moment after the key (RT-AND3)
+            if (away || (of != null && (inbox !== of || !of.isOpen))) return@openNostrInbox resolve(id, null, NO_ONION)
             val parts = mutableListOf<String>()
             if (!onion.isNullOrEmpty()) parts.add("\"onion\":" + FoxyBridge.literal(onion))
             if (nprofile != null) parts.add("\"nostr\":" + FoxyBridge.literal(nprofile))
@@ -467,12 +470,14 @@ class DeliveryBridge(
          * The relays are every one the request names, as in 2.1: DeliveryRules.GATE_RELAYS is off for build 3, as on iOS
          * (relaysToTry hands back the list as it is, and NostrDelivery.relays reads it as before). */
         DeliveryRules.nostrProblem(payload)?.let { return resolve(id, null, it) }
+        // what goes is the body written again from what was checked, never the page's own text (RT-X1)
+        val sent = DeliveryRules.nostrBody(payload) ?: return resolve(id, null, DeliveryRules.NOT_A_NOSTR_MESSAGE)
         // the relays through DeliveryRules.relaysToTry, as iOS (review 2026-11-24, L2): with its gate off, every one the
         // request names; an address that does not read names none here, and NostrDelivery refuses it as before
         val listed = Bech32.nprofile(target)?.relays ?: emptyList()
         val pick = DeliveryRules.relaysToTry(listed, NostrDelivery.FALLBACK_RELAYS, env.relayApproved)
         if (DeliveryRules.GATE_RELAYS && pick.send.isEmpty()) return resolve(id, null, NO_RELAY_ALLOWED)
-        env.nostrSend(payload, target, pick.send) { result ->
+        env.nostrSend(sent, target, pick.send) { result ->
             when (result) {
                 is NostrDelivery.Result.Sent -> {
                     val o = result.outcome

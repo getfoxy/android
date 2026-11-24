@@ -223,6 +223,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         val away = PutAway(
             { host }, services.vault, ownPrompt = { services.auth.confirming },
             wentAway = { cardTaps.wentToBackground() }, resumedTold = { cardTaps.cameBack() },
+            firstStart = { services.prompts.reopen() },
         )
         putAway = away
         // only a yes proves the stop was Foxy's own question; a no or a cancel is a return, and the PIN lock comes back

@@ -47,6 +47,12 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         const val STORE_CEILING = 80 * 1024 * 1024
         const val VALUE_CEILING = 24 * 1024 * 1024
 
+        /**
+         * No key past this (RT-AND2): a row's key and short value are read in one cursor window of 2 MiB, so a key of a
+         * mebibyte or more made the file unreadable at every launch. The page's keys are short names.
+         */
+        const val KEY_CEILING = 64 * 1024
+
         /** Beside the store: the stage hint and the mark of a set-aside not yet finished. */
         const val HINT_NAME = "hint"
         const val SETTING_ASIDE_NAME = "setting-aside"
@@ -492,6 +498,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         val idx = HashMap(index)
         for (c in changes) {
             val k = StoreText.keyBytes(c.key) ?: throw PutError.Shape("a key with no UTF-8 form")
+            if (k.size > KEY_CEILING) throw PutError.Ceiling("a key of ${k.size} bytes")
             if (c.key in NEVER_COPIED) continue
             val old = idx[c.key]
             if (old != null) { n--; f = StoreText.xor(f, old.sum); total -= old.size }

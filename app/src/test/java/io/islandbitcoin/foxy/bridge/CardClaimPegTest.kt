@@ -231,6 +231,24 @@ class CardClaimPegTest {
         assertEquals(listOf(CardOwner.Peg(cardKey, 0, 20_000, 5_000, 1_000)), gate.keptPegs())
     }
 
+    /**
+     * Outside red team 2: the owner keys noted for a card were never let go, so after the seed changed (or another page came)
+     * a claim with the old seed's key still counted as this phone's. They go with the page and with the seed.
+     */
+    @Test
+    fun anOwnerKeyNotedBeforeTheSeedChangedOrThePageWentIsNotThisPhonesAnyMore() {
+        gate.noteOwnerKey(cardKey, pub)
+        gate.seedChanged()
+        setUpTap()
+        assertFalse("the old seed's key: not noted as set up here", gate.setUpBefore(cardKey))
+        assertTrue(gate.keptPegs().isEmpty())
+        val g = CardOwnerGate(CardKept.Memory()) { 0L }
+        g.noteOwnerKey(cardKey, pub)
+        g.pageGone()
+        setUpTap(g)
+        assertFalse("the last page's key: the same", g.setUpBefore(cardKey))
+    }
+
     @Test
     fun aCardThatSignedWithAnotherKeyIsNotedButPegsNothing() {
         gate.noteOwnerKey(cardKey, pub)

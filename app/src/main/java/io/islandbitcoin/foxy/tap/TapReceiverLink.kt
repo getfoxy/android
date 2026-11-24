@@ -271,6 +271,14 @@ class TapReceiverLink(
         val made = session ?: return false
         val central = payerCentral() ?: return false
         val sealed = made.sealAsking() ?: return false
+        /* Before the payment it is the price card: the page's own clock holds the link, and nothing of the payer's is here
+         * to answer for. No answer clock, and a stop is not held for it; else a person deciding for 90 s sealed a 504
+         * before the payment came (outside red team 2, RT-TAP-H1). */
+        if (!paymentHeard) {
+            push(sealed, central)
+            say("telling the payer a person is deciding the price")
+            return true
+        }
         // the answer this clock gives is this session's and this payer's alone, as the payment's own (TAP-H2)
         val heardBy = made
         val heardFrom = talkingTo
@@ -331,8 +339,8 @@ class TapReceiverLink(
             // the leg is over: owed no longer, so a stop is not held for it while the payer stays near (audit 2026-11-23);
             // only this leg's, never a later one's
             if (leg == changeLeg) changeOwed = false
-            // still listening: a late "kept" comes through the same door
-            onChangeAnswered = answer
+            // still listening: a late "kept" comes through the same door, unless a later leg has it now (RT-TAP-H3)
+            if (leg == changeLeg) onChangeAnswered = answer
         }
         return true
     }
@@ -589,6 +597,8 @@ class TapReceiverLink(
                 // asked of the payment, not of the clock: M9 starts the clock too
                 if (resultSent || paymentHeard) return
                 paymentHeard = true
+                // a price card's asking is over: the stop waits for the payment's own clock (RT-TAP-H1)
+                askingSent = false
                 expecting = 0
                 arrivedBefore = 0
                 arrivedSaid = TapProgress()

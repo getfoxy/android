@@ -77,12 +77,15 @@ class DeliveryNostrTest {
         override fun close() {
             closed = true
             listening = false
+            // the real inbox answers an open still waiting no, as it closes (audit 2026-11-23); RT-AND3 runs it at once
+            if (answerOnClose) opened?.let { opened = null; it(false) }
         }
     }
 
     private val inboxes = mutableListOf<OpenInbox>()
     private val keys = mutableListOf<StubNostr>()
     private var autoListen = true
+    private var answerOnClose = false
     private val sends = mutableListOf<Pair<String, String>>()
     private val relaysGiven = mutableListOf<List<String>>()
     private var sendAnswer: NostrDelivery.Result =
@@ -209,6 +212,23 @@ class DeliveryNostrTest {
         assertEquals(inboxes[1].url, opened("o2")["onion"])
         keys[0].listen(true)
         assertEquals("the first ask, its onion gone, is told there is none", Triple("o1", null, DeliveryBridge.NO_ONION), reply("o1"))
+        assertTrue("the dead onion named nowhere", host.evaluated.none { it.contains(inboxes[0].url) })
+    }
+
+    /**
+     * RT-AND3: Foxy put away while the Nostr key waits on its relays. Closing the key answers its open at once, while the
+     * onion was still open and still the one on screen; the answer named that onion, which the put-away closed a moment
+     * later. Put away is now answered as no onion, and the onion is closed before the key.
+     */
+    @Test
+    fun anOnionClosedByAPutAwayWhileNostrOpenedIsNeverHandedToThePage() {
+        autoListen = false
+        answerOnClose = true
+        send("""{"action":"inboxOpen","id":"o1"}""")
+        assertTrue(replies().none { it.first == "o1" })
+        bridge.letGo()
+        assertTrue(inboxes[0].closed)
+        assertEquals("put away: told there is none", Triple("o1", null, DeliveryBridge.NO_ONION), reply("o1"))
         assertTrue("the dead onion named nowhere", host.evaluated.none { it.contains(inboxes[0].url) })
     }
 
@@ -367,8 +387,24 @@ class DeliveryNostrTest {
     @Test
     fun nostrSendAnswersHowManyRelaysTookIt() {
         send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
-        assertEquals(listOf(MESSAGE to "nprofile1abc"), sends)
+        // written again from what was checked: keys sorted (RT-X1)
+        assertEquals(listOf("""{"pad":"","token":"cashuBo2F0gaJhaUgA","type":"foxy-cashu-id","v":2}""" to "nprofile1abc"), sends)
         assertEquals(Triple("s1", "2", null), reply("s1"))
+    }
+
+    /**
+     * RT-X1: the body that goes is the one checked, written again: a key named twice is refused (the check kept one copy,
+     * the raw text carried both), and spaces or another spelling of a string never reach the relays.
+     */
+    @Test
+    fun nostrSendSendsTheCheckedBodyNeverThePagesText() {
+        val twice = """{"v":2,"type":"foxy-cashu-id","token":"cashuBo2F0gaJhaUgA","pad":"abandon ability","pad":""}"""
+        send("""{"action":"nostrSend","id":"d1","target":"nprofile1abc","body":${Json.quote(twice)}}""")
+        assertEquals(Triple("d1", null, DeliveryRules.NOT_A_NOSTR_MESSAGE), reply("d1"))
+        assertTrue("nothing sent", sends.isEmpty())
+        val spaced = "{ \"v\": 2,  \"type\" : \"foxy-cashu-id\",\n \"token\": \"cashuBo2F0gaJhaUgA\" ,\"pad\":\"\\u0030\"}"
+        send("""{"action":"nostrSend","id":"d2","target":"nprofile1abc","body":${Json.quote(spaced)}}""")
+        assertEquals(listOf("""{"pad":"0","token":"cashuBo2F0gaJhaUgA","type":"foxy-cashu-id","v":2}"""), sends.map { it.first })
     }
 
     @Test

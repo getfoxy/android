@@ -505,6 +505,8 @@ class SeedBridge(
 
     /** The change is over: the next may begin, and then the page hears. */
     private fun endSeedChange(id: String, reply: SeedReply) {
+        // a card's owner keys noted for the old seed are not the new one's (outside red team 2, B3-H7)
+        if (reply.error == null) cardGate.seedChanged()
         seedChanging.set(false)
         resolve(id, reply.text, reply.error)
     }

@@ -129,6 +129,8 @@ class TapPayerLink(
     private var changePending = false
     /** The payment's answer wait, armed as its first piece is written. */
     private var resultWaitDue: Double? = null
+    /** A question (M12) took its place in the count and did not go: the next word would not open at the receiver. */
+    private var countAhead = false
     private var sendPieces = 0
     private var sentSaid = TapProgress()
 
@@ -213,6 +215,8 @@ class TapPayerLink(
                 say("the receiver said ${step.text.take(60)}")
                 radio.answered()
                 finishSend(Handover.Answered(step.text))
+                // a question that did not go left the count one ahead: nothing more can go over this link (RT-TAP-H5)
+                if (countAhead) endHeld("the question took its place in the count and did not go")
             }
             is TapSession.Step.Change -> {
                 // money: the page answers when it has written it down, and only then does M8 go back
@@ -301,10 +305,13 @@ class TapPayerLink(
         closingAfterWrites = false
         finishSend(Handover.Lost("That phone stopped answering before it said what became of the payment."))
         ending = why
-        /* A word still going out (the word that the change was kept, above all), or one the page is still to answer for
-         * (change being written down): the link ends once it has gone, CLOSE_WAIT seconds at the most, so a receiver
-         * told nothing does not take its change back (review of 2026-11-23, T1). */
-        if (radio.connected && (writing || !outgoing.isEmpty || changePending)) {
+        /* The payment is said lost, so none of it goes on: its pieces still queued are dropped, and only the word that the
+         * change was kept (M8) is drained (outside red team 2, RT-TAP-C1). */
+        outgoing.keepOnlyAcks()
+        /* A word that the change was kept still going out, or one the page is still to answer for (change being written
+         * down): the link ends once it has gone, CLOSE_WAIT seconds at the most, so a receiver told nothing does not take
+         * its change back (review of 2026-11-23, T1). */
+        if (radio.connected && ((writing && ackOut) || outgoing.ackWaiting || changePending)) {
             say("a word is still going out; the held link ends once it has")
             clock.after(HELD_END_WAIT) { if (ending != null) letHeldGo() }
             return
@@ -347,11 +354,16 @@ class TapPayerLink(
             if (!kept) say("the page could not keep the change")
             // a held link ending waited for this word; there is none to send
             if (ending != null && !writing && outgoing.isEmpty) letHeldGo()
+            // and a stop that waited for it closes now (RT-TAP-H5)
+            if (closingAfterWrites && !writing && outgoing.isEmpty) {
+                closingAfterWrites = false
+                stop()
+            }
             return
         }
         say("change written down; telling the receiver")
         ackOut = true
-        write(sealed)
+        write(sealed, ack = true)
     }
 
     /**
@@ -370,7 +382,8 @@ class TapPayerLink(
 
     private fun stop(force: Boolean) {
         if (closingAfterWrites && !force) return
-        if (!force && (writing || !outgoing.isEmpty) && radio.connected) {
+        // the change being written down is a word still to go too: M8, or the receiver shows the change as a code (RT-TAP-H5)
+        if (!force && (writing || !outgoing.isEmpty || changePending) && radio.connected) {
             closingAfterWrites = true
             val run = ++drainRun
             say("a word is still going out; the link closes once it has")
@@ -413,12 +426,12 @@ class TapPayerLink(
     // MARK: writes, one at a time and the next only when the last is acknowledged
 
     /** [question]: this is M12, and a failed write of one of its pieces is the question failing, not the payment. */
-    private fun write(message: ByteArray, question: Boolean = false) {
+    private fun write(message: ByteArray, question: Boolean = false, ack: Boolean = false) {
         val frame = TapProtocol.framed(message) ?: run {
             say("a message too long to frame")
             return
         }
-        outgoing.add(frame, radio.writeLength(), question)
+        outgoing.add(frame, radio.writeLength(), question, ack)
         pumpWrites()
     }
 
@@ -462,11 +475,19 @@ class TapPayerLink(
             if (againOut) {
                 // only the question "what became of it": its answer can still come unasked, and the wait set for it gives up
                 againOut = false
-                if (sendDone != null) say("they could not take the question; still waiting for their answer")
+                /* but it took its place in the count and did not go: the next word sealed (M8) would not open at the
+                 * receiver, so once the answer is in, or now with none waited for, the held link goes (RT-TAP-H5) */
+                countAhead = true
                 if (closingAfterWrites) {
                     closingAfterWrites = false
                     stop()
+                    return
                 }
+                if (sendDone != null) {
+                    say("they could not take the question; still waiting for their answer")
+                    return
+                }
+                endHeld("the question took its place in the count and did not go")
                 return
             }
             if (sendDone != null) finishSend(Handover.Lost("That phone stopped taking the payment."))
@@ -540,10 +561,11 @@ class TapPayerLink(
         }
         sendDone = then
         paymentSent = true
+        /* the receiver's answer (M6) is waited for, not forever (TAP-C1 b), counted from its first piece written (review
+         * T6): set before that piece goes, or a payment of one piece had no clock at all (RT-TAP-H2) */
+        resultWaitDue = resultWait(body)
         size?.let { write(it) }
         frames.forEach { write(it) }
-        // the receiver's answer (M6) is waited for, not forever (TAP-C1 b), counted from its first piece written (review T6)
-        resultWaitDue = resultWait(body)
         pumpWrites()
         sendPieces = outgoing.count
         progress = 0
@@ -553,6 +575,8 @@ class TapPayerLink(
     private fun finishSend(how: Handover) {
         val tell = sendDone
         sendDone = null
+        // a wait never armed is not left for the next word (an M12, an M8) to arm in its place (RT-TAP-H2)
+        resultWaitDue = null
         againTimer?.cancel()
         againTimer = null
         tell?.invoke(how)

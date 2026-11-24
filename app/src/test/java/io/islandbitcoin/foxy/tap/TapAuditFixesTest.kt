@@ -161,11 +161,12 @@ class TapAuditFixesTest {
         p.forgetSent()
         air.advance(TapGattServer.NOTIFY_STALL + 0.2)
         val now = p.notifications.size
-        // then the first piece's failure comes, late: it is not the piece in the air now
+        // then the first piece's failure comes, late: it is not the piece in the air now, so nothing is sent again
         p.sentSays("payer-1", 257)
         air.settle()
         assertEquals("the late failure resends nothing: it was the abandoned piece's", now, p.notifications.size)
-        assertTrue(air.diary.none { it.contains("the rest of that message") })
+        // and it is never swallowed (outside red team 2, RT-TAP-H4): a piece did not go, so the message is not sent with a hole
+        assertTrue(air.diary.any { it.contains("the rest of that message") })
     }
 
     /** Review T5: a service Android refuses at once is tried again, then the page is told. */

@@ -214,6 +214,8 @@ class NostrInbox(
         } catch (e: Json.Malformed) {
             null
         } ?: return
+        // an EVENT whose name was written escaped got past the cap, which reads the raw text: dropped (RT-X2)
+        if (parts.firstOrNull() == "EVENT" && !EventCap.isEventLine(text)) return
         if (parts.size < 3 || parts[0] != "EVENT" || parts[1] != subscription) return
         val wrap = NostrEvent.fromJson(parts[2]) ?: return
         /* Every relay sends the same wrap, and the payer sent it to them all: one
@@ -241,7 +243,8 @@ class NostrInbox(
     override fun close() {
         if (closed) return
         closed = true
-        waitingOpen?.let { waitingOpen = null; it() }
+        // answered on a later turn of the main thread, as IdInbox.close does: whoever is closing finishes first (RT-AND3)
+        waitingOpen?.let { waitingOpen = null; main(Runnable { it() }) }
         sockets.forEach { it.close() }
         sockets.clear()
         live = 0

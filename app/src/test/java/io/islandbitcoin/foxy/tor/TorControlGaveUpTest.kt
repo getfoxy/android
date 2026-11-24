@@ -111,6 +111,33 @@ class TorControlGaveUpTest {
         assertEquals(before + 1, daemon.torrcs.size)
     }
 
+    /**
+     * RT-AND4: a relaunch for a wedged link (the old daemon still alive) forgets the old SOCKS port, so nothing is marked
+     * up on it before the new daemon names its own, and pooled connections to it go; the old pluggable transports stop.
+     */
+    @Test
+    fun aRelaunchForgetsTheOldPortAndStopsTheOldTransports() {
+        var forgotten = 0
+        val m = TorMachine(sched, daemon, transports, memory, false, { true }, onPortForgotten = { forgotten++ })
+        m.forced = TorTransport.OBFS4
+        val control = FakeControl(sched)
+        m.start()
+        m.controlReady(control)
+        sched.drain()
+        m.statusEvent("NOTICE CIRCUIT_ESTABLISHED")
+        sched.drain()
+        assertEquals("up", m.state)
+        assertEquals(9150, m.socksPort)
+        val stopsBefore = transports.stops
+        val forgottenBefore = forgotten
+        m.controlWedged(control)
+        sched.advance(1_000)
+        assertEquals("launched again", 2, daemon.torrcs.size)
+        assertEquals("the old daemon's port is not the new one's", 0, m.socksPort)
+        assertTrue("pooled connections to the old port go", forgotten > forgottenBefore)
+        assertTrue("the old transports stopped", transports.stops > stopsBefore)
+    }
+
     /** A control link that takes the command and never answers it (Tor hung, or the socket half-dead). */
     private fun silentLink(): TorControlConnection {
         val answers = PipedOutputStream()

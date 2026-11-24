@@ -255,6 +255,37 @@ class FieldLogTest {
         }
     }
 
+    /**
+     * Outside red team 2 (IOS-PASTE-KEYS): a JSON-escaped `\r\n` list, a numbered object `{"1":"abandon",...}` and an
+     * array of `{"i":0,"w":"abandon"}` objects each kept the phrase whole in the log.
+     */
+    @Test
+    fun aPhraseInEscapedLinesNumberedObjectsAndArraysOfObjectsIsTakenOut() {
+        val words = TestSupport.wordlist
+        val was = FieldLog.wordSet
+        FieldLog.wordSet = words.toSet()
+        try {
+            val twelve = words.take(12)
+            val shapes = listOf(
+                twelve.joinToString("\\r\\n"),
+                twelve.joinToString("\\r"),
+                "{" + twelve.mapIndexed { i, w -> "\"${i + 1}\":\"$w\"" }.joinToString(",") + "}",
+                "{" + twelve.mapIndexed { i, w -> "\"${i + 1}\": \"$w\"" }.joinToString(", ") + "}",
+                "[" + twelve.mapIndexed { i, w -> "{\"i\":$i,\"w\":\"$w\"}" }.joinToString(",") + "]",
+            )
+            for (shaped in shapes) {
+                val kept = FieldLog.redact("[foxy] $shaped ok")
+                assertTrue(kept, kept.contains("<recovery phrase, 12 words, not logged>"))
+                assertFalse(kept, kept.contains(words[5]))
+            }
+            // a sentence of ordinary words is still left alone
+            val plain = "[foxy] the mint answered after a short wait and the token was kept for the next try with no change"
+            assertEquals(plain, FieldLog.redact(plain))
+        } finally {
+            FieldLog.wordSet = was
+        }
+    }
+
     /** Review 2026-11-24, L1: a word list that will not load turns the phrase check off out loud, never silently. */
     @Test
     fun aWordListThatDidNotLoadIsSaid() {

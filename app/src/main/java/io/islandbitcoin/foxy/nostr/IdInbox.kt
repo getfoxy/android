@@ -78,6 +78,12 @@ class IdInbox private constructor(
         /** How long the one relay has to end its next REQ, or send the next wrap, before it is let go. */
         const val RELAY_DEADLINE_MS = 30_000L
 
+        /**
+         * The most the one relay is given from its first REQ, however it streams (RT-AND5): a relay that sends something
+         * every 29 s and never ends its REQs would otherwise hold the listen for good.
+         */
+        const val RELAY_OVERALL_MS = 120_000L
+
         /** How long after its own CLOSE a NOTICE from that relay is taken for the CLOSE's answer. */
         const val CLOSE_ANSWER_MS = 10_000L
 
@@ -376,6 +382,12 @@ class IdInbox private constructor(
     /** Which deadline is the live one: an older one that fires does nothing. */
     private var deadline = 0
 
+    /** The clock the overall deadline is read on, in milliseconds (a test sets its own). */
+    internal var now: () -> Long = { System.nanoTime() / 1_000_000 }
+
+    /** When each relay tried was first asked: [RELAY_OVERALL_MS] from here, whatever it streams. */
+    private val triedAt = HashMap<Int, Long>()
+
     /** `newest`: the newest `created_at` in the page being read: where it is the oldest too, the whole page sat in one second. */
     private class Paging(var count: Int = 0, var oldest: Long = Long.MAX_VALUE, var newest: Long = Long.MIN_VALUE, var until: Long? = null, var asked: Int = 1)
 
@@ -433,13 +445,16 @@ class IdInbox private constructor(
         tried++
         finished.remove(place)
         deadline++
+        triedAt[place] = now()
         start(order[place], place) { ok -> if (!closed && !ok) tryNextRelay() }
     }
 
     /** From now, [RELAY_DEADLINE_MS] for the relay at `place` to end its next REQ or send the next wrap, while the listen waits. */
     private fun armDeadline(place: Int) {
         val mine = ++deadline
-        after(RELAY_DEADLINE_MS) {
+        // never past the relay's overall deadline (RT-AND5)
+        val left = triedAt[place]?.let { RELAY_OVERALL_MS - (now() - it) } ?: RELAY_DEADLINE_MS
+        after(left.coerceIn(0L, RELAY_DEADLINE_MS)) {
             main(Runnable {
                 if (closed || mine != deadline || answer == null || sockets[place] == null) return@Runnable
                 Log.line("[foxy] $label: the relay did not end every REQ in time")
@@ -651,6 +666,12 @@ class IdInbox private constructor(
             return
         }
         if (text.length > NostrInbox.LARGEST_PAYMENT || text.toByteArray(Charsets.UTF_8).size > NostrInbox.LARGEST_PAYMENT) {
+            /* one that is not a plain `["EVENT"` was neither counted by the cap nor for its page: an honest relay never
+             * escapes a message's name, so every REQ at that relay is taken as not read whole (RT-X2) */
+            if (relay >= 0 && !EventCap.isEventLine(text)) {
+                droppedBy.getOrPut(relay) { HashSet() }.addAll(asks.indices)
+                return
+            }
             /* Too large to read, but the relay's limit counted it: so does its page. One such wrap and the limit less one of
              * small ones read as a page not full, and the answer as whole (iOS 1f3a3cd2, red team EID-S4). */
             if (relay >= 0 && pages > 1) {
@@ -668,6 +689,12 @@ class IdInbox private constructor(
         } catch (e: Json.Malformed) {
             null
         } ?: return
+        /* An EVENT whose name was written escaped (`"\u0045VENT"`) got past the cap, which reads the raw text: dropped, and
+         * every REQ at its relay taken as not read whole, as a line over the cap is (RT-X2). Honest relays never escape it. */
+        if (parts.firstOrNull() == "EVENT" && !EventCap.isEventLine(text)) {
+            if (relay >= 0) droppedBy.getOrPut(relay) { HashSet() }.addAll(asks.indices)
+            return
+        }
         // a NOTICE answering this inbox's own CLOSE is no refusal
         if (parts.firstOrNull() == "NOTICE" && relay >= 0 && noticeAnswersClose(parts, relay)) return
         // a NOTICE while an ID's listen waits for its REQs' ends is a refusal (a relay over its limits says so)
@@ -735,10 +762,12 @@ class IdInbox private constructor(
             "EVENT" -> {}
             else -> return
         }
-        // a wrap streaming in is the relay answering: the deadline starts again
-        if (oneRelay && relay >= 0 && answer != null && sockets[relay] != null) armDeadline(relay)
         if (parts.size < 3) return
         val wrap = NostrEvent.fromJson(parts[2]) ?: return
+        /* a wrap streaming in is the relay answering: the deadline starts again, but only for one that is a wrap, kind 1059
+         * with its own id; an EVENT of nothing every 29 s held the listen for good (RT-AND5, iOS NostrInbox.swift:803) */
+        if (oneRelay && relay >= 0 && answer != null && sockets[relay] != null && wrap.kind == 1059 &&
+            NostrEvent.withId(wrap).id == wrap.id) armDeadline(relay)
         // counted for the page whether or not it opens: the relay's limit counts every wrap it sends
         if (relay >= 0 && pages > 1) {
             val p = paging.getOrPut(relay to index) { Paging() }

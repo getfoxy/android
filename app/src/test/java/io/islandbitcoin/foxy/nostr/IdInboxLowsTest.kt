@@ -173,6 +173,35 @@ class IdInboxLowsTest {
         inbox.close()
     }
 
+    /**
+     * RT-X2: an EVENT whose name is written escaped is not counted by the cap, which reads the raw text, and the parse then
+     * read it as an EVENT: a relay could send past the cap. Now it is dropped, never opened or counted for its page, and
+     * every REQ at that relay is taken as not read whole.
+     */
+    @Test
+    fun anEscapedEventIsDroppedAndCutsEveryReqAtItsRelay() {
+        val since = 1_700_000_000L
+        val heard = mutableListOf<Int>()
+        val inbox = idInbox(2, since, heard = { heard.add(it) }, answer = {})
+        inbox.eventCap.most = 5
+        inbox.eventCap.secondsNow = { 1_800_000_000.5 }
+        val sub0 = inbox.asks[0].subscription
+        val sub1 = inbox.asks[1].subscription
+        for (k in 0 until 30) inbox.took("[\"\\u0045VENT\",\"$sub0\",${fake(k + 1, since + 100 - k)}]", 0)
+        assertNull("none handled as an event", inbox.eventsBy[0])
+        for (sub in listOf(sub0, sub1)) inbox.took("[\"EOSE\",\"$sub\"]", 0)
+        assertTrue("neither REQ heard at that relay", heard.isEmpty())
+        inbox.close()
+        // and one too large to parse, not a plain ["EVENT", cuts them too
+        val heard2 = mutableListOf<Int>()
+        val big = idInbox(2, since, heard = { heard2.add(it) }, answer = {})
+        val huge = "[\"\\u0045VENT\",\"${big.asks[0].subscription}\",\"" + "x".repeat(NostrInbox.LARGEST_PAYMENT) + "\"]"
+        big.took(huge, 0)
+        for (a in big.asks) big.took("[\"EOSE\",\"${a.subscription}\"]", 0)
+        assertTrue(heard2.isEmpty())
+        big.close()
+    }
+
     /** An every-relay inbox's dropped REQ is told (`cutAsks`) for the ANY WALLET asks, and a drop's mark is its own set. */
     @Test
     fun anEveryRelayInboxTellsADroppedReqAndKeepsItsOwnMark() {
@@ -312,5 +341,41 @@ class IdInboxLowsTest {
         relays.sockets.last().listener.opened()
         opened.close()
         assertEquals(listOf(true), done)
+    }
+
+    // MARK: RT-AND5: a relay cannot hold the listen open
+
+    /**
+     * A relay that sends something every 29 s and never ends its REQs: an EVENT that is no wrap gives it no more time, and
+     * real wraps give it time only up to [IdInbox.RELAY_OVERALL_MS] from its first REQ, then the next relay is asked.
+     */
+    @Test
+    fun aRelayStreamingEvery29sIsLetGoAtTheOverallDeadline() {
+        var clock = 0L
+        val asks = (0 until 2).map { IdInbox.Wanted(listOf(NostrCrypto.newKey()), 1_700_000_000L) }
+        val inbox = IdInbox.make(asks, "test id inbox", onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        inbox.now = { clock }
+        var answer: Boolean? = null
+        inbox.open { answer = it }
+        relays.sockets[0].listener.opened()
+        val sub = inbox.asks[0].subscription
+        // nothing that is a wrap: no deadline more
+        val armed = relays.timers.size
+        clock += 29_000
+        inbox.took("[\"EVENT\",\"$sub\"]", 0)
+        inbox.took("[\"EVENT\",\"$sub\",{}]", 0)
+        assertEquals("an EVENT of nothing gives no more time", armed, relays.timers.size)
+        // real wraps, every 29 s: each deadline no later than 120 s after the first REQ
+        repeat(3) {
+            clock += 29_000
+            val wrap = NostrEvent.json(NostrEvent.giftWrapped("{}", NostrCrypto.publicKey(NostrCrypto.newKey())))
+            inbox.took("[\"EVENT\",\"$sub\",$wrap]", 0)
+        }
+        assertEquals("116 s in: 4 s left", IdInbox.RELAY_OVERALL_MS - clock, relays.timers.last().first)
+        relays.timers.last().second()
+        assertTrue("let go", relays.sockets[0].closed)
+        assertEquals("and the next relay asked", 2, relays.sockets.size)
+        assertNull(answer)
+        inbox.close()
     }
 }

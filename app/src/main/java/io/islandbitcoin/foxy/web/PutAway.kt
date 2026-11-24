@@ -69,6 +69,13 @@ class PutAway(
      * lock on hearing it, and a card tapped on the way back must find the lock up.
      */
     private val resumedTold: () -> Unit = {},
+    /**
+     * RT-AND1: this PutAway's first start. An activity made again while Foxy was away (a setting not in
+     * `configChanges`, such as the language or Bold text) brings a new PutAway whose first start comes back from
+     * nothing, but the process-wide question queue was closed by the old one's put-away: reopen it here
+     * (`services.prompts.reopen()`), or every question is a no until the next trip away and back.
+     */
+    private val firstStart: () -> Unit = {},
 ) : DefaultLifecycleObserver {
     /** What putting away needs of the page (WebHost). */
     interface Page {
@@ -325,7 +332,7 @@ class PutAway(
         cancelTimers()
         vault.endLeaving()
         Route.openDoor()
-        if (first) return
+        if (first) return firstStart()
         val wentAway = backgroundedAt != null
         val away = backgroundedAt?.let { maxOf(0L, (sched.now() - it) / 1000) } ?: 0L
         backgroundedAt = null

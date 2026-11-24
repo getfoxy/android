@@ -2,6 +2,7 @@ package io.islandbitcoin.foxy.bridge
 
 import io.islandbitcoin.foxy.network.OnionInbox
 import io.islandbitcoin.foxy.nostr.NostrCrypto
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Locale
 
 /**
@@ -86,8 +87,9 @@ object DeliveryRules {
 
     private fun bytes(text: String): Int = text.toByteArray(Charsets.UTF_8).size
 
+    /** Strict: a key named twice, at any depth (a body, a secret, a witness), is no message (RT-X1). */
     private fun parse(text: String): Any? = try {
-        Json.parse(text)
+        Json.parseStrict(text)
     } catch (_: Json.Malformed) {
         null
     } catch (_: RuntimeException) {
@@ -116,15 +118,9 @@ object DeliveryRules {
         val obj = parse(String(body, Charsets.UTF_8)) as? Map<*, *> ?: return null
         @Suppress("UNCHECKED_CAST")
         val out = payment(obj as Map<String, Any?>, strict = false) ?: return null
-        return Json.write(wire(out)).toByteArray(Charsets.UTF_8)
-    }
-
-    /** A payment's values as [Json.write] writes them: a whole number as a [Long]. */
-    private fun wire(value: Any?): Any? = when (value) {
-        is Double -> value.toLong()
-        is Map<*, *> -> value.entries.associate { (k, v) -> k as String to wire(v) }
-        is List<*> -> value.map { wire(it) }
-        else -> value
+        // written as the wire is ([Json.writeWire]), and held to the inbox's largest once written (RT-X1)
+        val sent = Json.writeWire(out).toByteArray(Charsets.UTF_8)
+        return if (sent.size > ONION_LARGEST) null else sent
     }
 
     /**
@@ -355,6 +351,8 @@ object DeliveryRules {
     fun isPassedOnWitness(witness: Any?): Boolean {
         val w = witnessObject(witness) ?: return false
         if (w.isEmpty() || !w.keys.all { it == "signatures" || it == "preimage" }) return false
+        // a witness is one signature or a preimage at least: `{"signatures":[]}` only switched a piece to these looser rules (RT-X1)
+        if ((w["signatures"] as? List<*>).isNullOrEmpty() && !w.containsKey("preimage")) return false
         if (w.containsKey("signatures")) {
             val list = w["signatures"] as? List<*> ?: return false
             if (list.size > ONION_MOST_SIGNATURES) return false
@@ -386,18 +384,34 @@ object DeliveryRules {
      */
     fun nostrProblem(body: String): String? {
         if (body.isEmpty() || bytes(body) > NOSTR_LARGEST) return TOO_LARGE_FOR_NOSTR
-        return if (nostrBodyShaped(body)) null else NOT_A_NOSTR_MESSAGE
+        val sent = nostrBody(body) ?: return NOT_A_NOSTR_MESSAGE
+        return if (bytes(sent) > NOSTR_LARGEST) TOO_LARGE_FOR_NOSTR else null
     }
 
-    fun nostrBodyShaped(body: String): Boolean {
+    fun nostrBodyShaped(body: String): Boolean = nostrBody(body) != null
+
+    /**
+     * The Nostr body as it goes on the wire, or null when it is not one of the page's messages: written again from what was
+     * checked ([Json.writeWire]), as an onion payment is, so no second copy of a key, no space and no spelling of a string
+     * or a number carries anything the check did not see (RT-X1; iOS sends `.withoutEscapingSlashes`). A card's message is
+     * signed over its fields, not its text, and every reader parses it by name, so nothing the page sends is changed in
+     * meaning. A secret is sent as it is written (the mint hashes its text); a key twice in it is refused by [parse].
+     */
+    fun nostrBody(body: String): String? {
         @Suppress("UNCHECKED_CAST")
-        val obj = parse(body) as? Map<String, Any?> ?: return false
+        val obj = parse(body) as? Map<String, Any?> ?: return null
         if (!obj.containsKey("type")) {
-            return payment(obj, strict = true, extra = TILL_FIELDS, digitAmounts = true, passedOn = true) != null
+            if (payment(obj, strict = true, extra = TILL_FIELDS, digitAmounts = true, passedOn = true) == null) return null
+        } else {
+            val name = obj["type"] as? String ?: return null
+            val kind = NOSTR_KINDS[name] ?: return null
+            if (!kind.holds(obj)) return null
         }
-        val name = obj["type"] as? String ?: return false
-        val kind = NOSTR_KINDS[name] ?: return false
-        return kind.holds(obj)
+        return try {
+            Json.writeWire(obj)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 
     /** A value in one of the page's typed Nostr messages, by its shape. Sizes are in UTF-8 bytes. */
@@ -626,10 +640,13 @@ object DeliveryRules {
     fun relayHost(relay: String): String? {
         val url = relay.trim(' ', '\t', '\n', '\r')
         if (!url.lowercase(Locale.ROOT).startsWith("wss://")) return null
-        var authority = url.substring("wss://".length).substringBefore('/').substringBefore('?').substringBefore('#')
+        /* The host is the one the connection goes to: OkHttp's own reading (RouteSocket hands it the address as https), not a
+         * split of the text. `wss://evil.com\@relay.damus.io/` split at the last `@` read relay.damus.io, and OkHttp, as a
+         * browser, ends the host at the `\` and connects to evil.com (RT-X1). A `\` is no relay address at all. */
+        if (url.contains('\\')) return null
+        val authority = url.substring("wss://".length).substringBefore('/').substringBefore('?').substringBefore('#')
         if (authority.any { it.code <= 0x20 || it.code >= 0x7f }) return null
-        authority = authority.substringAfterLast('@')
-        val host = if (authority.startsWith("[")) authority.substringAfter('[').substringBefore(']') else authority.substringBefore(':')
+        val host = ("https://" + url.substring("wss://".length)).toHttpUrlOrNull()?.host ?: return null
         return host.lowercase(Locale.ROOT).trim('.', ' ').ifEmpty { null }
     }
 

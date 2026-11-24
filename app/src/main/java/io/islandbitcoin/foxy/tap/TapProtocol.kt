@@ -355,7 +355,9 @@ class TapAgain {
  * fails is judged by the word the failed piece belonged to (`TapOutbox`).
  */
 class TapOutbox {
-    private val pieces = ArrayDeque<Pair<ByteArray, Boolean>>()
+    private class Piece(val bytes: ByteArray, val question: Boolean, val ack: Boolean)
+
+    private val pieces = ArrayDeque<Piece>()
 
     /** Whether the piece on its way now is the question's. */
     var questionInFlight = false
@@ -365,16 +367,24 @@ class TapOutbox {
     val count: Int get() = pieces.size
 
     /** A framed message, in pieces of [size]. */
-    fun add(frame: ByteArray, size: Int, question: Boolean = false) {
-        for (piece in TapProtocol.pieces(frame, size)) pieces.addLast(piece to question)
+    fun add(frame: ByteArray, size: Int, question: Boolean = false, ack: Boolean = false) {
+        for (piece in TapProtocol.pieces(frame, size)) pieces.addLast(Piece(piece, question, ack))
     }
 
     /** The next piece to write, now on its way. */
     fun take(): ByteArray? {
         val next = pieces.removeFirstOrNull() ?: return null
-        questionInFlight = next.second
-        return next.first
+        questionInFlight = next.question
+        return next.bytes
     }
+
+    /** Every piece still to go dropped but the word that the change was kept (M8): a held link that is ending (RT-TAP-C1). */
+    fun keepOnlyAcks() {
+        pieces.retainAll { it.ack }
+    }
+
+    /** Whether any piece of the word that the change was kept is still to go. */
+    val ackWaiting: Boolean get() = pieces.any { it.ack }
 
     /** The piece on its way went. */
     fun written() {
@@ -387,7 +397,7 @@ class TapOutbox {
     }
 
     /** Whether any piece of the question is still to go. */
-    val questionWaiting: Boolean get() = pieces.any { it.second }
+    val questionWaiting: Boolean get() = pieces.any { it.question }
 }
 
 /**

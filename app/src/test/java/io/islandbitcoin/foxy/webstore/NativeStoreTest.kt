@@ -148,6 +148,21 @@ class NativeStoreTest {
         assertEquals(NativeStore.VALUE_CEILING, s.readAll().single().second.length)
     }
 
+    /** RT-AND2: a key past 64 KiB is refused, so no row is too large for Android's 2 MiB cursor window at the next launch. */
+    @Test
+    fun aKeyAtTheKeyCeilingIsTakenAndOneByteMoreIsNot() {
+        val s = good()
+        val at = "foxy." + "k".repeat(64 * 1024 - 5)
+        put(s, at to "1")
+        try {
+            put(s, (at + "k") to "1")
+            fail("taken")
+        } catch (e: NativeStore.PutError.Ceiling) {
+            assertTrue(e.isBroken)
+        }
+        assertEquals(listOf(at to "1"), s.readAll())
+    }
+
     @Test
     fun theStoreCeilingRefusesTheWholeBatch() {
         val s = good()

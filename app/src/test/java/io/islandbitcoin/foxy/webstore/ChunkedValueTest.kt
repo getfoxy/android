@@ -66,6 +66,19 @@ class ChunkedValueTest {
         }
     }
 
+    /** RT-AND2: a row longer than any write could make is a damaged file, refused before 2 GiB is asked for. */
+    @Test
+    fun aLengthPastTheValueCeilingIsADamagedFileNotAnAllocation() {
+        var asked = 0
+        try {
+            ChunkedValue.read(NativeStore.VALUE_CEILING + 1L) { _, c -> asked++; ByteArray(c) }
+            fail("taken")
+        } catch (e: StoreFailure) {
+            assertEquals(StoreFailure.ERROR, e.code)
+        }
+        assertEquals("no piece asked for", 0, asked)
+    }
+
     @Test
     fun aKeyIsAHexLiteralAndNothingElse() {
         assertEquals("X''", ChunkedValue.literal(ByteArray(0)))

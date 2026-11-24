@@ -94,7 +94,7 @@ class DeliveryRulesTest {
     fun onlyWhatAPaymentHoldsGoesToAnOnion() {
         val first = proof(0).with(
             "dleq" to mapOf("e" to "1".repeat(64), "s" to "2".repeat(64), "r" to "3".repeat(64)),
-            "witness" to "{\"signatures\":[]}",
+            "witness" to "{\"signatures\":[\"" + "f".repeat(128) + "\"]}",
             "extra" to "z".repeat(1000),
         )
         val payment = mapOf("id" to "abc", "mint" to "https://mint.example", "unit" to "sat", "memo" to "lunch", "from" to "0123456789abcdef",
@@ -479,5 +479,87 @@ class DeliveryRulesTest {
         assertNotNull("the sizes still hold", DeliveryRules.onionPaymentProblem(body(mapOf("proofs" to listOf(signed.with("secret" to huge))))))
         assertNotNull("and the witness is still a witness",
             DeliveryRules.onionPaymentProblem(body(mapOf("proofs" to listOf(signed.with("witness" to "{\"words\":\"abandon\"}"))))))
+    }
+
+    // MARK: RT-X1 (outside red team 2), Android
+
+    /** A key named twice, at any depth, is no message: the check read one copy and the wire carried both. */
+    @Test
+    fun aKeyNamedTwiceAnywhereIsRefused() {
+        val token = "cashuB" + "a".repeat(40)
+        val one = """{"v":"2","type":"foxy-cashu-id","token":"$token"}"""
+        assertNull(DeliveryRules.nostrProblem(one))
+        // Android's parser kept the last copy: the hidden one went first
+        assertEquals(DeliveryRules.NOT_A_NOSTR_MESSAGE,
+            DeliveryRules.nostrProblem("""{"v":"2","type":"seed words here","type":"foxy-cashu-id","token":"$token"}"""))
+        val till = """{"proofs":[{"id":"00ad268c4d1f5826","amount":1,"secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}],"memo":"SEED","memo":"hi"}"""
+        assertEquals(DeliveryRules.NOT_A_NOSTR_MESSAGE, DeliveryRules.nostrProblem(till))
+        // inside a proof, and inside a secret, which goes as it is written
+        val inProof = """{"proofs":[{"id":"00ad268c4d1f5826","amount":1,"amount":1,"secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}]}"""
+        assertEquals(DeliveryRules.NOT_A_NOSTR_MESSAGE, DeliveryRules.nostrProblem(inProof))
+        val secret = "[\"P2PK\",{\"nonce\":\"${"1".repeat(64)}\",\"data\":\"02${"c".repeat(64)}\",\"nonce\":\"hidden\"}]"
+        assertFalse(DeliveryRules.isSecret(secret))
+        assertFalse(DeliveryRules.isPassedOnSecret(secret))
+        assertNull(DeliveryRules.onionPaymentBody(body(mapOf("proofs" to listOf(proof(0).with("secret" to secret))))))
+        assertFalse(DeliveryRules.isPassedOnWitness("{\"signatures\":[\"ab\"],\"signatures\":[\"cd\"]}"))
+    }
+
+    /** What goes over Nostr is the body written again from what was checked: no space, no other spelling of a string or number. */
+    @Test
+    fun aNostrBodyGoesWrittenAgainFromWhatWasChecked() {
+        val token = "cashuB" + "a".repeat(40)
+        val spelled = "{ \"v\" : \"2\",\n\"type\":\"foxy-cashu-id\",   \"token\":\"$token\", \"note\":\"\\u0041 </b> & \u2028\"}"
+        assertNull(DeliveryRules.nostrProblem(spelled))
+        val sent = DeliveryRules.nostrBody(spelled)!!
+        assertEquals("{\"note\":\"A </b> & \u2028\",\"token\":\"$token\",\"type\":\"foxy-cashu-id\",\"v\":\"2\"}", sent)
+        // a till's rate is any number: written as a number, not refused; whole amounts whole, digit amounts as their digits
+        val till = """{"proofs":[{"id":"00ad268c4d1f5826","amount":"1","secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}],"rate":1.0E0,"tip":2.0,"value":0.5e1}"""
+        assertNull(DeliveryRules.nostrProblem("""{"proofs":[{"id":"00ad268c4d1f5826","amount":"1","secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}],"rate":64.125}"""))
+        val rate = DeliveryRules.nostrBody("""{"proofs":[{"id":"00ad268c4d1f5826","amount":"1","secret":"${"a".repeat(64)}","C":"02${"b".repeat(64)}"}],"rate":64.125}""")!!
+        assertTrue(rate, rate.endsWith(",\"rate\":64.125}"))
+        val whole = DeliveryRules.nostrBody(till)!!
+        assertTrue(whole, whole.contains("\"amount\":\"1\"") && whole.contains("\"rate\":1,") && whole.contains("\"tip\":2,") && whole.endsWith("\"value\":5}"))
+        // the same message spelled two ways goes as the same bytes
+        assertEquals(sent, DeliveryRules.nostrBody(Json.write(Json.parse(spelled))))
+    }
+
+    /** An empty witness switched a piece to the looser passed-on rules: one signature or a preimage at least. */
+    @Test
+    fun anEmptyWitnessIsNoWitness() {
+        val sig = "f".repeat(128)
+        assertFalse(DeliveryRules.isPassedOnWitness("{\"signatures\":[]}"))
+        assertFalse(DeliveryRules.isPassedOnWitness(mapOf("signatures" to emptyList<Any>())))
+        assertTrue(DeliveryRules.isPassedOnWitness("{\"signatures\":[\"$sig\"]}"))
+        assertTrue("an HTLC's preimage with no signature", DeliveryRules.isPassedOnWitness("{\"preimage\":\"${"1".repeat(64)}\",\"signatures\":[]}"))
+        assertTrue(DeliveryRules.isPassedOnWitness(mapOf("preimage" to "ab")))
+        // so a loose secret behind an empty witness is refused over an onion
+        val loose = proof(0).with("secret" to "any-printable-text-not-hex", "witness" to "{\"signatures\":[]}")
+        assertNull(DeliveryRules.onionPaymentBody(body(mapOf("proofs" to listOf(loose)))))
+    }
+
+    /** An onion payment is written without the page's escapes, and held to the inbox's largest once written. */
+    @Test
+    fun anOnionPaymentIsHeldToItsLargestAfterItIsWritten() {
+        val plain = DeliveryRules.onionPaymentBody(body(mapOf("proofs" to listOf(proof(0)), "memo" to "<&>")))!!
+        assertTrue(String(plain), String(plain).contains("\"memo\":\"<&>\""))
+        // a memo of 200 control characters is 200 bytes read and 1,200 written: still within the largest, so it goes
+        val ctl = "\u0001".repeat(200)
+        assertNotNull(DeliveryRules.onionPaymentBody(body(mapOf("proofs" to listOf(proof(0)), "memo" to ctl))))
+    }
+
+    /** `wss://evil.com\@relay.damus.io/` read as relay.damus.io; OkHttp connects to evil.com. A `\` is no relay. */
+    @Test
+    fun aRelaysHostIsTheOneTheConnectionGoesTo() {
+        assertNull(DeliveryRules.relayHost("wss://evil.com\\@relay.damus.io/"))
+        assertNull(DeliveryRules.relayHost("wss://evil.com\\.relay.damus.io/"))
+        assertEquals("relay.damus.io", DeliveryRules.relayHost("wss://relay.damus.io/"))
+        assertEquals("relay.damus.io", DeliveryRules.relayHost("wss://someone@relay.damus.io:443/x?y#z"))
+        assertEquals("::1", DeliveryRules.relayHost("wss://[::1]:7777"))
+        assertEquals("evil.example", DeliveryRules.relayHost("wss://Evil.Example."))
+        assertNull(DeliveryRules.relayHost("https://relay.damus.io"))
+        assertNull(DeliveryRules.relayHost("wss://"))
+        val shipped = listOf("wss://relay.damus.io")
+        val sneaky = DeliveryRules.relaysAllowed(listOf("wss://evil.com\\@relay.damus.io/"), shipped) { false }
+        assertTrue("not taken for a shipped relay", sneaky.send.isEmpty())
     }
 }

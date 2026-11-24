@@ -234,6 +234,20 @@ class NostrInboxTest {
         i.close()
     }
 
+    /** RT-X2: an EVENT whose name is written escaped is not counted by the cap, so it is not opened either. */
+    @Test
+    fun anEscapedEventGetsPastNothing() {
+        val i = inbox()
+        i.eventCap.most = 1
+        i.eventCap.secondsNow = { 1_800_000_000.5 }
+        val wraps = (0 until 3).map { NostrEvent.giftWrapped("{\"id\":\"p$it\"}", i.pubkey) }
+        for (w in wraps) i.took("[\"\\u0045VENT\",\"${i.subscription}\"," + NostrEvent.json(w) + "]", 0)
+        assertEquals("none opened", 0, payments.size)
+        i.took("[\"EVENT\",\"${i.subscription}\"," + NostrEvent.json(wraps[0]) + "]", 0)
+        assertEquals("a plain one still is", 1, payments.size)
+        i.close()
+    }
+
     /** A wrap that merely claims the genuine wrap's id must not make the genuine one drop as a copy. */
     @Test
     fun aWrapThatOnlyClaimsTheGenuineIdDoesNotShadowIt() {

@@ -242,35 +242,47 @@ object FieldLog {
         if (words.isEmpty()) return original
         // an escaped newline or tab (a JSON string, a printed one) is a gap, not the first letter of the next word; so is a
         // URL's %20 (three spaces for three characters, so the ranges stay the original's)
-        val line = original.replace("\\n", " \n").replace("\\t", " \t").replace("%20", "   ")
+        // (and an escaped carriage return, which broke a JSON-escaped `\r\n` list in two: RT, IOS-PASTE-KEYS)
+        val line = original.replace("\\n", " \n").replace("\\r", " \r").replace("\\t", " \t").replace("%20", "   ")
         val found = letters.findAll(line).map { it.range }.toList()
-        // runs of listed words: first and last match index
-        val runs = ArrayList<Pair<Int, Int>>()
+        /* runs of listed words: first and last match index, and how many words. A gap of up to ten marks joins two words, so
+         * a numbered object's `","10":"` does; one or two short words not on the list (an object's `i` and `w` keys) are
+         * passed over inside a run, with a gap of up to sixteen marks, rather than ending it (RT, IOS-PASTE-KEYS) */
+        val runs = ArrayList<Triple<Int, Int, Int>>()
         var start: Int? = null
-        for ((i, m) in found.withIndex()) {
-            val listed = line.substring(m.first, m.last + 1).lowercase(java.util.Locale.ROOT) in words
-            var joined = false
-            if (listed && start != null && i > 0) {
-                val gap = line.substring(found[i - 1].last + 1, m.first)
-                joined = gap.length <= 6 && gap.all { it in BETWEEN }
-            }
-            if (listed) {
-                if (!joined) {
-                    start?.let { st -> if (i - st >= PHRASE_LEAST) runs.add(st to i - 1) }
-                    start = i
-                }
-            } else {
-                start?.let { st -> if (i - st >= PHRASE_LEAST) runs.add(st to i - 1) }
-                start = null
-            }
+        var last = -1
+        var count = 0
+        var passedOver = 0
+        fun end() {
+            start?.let { st -> if (count >= PHRASE_LEAST) runs.add(Triple(st, last, count)) }
+            start = null
+            count = 0
+            passedOver = 0
         }
-        start?.let { st -> if (found.size - st >= PHRASE_LEAST) runs.add(st to found.size - 1) }
+        for ((i, m) in found.withIndex()) {
+            val word = line.substring(m.first, m.last + 1)
+            if (word.lowercase(java.util.Locale.ROOT) !in words) {
+                if (start != null && word.length <= 2 && passedOver < 2) passedOver++ else end()
+                continue
+            }
+            if (start != null) {
+                val gap = line.substring(found[last].last + 1, m.first)
+                val marks = gap.count { it !in 'A'..'Z' && it !in 'a'..'z' }
+                val joined = marks <= (if (passedOver > 0) 16 else 10) && gap.all { it in BETWEEN || it in 'A'..'Z' || it in 'a'..'z' }
+                if (!joined) end()
+            }
+            if (start == null) start = i
+            last = i
+            count++
+            passedOver = 0
+        }
+        end()
         if (runs.isEmpty()) return original
         // found on the rewritten line, whose ranges are the original's ("\\n" and " \n" are as long): replaced in the
         // original, so its other escapes stay escaped
         val out = StringBuilder(original)
-        for ((a, b) in runs.asReversed()) {
-            out.replace(found[a].first, found[b].last + 1, "<recovery phrase, ${b - a + 1} words, not logged>")
+        for ((a, b, n) in runs.asReversed()) {
+            out.replace(found[a].first, found[b].last + 1, "<recovery phrase, $n words, not logged>")
         }
         return out.toString()
     }

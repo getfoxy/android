@@ -307,6 +307,10 @@ class TorMachine(
         Log.line(if (parked) "[foxy] tor: $reason; starting Tor again, off the network until Foxy comes back" else "[foxy] tor: $reason; starting Tor again")
         control?.close()
         control = null
+        /* the old daemon may still be alive (a wedged link): its port is not the new one's, so nothing is marked up on it
+         * and pooled connections to it go; and its pluggable transports end with it (RT-AND4) */
+        forgetSocksPort()
+        if (transport != TorTransport.DIRECT) transports.stopAll()
         controlGaveUp = false
         launched = false
         ready = false
