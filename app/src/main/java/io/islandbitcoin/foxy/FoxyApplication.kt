@@ -5,6 +5,7 @@ import android.os.Build
 import io.islandbitcoin.foxy.debug.DebugConsole
 import io.islandbitcoin.foxy.debug.FieldLog
 import io.islandbitcoin.foxy.notify.Notifier
+import io.islandbitcoin.foxy.webstore.StoreLangLink
 
 /** Starts the field log, then the services the activity hands the page. */
 class FoxyApplication : Application() {
@@ -13,6 +14,12 @@ class FoxyApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        FoxyLang.install(this)
+        StoreLangLink.attach { raw ->
+            if (FoxyLang.setPreferredMode(raw)) {
+                runCatching { Notifier.createChannel(FoxyLang.localizedContext(this)) }
+            }
+        }
         DebugConsole.install()
         // the field log's phrase check reads the bundled wordlist, only if it is the pinned one
         val noWords = FieldLog.useWords(
@@ -31,6 +38,6 @@ class FoxyApplication : Application() {
         noWords?.let { io.islandbitcoin.foxy.debug.Log.line(it) }
         services = FoxyServices(this)
         // the one notification channel, made with the process (P3)
-        Notifier.createChannel(this)
+        Notifier.createChannel(FoxyLang.localizedContext(this))
     }
 }

@@ -13,6 +13,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 
@@ -107,12 +108,23 @@ class ShowWordsActivity : SeedScreenActivity() {
         val stack = column(page, buttons)
         spaced(stack, SeedStyle.title(this, getString(R.string.seed_your_phrase)), 10f)
         spaced(stack, SeedStyle.body(this, getString(R.string.seed_your_phrase_body)), 16f)
+        val englishNotice = FoxyLang.seedWordsAreEnglishNotice(this)
+        if (englishNotice.isNotEmpty()) {
+            spaced(stack, SeedStyle.body(this, englishNotice, sizeSp = 15f, color = SeedStyle.ACCENT), 12f)
+        }
         // no screen lock: nothing asked before this screen opens, and the person should know
         if (!session.passcodeSet) spaced(stack, SeedStyle.body(this, getString(R.string.seed_no_screen_lock)), 16f)
         spaced(stack, SeedStyle.rule(this), 16f)
-        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // BIP-39 12-word grid stays strictly left-to-right even in RTL locales
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
         for (first in session.words.indices step 2) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+            }
             row.addView(wordCell(first), LinearLayout.LayoutParams(0, SeedStyle.dp(this, 54f), 1f))
             val second = if (first + 1 < session.words.size) wordCell(first + 1) else View(this)
             val lp2 = LinearLayout.LayoutParams(0, SeedStyle.dp(this, 54f), 1f)
@@ -153,6 +165,7 @@ class ShowWordsActivity : SeedScreenActivity() {
         val cell = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             background = SeedStyle.rounded(this@ShowWordsActivity, SeedStyle.ink(0.05), 15f, SeedStyle.ink(0.1))
             setPadding(SeedStyle.dp(this@ShowWordsActivity, 13f), 0, SeedStyle.dp(this@ShowWordsActivity, 10f), 0)
         }
@@ -160,6 +173,7 @@ class ShowWordsActivity : SeedScreenActivity() {
             text = (i + 1).toString()
             setTextColor(SeedStyle.ink(0.38))
             SeedType.CELL_NUMBER.on(this)
+            textDirection = View.TEXT_DIRECTION_LTR
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         cell.addView(number, LinearLayout.LayoutParams(SeedStyle.dp(this, 22f), ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -167,6 +181,7 @@ class ShowWordsActivity : SeedScreenActivity() {
             text = if (revealed) session.words[i] else "••••••"
             setTextColor(if (revealed) SeedStyle.INK else SeedStyle.ink(0.3))
             SeedType.CELL_WORD.on(this)
+            textDirection = View.TEXT_DIRECTION_LTR
             maxLines = 1
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
@@ -212,13 +227,13 @@ class ShowWordsActivity : SeedScreenActivity() {
     }
 
     private fun buildQuiz() {
-        val tiles = FlowLayout(this)
+        val tiles = FlowLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
         val stack = column(page, veiled(tiles))
         spaced(stack, SeedStyle.title(this, getString(R.string.seed_verify)), 8f)
         val sub = SeedStyle.body(this, getString(R.string.seed_verify_body), color = SeedStyle.INK)
         spaced(stack, sub, 14f)
         spaced(stack, SeedStyle.rule(this), 16f)
-        val slots = FlowLayout(this)
+        val slots = FlowLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
         stack.addView(slots)
         quizSubtitle = sub
         this.slots = slots

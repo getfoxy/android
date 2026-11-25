@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 
@@ -36,7 +37,7 @@ class PasteButton(private val context: Context, private val container: ViewGroup
         remove()
         val b = View(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = context.getString(R.string.paste)
+            contentDescription = FoxyLang.string(context, R.string.paste)
             isClickable = true
             isFocusable = true
             setOnClickListener {

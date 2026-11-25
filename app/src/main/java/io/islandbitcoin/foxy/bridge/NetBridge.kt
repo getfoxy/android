@@ -1,5 +1,7 @@
 package io.islandbitcoin.foxy.bridge
 
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.keychain.TextStore
 import io.islandbitcoin.foxy.network.HostApprovals
@@ -359,10 +361,13 @@ class NetBridge(
         confirming = true
         env.prompts.ask(
             Prompt(
-                title = "Continue without Tor?",
-                message = "The mint, and anyone you pay, will see this phone's IP address. Foxy keeps trying Tor and switches to it as soon as it connects.",
-                no = "Stay protected",
-                yes = "Continue without Tor",
+                title = FoxyLang.string(R.string.tor_unprotected_title, "Continue without Tor?"),
+                message = FoxyLang.string(
+                    R.string.tor_unprotected_message,
+                    "The mint, and anyone you pay, will see this phone's IP address. Foxy keeps trying Tor and switches to it as soon as it connects.",
+                ),
+                no = FoxyLang.string(R.string.tor_unprotected_no, "Stay protected"),
+                yes = FoxyLang.string(R.string.tor_unprotected_yes, "Continue without Tor"),
                 destructive = true,
             ),
         ) { yes ->

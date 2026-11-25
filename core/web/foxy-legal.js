@@ -64,7 +64,7 @@ var TEXTS = {
   privacy: {
     blocks: [
       ["h1", "Privacy"],
-      ["p", "Last updated: November 19, 2026"],
+      ["p", "Last updated: November 24, 2026"],
       ["p", "The Foxy app has no account and never asks who you are. This page says what Foxy (\"we\") collects through the app, this website and its shop, and what we don't."],
       ["h2", "What stays on your device"],
       ["p", "These never reach us:"],
@@ -79,8 +79,10 @@ var TEXTS = {
       ["p", "If you ask about custom cards, we keep the email, quantity and country you send us so we can reply."],
       ["h2", "While Foxy is in beta"],
       ["p", "We collect a little to make Foxy better:"],
-      ["li", "Questions asked in the chat on this site, with sensitive details stripped out. We keep them for 30 days, with no IP address and nothing that says who asked."],
+      ["li", "Questions asked in the chat, on this site or in the app's ASK FOXY, with sensitive details stripped out. We keep them for 30 days, with no IP address and nothing that says who asked."],
       ["li", "From beta builds of the app: how long the app's steps take and whether they worked, such as Tor reliability and payment speed. Each report carries the Foxy build, iOS version, phone model, network type, timings, how each step ended, and a random tag that changes every week. These are sent over Tor, and never include amounts, addresses, keys or names."],
+      ["h2", "ASK FOXY in the app"],
+      ["p", "When you use ASK FOXY in the app, only the question you type is sent to getfoxy.io, over Tor (or over the open connection if you chose CONTINUE UNPROTECTED). No balances, contacts, IDs or wallet data go with it. The app keeps the conversation only until it closes."],
       ["h2", "You can opt out at any time"],
       ["li", ["In the chat, tap the ", ["b", "!"], " button and turn on ", ["b", "Don't keep my questions"], "."]],
       ["li", ["In the app, open the menu and turn off ", ["b", "SHARE BETA REPORTS"], "."]],
@@ -138,10 +140,19 @@ var TEXTS = {
     return Object.prototype.hasOwnProperty.call(TEXTS, name) ? TEXTS[name] : null;
   }
 
+  function isLocalized() {
+    return typeof window !== 'undefined' && !!window.FoxyI18n && window.FoxyI18n.lang() !== 'en';
+  }
+
+  function isRtl() {
+    return typeof window !== 'undefined' && !!window.FoxyI18n && !!window.FoxyI18n.isRtl && window.FoxyI18n.isRtl();
+  }
+
   function title(which) {
     var t = textOf(which);
     var h = t && t.blocks.filter(function (b) { return b[0] === 'h1'; })[0];
-    return h ? words(h[1]).toUpperCase() : '';
+    var s = h ? words(h[1]).toUpperCase() : '';
+    return (s && isLocalized()) ? window.FoxyI18n.tx(s) : s;
   }
 
   function hide() {
@@ -176,7 +187,7 @@ var TEXTS = {
       '-webkit-tap-highlight-color:transparent;touch-action:manipulation');
     back.id = 'foxy-legal-back';
     back.setAttribute('role', 'button');
-    back.setAttribute('aria-label', 'Back');
+    back.setAttribute('aria-label', isLocalized() ? window.FoxyI18n.tx('Back') : 'Back');
     back.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
       'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5 8 12l7 7"></path></svg>';
     row.appendChild(back);
@@ -191,6 +202,23 @@ var TEXTS = {
       'padding:4px 22px calc(28px + env(safe-area-inset-bottom));box-sizing:border-box;' +
       'font-family:Figtree,system-ui,sans-serif;font-size:17px;line-height:1.5;font-weight:500');
     body.id = 'foxy-legal-text';
+    if (isLocalized()) {
+      var notice = window.FoxyI18n.legalNotice ? window.FoxyI18n.legalNotice() : '';
+      if (notice) {
+        body.appendChild(node('div',
+          'margin:0 0 18px;padding:12px 14px;border-radius:14px;' +
+          'background:rgba(242,128,46,.12);border:1px solid rgba(242,128,46,.45);' +
+          'color:#F5F1EC;font-size:15px;font-weight:600;line-height:1.4',
+          notice));
+      }
+    }
+    var content = body;
+    if (isRtl()) {
+      content = node('div', 'direction:ltr;text-align:left;unicode-bidi:isolate');
+      content.setAttribute('dir', 'ltr');
+      content.setAttribute('data-ltr', '1');
+      body.appendChild(content);
+    }
     var list = null;
     for (var i = 0; i < t.blocks.length; i++) {
       var kind = t.blocks[i][0], runs = t.blocks[i][1];
@@ -202,7 +230,7 @@ var TEXTS = {
         b.setAttribute('role', 'heading');
         b.setAttribute('aria-level', '2');
       } else if (kind === 'li') {
-        if (!list) { list = node('ul', 'margin:0 0 12px;padding:0 0 0 22px'); body.appendChild(list); }
+        if (!list) { list = node('ul', 'margin:0 0 12px;padding:0 0 0 22px'); content.appendChild(list); }
         b = node('li', 'margin:0 0 8px');
         fill(b, runs);
         list.appendChild(b);
@@ -214,7 +242,7 @@ var TEXTS = {
         b = node('div', 'margin:0 0 12px');
       }
       fill(b, runs);
-      body.appendChild(b);
+      content.appendChild(b);
     }
     root.appendChild(body);
 

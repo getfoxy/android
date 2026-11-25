@@ -1,10 +1,12 @@
 package io.islandbitcoin.foxy.seed
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -12,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.debug.Log
 import java.lang.ref.WeakReference
 
@@ -42,6 +45,10 @@ abstract class SeedScreenActivity : ComponentActivity() {
     /** The back button: leaves the screen, unless a screen has somewhere of its own to go back to first. */
     open fun backTapped() = close()
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(FoxyLang.localizedContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -53,7 +60,10 @@ abstract class SeedScreenActivity : ComponentActivity() {
             return
         }
         SeedScreenHost.opened(this)
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = FoxyLang.layoutDirection()
+        }
         /* Red team A6: the words are hidden from every accessibility service that is not an accessibility tool (a
          * screen reader the person turned on is one; an app that only asked for the permission to read screens is
          * not), on every view of the screen (API 34+); and no touch is taken while another app's window covers it. */
@@ -106,7 +116,7 @@ abstract class SeedScreenActivity : ComponentActivity() {
         back.setOnClickListener { backTapped() }
         val top = FrameLayout(this)
         top.setPadding(pad, SeedStyle.dp(this, 8f), pad, SeedStyle.dp(this, 6f))
-        top.addView(back)
+        top.addView(back, FrameLayout.LayoutParams(back.layoutParams.width, back.layoutParams.height, Gravity.START or Gravity.CENTER_VERTICAL))
         into.addView(top)
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val stack = LinearLayout(this).apply {

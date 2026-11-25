@@ -201,6 +201,9 @@ object Route {
     /** A URL as the page gave it, parsed; null when it is not an http(s) URL at all. */
     fun parse(raw: String): HttpUrl? = raw.toHttpUrlOrNull()
 
+    /** The host of an http(s) URL as Route's HTTP client reads it, or null when it is not one. */
+    fun parseHttpHost(raw: String): String? = raw.toHttpUrlOrNull()?.host
+
     /** The host as the rules see it: lowercased, brackets and edge dots off. */
     fun normalHost(host: String?): String = (host ?: "").lowercase().trim('[', ']', '.')
 

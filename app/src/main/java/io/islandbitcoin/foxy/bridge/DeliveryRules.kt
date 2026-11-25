@@ -1,8 +1,8 @@
 package io.islandbitcoin.foxy.bridge
 
 import io.islandbitcoin.foxy.network.OnionInbox
+import io.islandbitcoin.foxy.network.Route
 import io.islandbitcoin.foxy.nostr.NostrCrypto
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Locale
 
 /**
@@ -654,13 +654,13 @@ object DeliveryRules {
     fun relayHost(relay: String): String? {
         val url = relay.trim(' ', '\t', '\n', '\r')
         if (!url.lowercase(Locale.ROOT).startsWith("wss://")) return null
-        /* The host is the one the connection goes to: OkHttp's own reading (RouteSocket hands it the address as https), not a
-         * split of the text. `wss://evil.com\@relay.damus.io/` split at the last `@` read relay.damus.io, and OkHttp, as a
+        /* The host is the one the connection goes to: Route's own reading (RouteSocket hands it the address as https), not a
+         * split of the text. `wss://evil.com\@relay.damus.io/` split at the last `@` read relay.damus.io, and the HTTP client, as a
          * browser, ends the host at the `\` and connects to evil.com (RT-X1). A `\` is no relay address at all. */
         if (url.contains('\\')) return null
         val authority = url.substring("wss://".length).substringBefore('/').substringBefore('?').substringBefore('#')
         if (authority.any { it.code <= 0x20 || it.code >= 0x7f }) return null
-        val host = ("https://" + url.substring("wss://".length)).toHttpUrlOrNull()?.host ?: return null
+        val host = Route.parseHttpHost("https://" + url.substring("wss://".length)) ?: return null
         return host.lowercase(Locale.ROOT).trim('.', ' ').ifEmpty { null }
     }
 

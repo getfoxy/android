@@ -2,6 +2,7 @@ package io.islandbitcoin.foxy.scanner
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -22,6 +23,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.bridge.PlatformRules
 import io.islandbitcoin.foxy.debug.Log
@@ -95,6 +97,10 @@ class ScannerActivity : ComponentActivity() {
     private val session = ScanSession({ SystemClock.elapsedRealtime() }, live = false)
     private val decoder by lazy { QrDecoder() }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(FoxyLang.localizedContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -105,6 +111,7 @@ class ScannerActivity : ComponentActivity() {
         }
         val prompt = intent.getStringExtra(PROMPT)?.takeIf { it in PlatformRules.SCANNER_PROMPTS } ?: ""
         val root = FrameLayout(this)
+        root.layoutDirection = FoxyLang.layoutDirection()
         root.setBackgroundColor(Color.BLACK)
         preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
         root.addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -119,7 +126,7 @@ class ScannerActivity : ComponentActivity() {
         }
         root.addView(aim, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
         label = TextView(this).apply {
-            text = prompt.ifEmpty { getString(R.string.scan_point_at_code) }
+            text = FoxyLang.localizeScannerPrompt(this@ScannerActivity, prompt).ifEmpty { getString(R.string.scan_point_at_code) }
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             gravity = Gravity.CENTER

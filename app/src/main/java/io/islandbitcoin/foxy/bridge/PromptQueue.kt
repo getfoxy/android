@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.DialogInterface
 import android.view.WindowManager
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 
@@ -170,6 +171,7 @@ class PromptQueue(private val show: Show) {
             dialog.window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
             // a touch that came through another app's window over the dialog is dropped, not taken as an answer
             dialog.window?.decorView?.filterTouchesWhenObscured = true
+            dialog.window?.decorView?.layoutDirection = FoxyLang.layoutDirection()
             dialog.setOnDismissListener {
                 if (showing === dialog) showing = null
                 if (!said) {
@@ -181,9 +183,15 @@ class PromptQueue(private val show: Show) {
                 dialog.show()
                 // the buttons exist once it is shown; no on the left, yes on the right, as iOS's Cancel and its yes
                 val yes = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+                val no = dialog.getButton(DialogInterface.BUTTON_NEGATIVE)
                 yes?.setTextColor(a.getColor(yesColour(prompt)))
                 yes?.filterTouchesWhenObscured = true
-                dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.filterTouchesWhenObscured = true
+                no?.filterTouchesWhenObscured = true
+                if (FoxyLang.isRtl) {
+                    // Arabic/Farsi/Urdu scripts disconnect ligatures when letterSpacing > 0
+                    yes?.letterSpacing = 0f
+                    no?.letterSpacing = 0f
+                }
                 if (yes != null && prompt.armAfterMs > 0) {
                     // a tap already on its way when the dialog appears lands on nothing
                     yes.isEnabled = false

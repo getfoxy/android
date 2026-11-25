@@ -1,5 +1,7 @@
 package io.islandbitcoin.foxy.bridge
 
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.keychain.BIP39
 import io.islandbitcoin.foxy.keychain.Bytes
@@ -125,8 +127,25 @@ class SeedBridge(
          * saying nothing else will be asked: there is nothing to ask there, so the
          * change goes ahead on the alert alone (a deliberate decision, as iOS).
          */
-        fun noPasscodeNote(message: String, what: String, passcodeSet: Boolean): String =
-            if (passcodeSet) message else "$message This phone has no screen lock, so nothing else will be asked before the seed is $what."
+        fun noPasscodeNote(message: String, what: String, passcodeSet: Boolean): String {
+            if (passcodeSet) return message
+            val note = when (what) {
+                "replaced" -> FoxyLang.string(
+                    R.string.seed_no_lock_replaced,
+                    "This phone has no screen lock, so nothing else will be asked before the seed is replaced.",
+                )
+                "deleted" -> FoxyLang.string(
+                    R.string.seed_no_lock_deleted,
+                    "This phone has no screen lock, so nothing else will be asked before the seed is deleted.",
+                )
+                "saved" -> FoxyLang.string(
+                    R.string.seed_no_lock_saved,
+                    "This phone has no screen lock, so nothing else will be asked before the seed is saved.",
+                )
+                else -> "This phone has no screen lock, so nothing else will be asked before the seed is $what."
+            }
+            return "$message $note"
+        }
 
         /** seedAdopt and seedCandidateForget {candidate}: a non-empty string of at most 64 bytes. */
         fun candidateCheck(body: Map<String, Any?>): Check<String> {
@@ -644,7 +663,14 @@ class SeedBridge(
                 }
             }
             // its yes takes no tap until the dialog has been up a moment (Prompt.armAfterMs)
-            val prompt = Prompt(question.title, question.message, "Cancel", question.yes, destructive = true, armAfterMs = CardOwner.armAfter(question))
+            val prompt = Prompt(
+                question.title,
+                question.message,
+                FoxyLang.string(R.string.common_cancel, "Cancel"),
+                question.yes,
+                destructive = true,
+                armAfterMs = CardOwner.armAfter(question),
+            )
             val cancel = h.ask(prompt) { yes ->
                 // a late tap after the 50 seconds counts for nothing
                 if (!answered.compareAndSet(false, true)) return@ask
@@ -809,7 +835,13 @@ class SeedBridge(
             val reply = guarded(ADOPT_STOPPED) {
                 val env = environment()
                 SeedActions.adopt(candidate, env, counters, reach) {
-                    val asked = Prompt(REPLACE_TITLE, noPasscodeNote(REPLACE_MESSAGE, "replaced", env.passcodeSet()), "Cancel", "Replace", destructive = true)
+                    val asked = Prompt(
+                        FoxyLang.string(R.string.seed_replace_title, REPLACE_TITLE),
+                        noPasscodeNote(FoxyLang.string(R.string.seed_replace_message, REPLACE_MESSAGE), "replaced", env.passcodeSet()),
+                        FoxyLang.string(R.string.common_cancel, "Cancel"),
+                        FoxyLang.string(R.string.seed_replace_confirm, "Replace"),
+                        destructive = true,
+                    )
                     // a yes a pasted lure led someone to is not enough: the device owner, asked by Android (M8)
                     confirmAndWait(asked) && (host?.deviceOwnerApproves(REPLACE_REASON) ?: false)
                 }
@@ -828,7 +860,13 @@ class SeedBridge(
     private fun seedWipe(id: String) {
         val h = host ?: return resolve(id, null, "Nothing was erased.")
         if (!beginSeedChange(id)) return
-        val asked = Prompt(DELETE_TITLE, noPasscodeNote(DELETE_MESSAGE, "deleted", environment().passcodeSet()), "Cancel", "Delete", destructive = true)
+        val asked = Prompt(
+            FoxyLang.string(R.string.seed_delete_title, DELETE_TITLE),
+            noPasscodeNote(FoxyLang.string(R.string.seed_delete_message, DELETE_MESSAGE), "deleted", environment().passcodeSet()),
+            FoxyLang.string(R.string.common_cancel, "Cancel"),
+            FoxyLang.string(R.string.seed_delete_confirm, "Delete"),
+            destructive = true,
+        )
         h.ask(asked) { yes ->
             if (!yes) return@ask endSeedChange(id, SeedReply.refuse("Nothing was erased."))
             executor.execute {

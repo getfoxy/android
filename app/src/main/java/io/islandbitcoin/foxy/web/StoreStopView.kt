@@ -11,6 +11,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.webstore.StoreStop
 
@@ -40,6 +41,7 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
         fun dp(v: Int) = Math.round(v * density)
         val ink = activity.getColor(R.color.ink)
         val frame = FrameLayout(activity).apply {
+            layoutDirection = FoxyLang.layoutDirection()
             setBackgroundColor(activity.getColor(R.color.page))
             isClickable = true
         }
@@ -49,14 +51,14 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
             setPadding(dp(28), 0, dp(28), 0)
         }
         col.addView(TextView(activity).apply {
-            text = words
+            text = FoxyLang.localizeStoreText(activity, words)
             setTextColor(ink)
             textSize = 15f
             gravity = Gravity.CENTER
         })
         if (button != null) {
             col.addView(Button(activity).apply {
-                text = button
+                text = FoxyLang.localizeStoreText(activity, button)
                 isAllCaps = false
                 setTextColor(ink)
                 background = GradientDrawable().apply {
@@ -68,14 +70,15 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
                     if (button != StoreStop.START_EMPTY) return@setOnClickListener tapped()
                     confirm?.dismiss()
                     val dialog = AlertDialog.Builder(activity)
-                        .setTitle(CONFIRM_TITLE)
-                        .setMessage(CONFIRM_MESSAGE)
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton(CONFIRM) { _, _ -> tapped() }
+                        .setTitle(FoxyLang.localizeStoreText(activity, CONFIRM_TITLE))
+                        .setMessage(FoxyLang.localizeStoreText(activity, CONFIRM_MESSAGE))
+                        .setNegativeButton(FoxyLang.string(activity, R.string.common_cancel), null)
+                        .setPositiveButton(FoxyLang.localizeStoreText(activity, CONFIRM)) { _, _ -> tapped() }
                         .create()
                     // as PromptQueue's: as secure as the activity's window (S19), and no touch through another app's window
                     dialog.window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
                     dialog.window?.decorView?.filterTouchesWhenObscured = true
+                    dialog.window?.decorView?.layoutDirection = FoxyLang.layoutDirection()
                     dialog.setOnDismissListener { if (confirm === dialog) confirm = null }
                     confirm = dialog
                     dialog.show()
@@ -93,10 +96,11 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
     /** One more line under the button; a second one takes the first one's place. */
     fun line(text: String) {
         val col = column ?: return
-        lineView?.let { it.text = text; return }
+        val localized = FoxyLang.localizeStoreText(activity, text)
+        lineView?.let { it.text = localized; return }
         val density = activity.resources.displayMetrics.density
         lineView = TextView(activity).apply {
-            this.text = text
+            this.text = localized
             setTextColor(activity.getColor(R.color.ink))
             textSize = 13f
             gravity = Gravity.CENTER

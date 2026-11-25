@@ -225,10 +225,12 @@
    * something — Orbot, a failure, Tor stopped — keep their own titles. */
   var SECURING = 'SECURING YOUR CONNECTION';
 
-
+  function tx(s) {
+    return (typeof window !== 'undefined' && window.FoxyI18n && typeof s === 'string') ? window.FoxyI18n.tx(s) : s;
+  }
 
   function armUnprotected(node) {
-    node.textContent = UNPROTECTED;
+    node.textContent = tx(UNPROTECTED);
     node.style.color = 'rgba(255,255,255,.55)';
     node.addEventListener('click', function () { FoxyGate.continueUnprotected(); });
   }
@@ -534,7 +536,7 @@
     var offline = el('padding:12px 18px;font-size:15px;font-weight:700;cursor:pointer;' +
       'letter-spacing:.02em;text-align:center;display:none;color:#fff;' +
       'text-decoration:underline;text-underline-offset:4px');
-    offline.textContent = 'PROCEED OFFLINE';
+    offline.textContent = tx('PROCEED OFFLINE');
     offline.addEventListener('click', function () { FoxyGate.proceedOffline(); });
     below.appendChild(offline);
 
@@ -775,7 +777,7 @@
     /* CONTINUE UNPROTECTED is this button everywhere except the VPN screen,
      * which renames it. Reset it here so the name cannot leak from one screen
      * to the next — only `vpn` sets it, and nothing else used to set it back. */
-    if (nodes && nodes.go && screen !== 'vpn') nodes.go.textContent = UNPROTECTED;
+    if (nodes && nodes.go && screen !== 'vpn') nodes.go.textContent = tx(UNPROTECTED);
     if (!screen) return;
     build();
     nodes.retry.style.display = '';
@@ -784,6 +786,7 @@
      * branch. The same reason the line above exists: a node set in one branch
      * and nowhere else leaks into the next screen. */
     nodes.offline.style.display = 'none';
+    nodes.offline.textContent = tx('PROCEED OFFLINE');
     /* Decided once, here, and read by every branch below. It used to be worked
      * out inside the connecting branch alone, so NO CONNECTION — the screen most
      * likely to be looking at a phone that has never connected — offered the
@@ -805,7 +808,7 @@
        * whatever the number says — and no line naming the
        * mint, which was the one fact this screen knew that nobody looking over
        * a shoulder should be told. */
-      nodes.title.textContent = SECURING;
+      nodes.title.textContent = tx(SECURING);
       nodes.body.textContent = '';
       showPercent(true);
       nodes.hint.textContent = '';
@@ -821,9 +824,9 @@
        * wait is the mint's, and restarting Tor cannot hurry a mint. */
       if (p && p.tor !== 'up' && !p.everUp && !chosenOffline()
           && (parkedLong() || p.tor === 'stuck')) {
-        nodes.hint.textContent = 'This is taking longer than it should.';
+        nodes.hint.textContent = tx('This is taking longer than it should.');
         nodes.retry.style.display = '';
-        nodes.retry.textContent = 'RESTART TOR';
+        nodes.retry.textContent = tx('RESTART TOR');
         nodes.retry.style.opacity = '1';
       }
       nodes.go.style.display = 'none';
@@ -833,19 +836,19 @@
       /* Say what is wrong and what to do about it, and stop the spinner: a
        * percentage creeping up while there is no interface is the app telling
        * somebody it is working on it when it cannot be. */
-      nodes.title.textContent = 'NO CONNECTION';
+      nodes.title.textContent = tx('NO CONNECTION');
       /* What to do about it, and only what this phone can actually do. Working
        * offline needs the mint's keysets and a price, both of which come from a
        * connection that worked; a phone that has never had one is told to get a
        * network, full stop, rather than offered a door into an empty room. */
-      nodes.body.textContent = offOffer
+      nodes.body.textContent = tx(offOffer
         ? 'Connect to Wi-Fi or cellular data, or work offline.'
-        : 'Connect to Wi-Fi or cellular data.';
+        : 'Connect to Wi-Fi or cellular data.');
       showPercent(false);
       nodes.hint.textContent = '';
       nodes.below.style.display = 'flex';
       nodes.retry.style.display = '';
-      nodes.retry.textContent = 'TRY AGAIN';
+      nodes.retry.textContent = tx('TRY AGAIN');
       nodes.retry.style.opacity = '1';
       nodes.go.style.display = 'none';
       nodes.offline.style.display = offOffer ? '' : 'none';
@@ -855,21 +858,21 @@
        * connection, trying a bridge, this initial setup may take 30 seconds —
        * were read once and then stared at. What a person can act on still
        * appears: the hint under the number, with RESTART TOR beneath it. */
-      nodes.title.textContent = SECURING;
+      nodes.title.textContent = tx(SECURING);
       nodes.body.textContent = '';
       var offer = restartOffered(p);
       showPercent(true);
       /* The hint belongs to RESTART TOR, not to the offline choice: "taking longer
        * than it should" is only true once Tor says so, and saying it from the
        * first second would be the screen worrying out loud on every launch. */
-      nodes.hint.textContent = offer ? 'This is taking longer than it should.' : '';
+      nodes.hint.textContent = offer ? tx('This is taking longer than it should.') : '';
       nodes.below.style.display = (offer || offOffer) ? 'flex' : 'none';
       /* RESTART TOR only while Tor is actually stuck; PROCEED OFFLINE for the
        * rest of the visit once it has been. So the pair can appear together, and
        * the retry can go away on its own while the offline choice stays. */
       nodes.retry.style.display = offer ? '' : 'none';
       if (offer) {
-        nodes.retry.textContent = 'RESTART TOR';
+        nodes.retry.textContent = tx('RESTART TOR');
         nodes.retry.style.opacity = '1';
       }
       nodes.go.style.display = 'none';
@@ -910,18 +913,18 @@
       nodes.retry.style.opacity = '1';
 
       if (isOrbot) {
-        nodes.title.textContent = 'ORBOT DETECTED';
+        nodes.title.textContent = tx('ORBOT DETECTED');
         /* Already approved once, and Orbot has gone quiet since. Saying "let
          * Foxy past" again would be wrong — they did — so say what is actually
          * true and point at the thing they can check. */
         var quiet = !!(p && p.orbotKey && p.orbot !== 'needs-access' && !allowed);
         nodes.body.textContent = allowed
-          ? 'Allowed. Connecting past Orbot.' + percent(p)
+          ? tx('Allowed. Connecting past Orbot.') + percent(p)
           : quiet
-            ? 'Orbot is on but is not answering Foxy, so Foxy\u2019s Tor cannot '
-              + 'get out through it. Turn Orbot off and Foxy connects on its own.'
-            : 'Foxy runs its own Tor, and it cannot run inside Orbot\u2019s. '
-              + 'Let Foxy past, and Orbot stays on.';
+            ? tx('Orbot is on but is not answering Foxy, so Foxy\u2019s Tor cannot '
+              + 'get out through it. Turn Orbot off and Foxy connects on its own.')
+            : tx('Foxy runs its own Tor, and it cannot run inside Orbot\u2019s. '
+              + 'Let Foxy past, and Orbot stays on.');
         /* Turning Orbot off is the advice because it is the one thing that
          * works. Asking somebody to "check Orbot is still connected" was the
          * opposite of the truth: Orbot WAS connected, and its tunnel with no
@@ -930,9 +933,9 @@
          * for the case where Orbot starts answering, but it is no longer the only
          * thing offered. */
         nodes.hint.textContent = allowed ? ''
-          : quiet ? 'Or wait for Orbot to answer and try again.'
-          : 'Orbot will ask you to approve Foxy. Approve it, then come back here.';
-        nodes.retry.textContent = quiet ? 'TRY AGAIN' : 'ALLOW FOXY IN ORBOT';
+          : quiet ? tx('Or wait for Orbot to answer and try again.')
+          : tx('Orbot will ask you to approve Foxy. Approve it, then come back here.');
+        nodes.retry.textContent = tx(quiet ? 'TRY AGAIN' : 'ALLOW FOXY IN ORBOT');
         /* One button. Proceeding on Orbot's own Tor is deliberately not
          * offered here: it would mean Foxy stops running its own Tor, and
          * `Route.unprotected` then lets requests out through the ordinary
@@ -942,36 +945,36 @@
          * Orbot off clears this screen on its own. */
         nodes.go.style.display = 'none';
       } else {
-        nodes.title.textContent = 'VPN DETECTED';
-        nodes.body.textContent = 'Turn off your VPN to use Foxy\u2019s Tor service. '
-          + 'Or proceed with your VPN if you trust it.';
+        nodes.title.textContent = tx('VPN DETECTED');
+        nodes.body.textContent = tx('Turn off your VPN to use Foxy\u2019s Tor service. '
+          + 'Or proceed with your VPN if you trust it.');
         nodes.hint.textContent = '';
-        nodes.retry.textContent = 'RETRY TOR';
-        nodes.go.textContent = 'PROCEED WITH VPN';
+        nodes.retry.textContent = tx('RETRY TOR');
+        nodes.go.textContent = tx('PROCEED WITH VPN');
         nodes.go.style.display = 'block';
       }
     } else if (p && p.tor === 'stopped') {
       /* Tor runs once per app. Its thread has exited and nothing in this
        * process can start it again, so no button pretends to. */
       showPercent(false);
-      nodes.title.textContent = 'TOR STOPPED';
-      nodes.body.textContent = 'Close Foxy from the app switcher and open it again.';
-      nodes.hint.textContent = 'Tor can only start again when Foxy does. Your wallet is kept as it is.';
+      nodes.title.textContent = tx('TOR STOPPED');
+      nodes.body.textContent = tx('Close Foxy from the app switcher and open it again.');
+      nodes.hint.textContent = tx('Tor can only start again when Foxy does. Your wallet is kept as it is.');
       nodes.below.style.display = 'flex';
       nodes.retry.style.display = 'none';
       nodes.go.style.display = 'block';
       spin(false);
     } else {
       showPercent(false);
-      nodes.title.textContent = 'CANNOT CONNECT TO TOR';
+      nodes.title.textContent = tx('CANNOT CONNECT TO TOR');
       nodes.body.textContent = retrying
-        ? 'Trying again…' + percent(p)
-        : 'Tor could not connect from this network, directly, through Snowflake or through a bridge.';
+        ? tx('Trying again…') + percent(p)
+        : tx('Tor could not connect from this network, directly, through Snowflake or through a bridge.');
       // Orbot has its own screen; this one is about the network
-      nodes.hint.textContent = 'Without Tor, the mint sees your IP address. ' +
-        'Another network, or turning off a VPN, may let Tor through.';
+      nodes.hint.textContent = tx('Without Tor, the mint sees your IP address. ' +
+        'Another network, or turning off a VPN, may let Tor through.');
       nodes.below.style.display = 'flex';
-      nodes.retry.textContent = retrying ? 'CONNECTING…' : 'RETRY';
+      nodes.retry.textContent = tx(retrying ? 'CONNECTING…' : 'RETRY');
       nodes.go.style.display = 'block';
       nodes.retry.style.opacity = retrying ? '.7' : '1';
       spin(retrying);
@@ -1037,6 +1040,7 @@
   }
 
   function show(which) {
+    if (window.FoxyI18n && window.FoxyI18n.applyDoc) window.FoxyI18n.applyDoc();
     if (sealing) { clearTimeout(sealing); sealing = null; }
     if (root) { root.style.transition = ''; root.style.opacity = '1'; }
     var was = screen;
@@ -1974,6 +1978,7 @@
    * bundled file rather than a megabyte of base64 in this script. */
   function showWarning() {
     if (warning) return;
+    if (window.FoxyI18n && window.FoxyI18n.applyDoc) window.FoxyI18n.applyDoc();
     var sheet = document.createElement('style');
     sheet.textContent = WARNING_CSS;
     document.head.appendChild(sheet);
@@ -2009,14 +2014,14 @@
             '</div></div></div></div>');
     body.appendChild(sign);
     body.appendChild(el('position:relative;z-index:1;text-align:center;margin:26px 0 0;animation:ftg-rise .5s ease-out 1.5s 1 both',
-      '<div style="font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;text-transform:uppercase">' + WARNING_WORDS.title + '</div>'));
+      '<div style="font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;text-transform:uppercase">' + tx(WARNING_WORDS.title) + '</div>'));
     var said = el('display:flex;flex-direction:column;gap:16px;margin:20px 0 0;font-family:Figtree,system-ui,sans-serif;' +
       'font-weight:500;font-size:20px;line-height:1.3;animation:ftg-rise .5s ease-out 1.7s 1 both');
     var para = function (words) { var p = document.createElement('p'); p.textContent = words; said.appendChild(p); return p; };
-    para(WARNING_WORDS.young);
+    para(tx(WARNING_WORDS.young));
     // what beta reports send, where they are sent: a beta build only (`betaBuild`)
     var betaSaid = betaBuild();
-    if (betaSaid) para(WARNING_WORDS.reports);
+    if (betaSaid) para(tx(WARNING_WORDS.reports));
     /* Terms and Privacy Policy open the texts kept in the app (foxy-legal.js), over this screen, with no connection
      * needed; back from them is this screen again. Without that file, the two addresses are said instead. */
     var agree = document.createElement('p');
@@ -2035,14 +2040,16 @@
       return a;
     };
     if (legal && legal.show) {
-      agree.appendChild(document.createTextNode('By continuing, you agree to our '));
-      agree.appendChild(link('Terms', 'terms'));
-      agree.appendChild(document.createTextNode(' and '));
-      agree.appendChild(link('Privacy Policy', 'privacy'));
-      agree.appendChild(document.createTextNode('.'));
+      var tpl = tx('By continuing, you agree to our {0} and {1}.');
+      var segs = tpl.split(/(\{[01]\})/g);
+      for (var si = 0; si < segs.length; si++) {
+        if (segs[si] === '{0}') agree.appendChild(link(tx('Terms'), 'terms'));
+        else if (segs[si] === '{1}') agree.appendChild(link(tx('Privacy Policy'), 'privacy'));
+        else if (segs[si]) agree.appendChild(document.createTextNode(segs[si]));
+      }
       said.appendChild(agree);
     } else {
-      agree.textContent = WARNING_WORDS.agree;
+      agree.textContent = tx(WARNING_WORDS.agree);
       said.appendChild(agree);
       para('getfoxy.io/terms and getfoxy.io/privacy');
     }
@@ -2057,7 +2064,7 @@
     var go = el('width:100%;height:60px;border-radius:18px;background:' + INK + ';color:#FFE9CF;' +
       'display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;letter-spacing:.04em;' +
       'text-transform:uppercase;cursor:pointer;box-shadow:0 10px 24px rgba(27,12,4,.35);-webkit-tap-highlight-color:transparent;' +
-      'touch-action:manipulation;user-select:none;-webkit-user-select:none', 'Proceed');
+      'touch-action:manipulation;user-select:none;-webkit-user-select:none', tx('Proceed'));
     go.id = 'ftg-warn-go';
     go.setAttribute('role', 'button');
     var pressed = false;
@@ -2209,10 +2216,10 @@
             'stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="101" style="animation:ftg-runeDraw .8s cubic-bezier(.6,0,.3,1) .45s 1 both"></path>' +
         '</g></svg>'));
     body.appendChild(el('margin:15px 0 0;font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;' +
-      'text-transform:uppercase;animation:ftg-rise .5s ease-out 1.4s 1 both', 'Enable tap to pay'));
+      'text-transform:uppercase;animation:ftg-rise .5s ease-out 1.4s 1 both', tx('Enable tap to pay')));
     body.appendChild(el('display:flex;flex-direction:column;gap:16px;margin:20px 0 0;max-width:320px;' +
       'font-family:Figtree,system-ui,sans-serif;font-weight:500;font-size:20px;line-height:1.35;animation:ftg-rise .5s ease-out 1.6s 1 both',
-      '<p>Foxy uses Bluetooth for tap to pay.</p><p>Please allow Foxy to access your Bluetooth.</p>'));
+      '<p>' + tx('Foxy uses Bluetooth for tap to pay.') + '</p><p>' + tx('Please allow Foxy to access your Bluetooth.') + '</p>'));
     bluetooth.appendChild(body);
 
     var foot = el('position:relative;z-index:2;flex:none;display:flex;flex-direction:column;gap:12px;' +
@@ -2225,8 +2232,8 @@
       b.setAttribute('role', 'button');
       return b;
     };
-    var no = button('ftg-bt-no', 'Reject', 'border:2px solid ' + INK + ';background:transparent;color:' + INK);
-    var go = button('ftg-bt-go', 'Approve', 'background:' + INK + ';color:#fff;box-shadow:0 10px 24px rgba(19,51,60,.3)');
+    var no = button('ftg-bt-no', tx('Reject'), 'border:2px solid ' + INK + ';background:transparent;color:' + INK);
+    var go = button('ftg-bt-go', tx('Approve'), 'background:' + INK + ';color:#fff;box-shadow:0 10px 24px rgba(19,51,60,.3)');
     var asking = false;
     var leave = function (why) {
       try { FoxyStore.setItem(BT_ASKED, why); } catch (x) {}

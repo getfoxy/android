@@ -11,6 +11,8 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.security.keystore.UserNotAuthenticatedException
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 import java.security.GeneralSecurityException
 import java.util.concurrent.CountDownLatch
@@ -204,7 +206,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
         val credential = takesScreenLock(use)
         var said = false
         val once: (Result) -> Unit = { r -> if (!said) { said = true; done(r) } }
-        val builder = BiometricPrompt.Builder(context).setTitle(reason)
+        val builder = BiometricPrompt.Builder(context).setTitle(FoxyLang.localizeAuthReason(reason))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val allowed = allowed(use)
             val manager = app.getSystemService(BiometricManager::class.java)
@@ -217,7 +219,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
             @Suppress("DEPRECATION")
             builder.setDeviceCredentialAllowed(true)
         }
-        if (!credential) builder.setNegativeButton(CANCEL, { it.run() }) { _, _ -> once(Result.NO) }
+        if (!credential) builder.setNegativeButton(FoxyLang.string(R.string.common_cancel, CANCEL), { it.run() }) { _, _ -> once(Result.NO) }
         val signal = CancellationSignal()
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = once(Result.YES)
@@ -249,7 +251,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
     /** KeyguardManager's screen-lock confirmation, on the main thread; `done` once. It cannot be taken down from here. */
     private fun confirm(reason: String, done: (Result) -> Unit): CancellationSignal? {
         @Suppress("DEPRECATION")
-        val intent = keyguard?.createConfirmDeviceCredentialIntent(reason, null)
+        val intent = keyguard?.createConfirmDeviceCredentialIntent(FoxyLang.localizeAuthReason(reason), null)
         confirmation.ask(intent, done)
         return null
     }

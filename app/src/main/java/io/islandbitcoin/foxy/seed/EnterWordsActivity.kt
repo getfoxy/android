@@ -7,6 +7,7 @@ import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 
 /**
@@ -43,20 +44,38 @@ class EnterWordsActivity : SeedScreenActivity() {
         cta.setOnClickListener { submit() }
         bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             setPadding(SeedStyle.dp(this@EnterWordsActivity, 6f), SeedStyle.dp(this@EnterWordsActivity, 6f), SeedStyle.dp(this@EnterWordsActivity, 6f), SeedStyle.dp(this@EnterWordsActivity, 6f))
         }
         val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        bottom.addView(HorizontalScrollView(this).apply { addView(bar) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SeedStyle.dp(this, 52f)))
+        bottom.addView(
+            HorizontalScrollView(this).apply {
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                addView(bar)
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SeedStyle.dp(this, 52f)),
+        )
         bottom.addView(keyboard())
         bottom.addView(cta)
         val stack = column(root, bottom)
         spaced(stack, SeedStyle.title(this, getString(R.string.seed_restore)), 8f)
         subtitle = SeedStyle.body(this, "")
-        spaced(stack, subtitle, 16f)
+        val englishNotice = FoxyLang.seedWordsAreEnglishNotice(this)
+        spaced(stack, subtitle, if (englishNotice.isNotEmpty()) 10f else 16f)
+        if (englishNotice.isNotEmpty()) {
+            spaced(stack, SeedStyle.body(this, englishNotice, sizeSp = 15f, color = SeedStyle.ACCENT), 12f)
+        }
         spaced(stack, SeedStyle.rule(this), 16f)
-        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // BIP-39 12-word entry grid stays strictly left-to-right even in RTL locales
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
         for (first in 0 until SeedEntry.CELLS step 2) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+            }
             row.addView(cell(first), LinearLayout.LayoutParams(0, SeedStyle.dp(this, 54f), 1f))
             val lp = LinearLayout.LayoutParams(0, SeedStyle.dp(this, 54f), 1f)
             lp.marginStart = SeedStyle.dp(this, 9f)
@@ -81,6 +100,7 @@ class EnterWordsActivity : SeedScreenActivity() {
         val frame = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             setPadding(SeedStyle.dp(this@EnterWordsActivity, 13f), 0, SeedStyle.dp(this@EnterWordsActivity, 10f), 0)
             isClickable = true
             contentDescription = getString(R.string.seed_word_label, i + 1)
@@ -93,6 +113,7 @@ class EnterWordsActivity : SeedScreenActivity() {
             text = (i + 1).toString()
             setTextColor(SeedStyle.ink(0.38))
             SeedType.CELL_NUMBER.on(this)
+            textDirection = View.TEXT_DIRECTION_LTR
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         frame.addView(number, LinearLayout.LayoutParams(SeedStyle.dp(this, 22f), ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -100,6 +121,7 @@ class EnterWordsActivity : SeedScreenActivity() {
             setTextColor(SeedStyle.INK)
             // the system font, 20 bold, as iOS's field (SeedScreens.swift:1255), not a monospace one
             SeedType.CELL_WORD.on(this)
+            textDirection = View.TEXT_DIRECTION_LTR
             isSingleLine = true
             isSaveEnabled = false
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
@@ -116,6 +138,7 @@ class EnterWordsActivity : SeedScreenActivity() {
     private fun keyboard(): View {
         val board = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
         val gap = SeedStyle.dp(this, 3f)
@@ -123,6 +146,7 @@ class EnterWordsActivity : SeedScreenActivity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
             }
             // the rows as a phone's keyboard sets them: the second half a key in, the third a key and a half with delete after it
             val inset = when (r) {
@@ -237,6 +261,8 @@ class EnterWordsActivity : SeedScreenActivity() {
         for (word in WordKeys.suggestions(typed, session.wordlist)) {
             val b = Button(this).apply {
                 isAllCaps = false
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                textDirection = View.TEXT_DIRECTION_LTR
                 text = word
                 setTextColor(SeedStyle.INK)
                 SeedType.SUGGESTION.on(this)

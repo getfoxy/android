@@ -1,5 +1,7 @@
 package io.islandbitcoin.foxy.keychain
 
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.bridge.Json
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -1179,88 +1181,168 @@ object CardOwner {
         // the lift alone says the lift itself, once (iOS b19/cardapp 1a7de815; red team 2026-11-19: it was said twice)
         if (Label.of(approval.label) == Label.SET_LIMIT && approval.figures == null) return asked
         // the lift, said in the same dialog: what it is for, and that it is put back
-        return asked.copy(message = asked.message + " " + LIFT_WORDS)
+        val liftWords = FoxyLang.string(R.string.card_lift_words, LIFT_WORDS)
+        return asked.copy(message = asked.message + " " + liftWords)
     }
 
     private fun ownQuestion(approval: Approval): Question? {
         val label = Label.of(approval.label) ?: return null
-        val card = approval.card?.let { "The card whose key begins ${shortHex(it.copyOfRange(1, it.size), 8)}." } ?: "The next card held to this phone."
+        val card = approval.card?.let {
+            FoxyLang.string(R.string.card_key_begins, "The card whose key begins %1\$s.", shortHex(it.copyOfRange(1, it.size), 8))
+        } ?: FoxyLang.string(R.string.card_next_held, "The next card held to this phone.")
         return when (label) {
             Label.LOAD, Label.REFRESH -> null
             Label.SET_LIMIT -> if (approval.lift && approval.figures == null) {
+                val liftMsg = FoxyLang.string(
+                    R.string.card_lift_message,
+                    "Its limit is lifted for this withdrawal, so that it signs for the whole amount, then put back as it was.",
+                )
                 Question(
-                    "Lift this card's limit?",
-                    "$card Its limit is lifted for this withdrawal, so that it signs for the whole amount, then put back as it was.",
-                    "Lift", false, "",
+                    FoxyLang.string(R.string.card_lift_title, "Lift this card's limit?"),
+                    "$card $liftMsg",
+                    FoxyLang.string(R.string.card_lift_yes, "Lift"),
+                    false,
+                    "",
                 )
             } else if (approval.figures == null && approval.rate != null) {
+                val noChange = FoxyLang.string(R.string.card_rate_no_limit_change, "Its limits won't change.")
                 Question(
-                    "Change this card's Bitcoin price?",
-                    "$card ${rateWords(approval.rate)} Its limits won't change.",
-                    "Change", false, "",
+                    FoxyLang.string(R.string.card_rate_title, "Change this card's Bitcoin price?"),
+                    "$card ${rateWords(approval.rate)} $noChange",
+                    FoxyLang.string(R.string.card_change_yes, "Change"),
+                    false,
+                    "",
                 )
             } else {
-                val names = mapOf(Figure.DAY to "its daily limit", Figure.TAP to "its limit on one payment", Figure.NO_PIN to "its allowance without a PIN")
+                val names = mapOf(
+                    Figure.DAY to FoxyLang.string(R.string.card_limit_day_name, "its daily limit"),
+                    Figure.TAP to FoxyLang.string(R.string.card_limit_tap_name, "its limit on one payment"),
+                    Figure.NO_PIN to FoxyLang.string(R.string.card_limit_nopin_name, "its allowance without a PIN"),
+                )
                 val off = approval.off.orEmpty()
                 val cents = approval.cents ?: false
                 // each figure set, with the number it is set to
-                val set = approval.figures.orEmpty().filter { it !in off }.mapNotNull { f ->
-                    names[f]?.let { capitalized(it) + " changes to " + amount(approval.numbers?.get(f) ?: 0, cents) + "." }
+                val set = approval.figures.orEmpty().filter { it !in off }.map { f ->
+                    val amt = amount(approval.numbers?.get(f) ?: 0, cents)
+                    when (f) {
+                        Figure.DAY -> FoxyLang.string(R.string.card_limit_day_changes, "Its daily limit changes to %1\$s.", amt)
+                        Figure.TAP -> FoxyLang.string(R.string.card_limit_tap_changes, "Its limit on one payment changes to %1\$s.", amt)
+                        Figure.NO_PIN -> FoxyLang.string(R.string.card_limit_nopin_changes, "Its allowance without a PIN changes to %1\$s.", amt)
+                    }
                 }
                 val none = approval.figures.orEmpty().filter { it in off }.mapNotNull { names[it] }
                 val said = ArrayList<String>()
                 if (set.isNotEmpty()) {
-                    said.add((set + "The card pays that much without this phone.").joinToString(" "))
+                    val pays = FoxyLang.string(R.string.card_limit_pays_without_phone, "The card pays that much without this phone.")
+                    said.add((set + pays).joinToString(" "))
                 }
                 if (none.isNotEmpty()) {
-                    said.add(capitalized(list(none)) + " ${if (none.size == 1) "is" else "are"} taken off: no limit, so the card pays any amount there without this phone.")
+                    val joined = list(none)
+                    val line = if (none.size == 1) {
+                        FoxyLang.string(
+                            R.string.card_limit_off_one,
+                            "%1\$s is taken off: no limit, so the card pays any amount there without this phone.",
+                            joined,
+                        )
+                    } else {
+                        FoxyLang.string(
+                            R.string.card_limit_off_many,
+                            "%1\$s are taken off: no limit, so the card pays any amount there without this phone.",
+                            joined,
+                        )
+                    }
+                    said.add(capitalized(line))
                 }
                 approval.rate?.let { said.add(rateWords(it)) }
-                Question("Change this card's limits?", (listOf(card) + said).joinToString(" "), "Change", false, "")
+                Question(
+                    FoxyLang.string(R.string.card_limits_title, "Change this card's limits?"),
+                    (listOf(card) + said).joinToString(" "),
+                    FoxyLang.string(R.string.card_change_yes, "Change"),
+                    false,
+                    "",
+                )
             }
             // the PIN is never shown here: what this dialog can say of it is that it changes, and how many digits it has
-            Label.CHANGE_PIN -> Question(
-                "Change this card's PIN?",
-                "$card Its PIN becomes the ${approval.value?.size ?: 0}-digit PIN just typed on this phone, and the PIN it has now stops working.",
-                "Change PIN", true, "Change a card's PIN",
-            )
+            Label.CHANGE_PIN -> {
+                val pinMsg = FoxyLang.string(
+                    R.string.card_pin_message,
+                    "Its PIN becomes the %1\$d-digit PIN just typed on this phone, and the PIN it has now stops working.",
+                    approval.value?.size ?: 0,
+                )
+                Question(
+                    FoxyLang.string(R.string.card_pin_title, "Change this card's PIN?"),
+                    "$card $pinMsg",
+                    FoxyLang.string(R.string.card_pin_yes, "Change PIN"),
+                    true,
+                    FoxyLang.string(R.string.card_pin_reason, "Change a card's PIN"),
+                )
+            }
             Label.SET_OWNER -> {
                 val value = approval.value ?: ByteArray(0)
+                val ownerHex = groupedHex(if (value.isEmpty()) value else value.copyOfRange(1, value.size), OWNER_KEY_SHOWN)
+                val ownerMsg = FoxyLang.string(
+                    R.string.card_owner_message,
+                    "From then on it takes orders only from the wallet whose key begins %1\$s, and no longer from this phone.",
+                    ownerHex,
+                )
                 Question(
-                    "Give this card to another wallet?",
-                    "$card From then on it takes orders only from the wallet whose key begins " +
-                        "${groupedHex(if (value.isEmpty()) value else value.copyOfRange(1, value.size), OWNER_KEY_SHOWN)}, and no longer from this phone.",
-                    "Give It Away", true, "Give a card to another wallet",
+                    FoxyLang.string(R.string.card_owner_title, "Give this card to another wallet?"),
+                    "$card $ownerMsg",
+                    FoxyLang.string(R.string.card_owner_yes, "Give It Away"),
+                    true,
+                    FoxyLang.string(R.string.card_owner_reason, "Give a card to another wallet"),
                 )
             }
             Label.SET_CARD -> {
-                val mint = approval.mint?.let { m -> if (m.all { it >= 0 }) String(m, Charsets.US_ASCII) else null } ?: "a mint this phone cannot read"
+                val mint = approval.mint?.let { m -> if (m.all { it >= 0 }) String(m, Charsets.US_ASCII) else null }
+                    ?: FoxyLang.string(R.string.card_mint_unreadable, "a mint this phone cannot read")
                 val units = approval.units
                 val holds = when {
-                    units != null && units.contentEquals(byteArrayOf(0x00)) -> "bitcoin"
-                    units != null && units.contentEquals(byteArrayOf(0x01)) -> "dollars"
-                    else -> "the currency it holds"
+                    units != null && units.contentEquals(byteArrayOf(0x00)) -> FoxyLang.string(R.string.card_unit_bitcoin, "bitcoin")
+                    units != null && units.contentEquals(byteArrayOf(0x01)) -> FoxyLang.string(R.string.card_unit_dollars, "dollars")
+                    else -> FoxyLang.string(R.string.card_unit_current, "the currency it holds")
                 }
+                val moveMsg = FoxyLang.string(
+                    R.string.card_move_message,
+                    "It will hold %1\$s at %2\$s, and money it cannot spend goes back to this phone's own key.",
+                    holds,
+                    mint,
+                )
                 Question(
-                    "Move this card to another mint?",
-                    "$card It will hold $holds at $mint, and money it cannot spend goes back to this phone's own key.",
-                    "Move", true, "Move a card to another mint",
+                    FoxyLang.string(R.string.card_move_title, "Move this card to another mint?"),
+                    "$card $moveMsg",
+                    FoxyLang.string(R.string.card_move_yes, "Move"),
+                    true,
+                    FoxyLang.string(R.string.card_move_reason, "Move a card to another mint"),
                 )
             }
             Label.RESET -> {
                 // the let-go of one opening's change is a value of one byte, its number; anything else is a whole reset
                 val opening = approval.value?.takeIf { it.size == 1 }?.first()
                 if (opening == null) {
+                    val resetMsg = FoxyLang.string(
+                        R.string.card_reset_message,
+                        "It goes back to how it came, with a new key, and this phone no longer owns it.",
+                    )
                     Question(
-                        "Reset this card?",
-                        "$card It goes back to how it came, with a new key, and this phone no longer owns it.",
-                        "Reset", true, "Reset a card",
+                        FoxyLang.string(R.string.card_reset_title, "Reset this card?"),
+                        "$card $resetMsg",
+                        FoxyLang.string(R.string.card_reset_yes, "Reset"),
+                        true,
+                        FoxyLang.string(R.string.card_reset_reason, "Reset a card"),
                     )
                 } else {
+                    val giveUpMsg = FoxyLang.string(
+                        R.string.card_give_up_message,
+                        "The change it is owed under opening %1\$d is given up for good.",
+                        opening.toInt() and 0xff,
+                    )
                     Question(
-                        "Give up this card's change?",
-                        "$card The change it is owed under opening ${opening.toInt() and 0xff} is given up for good.",
-                        "Give Up", true, "Give up a card's change",
+                        FoxyLang.string(R.string.card_give_up_title, "Give up this card's change?"),
+                        "$card $giveUpMsg",
+                        FoxyLang.string(R.string.card_give_up_yes, "Give Up"),
+                        true,
+                        FoxyLang.string(R.string.card_give_up_reason, "Give up a card's change"),
                     )
                 }
             }
@@ -1280,13 +1362,21 @@ object CardOwner {
     /** A rate as the dialog says it: dollars for one bitcoin, to the nearest dollar. */
     fun rateWords(rate: Long): String {
         val dollars = if (rate > 0) (100_000_000L + rate / 2) / rate else 0L
-        return "It'll count one bitcoin as $" + grouped(dollars) + " when it checks a payment against its limits."
+        val price = "$" + grouped(dollars)
+        return FoxyLang.string(
+            R.string.card_rate_words,
+            "It'll count one bitcoin as %1\$s when it checks a payment against its limits.",
+            price,
+        )
     }
 
     /** "a", "a and b", "a, b and c". */
-    private fun list(items: List<String>): String {
-        if (items.size <= 1) return items.firstOrNull() ?: "its limits"
-        return items.dropLast(1).joinToString(", ") + " and " + items.last()
+    private fun list(items: List<String>): String = when (items.size) {
+        0 -> FoxyLang.string(R.string.card_limits_default_name, "its limits")
+        1 -> items[0]
+        2 -> FoxyLang.string(R.string.card_list_two, "%1\$s and %2\$s", items[0], items[1])
+        3 -> FoxyLang.string(R.string.card_list_three, "%1\$s, %2\$s and %3\$s", items[0], items[1], items[2])
+        else -> items.dropLast(1).joinToString(", ") + " and " + items.last()
     }
 
     /** The first `count` hex characters of `bytes`, lowercase. */
@@ -1301,7 +1391,7 @@ object CardOwner {
     /** The first `count` hex characters of `bytes`, lowercase, in groups of four. */
     private fun groupedHex(bytes: ByteArray, count: Int): String = shortHex(bytes, count).chunked(4).joinToString(" ")
 
-    private fun capitalized(text: String): String = text.take(1).uppercase() + text.drop(1)
+    private fun capitalized(text: String): String = text.take(1).uppercase(FoxyLang.localeFor()) + text.drop(1)
 
     // MARK: The key
 

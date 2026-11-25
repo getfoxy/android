@@ -1,5 +1,7 @@
 package io.islandbitcoin.foxy.seed
 
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.bridge.ClipboardFilter
 import io.islandbitcoin.foxy.keychain.BIP39
 import java.security.SecureRandom
@@ -123,14 +125,29 @@ object SeedEntry {
 
     /** The note under the cells (SeedScreens.swift `refresh`): a paste refused, a word not on the list, a bad checksum, or nothing. */
     fun note(check: Check, focused: Int?, pasteNotice: String?): String = when {
-        pasteNotice != null -> pasteNotice
-        check.unknown.any { it != focused } -> "Word ${check.unknown.first { it != focused } + 1} is not one of the 2048 seed words."
-        check.filled == CELLS && check.unknown.isEmpty() && !check.valid -> "These twelve words are not a valid seed phrase. Check each one."
+        pasteNotice != null -> if (pasteNotice == ClipboardFilter.PASTE_REFUSAL) {
+            FoxyLang.string(R.string.seed_paste_refusal, ClipboardFilter.PASTE_REFUSAL)
+        } else {
+            pasteNotice
+        }
+        check.unknown.any { it != focused } -> FoxyLang.string(
+            R.string.seed_word_invalid,
+            "Word %1\$d is not one of the 2048 seed words.",
+            check.unknown.first { it != focused } + 1,
+        )
+        check.filled == CELLS && check.unknown.isEmpty() && !check.valid -> FoxyLang.string(
+            R.string.seed_phrase_invalid,
+            "These twelve words are not a valid seed phrase. Check each one.",
+        )
         else -> ""
     }
 
     fun subtitle(check: Check): String =
-        if (check.valid) "Twelve words in. Look for balances, then tap a mint." else "Type the twelve words from your other wallet."
+        if (check.valid) {
+            FoxyLang.string(R.string.seed_enter_ready, "Twelve words in. Look for balances, then tap a mint.")
+        } else {
+            FoxyLang.string(R.string.seed_enter_prompt, "Type the twelve words from your other wallet.")
+        }
 }
 
 /**

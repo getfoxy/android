@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 
 /**
@@ -33,7 +34,7 @@ class SeedType(val sizeSp: Float, val weight: Int, val kern: Float = 0f) {
     fun on(view: TextView) {
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
         view.typeface = SeedStyle.face(weight)
-        view.letterSpacing = letterSpacing
+        view.letterSpacing = if (FoxyLang.isRtl) 0f else letterSpacing
     }
 
     companion object {
@@ -105,7 +106,7 @@ object SeedStyle {
         }
 
     fun title(context: Context, text: String): TextView = TextView(context).apply {
-        this.text = text.uppercase()
+        this.text = text.uppercase(FoxyLang.localeFor())
         setTextColor(INK)
         SeedType.TITLE.on(this)
         gravity = Gravity.CENTER
@@ -138,7 +139,7 @@ object SeedStyle {
         val context = button.context
         button.isEnabled = enabled
         button.background = rounded(context, if (enabled) ACCENT else ink(0.14), 30f)
-        button.text = title.uppercase()
+        button.text = title.uppercase(FoxyLang.localeFor())
         button.setTextColor(if (enabled) Color.WHITE else ink(0.4))
         SeedType.BUTTON.on(button)
     }
@@ -146,7 +147,7 @@ object SeedStyle {
     fun backButton(context: Context): Button = Button(context).apply {
         isAllCaps = false
         stateListAnimator = null
-        text = "←"
+        text = if (FoxyLang.isRtl) "→" else "←"
         setTextColor(INK)
         SeedType(20f, SeedType.SEMIBOLD).on(this)
         background = rounded(context, ink(0.07), 26f, ink(0.16))
@@ -178,6 +179,9 @@ object SeedStyle {
     fun chip(context: Context, text: String, number: Int?, kind: Chip): Button = Button(context).apply {
         isAllCaps = false
         stateListAnimator = null
+        // BIP-39 words and their index numbers always stay left-to-right even in RTL locales
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        textDirection = View.TEXT_DIRECTION_LTR
         val label = SpannableStringBuilder()
         if (number != null) {
             label.append("$number  ")

@@ -574,7 +574,7 @@ class DeliveryRulesTest {
         assertNotNull(DeliveryRules.onionPaymentBody(body(mapOf("proofs" to listOf(proof(0)), "memo" to ctl))))
     }
 
-    /** `wss://evil.com\@relay.damus.io/` read as relay.damus.io; OkHttp connects to evil.com. A `\` is no relay. */
+    /** `wss://evil.com\@relay.damus.io/` read as relay.damus.io; the HTTP client connects to evil.com. A `\` is no relay. */
     @Test
     fun aRelaysHostIsTheOneTheConnectionGoesTo() {
         assertNull(DeliveryRules.relayHost("wss://evil.com\\@relay.damus.io/"))

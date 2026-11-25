@@ -144,6 +144,7 @@ class StoreLink(
             when (val p = gate.put(b.gen, b.seq)) {
                 BatchOrder.Put.Accept -> {
                     outstanding.add(Outstanding(b.seq, now()))
+                    StoreLangLink.notifyOps(b.ops)
                     writer?.put(b)
                     arm()
                 }

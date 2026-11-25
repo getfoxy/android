@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 
@@ -47,8 +48,9 @@ object Notifier {
     fun createChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val retired = RETIRED.mapNotNull { manager.getNotificationChannel(it) }
-        val channel = NotificationChannel(CHANNEL, context.getString(R.string.notify_channel), importanceFor(retired.map { it.importance }))
-        channel.description = context.getString(R.string.notify_channel_description)
+        val localized = FoxyLang.localizedContext(context)
+        val channel = NotificationChannel(CHANNEL, localized.getString(R.string.notify_channel), importanceFor(retired.map { it.importance }))
+        channel.description = localized.getString(R.string.notify_channel_description)
         channel.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         channel.setShowBadge(false)
         manager.createNotificationChannel(channel)
@@ -68,16 +70,18 @@ object Notifier {
         }
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val colour = context.getColor(R.color.accent)
+        val localizedTitle = if (title == "Foxy") FoxyLang.string(context, R.string.app_name) else title
+        val localizedText = FoxyLang.localizeNotification(context, text)
         val public = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(colour)
-            .setContentTitle(title)
+            .setContentTitle(localizedTitle)
             .build()
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
             .setColor(colour)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(localizedTitle)
+            .setContentText(localizedText)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(public)
             .setAutoCancel(true)

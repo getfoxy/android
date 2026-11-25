@@ -172,6 +172,7 @@ class StoreWriter(private val store: NativeStore) {
             } else {
                 view { result ->
                     val rows = result.getOrNull()
+                    if (rows != null) StoreLangLink.notifyRows(rows)
                     done(rows?.let { StoreScript.make(mode, gen, offered, store.reports(), it, stalled()) })
                 }
             }

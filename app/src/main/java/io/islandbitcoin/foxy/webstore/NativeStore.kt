@@ -134,6 +134,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
                 (result as? Opened.Good)?.store?.close()
                 return Opened.Unreadable("the phone was locked during the read")
             }
+            (result as? Opened.Good)?.store?.let { StoreLangLink.notify(it.lang) }
             return result
         }
 
@@ -372,6 +373,8 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
     var madeNow = false; private set
     /** 16 random bytes, made with the file and never exported: the key of the report's name hashes. */
     var salt = ByteArray(0); private set
+    /** The page's stored language preference (`foxy.lang`), captured on open and updated on put. */
+    var lang: String? = null; private set
 
     val isClosed: Boolean get() = disk == null
 
@@ -416,11 +419,12 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         var f = StoreText.ZERO_FOLD
         var total = 0L
         val idx = HashMap<String, Entry>()
+        var loadedLang: String? = null
         for (r in d().rows()) {
             if (r.form != 0 && r.form != 1) throw BadFile("a row of form ${r.form}")
             val name = StoreText.utf8(r.key) ?: throw BadFile("a key that is not UTF-8")
             val v = StoreText.Stored(r.form, r.value)
-            StoreText.decode(v) ?: throw BadFile("a value that is not its form")
+            val decoded = StoreText.decode(v) ?: throw BadFile("a value that is not its form")
             val made = StoreText.sum(r.key, v)
             if (!made.contentEquals(r.sum)) throw BadFile("a row whose sum differs")
             n++
@@ -428,6 +432,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
             val size = (r.key.size + r.value.size).toLong()
             total += size
             idx[name] = Entry(made, size)
+            if (name == StoreLangLink.KEY) loadedLang = decoded
         }
         val metaRows = meta("rows")?.toIntOrNull()
         if (metaRows != n) throw BadFile("$n rows and meta says ${meta("rows") ?: "nothing"}")
@@ -439,6 +444,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         fold = f
         bytes = total
         index = idx
+        lang = loadedLang
         val s = d().metaBlob("salt")
         if (s != null && s.size == 16) {
             salt = s
@@ -534,6 +540,18 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         fold = f
         bytes = total
         index = idx
+        var langChanged = false
+        var nextLang = lang
+        for (c in changes) {
+            if (c.key == StoreLangLink.KEY) {
+                langChanged = true
+                nextLang = c.value
+            }
+        }
+        if (langChanged) {
+            lang = nextLang
+            StoreLangLink.notify(nextLang)
+        }
         noteHint(extra["reached"])
     }
 
