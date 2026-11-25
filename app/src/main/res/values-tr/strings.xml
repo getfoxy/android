@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Turkish (tr) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">İptal</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Ödemeler</string>
+    <string name="notify_channel_description">Foxy açıkken gönderilen veya alınan bir ödeme. Tutar hiçbir zaman gösterilmez.</string>
+    <string name="notify_sent">Ödeme gönderildi</string>
+    <string name="notify_received">Ödeme alındı</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Kamerayı koda doğrultun</string>
+    <string name="scan_cancel">İptal</string>
+    <string name="scan_progress">TARANIYOR %%%1$d\nKamerayı kodun üzerinde tutun</string>
+    <string name="scan_animated_unread">Bu hareketli kod okunamadı. Tekrar denemek için kamerayı üzerinde tutun.</string>
+    <string name="scan_live_progress">TARANIYOR\nKamerayı kodun üzerinde tutun</string>
+    <string name="scan_live_unread">Bu kod okunamadı.\nTekrar denemek için kamerayı üzerinde tutun.</string>
+    <string name="scan_prompt_token">ecash token tarayın</string>
+    <string name="scan_prompt_mint">Mint adresini tarayın</string>
+
+    <!-- the paste button -->
+    <string name="paste">Yapıştır</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">Bu telefonda · web sayfasında değil</string>
+    <string name="seed_back">Geri</string>
+    <string name="seed_your_phrase">KURTARMA İFADENİZ</string>
+    <string name="seed_your_phrase_body">Bu on iki kelime herhangi bir Cashu cüzdanında her şeyi kurtarır. Bunlara sahip olan herkes paranıza sahiptir. Kağıda yazın; asla fotoğrafını çekmeyin veya bilgisayara kaydetmeyin.</string>
+    <string name="seed_words_always_english">12 kurtarma kelimesi her zaman İngilizcedir.</string>
+    <string name="seed_no_screen_lock">Bu telefonda ekran kilidi yok, bu yüzden eline alan herkes bu ekranı açabilir. Ayarlar\'dan ekran kilidi belirlemeniz Foxy\'nin önce bunu sormasını sağlar.</string>
+    <string name="seed_verify_words">KELİMELERİ DOĞRULA</string>
+    <string name="seed_hold_to_delete">TÜM VERİLERİ SİLMEK İÇİN BASILI TUTUN</string>
+    <string name="seed_hold_to_delete_hint">Bu cüzdanı telefondan silmek için basılı tutun</string>
+    <string name="seed_tap_to_reveal">GÖRMEK İÇİN DOKUNUN</string>
+    <string name="seed_tap_to_reveal_label">Görmek için dokunun</string>
+    <string name="seed_verify">DOĞRULA</string>
+    <string name="seed_verify_body">On iki kelimeye sırasıyla dokunun.</string>
+    <string name="seed_wrong_word">Bu %1$d. kelime değil. Yeniden başlayın.</string>
+    <string name="seed_backed_up">YEDEKLENDİ</string>
+    <string name="seed_backed_up_body">Bu on iki kelimeyi güvenli bir yerde saklayın. Geri dönmenin tek yolu bunlardır.</string>
+    <string name="seed_done">BİTTİ</string>
+    <string name="seed_restore">CÜZDAN GERİ YÜKLE</string>
+    <string name="seed_look_for_balances">BAKİYELERİ ARA</string>
+    <string name="seed_word_label">%1$d. Kelime</string>
+    <string name="seed_key_delete">Harfi sil</string>
+    <string name="seed_word_invalid">%1$d. kelime, 2048 kurtarma kelimesinden biri değil.</string>
+    <string name="seed_phrase_invalid">Bu on iki kelime geçerli bir kurtarma ifadesi değil. Her birini kontrol edin.</string>
+    <string name="seed_enter_ready">On iki kelime girildi. Bakiyeleri arayın, ardından bir mint\'e dokunun.</string>
+    <string name="seed_enter_prompt">Diğer cüzdanınızdaki on iki kelimeyi yazın.</string>
+    <string name="seed_paste_refusal">Bu kelimeler Foxy içinden kopyalandı. Kendi yazdığınız kelimeleri yazın veya yapıştırın.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Bu cüzdanın kurtarma ifadesi değiştirilsin mi?</string>
+    <string name="seed_replace_message">Yalnızca kendi yazdığınız kelimelerle değiştirin. Size bu kelimeleri veren kişi, bu cüzdana gelen her şeyi alabilir.</string>
+    <string name="seed_replace_confirm">Değiştir</string>
+    <string name="seed_replace_reason">Bu cüzdanın kurtarma ifadesini değiştir</string>
+    <string name="seed_delete_title">Bu cüzdanın kurtarma ifadesi silinsin mi?</string>
+    <string name="seed_delete_message">On iki kelime, Foxy\'nin tuttuğu diğer her şeyle birlikte bu telefondan silinir. Parayı yalnızca bunların yazılı bir kopyası geri getirebilir.</string>
+    <string name="seed_delete_confirm">Sil</string>
+    <string name="seed_delete_reason">Bu cüzdanın kurtarma ifadesini sil</string>
+    <string name="seed_no_lock_replaced">Bu telefonda ekran kilidi olmadığı için kurtarma ifadesi değiştirilmeden önce başka bir onay istenmeyecektir.</string>
+    <string name="seed_no_lock_deleted">Bu telefonda ekran kilidi olmadığı için kurtarma ifadesi silinmeden önce başka bir onay istenmeyecektir.</string>
+    <string name="seed_no_lock_saved">Bu telefonda ekran kilidi olmadığı için kurtarma ifadesi kaydedilmeden önce başka bir onay istenmeyecektir.</string>
+    <string name="seed_vault_open_reason">Cüzdanınızı açın</string>
+    <string name="seed_vault_show_reason">Cüzdan kurtarma ifadenizi gösterin</string>
+    <string name="seed_vault_save_reason">Cüzdan kurtarma ifadenizi kaydedin</string>
+    <string name="seed_vault_guard_on_reason">Cüzdanınızı ekran kilidiyle koruyun</string>
+    <string name="seed_vault_guard_off_reason">Cüzdanınızdan ekran kilidini kaldırın</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Foxy kilidini aç</string>
+    <string name="bio_leave_pos">POS modundan çık</string>
+    <string name="bio_open_till">Kasayı açmak için</string>
+    <string name="bio_close_till">Kasayı kapatmak için</string>
+    <string name="bio_cashier_codes">Kasiyer kodlarını göstermek için</string>
+    <string name="bio_till_new_mint">Yeni bir mint\'te kasa çalıştırmak için</string>
+    <string name="bio_add_mint">Mint eklemek için</string>
+    <string name="bio_add_this_mint">Bu mint\'i eklemek için</string>
+    <string name="bio_use_this_mint">Bu mint\'i kullanmak için</string>
+    <string name="bio_keep_new_mint">Yeni bir mint\'te tutmak için</string>
+    <string name="bio_set_pin">PIN belirlemek için</string>
+    <string name="bio_change_pin">PIN\'inizi değiştirmek için</string>
+    <string name="bio_ecash_ids">Ecash ID\'lerinizi görmek için</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Foxy\'nin %1$s adresine bağlanmasına izin verilsin mi?</string>
+    <string name="host_allow_message">Foxy daha önce bu adrese bağlanmadı. Bu durum bir mint eklerken, token alırken veya bir web adresine ya da isteğe ödeme yaparken gerçekleşir. Az önce bunlardan birini yapmadıysanız İzin Verme\'ye dokunun. İzin vermeniz pay.%1$s gibi alt alan adlarına da izin verir.</string>
+    <string name="host_allow_yes">İzin Ver</string>
+    <string name="host_allow_no">İzin Verme</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Tor olmadan devam edilsin mi?</string>
+    <string name="tor_unprotected_message">Mint ve ödeme yaptığınız kişiler bu telefonun IP adresini görecektir. Foxy Tor\'u denemeyi sürdürür ve bağlanır bağlanmaz ona geçer.</string>
+    <string name="tor_unprotected_no">Korumalı kal</string>
+    <string name="tor_unprotected_yes">Tor olmadan devam et</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Anahtarı %1$s ile başlayan kart.</string>
+    <string name="card_next_held">Bu telefona yaklaştırılacak bir sonraki kart.</string>
+    <string name="card_lift_words">Karttan çıkacak para için limiti geçici olarak kaldırılır, ardından eski haline döner.</string>
+    <string name="card_lift_title">Bu kartın limiti geçici olarak kaldırılsın mı?</string>
+    <string name="card_lift_message">Tüm tutarı imzalayabilmesi için bu çekim sırasında limiti geçici olarak kaldırılır, ardından eski haline döner.</string>
+    <string name="card_lift_yes">Limiti kaldır</string>
+    <string name="card_rate_title">Bu kartın Bitcoin fiyatı değiştirilsin mi?</string>
+    <string name="card_rate_no_limit_change">Limitleri değişmeyecek.</string>
+    <string name="card_rate_words">Bir ödemeyi limitlerine göre kontrol ederken bir bitcoin\'i %1$s olarak hesaplar.</string>
+    <string name="card_change_yes">Değiştir</string>
+    <string name="card_limits_title">Bu kartın limitleri değiştirilsin mi?</string>
+    <string name="card_limit_day_name">günlük limiti</string>
+    <string name="card_limit_tap_name">tek ödeme limiti</string>
+    <string name="card_limit_nopin_name">PIN\'siz ödeme limiti</string>
+    <string name="card_limits_default_name">limitleri</string>
+    <string name="card_limit_day_changes">Günlük limiti %1$s olarak değişir.</string>
+    <string name="card_limit_tap_changes">Tek ödeme limiti %1$s olarak değişir.</string>
+    <string name="card_limit_nopin_changes">PIN\'siz ödeme limiti %1$s olarak değişir.</string>
+    <string name="card_limit_pays_without_phone">Kart bu telefon olmadan bu kadar tutar ödeyebilir.</string>
+    <string name="card_limit_off_one">Şu kaldırılır: %1$s — artık limit olmaz, bu nedenle kart bu telefon olmadan herhangi bir tutarda ödeme yapabilir.</string>
+    <string name="card_limit_off_many">Şunlar kaldırılır: %1$s — artık limit olmaz, bu nedenle kart bu telefon olmadan herhangi bir tutarda ödeme yapabilir.</string>
+    <string name="card_list_two">%1$s ve %2$s</string>
+    <string name="card_list_three">%1$s, %2$s ve %3$s</string>
+    <string name="card_pin_title">Bu kartın PIN\'i değiştirilsin mi?</string>
+    <string name="card_pin_message">PIN\'i bu telefonda az önce girilen %1$d haneli PIN olur ve mevcut PIN\'i artık çalışmaz.</string>
+    <string name="card_pin_yes">PIN Değiştir</string>
+    <string name="card_pin_reason">Kartın PIN\'ini değiştir</string>
+    <string name="card_owner_title">Bu kart başka bir cüzdana devredilsin mi?</string>
+    <string name="card_owner_message">Bundan sonra yalnızca anahtarı %1$s ile başlayan cüzdandan komut alır, artık bu telefondan almaz.</string>
+    <string name="card_owner_yes">Devret</string>
+    <string name="card_owner_reason">Kartı başka bir cüzdana devret</string>
+    <string name="card_move_title">Bu kart başka bir mint\'e taşınsın mı?</string>
+    <string name="card_move_message">%2$s üzerinde %1$s tutacak ve harcayamadığı para bu telefonun kendi anahtarına geri dönecektir.</string>
+    <string name="card_move_yes">Taşı</string>
+    <string name="card_move_reason">Kartı başka bir mint\'e taşı</string>
+    <string name="card_mint_unreadable">bu telefonun okuyamadığı bir mint</string>
+    <string name="card_unit_bitcoin">bitcoin</string>
+    <string name="card_unit_dollars">dolar</string>
+    <string name="card_unit_current">tuttuğu para birimi</string>
+    <string name="card_reset_title">Bu kart sıfırlansın mı?</string>
+    <string name="card_reset_message">Yeni bir anahtarla ilk haline döner ve artık bu telefona ait olmaz.</string>
+    <string name="card_reset_yes">Sıfırla</string>
+    <string name="card_reset_reason">Bir kartı sıfırla</string>
+    <string name="card_give_up_title">Bu kartın para üstünden vazgeçilsin mi?</string>
+    <string name="card_give_up_message">%1$d açılışı kapsamında alacağı para üstünden kalıcı olarak vazgeçilir.</string>
+    <string name="card_give_up_yes">Vazgeç</string>
+    <string name="card_give_up_reason">Kartın para üstünden vazgeç</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Taramaya Hazır</string>
+    <string name="card_sheet_begin">Kartı telefonun arka kısmına yaklaştırın</string>
+    <string name="card_sheet_tap_behind">Telefonun arkasına yaklaştırın.</string>
+    <string name="card_sheet_again">Kartı tekrar buraya yaklaştırın</string>
+    <string name="card_sheet_one_card">Telefonun arka kısmına tek bir kart yaklaştırın</string>
+    <string name="card_sheet_reading">Kart okunuyor</string>
+    <string name="card_sheet_put_away">Foxy arka plana alındı</string>
+    <string name="card_sheet_see_screen">Ekrana bakın.</string>
+    <string name="card_sheet_done_see_screen">Bitti. Ekrana bakın.</string>
+    <string name="card_sheet_done">Bitti</string>
+    <string name="card_sheet_pin_needed">Kartın PIN kodunu ekranda girin.</string>
+    <string name="card_sheet_limit_reached">Limite ulaşıldı. PIN kodunu ekranda girin.</string>
+    <string name="card_sheet_wrong_pin">Yanlış PIN. Ekranda tekrar deneyin.</string>
+    <string name="card_sheet_tap_again">Kartı tekrar yaklaştırın.</string>
+    <string name="card_sheet_payment_failed">Ödeme gerçekleşmedi.</string>
+    <string name="card_sheet_taken_away">Kart çok erken uzaklaştırıldı.</string>
+    <string name="card_sheet_failed">İşe yaramadı</string>
+    <string name="card_sheet_cancelled">İptal edildi</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Bu sürümden sonra başka bir Foxy sürümü bu telefonu kullandı ve aldığı para ayrı bir depoda bulunuyor.\n\nHer ikisi de olduğu gibi korunur. Hiçbir şey gönderilmedi. Hiçbir şeyi silmeyin; devam etmeden önce yardım isteyin.</string>
+    <string name="store_stop_seed_changed">Bu telefondaki cüzdan kelimeleri, deposunun oluşturulduğu kelimelerle eşleşmiyor.\n\nHer ikisi de olduğu gibi korunur. Hiçbir şey gönderilmedi. Kelimelerinizle geri yükleyin veya yardım isteyin.</string>
+    <string name="store_stop_seed_unknown">Foxy, bu telefondaki cüzdan kelimelerinin deposunun oluşturulduğu kelimelerle eşleştiğini doğrulamalıdır.\n\nHiçbir şey gönderilmedi. KONTROL ET\'e dokunun ve ödeme yaparken olduğu gibi onaylayın.</string>
+    <string name="store_stop_cannot_open">Foxy kayıtlı cüzdanını açamadı.\n\nHiçbir şey değiştirilmedi veya silinmedi. Foxy\'yi kapatıp tekrar açın.</string>
+    <string name="store_stop_old_words">Bu telefon, daha eski bir Foxy sürümünün kullandığı depoda hâlâ cüzdan kelimelerini tutuyor.\n\nHiçbir şey taşınmadı, gönderilmedi veya değiştirilmedi. Önceki sürümü yükleyip bir kez açarak kelimeleri telefona taşımasını sağlayın, ardından bu sürümü tekrar yükleyin.</string>
+    <string name="store_stop_newer">Bu telefonda daha yeni bir Foxy sürümü kullanıldı ve bu sürüm onun deposunu okuyamıyor.\n\nHiçbir şey gönderilmedi veya değiştirilmedi. Bu cüzdanı açmak için en yeni Foxy\'yi yükleyin.</string>
+    <string name="store_stop_damaged">Foxy bu telefondaki deposunu okuyamadı. Kelimelerinizle geri yükleyin.\n\nHiçbir şey gönderilmedi ve hasarlı depo telefonda saklandı.</string>
+    <string name="store_stop_check">KONTROL ET</string>
+    <string name="store_stop_start_empty">BOŞ BAŞLA</string>
+    <string name="store_stop_check_failed">Kelimeler okunamadığı için hiçbir şey açılmadı. Bu telefonda ekran kilidi yoksa Ayarlar\'dan bir ekran kilidi belirleyin, ardından KONTROL ET\'e dokunun.</string>
+    <string name="store_stop_start_empty_read_failed">Kelimeler okunamadığı için hiçbir şey değiştirilmedi. Tekrar denemek için BOŞ BAŞLA\'ya dokunun.</string>
+    <string name="store_stop_start_empty_failed">BOŞ BAŞLA şu an yapılamadı. Foxy\'yi kapatıp tekrar açın; işlem o zaman tamamlanır.</string>
+    <string name="store_stop_confirm_title">Boş bir cüzdanla başlansın mı?</string>
+    <string name="store_stop_confirm_message">Kullanılamayan depo bu telefonda kenara ayrılır. Foxy ardından yeni bir telefondaki gibi açılır ve paranızı kelimelerinizle geri yüklersiniz.</string>
+    <string name="store_stop_confirm_yes">Boş başla</string>
+</resources>

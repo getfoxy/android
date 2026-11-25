@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yoruba (yo) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Fagilé</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Àwọn Ìsanwó</string>
+    <string name="notify_channel_description">Ìsanwó tí a fi ránṣẹ́ tàbí gbà nígbà tí Foxy wà ní ṣíṣí. A kì í fi iye owó hàn rárá.</string>
+    <string name="notify_sent">A ti fi ìsanwó ránṣẹ́</string>
+    <string name="notify_received">A ti gba ìsanwó</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Tọ́ka sí kóòdù náà</string>
+    <string name="scan_cancel">Fagilé</string>
+    <string name="scan_progress">Ń SÍKÁÀNÌ %1$d%%\nJẹ́ kí kámẹ́rà wà lórí kóòdù náà</string>
+    <string name="scan_animated_unread">Kò ṣeé ka kóòdù oníṣípòpadà yẹn. Jẹ́ kí kámẹ́rà dúró lórí rẹ̀ láti tún gbìyànjú.</string>
+    <string name="scan_live_progress">Ń SÍKÁÀNÌ\nJẹ́ kí kámẹ́rà wà lórí kóòdù náà</string>
+    <string name="scan_live_unread">Kò ṣeé ka kóòdù yẹn.\nJẹ́ kí kámẹ́rà dúró lórí rẹ̀ láti tún gbìyànjú.</string>
+    <string name="scan_prompt_token">Síkáànì tókìnì ecash kan</string>
+    <string name="scan_prompt_mint">Síkáànì àdírẹ́ẹ̀sì mint náà</string>
+
+    <!-- the paste button -->
+    <string name="paste">Lẹ̀ mọ́</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">Lórí fóònù yìí · kì í ṣe ojú-ìwé wẹ́ẹ̀bù</string>
+    <string name="seed_back">Padà</string>
+    <string name="seed_your_phrase">Ọ̀RỌ̀ ÌGBÀPADÀ RẸ</string>
+    <string name="seed_your_phrase_body">Àwọn ọ̀rọ̀ méjìlá yìí ló ń dá ohun gbogbo padà, lórí àpò owó Cashu èyíkéyìí. Ẹnikẹ́ni tí ó bá ní wọn ní owó rẹ. Kọ wọn sílẹ̀ sórí bébà, má ya fọ́tò wọn láéláé, má sì fi wọn pamọ́ sórí kọ̀ǹpútà.</string>
+    <string name="seed_words_always_english">Àwọn ọ̀rọ̀ ìgbàpadà 12 wà ní èdè Gẹ̀ẹ́sì nígbà gbogbo.</string>
+    <string name="seed_no_screen_lock">Fóònù yìí kò ní ìtìpa ìbòjú, nítorí náà ẹnikẹ́ni tí ó bá gbé e sókè lè ṣí ìbòjú yìí. Ṣíṣètò ọ̀kan nínú Ètò yóò mú kí Foxy béèrè rẹ̀ kọ́kọ́.</string>
+    <string name="seed_verify_words">ṢÀYẸ̀WÒ ÀWỌN Ọ̀RỌ̀</string>
+    <string name="seed_hold_to_delete">TẸ̀ Ẹ́ MỌ́LẸ̀ LÁTI PA GBOGBO DÁTÀ RẸ́</string>
+    <string name="seed_hold_to_delete_hint">Tẹ̀ ẹ́ mọ́lẹ̀ láti pa àpò owó yìí rẹ́ kúrò lórí fóònù</string>
+    <string name="seed_tap_to_reveal">TẸ̀ LÁTI FI HÀN</string>
+    <string name="seed_tap_to_reveal_label">Tẹ̀ láti fi hàn</string>
+    <string name="seed_verify">ṢÀYẸ̀WÒ</string>
+    <string name="seed_verify_body">Tẹ àwọn ọ̀rọ̀ méjìlá náà padà ní ìtòlẹ́sẹẹsẹ.</string>
+    <string name="seed_wrong_word">Ìyẹn kì í ṣe ọ̀rọ̀ %1$d. Tún bẹ̀rẹ̀.</string>
+    <string name="seed_backed_up">A TI FI PAMỌ́</string>
+    <string name="seed_backed_up_body">Tọ́jú àwọn ọ̀rọ̀ méjìlá yẹn sí ibi ààbò. Àwọn nìkan ni ọ̀nà padà.</string>
+    <string name="seed_done">PARÍ</string>
+    <string name="seed_restore">DÁ ÀPÒ OWÓ PADÀ</string>
+    <string name="seed_look_for_balances">WÁ ÀWỌN ÌYÓKÙ OWÓ</string>
+    <string name="seed_word_label">Ọ̀rọ̀ %1$d</string>
+    <string name="seed_key_delete">Pa lẹ́tà rẹ́</string>
+    <string name="seed_word_invalid">Ọ̀rọ̀ %1$d kò sí lára àwọn ọ̀rọ̀ ìgbàpadà 2048.</string>
+    <string name="seed_phrase_invalid">Àwọn ọ̀rọ̀ méjìlá yìí kì í ṣe ọ̀rọ̀ ìgbàpadà tó bófin mu. Ṣàyẹ̀wò ọ̀kọ̀ọ̀kan wọn.</string>
+    <string name="seed_enter_ready">Àwọn ọ̀rọ̀ méjìlá ti wọlé. Wá àwọn ìyókù owó, lẹ́yìn náà tẹ mint kan.</string>
+    <string name="seed_enter_prompt">Tẹ àwọn ọ̀rọ̀ méjìlá láti àpò owó rẹ mìíràn.</string>
+    <string name="seed_paste_refusal">A dà àwọn ọ̀rọ̀ wọ̀nyí kọ nínú Foxy. Tẹ tàbí lẹ̀ àwọn ọ̀rọ̀ tí ìwọ fúnra rẹ kọ sílẹ̀ mọ́.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Ṣé kí a rọ́pò ọ̀rọ̀ ìgbàpadà àpò owó yìí?</string>
+    <string name="seed_replace_message">Fi àwọn ọ̀rọ̀ tí ìwọ fúnra rẹ kọ sílẹ̀ nìkan rọ́pò rẹ̀. Ẹnikẹ́ni tí ó fún ọ ní àwọn ọ̀rọ̀ wọ̀nyí lè gba gbogbo ohun tí àpò owó yìí bá gbà.</string>
+    <string name="seed_replace_confirm">Rọ́pò</string>
+    <string name="seed_replace_reason">Rọ́pò ọ̀rọ̀ ìgbàpadà àpò owó yìí</string>
+    <string name="seed_delete_title">Ṣé kí a pa ọ̀rọ̀ ìgbàpadà àpò owó yìí rẹ́?</string>
+    <string name="seed_delete_message">A ó yọ àwọn ọ̀rọ̀ méjìlá kúrò lórí fóònù yìí, pẹ̀lú gbogbo ohun mìíràn tí Foxy tọ́jú. Ẹ̀dà tí a kọ sílẹ̀ nìkan ló lè dá owó náà padà.</string>
+    <string name="seed_delete_confirm">Pa Rẹ́</string>
+    <string name="seed_delete_reason">Pa ọ̀rọ̀ ìgbàpadà àpò owó yìí rẹ́</string>
+    <string name="seed_no_lock_replaced">Fóònù yìí kò ní ìtìpa ìbòjú, nítorí náà a kò ní béèrè ohun mìíràn kí a tó rọ́pò ọ̀rọ̀ ìgbàpadà.</string>
+    <string name="seed_no_lock_deleted">Fóònù yìí kò ní ìtìpa ìbòjú, nítorí náà a kò ní béèrè ohun mìíràn kí a tó pa ọ̀rọ̀ ìgbàpadà rẹ́.</string>
+    <string name="seed_no_lock_saved">Fóònù yìí kò ní ìtìpa ìbòjú, nítorí náà a kò ní béèrè ohun mìíràn kí a tó fi ọ̀rọ̀ ìgbàpadà pamọ́.</string>
+    <string name="seed_vault_open_reason">Ṣí àpò owó rẹ</string>
+    <string name="seed_vault_show_reason">Fi ọ̀rọ̀ ìgbàpadà àpò owó rẹ hàn</string>
+    <string name="seed_vault_save_reason">Fi ọ̀rọ̀ ìgbàpadà àpò owó rẹ pamọ́</string>
+    <string name="seed_vault_guard_on_reason">Fi ìtìpa ìbòjú rẹ ṣe ààbò fún àpò owó rẹ</string>
+    <string name="seed_vault_guard_off_reason">Yọ ìtìpa ìbòjú rẹ kúrò lórí àpò owó rẹ</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Ṣí Foxy</string>
+    <string name="bio_leave_pos">Kúrò nínú ipò POS</string>
+    <string name="bio_open_till">Láti ṣí àpótí owó</string>
+    <string name="bio_close_till">Láti ti àpótí owó pa</string>
+    <string name="bio_cashier_codes">Láti fi àwọn kóòdù olùgbàwó hàn</string>
+    <string name="bio_till_new_mint">Láti ṣiṣẹ́ àpótí owó ní mint tuntun</string>
+    <string name="bio_add_mint">Láti fi mint kún</string>
+    <string name="bio_add_this_mint">Láti fi mint yìí kún</string>
+    <string name="bio_use_this_mint">Láti lo mint yìí</string>
+    <string name="bio_keep_new_mint">Láti tọ́jú rẹ̀ ní mint tuntun</string>
+    <string name="bio_set_pin">Láti ṣètò PIN kan</string>
+    <string name="bio_change_pin">Láti yí PIN rẹ padà</string>
+    <string name="bio_ecash_ids">Láti wo àwọn Ecash ID rẹ</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Ṣé kí Foxy kàn sí %1$s?</string>
+    <string name="host_allow_message">Foxy kò tíì kàn sí àdírẹ́ẹ̀sì yìí rí. Èyí máa ń ṣẹlẹ̀ nígbà tí o bá ń fi mint kún, gba tókìnì, tàbí sanwó fún àdírẹ́ẹ̀sì wẹ́ẹ̀bù tàbí ìbéèrè. Tí o kò bá ṣẹ̀ṣẹ̀ ṣe ọ̀kan nínú wọ̀nyí, tẹ Má Fàyè Gbà. Fífàyè gbà á tún ń fàyè gba àwọn àdírẹ́ẹ̀sì abẹ́ rẹ̀ bíi pay.%1$s.</string>
+    <string name="host_allow_yes">Fàyè Gbà</string>
+    <string name="host_allow_no">Má Fàyè Gbà</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Ṣé kí o tẹ̀síwájú láìsí Tor?</string>
+    <string name="tor_unprotected_message">Mint, àti ẹnikẹ́ni tí o bá sanwó fún, yóò rí àdírẹ́ẹ̀sì IP fóònù yìí. Foxy ń bá a lọ láti gbìyànjú Tor, yóò sì yí padà sí i ní kété tí ó bá sopọ̀.</string>
+    <string name="tor_unprotected_no">Wà ní ààbò</string>
+    <string name="tor_unprotected_yes">Tẹ̀síwájú láìsí Tor</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Káàdì tí kọ́kọ́rọ́ rẹ̀ bẹ̀rẹ̀ pẹ̀lú %1$s.</string>
+    <string name="card_next_held">Káàdì tó kàn tí a gbé mọ́ fóònù yìí.</string>
+    <string name="card_lift_words">A yọ ààlà rẹ̀ kúrò fún owó tó ń jáde lórí rẹ̀, lẹ́yìn náà a dá a padà bí ó ṣe wà tẹ́lẹ̀.</string>
+    <string name="card_lift_title">Ṣé kí a yọ ààlà káàdì yìí kúrò fún ìgbà díẹ̀?</string>
+    <string name="card_lift_message">A yọ ààlà rẹ̀ kúrò fún ìgbówójáde yìí, kí ó lè fọwọ́ sí gbogbo iye owó náà, lẹ́yìn náà a dá a padà bí ó ṣe wà tẹ́lẹ̀.</string>
+    <string name="card_lift_yes">Yọ Ààlà</string>
+    <string name="card_rate_title">Ṣé kí a yí iye owó Bitcoin káàdì yìí padà?</string>
+    <string name="card_rate_no_limit_change">Àwọn ààlà rẹ̀ kò ní yí padà.</string>
+    <string name="card_rate_words">Yóò ka bitcoin kan sí %1$s nígbà tí ó bá ń ṣàyẹ̀wò ìsanwó pẹ̀lú àwọn ààlà rẹ̀.</string>
+    <string name="card_change_yes">Yí Padà</string>
+    <string name="card_limits_title">Ṣé kí a yí àwọn ààlà káàdì yìí padà?</string>
+    <string name="card_limit_day_name">ààlà ojoojúmọ́ rẹ̀</string>
+    <string name="card_limit_tap_name">ààlà rẹ̀ fún ìsanwó kan</string>
+    <string name="card_limit_nopin_name">ààlà ìnáwó rẹ̀ láìlo PIN</string>
+    <string name="card_limits_default_name">àwọn ààlà rẹ̀</string>
+    <string name="card_limit_day_changes">Ààlà ojoojúmọ́ rẹ̀ yí padà sí %1$s.</string>
+    <string name="card_limit_tap_changes">Ààlà rẹ̀ fún ìsanwó kan yí padà sí %1$s.</string>
+    <string name="card_limit_nopin_changes">Ààlà ìnáwó rẹ̀ láìlo PIN yí padà sí %1$s.</string>
+    <string name="card_limit_pays_without_phone">Káàdì náà lè san iye yẹn láìsí fóònù yìí.</string>
+    <string name="card_limit_off_one">A ó yọ %1$s kúrò: kò sí ààlà mọ́, nítorí náà káàdì náà lè san iye owó èyíkéyìí níbẹ̀ láìsí fóònù yìí.</string>
+    <string name="card_limit_off_many">A ó yọ %1$s kúrò: kò sí ààlà mọ́, nítorí náà káàdì náà lè san iye owó èyíkéyìí níbẹ̀ láìsí fóònù yìí.</string>
+    <string name="card_list_two">%1$s àti %2$s</string>
+    <string name="card_list_three">%1$s, %2$s àti %3$s</string>
+    <string name="card_pin_title">Ṣé kí a yí PIN káàdì yìí padà?</string>
+    <string name="card_pin_message">PIN rẹ̀ yóò di PIN onínọ́ńbà %1$d tí a ṣẹ̀ṣẹ̀ tẹ̀ sórí fóònù yìí, PIN tí ó ní tẹ́lẹ̀ yóò sì dáwọ́ iṣẹ́ dúró.</string>
+    <string name="card_pin_yes">Yí PIN padà</string>
+    <string name="card_pin_reason">Yí PIN káàdì padà</string>
+    <string name="card_owner_title">Ṣé kí a fi káàdì yìí fún àpò owó mìíràn?</string>
+    <string name="card_owner_message">Láti ìgbà náà lọ, àpò owó tí kọ́kọ́rọ́ rẹ̀ bẹ̀rẹ̀ pẹ̀lú %1$s nìkan ni yóò máa gba àṣẹ lọ́wọ́ rẹ̀, kì í ṣe fóònù yìí mọ́.</string>
+    <string name="card_owner_yes">Fún Ẹlòmíràn</string>
+    <string name="card_owner_reason">Fi káàdì fún àpò owó mìíràn</string>
+    <string name="card_move_title">Ṣé kí a gbe káàdì yìí lọ sí mint mìíràn?</string>
+    <string name="card_move_message">Yóò máa gbé %1$s pamọ́ ní %2$s, owó tí kò bá sì lè ná yóò padà sí kọ́kọ́rọ́ fóònù yìí fúnra rẹ̀.</string>
+    <string name="card_move_yes">Gbe Lọ</string>
+    <string name="card_move_reason">Gbe káàdì lọ sí mint mìíràn</string>
+    <string name="card_mint_unreadable">mint tí fóònù yìí kò lè kà</string>
+    <string name="card_unit_bitcoin">bitcoin</string>
+    <string name="card_unit_dollars">dọ́là</string>
+    <string name="card_unit_current">irú owó tí ó ní</string>
+    <string name="card_reset_title">Ṣé kí a tún káàdì yìí bẹ̀rẹ̀?</string>
+    <string name="card_reset_message">Yóò padà sí bí ó ṣe wá tẹ́lẹ̀, pẹ̀lú kọ́kọ́rọ́ tuntun, fóònù yìí kò sì ní i mọ́.</string>
+    <string name="card_reset_yes">Tún Bẹ̀rẹ̀</string>
+    <string name="card_reset_reason">Tún káàdì bẹ̀rẹ̀</string>
+    <string name="card_give_up_title">Ṣé kí a fi ṣẹ́ńjì káàdì yìí sílẹ̀?</string>
+    <string name="card_give_up_message">Ṣẹ́ńjì tí wọ́n jẹ ẹ́ lábẹ́ ìṣílẹ̀ %1$d ni a ó fi sílẹ̀ títí láé.</string>
+    <string name="card_give_up_yes">Fi Sílẹ̀</string>
+    <string name="card_give_up_reason">Fi ṣẹ́ńjì káàdì sílẹ̀</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Ṣetán láti síkáànì</string>
+    <string name="card_sheet_begin">Gbé káàdì náà mọ́ ẹ̀yìn fóònù</string>
+    <string name="card_sheet_tap_behind">Fi kàn ẹ̀yìn fóònù.</string>
+    <string name="card_sheet_again">Tún gbé káàdì náà mọ́ ibí</string>
+    <string name="card_sheet_one_card">Gbé káàdì kan mọ́ ẹ̀yìn fóònù</string>
+    <string name="card_sheet_reading">Ń ka káàdì náà</string>
+    <string name="card_sheet_put_away">A ti fi Foxy sí ẹ̀yìn</string>
+    <string name="card_sheet_see_screen">Wo ìbòjú náà.</string>
+    <string name="card_sheet_done_see_screen">Parí. Wo ìbòjú náà.</string>
+    <string name="card_sheet_done">Parí</string>
+    <string name="card_sheet_pin_needed">Tẹ PIN káàdì náà lórí ìbòjú.</string>
+    <string name="card_sheet_limit_reached">Ààlà ti pé. Tẹ PIN lórí ìbòjú.</string>
+    <string name="card_sheet_wrong_pin">PIN kò tọ́. Tún gbìyànjú lórí ìbòjú.</string>
+    <string name="card_sheet_tap_again">Tún fi káàdì náà kàn án.</string>
+    <string name="card_sheet_payment_failed">Ìsanwó kò lọ.</string>
+    <string name="card_sheet_taken_away">O gbé káàdì kúrò ní kánkán jù.</string>
+    <string name="card_sheet_failed">Ìyẹn kò ṣiṣẹ́</string>
+    <string name="card_sheet_cancelled">A ti fagilé</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Ẹ̀dà Foxy mìíràn lo fóònù yìí lẹ́yìn èyí, owó tí ó gbà sì wà nínú ibi ìpamọ́ ọ̀tọ̀.\n\nA pa méjèèjì mọ́ ní bí wọ́n ṣe wà gan-an. A kò fi ohunkóhun ránṣẹ́. Má pa ohunkóhun rẹ́; béèrè fún ìrànlọ́wọ́ kí o tó tẹ̀síwájú.</string>
+    <string name="store_stop_seed_changed">Àwọn ọ̀rọ̀ àpò owó lórí fóònù yìí kì í ṣe àwọn tí a fi ṣẹ̀dá ibi ìpamọ́ rẹ̀.\n\nA pa méjèèjì mọ́ ní bí wọ́n ṣe wà gan-an. A kò fi ohunkóhun ránṣẹ́. Dá a padà pẹ̀lú àwọn ọ̀rọ̀ rẹ, tàbí béèrè fún ìrànlọ́wọ́.</string>
+    <string name="store_stop_seed_unknown">Foxy gbọ́dọ̀ ṣàyẹ̀wò pé àwọn ọ̀rọ̀ àpò owó lórí fóònù yìí ni àwọn tí a fi ṣẹ̀dá ibi ìpamọ́ rẹ̀.\n\nA kò fi ohunkóhun ránṣẹ́. Tẹ ṢÀYẸ̀WÒ kí o sì fọwọ́ sí i, bí ìgbà tí o bá ń sanwó.</string>
+    <string name="store_stop_cannot_open">Foxy kò lè ṣí àpò owó tí ó fi pamọ́.\n\nA kò yí ohunkóhun padà tàbí yọ ohunkóhun kúrò. Ti Foxy kí o sì tún ṣí i.</string>
+    <string name="store_stop_old_words">Fóònù yìí ṣì ní àwọn ọ̀rọ̀ àpò owó láti ẹ̀dà Foxy àtijọ́, nínú ibi ìpamọ́ tí ẹ̀dà yẹn tọ́jú.\n\nA kò gbé, fi ránṣẹ́, tàbí yí ohunkóhun padà. Fi ẹ̀dà tẹ́lẹ̀ sórí fóònù kí o sì ṣí i lẹ́ẹ̀kan kí ó lè gbé àwọn ọ̀rọ̀ náà sórí fóònù, lẹ́yìn náà tún fi èyí sórí fóònù.</string>
+    <string name="store_stop_newer">Ẹ̀dà Foxy tuntun jù lọ lo fóònù yìí, ẹ̀dà yìí kò sì lè ka ibi ìpamọ́ rẹ̀.\n\nA kò fi ohunkóhun ránṣẹ́ tàbí yí ohunkóhun padà. Fi Foxy tuntun jù lọ sórí fóònù láti ṣí àpò owó yìí.</string>
+    <string name="store_stop_damaged">Foxy kò lè ka ibi ìpamọ́ rẹ̀ lórí fóònù yìí. Dá a padà pẹ̀lú àwọn ọ̀rọ̀ rẹ.\n\nA kò fi ohunkóhun ránṣẹ́, a sì pa ibi ìpamọ́ tó bàjẹ́ mọ́ sórí fóònù.</string>
+    <string name="store_stop_check">ṢÀYẸ̀WÒ</string>
+    <string name="store_stop_start_empty">BẸ̀RẸ̀ NÍ ÒFO</string>
+    <string name="store_stop_check_failed">A kò lè ka àwọn ọ̀rọ̀ náà, nítorí náà a kò ṣí ohunkóhun. Tí fóònù yìí kò bá ní ìtìpa ìbòjú, ṣètò ọ̀kan nínú Ètò. Lẹ́yìn náà tẹ ṢÀYẸ̀WÒ.</string>
+    <string name="store_stop_start_empty_read_failed">A kò lè ka àwọn ọ̀rọ̀ náà, nítorí náà a kò yí ohunkóhun padà. Tẹ BẸ̀RẸ̀ NÍ ÒFO láti tún gbìyànjú.</string>
+    <string name="store_stop_start_empty_failed">A kò lè ṣe BẸ̀RẸ̀ NÍ ÒFO báyìí. Ti Foxy kí o sì tún ṣí i: yóò parí nígbà náà.</string>
+    <string name="store_stop_confirm_title">Ṣé kí o bẹ̀rẹ̀ pẹ̀lú àpò owó òfo?</string>
+    <string name="store_stop_confirm_message">Ibi ìpamọ́ tí kò ṣeé lò yóò dúró sórí fóònù yìí ní ẹ̀gbẹ́ kan. Lẹ́yìn náà Foxy yóò ṣí bíi lórí fóònù tuntun, o sì lè dá owó rẹ padà pẹ̀lú àwọn ọ̀rọ̀ rẹ.</string>
+    <string name="store_stop_confirm_yes">Bẹ̀rẹ̀ ní òfo</string>
+</resources>

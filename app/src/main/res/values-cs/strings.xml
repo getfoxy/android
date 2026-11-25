@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Czech (cs) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Zrušit</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Platby</string>
+    <string name="notify_channel_description">Platba odeslaná nebo přijatá, když je Foxy otevřený. Částka se nikdy nezobrazuje.</string>
+    <string name="notify_sent">Platba odeslána</string>
+    <string name="notify_received">Platba přijata</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Namiřte na kód</string>
+    <string name="scan_cancel">Zrušit</string>
+    <string name="scan_progress">SKENOVÁNÍ %1$d%%\nDržte kameru nad kódem</string>
+    <string name="scan_animated_unread">Tento animovaný kód se nepodařilo přečíst. Držte nad ním kameru a zkuste to znovu.</string>
+    <string name="scan_live_progress">SKENOVÁNÍ\nDržte kameru nad kódem</string>
+    <string name="scan_live_unread">Tento kód se nepodařilo přečíst.\nDržte nad ním kameru a zkuste to znovu.</string>
+    <string name="scan_prompt_token">Naskenujte ecash token</string>
+    <string name="scan_prompt_mint">Naskenujte adresu mintu</string>
+
+    <!-- the paste button -->
+    <string name="paste">Vložit</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">V tomto telefonu · mimo webovou stránku</string>
+    <string name="seed_back">Zpět</string>
+    <string name="seed_your_phrase">VAŠE SEED FRÁZE</string>
+    <string name="seed_your_phrase_body">Těchto dvanáct slov obnoví vše v jakékoli peněžence Cashu. Kdo je má, má vaše peníze. Napište si je na papír — nikdy je nefoťte ani neukládejte do počítače.</string>
+    <string name="seed_words_always_english">12 slov pro obnovení je vždy v angličtině.</string>
+    <string name="seed_no_screen_lock">Tento telefon nemá zámek obrazovky, takže kdokoli ho vezme do ruky, může otevřít tuto obrazovku. Když zámek nastavíte v Nastavení, Foxy si ho vyžádá jako první.</string>
+    <string name="seed_verify_words">OVĚŘIT SLOVA</string>
+    <string name="seed_hold_to_delete">PODRŽTE PRO SMAZÁNÍ VŠECH DAT</string>
+    <string name="seed_hold_to_delete_hint">Podržením smažete tuto peněženku z telefonu</string>
+    <string name="seed_tap_to_reveal">KLEPNUTÍM ODKRYJETE</string>
+    <string name="seed_tap_to_reveal_label">Klepnutím odkryjete</string>
+    <string name="seed_verify">OVĚŘIT</string>
+    <string name="seed_verify_body">Klepněte na dvanáct slov ve správném pořadí.</string>
+    <string name="seed_wrong_word">Toto není slovo %1$d. Začněte znovu.</string>
+    <string name="seed_backed_up">ZÁLOHOVÁNO</string>
+    <string name="seed_backed_up_body">Uložte těchto dvanáct slov na bezpečné místo. Jsou jedinou cestou zpět.</string>
+    <string name="seed_done">HOTOVO</string>
+    <string name="seed_restore">OBNOVIT PENĚŽENKU</string>
+    <string name="seed_look_for_balances">VYHLEDAT ZŮSTATKY</string>
+    <string name="seed_word_label">Slovo %1$d</string>
+    <string name="seed_key_delete">Smazat písmeno</string>
+    <string name="seed_word_invalid">Slovo %1$d nepatří mezi 2048 seed slov.</string>
+    <string name="seed_phrase_invalid">Těchto dvanáct slov není platná seed fráze. Zkontrolujte každé z nich.</string>
+    <string name="seed_enter_ready">Dvanáct slov zadáno. Vyhledejte zůstatky a poté klepněte na mint.</string>
+    <string name="seed_enter_prompt">Zadejte dvanáct slov ze své druhé peněženky.</string>
+    <string name="seed_paste_refusal">Tato slova byla zkopírována uvnitř Foxy. Zadejte nebo vložte slova, která jste si zapsali sami.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Nahradit seed této peněženky?</string>
+    <string name="seed_replace_message">Nahraďte ho jen slovy, která jste si sami zapsali. Kdokoli vám tato slova dal, může vzít vše, co tato peněženka přijme.</string>
+    <string name="seed_replace_confirm">Nahradit</string>
+    <string name="seed_replace_reason">Nahradit seed této peněženky</string>
+    <string name="seed_delete_title">Smazat seed této peněženky?</string>
+    <string name="seed_delete_message">Těchto dvanáct slov bude z tohoto telefonu odstraněno spolu se vším ostatním, co Foxy uchovává. Peníze dokáže vrátit jedině jejich zapsaná kopie.</string>
+    <string name="seed_delete_confirm">Smazat</string>
+    <string name="seed_delete_reason">Smazat seed této peněženky</string>
+    <string name="seed_no_lock_replaced">Tento telefon nemá zámek obrazovky, takže před nahrazením seedu nebude vyžadováno nic dalšího.</string>
+    <string name="seed_no_lock_deleted">Tento telefon nemá zámek obrazovky, takže před smazáním seedu nebude vyžadováno nic dalšího.</string>
+    <string name="seed_no_lock_saved">Tento telefon nemá zámek obrazovky, takže před uložením seedu nebude vyžadováno nic dalšího.</string>
+    <string name="seed_vault_open_reason">Otevřít vaši peněženku</string>
+    <string name="seed_vault_show_reason">Zobrazit seed vaší peněženky</string>
+    <string name="seed_vault_save_reason">Uložit seed vaší peněženky</string>
+    <string name="seed_vault_guard_on_reason">Zapnout zámek obrazovky pro peněženku</string>
+    <string name="seed_vault_guard_off_reason">Vypnout zámek obrazovky pro peněženku</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Odemknout Foxy</string>
+    <string name="bio_leave_pos">Opustit režim POS</string>
+    <string name="bio_open_till">Pro otevření pokladny</string>
+    <string name="bio_close_till">Pro zavření pokladny</string>
+    <string name="bio_cashier_codes">Pro zobrazení kódů pokladníků</string>
+    <string name="bio_till_new_mint">Pro obsluhu pokladny v novém mintu</string>
+    <string name="bio_add_mint">Pro přidání mintu</string>
+    <string name="bio_add_this_mint">Pro přidání tohoto mintu</string>
+    <string name="bio_use_this_mint">Pro použití tohoto mintu</string>
+    <string name="bio_keep_new_mint">Pro uložení v novém mintu</string>
+    <string name="bio_set_pin">Pro nastavení PINu</string>
+    <string name="bio_change_pin">Pro změnu PINu</string>
+    <string name="bio_ecash_ids">Pro zobrazení vašich Ecash ID</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Povolit Foxy připojit se k %1$s?</string>
+    <string name="host_allow_message">Foxy tuto adresu dříve nekontaktoval. Stává se to při přidání mintu, příjmu tokenu nebo placení webové adresy či žádosti. Pokud jste právě neprovedli jednu z těchto akcí, klepněte na Nepovolovat. Povolení zároveň povolí i subdomény jako pay.%1$s.</string>
+    <string name="host_allow_yes">Povolit</string>
+    <string name="host_allow_no">Nepovolovat</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Pokračovat bez Toru?</string>
+    <string name="tor_unprotected_message">Mint i kdokoli, komu zaplatíte, uvidí IP adresu tohoto telefonu. Foxy dál zkouší Tor a přepne se na něj, jakmile se připojí.</string>
+    <string name="tor_unprotected_no">Zůstat chráněný</string>
+    <string name="tor_unprotected_yes">Pokračovat bez Toru</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Karta, jejíž klíč začíná na %1$s.</string>
+    <string name="card_next_held">Příští karta přiložená k tomuto telefonu.</string>
+    <string name="card_lift_words">Její limit bude dočasně uvolněn pro výběr těchto peněz a poté vrácen do původního stavu.</string>
+    <string name="card_lift_title">Dočasně uvolnit limit této karty?</string>
+    <string name="card_lift_message">Její limit bude pro tento výběr dočasně uvolněn, aby mohla podepsat celou částku, a poté vrácen do původního stavu.</string>
+    <string name="card_lift_yes">Uvolnit limit</string>
+    <string name="card_rate_title">Změnit cenu Bitcoinu na této kartě?</string>
+    <string name="card_rate_no_limit_change">Její limity se nezmění.</string>
+    <string name="card_rate_words">Při kontrole platby oproti limitům bude počítat jeden bitcoin jako %1$s.</string>
+    <string name="card_change_yes">Změnit</string>
+    <string name="card_limits_title">Změnit limity této karty?</string>
+    <string name="card_limit_day_name">její denní limit</string>
+    <string name="card_limit_tap_name">její limit na jednu platbu</string>
+    <string name="card_limit_nopin_name">její limit bez PINu</string>
+    <string name="card_limits_default_name">její limity</string>
+    <string name="card_limit_day_changes">Její denní limit se změní na %1$s.</string>
+    <string name="card_limit_tap_changes">Její limit na jednu platbu se změní na %1$s.</string>
+    <string name="card_limit_nopin_changes">Její limit bez PINu se změní na %1$s.</string>
+    <string name="card_limit_pays_without_phone">Karta může bez tohoto telefonu zaplatit tolik.</string>
+    <string name="card_limit_off_one">%1$s je zrušen: bez limitu, takže karta může bez tohoto telefonu zaplatit jakoukoli částku.</string>
+    <string name="card_limit_off_many">%1$s jsou zrušeny: bez limitu, takže karta může bez tohoto telefonu zaplatit jakoukoli částku.</string>
+    <string name="card_list_two">%1$s a %2$s</string>
+    <string name="card_list_three">%1$s, %2$s a %3$s</string>
+    <string name="card_pin_title">Změnit PIN této karty?</string>
+    <string name="card_pin_message">Její PIN se změní na %1$dmístný PIN, který jste právě zadali na tomto telefonu, a stávající PIN přestane fungovat.</string>
+    <string name="card_pin_yes">Změnit PIN</string>
+    <string name="card_pin_reason">Změnit PIN karty</string>
+    <string name="card_owner_title">Předat tuto kartu jiné peněžence?</string>
+    <string name="card_owner_message">Od té chvíle bude přijímat pokyny pouze od peněženky, jejíž klíč začíná na %1$s, a už ne od tohoto telefonu.</string>
+    <string name="card_owner_yes">Předat kartu</string>
+    <string name="card_owner_reason">Předat kartu jiné peněžence</string>
+    <string name="card_move_title">Přesunout tuto kartu do jiného mintu?</string>
+    <string name="card_move_message">Bude uchovávat %1$s u %2$s a peníze, které nemůže utratit, se vrátí ke klíči tohoto telefonu.</string>
+    <string name="card_move_yes">Přesunout</string>
+    <string name="card_move_reason">Přesunout kartu do jiného mintu</string>
+    <string name="card_mint_unreadable">mintu, který tento telefon nemůže přečíst</string>
+    <string name="card_unit_bitcoin">bitcoin</string>
+    <string name="card_unit_dollars">dolary</string>
+    <string name="card_unit_current">svou měnu</string>
+    <string name="card_reset_title">Resetovat tuto kartu?</string>
+    <string name="card_reset_message">Vrátí se do původního stavu s novým klíčem a tento telefon ji už nebude vlastnit.</string>
+    <string name="card_reset_yes">Resetovat</string>
+    <string name="card_reset_reason">Resetovat kartu</string>
+    <string name="card_give_up_title">Vzdát se drobných z této karty?</string>
+    <string name="card_give_up_message">Drobných, které jí náleží z otevření %1$d, se vzdáváte natrvalo.</string>
+    <string name="card_give_up_yes">Vzdát se</string>
+    <string name="card_give_up_reason">Vzdát se drobných z karty</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Připraveno ke skenování</string>
+    <string name="card_sheet_begin">Přiložte kartu k zadní straně telefonu</string>
+    <string name="card_sheet_tap_behind">Přiložte za telefon.</string>
+    <string name="card_sheet_again">Přiložte kartu sem znovu</string>
+    <string name="card_sheet_one_card">Přiložte jednu kartu k zadní straně telefonu</string>
+    <string name="card_sheet_reading">Načítání karty</string>
+    <string name="card_sheet_put_away">Foxy byl přesunut na pozadí</string>
+    <string name="card_sheet_see_screen">Podívejte se na obrazovku.</string>
+    <string name="card_sheet_done_see_screen">Hotovo. Podívejte se na obrazovku.</string>
+    <string name="card_sheet_done">Hotovo</string>
+    <string name="card_sheet_pin_needed">Zadejte PIN karty na obrazovce.</string>
+    <string name="card_sheet_limit_reached">Dosažen limit. Zadejte PIN na obrazovce.</string>
+    <string name="card_sheet_wrong_pin">Nesprávný PIN. Zkuste to znovu na obrazovce.</string>
+    <string name="card_sheet_tap_again">Přiložte kartu znovu.</string>
+    <string name="card_sheet_payment_failed">Platba neproběhla.</string>
+    <string name="card_sheet_taken_away">Karta byla oddálena příliš brzy.</string>
+    <string name="card_sheet_failed">To se nezdařilo</string>
+    <string name="card_sheet_cancelled">Zrušeno</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Po této verzi použila tento telefon jiná verze Foxy a peníze, které přijala, jsou v samostatném úložišti.\n\nObě zůstávají přesně tak, jak jsou. Nic nebylo odesláno. Nic nemažte; než budete pokračovat, požádejte o pomoc.</string>
+    <string name="store_stop_seed_changed">Slova peněženky v tomto telefonu neodpovídají těm, se kterými bylo vytvořeno její úložiště.\n\nObě zůstávají přesně tak, jak jsou. Nic nebylo odesláno. Obnovte peněženku svými slovy nebo požádejte o pomoc.</string>
+    <string name="store_stop_seed_unknown">Foxy musí ověřit, že slova peněženky v tomto telefonu jsou tatáž, se kterými bylo vytvořeno jeho úložiště.\n\nNic nebylo odesláno. Klepněte na ZKONTROLOVAT a schvalte stejně jako při platbě.</string>
+    <string name="store_stop_cannot_open">Foxy nemohl otevřít uloženou peněženku.\n\nNic nebylo změněno ani smazáno. Zavřete Foxy a znovu ho otevřete.</string>
+    <string name="store_stop_old_words">Tento telefon stále uchovává slova peněženky ze starší verze Foxy v úložišti, které ta verze používala.\n\nNic nebylo přesunuto, odesláno ani změněno. Nainstalujte předchozí verzi a jednou ji otevřete, aby slova přesunula do telefonu, a pak znovu nainstalujte tuto verzi.</string>
+    <string name="store_stop_newer">Na tomto telefonu byla použita novější verze Foxy a tato verze nedokáže přečíst její úložiště.\n\nNic nebylo odesláno ani změněno. Pro otevření této peněženky nainstalujte nejnovější verzi Foxy.</string>
+    <string name="store_stop_damaged">Foxy nemohl přečíst své úložiště v tomto telefonu. Obnovte peněženku svými slovy.\n\nNic nebylo odesláno a poškozené úložiště zůstává v telefonu.</string>
+    <string name="store_stop_check">ZKONTROLOVAT</string>
+    <string name="store_stop_start_empty">ZAČÍT S PRÁZDNOU</string>
+    <string name="store_stop_check_failed">Slova se nepodařilo přečíst, takže se nic neotevřelo. Pokud tento telefon nemá zámek obrazovky, nastavte ho v Nastavení. Pak klepněte na ZKONTROLOVAT.</string>
+    <string name="store_stop_start_empty_read_failed">Slova se nepodařilo přečíst, takže se nic nezměnilo. Klepněte na ZAČÍT S PRÁZDNOU a zkuste to znovu.</string>
+    <string name="store_stop_start_empty_failed">ZAČÍT S PRÁZDNOU se teď nepodařilo dokončit. Zavřete Foxy a znovu ho otevřete — pak se to dokončí.</string>
+    <string name="store_stop_confirm_title">Začít s prázdnou peněženkou?</string>
+    <string name="store_stop_confirm_message">Nepoužitelné úložiště zůstane v tomto telefonu odložené stranou. Foxy se pak otevře jako na novém telefonu a své peníze obnovíte pomocí slov.</string>
+    <string name="store_stop_confirm_yes">Začít s prázdnou</string>
+</resources>

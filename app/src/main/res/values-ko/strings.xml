@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Korean (ko) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">취소</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">결제</string>
+    <string name="notify_channel_description">Foxy가 열려 있는 동안 보내거나 받은 결제입니다. 금액은 절대 표시되지 않습니다.</string>
+    <string name="notify_sent">결제 전송 완료</string>
+    <string name="notify_received">결제 수신 완료</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">코드에 카메라를 맞추세요</string>
+    <string name="scan_cancel">취소</string>
+    <string name="scan_progress">스캔 중 %1$d%%\n카메라를 코드에 계속 맞추세요</string>
+    <string name="scan_animated_unread">움직이는 코드를 읽을 수 없습니다. 카메라를 계속 대고 다시 시도하세요.</string>
+    <string name="scan_live_progress">스캔 중\n카메라를 코드에 계속 맞추세요</string>
+    <string name="scan_live_unread">코드를 읽을 수 없습니다.\n카메라를 계속 대고 다시 시도하세요.</string>
+    <string name="scan_prompt_token">ecash 토큰 스캔</string>
+    <string name="scan_prompt_mint">Mint 주소 스캔</string>
+
+    <!-- the paste button -->
+    <string name="paste">붙여넣기</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">이 휴대폰 기기 · 웹 페이지 외부</string>
+    <string name="seed_back">뒤로</string>
+    <string name="seed_your_phrase">내 시드 구문</string>
+    <string name="seed_your_phrase_body">이 12개 단어로 모든 Cashu 지갑에서 자산을 복구할 수 있습니다. 이 단어를 가진 사람은 누구나 자금을 가져갈 수 있습니다. 종이에 적어 보관하고 사진 촬영이나 컴퓨터 저장은 절대 하지 마세요.</string>
+    <string name="seed_words_always_english">12개 복구 단어는 항상 영어입니다.</string>
+    <string name="seed_no_screen_lock">이 휴대폰에 화면 잠금이 설정되어 있지 않아 기기를 잡는 누구나 이 화면을 열 수 있습니다. 설정에서 화면 잠금을 설정하면 Foxy가 먼저 인증을 확인합니다.</string>
+    <string name="seed_verify_words">단어 확인</string>
+    <string name="seed_hold_to_delete">길게 눌러 모든 데이터 삭제</string>
+    <string name="seed_hold_to_delete_hint">길게 눌러 이 휴대폰에서 지갑 삭제</string>
+    <string name="seed_tap_to_reveal">탭하여 보기</string>
+    <string name="seed_tap_to_reveal_label">탭하여 보기</string>
+    <string name="seed_verify">검증</string>
+    <string name="seed_verify_body">12개 단어를 순서대로 탭하세요.</string>
+    <string name="seed_wrong_word">%1$d번째 단어가 아닙니다. 처음부터 다시 시작하세요.</string>
+    <string name="seed_backed_up">백업 완료</string>
+    <string name="seed_backed_up_body">이 12개 단어를 안전한 곳에 보관하세요. 지갑을 복구할 수 있는 유일한 수단입니다.</string>
+    <string name="seed_done">완료</string>
+    <string name="seed_restore">지갑 복구</string>
+    <string name="seed_look_for_balances">잔액 찾기</string>
+    <string name="seed_word_label">단어 %1$d</string>
+    <string name="seed_key_delete">글자 삭제</string>
+    <string name="seed_word_invalid">%1$d번째 단어는 2048개 시드 단어 목록에 없습니다.</string>
+    <string name="seed_phrase_invalid">이 12개 단어는 올바른 시드 구문이 아닙니다. 각 단어를 확인하세요.</string>
+    <string name="seed_enter_ready">12개 단어가 입력되었습니다. 잔액을 찾은 뒤 Mint를 탭하세요.</string>
+    <string name="seed_enter_prompt">다른 지갑의 12개 단어를 입력하세요.</string>
+    <string name="seed_paste_refusal">이 단어들은 Foxy 내부에서 복사되었습니다. 직접 적어 둔 단어를 입력하거나 붙여넣으세요.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">이 지갑의 시드를 교체할까요?</string>
+    <string name="seed_replace_message">직접 적어 둔 단어로만 교체하세요. 이 단어를 건네준 사람은 이 지갑으로 입금되는 모든 자금을 가져갈 수 있습니다.</string>
+    <string name="seed_replace_confirm">교체</string>
+    <string name="seed_replace_reason">이 지갑의 시드 교체</string>
+    <string name="seed_delete_title">이 지갑의 시드를 삭제할까요?</string>
+    <string name="seed_delete_message">12개 단어와 Foxy에 저장된 모든 데이터가 이 휴대폰에서 삭제됩니다. 직접 적어 둔 사본으로만 자금을 되찾을 수 있습니다.</string>
+    <string name="seed_delete_confirm">삭제</string>
+    <string name="seed_delete_reason">이 지갑의 시드 삭제</string>
+    <string name="seed_no_lock_replaced">이 휴대폰에는 화면 잠금이 설정되어 있지 않아 시드 교체 전 추가 확인을 묻지 않습니다.</string>
+    <string name="seed_no_lock_deleted">이 휴대폰에는 화면 잠금이 설정되어 있지 않아 시드 삭제 전 추가 확인을 묻지 않습니다.</string>
+    <string name="seed_no_lock_saved">이 휴대폰에는 화면 잠금이 설정되어 있지 않아 시드 저장 전 추가 확인을 묻지 않습니다.</string>
+    <string name="seed_vault_open_reason">지갑 열기</string>
+    <string name="seed_vault_show_reason">지갑 시드 보기</string>
+    <string name="seed_vault_save_reason">지갑 시드 저장</string>
+    <string name="seed_vault_guard_on_reason">지갑에 화면 잠금 설정</string>
+    <string name="seed_vault_guard_off_reason">지갑의 화면 잠금 해제</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Foxy 잠금 해제</string>
+    <string name="bio_leave_pos">POS 모드 종료</string>
+    <string name="bio_open_till">계산대 열기를 위해</string>
+    <string name="bio_close_till">계산대 종료를 위해</string>
+    <string name="bio_cashier_codes">캐셔 코드를 표시하기 위해</string>
+    <string name="bio_till_new_mint">새 Mint에서 계산대를 운영하기 위해</string>
+    <string name="bio_add_mint">Mint 추가를 위해</string>
+    <string name="bio_add_this_mint">이 Mint 추가를 위해</string>
+    <string name="bio_use_this_mint">이 Mint 사용을 위해</string>
+    <string name="bio_keep_new_mint">새 Mint에 보관하기 위해</string>
+    <string name="bio_set_pin">PIN 설정을 위해</string>
+    <string name="bio_change_pin">PIN 변경을 위해</string>
+    <string name="bio_ecash_ids">Ecash ID 목록을 보기 위해</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Foxy가 %1$s에 연결하도록 허용할까요?</string>
+    <string name="host_allow_message">Foxy가 이 주소에 처음 연결합니다. Mint 추가, 토큰 수령, 웹 주소 또는 요청 결제 시 발생합니다. 방금 이러한 작업을 하지 않았다면 \'허용 안 함\'을 탭하세요. 허용하면 pay.%1$s 같은 하위 도메인도 함께 허용됩니다.</string>
+    <string name="host_allow_yes">허용</string>
+    <string name="host_allow_no">허용 안 함</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Tor 없이 계속할까요?</string>
+    <string name="tor_unprotected_message">Mint와 결제 상대방에게 이 휴대폰의 IP 주소가 노출됩니다. Foxy는 계속 Tor 연결을 시도하며 연결되는 즉시 전환합니다.</string>
+    <string name="tor_unprotected_no">보호 유지</string>
+    <string name="tor_unprotected_yes">Tor 없이 계속</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">키가 %1$s(으)로 시작하는 카드입니다.</string>
+    <string name="card_next_held">다음으로 이 휴대폰에 태그하는 카드가 대상입니다.</string>
+    <string name="card_lift_words">카드에서 빠져나가는 금액을 위해 한도가 일시 해제되었다가 완료 후 원래대로 복원됩니다.</string>
+    <string name="card_lift_title">이 카드의 한도를 일시 해제할까요?</string>
+    <string name="card_lift_message">이번 출금 전액에 서명할 수 있도록 한도가 일시 해제되었다가 완료 후 원래대로 복원됩니다.</string>
+    <string name="card_lift_yes">일시 해제</string>
+    <string name="card_rate_title">이 카드의 비트코인 시세를 변경할까요?</string>
+    <string name="card_rate_no_limit_change">한도는 변경되지 않습니다.</string>
+    <string name="card_rate_words">결제 한도를 확인할 때 1비트코인을 %1$s 기준으로 계산합니다.</string>
+    <string name="card_change_yes">변경</string>
+    <string name="card_limits_title">이 카드의 한도를 변경할까요?</string>
+    <string name="card_limit_day_name">1일 한도</string>
+    <string name="card_limit_tap_name">1회 결제 한도</string>
+    <string name="card_limit_nopin_name">PIN 없이 결제 한도</string>
+    <string name="card_limits_default_name">한도</string>
+    <string name="card_limit_day_changes">1일 한도가 %1$s(으)로 변경됩니다.</string>
+    <string name="card_limit_tap_changes">1회 결제 한도가 %1$s(으)로 변경됩니다.</string>
+    <string name="card_limit_nopin_changes">PIN 없이 결제 한도가 %1$s(으)로 변경됩니다.</string>
+    <string name="card_limit_pays_without_phone">이 휴대폰 없이도 카드가 해당 금액까지 결제할 수 있습니다.</string>
+    <string name="card_limit_off_one">%1$s 설정이 해제되어 한도가 없어집니다. 이 휴대폰 없이도 카드에서 금액 제한 없이 결제할 수 있습니다.</string>
+    <string name="card_limit_off_many">%1$s 설정이 해제되어 한도가 없어집니다. 이 휴대폰 없이도 카드에서 금액 제한 없이 결제할 수 있습니다.</string>
+    <string name="card_list_two">%1$s 및 %2$s</string>
+    <string name="card_list_three">%1$s, %2$s 및 %3$s</string>
+    <string name="card_pin_title">이 카드의 PIN을 변경할까요?</string>
+    <string name="card_pin_message">PIN이 이 휴대폰에서 입력한 %1$d자리 번호로 변경되며, 기존 PIN은 더 이상 사용할 수 없습니다.</string>
+    <string name="card_pin_yes">PIN 변경</string>
+    <string name="card_pin_reason">카드 PIN 변경</string>
+    <string name="card_owner_title">이 카드를 다른 지갑으로 양도할까요?</string>
+    <string name="card_owner_message">이후부터는 키가 %1$s(으)로 시작하는 지갑의 명령만 수락하며, 이 휴대폰에서는 더 이상 제어할 수 없습니다.</string>
+    <string name="card_owner_yes">양도하기</string>
+    <string name="card_owner_reason">다른 지갑으로 카드 양도</string>
+    <string name="card_move_title">이 카드를 다른 Mint로 이동할까요?</string>
+    <string name="card_move_message">%2$s에 %1$s 자산이 보관되며, 사용하지 못한 금액은 이 휴대폰의 키로 돌아옵니다.</string>
+    <string name="card_move_yes">이동</string>
+    <string name="card_move_reason">카드를 다른 Mint로 이동</string>
+    <string name="card_mint_unreadable">이 휴대폰에서 읽을 수 없는 Mint</string>
+    <string name="card_unit_bitcoin">비트코인</string>
+    <string name="card_unit_dollars">달러</string>
+    <string name="card_unit_current">보유 중인 통화</string>
+    <string name="card_reset_title">이 카드를 초기화할까요?</string>
+    <string name="card_reset_message">새 키가 설정되어 초기 상태로 돌아가며, 이 휴대폰은 더 이상 이 카드를 소유하지 않습니다.</string>
+    <string name="card_reset_yes">초기화</string>
+    <string name="card_reset_reason">카드 초기화</string>
+    <string name="card_give_up_title">이 카드의 거스름돈을 포기할까요?</string>
+    <string name="card_give_up_message">오프닝 %1$d에 해당하는 미수령 거스름돈을 영구적으로 포기합니다.</string>
+    <string name="card_give_up_yes">포기하기</string>
+    <string name="card_give_up_reason">카드 거스름돈 포기</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">스캔 준비 완료</string>
+    <string name="card_sheet_begin">카드를 휴대폰 뒷면에 대세요</string>
+    <string name="card_sheet_tap_behind">휴대폰 뒷면에 태그하세요.</string>
+    <string name="card_sheet_again">카드를 여기에 다시 대세요</string>
+    <string name="card_sheet_one_card">카드 한 장만 휴대폰 뒷면에 대세요</string>
+    <string name="card_sheet_reading">카드 읽는 중</string>
+    <string name="card_sheet_put_away">Foxy가 백그라운드로 전환되었습니다</string>
+    <string name="card_sheet_see_screen">화면을 확인하세요.</string>
+    <string name="card_sheet_done_see_screen">완료. 화면을 확인하세요.</string>
+    <string name="card_sheet_done">완료</string>
+    <string name="card_sheet_pin_needed">화면에서 카드의 PIN을 입력하세요.</string>
+    <string name="card_sheet_limit_reached">한도에 도달했습니다. 화면에서 PIN을 입력하세요.</string>
+    <string name="card_sheet_wrong_pin">PIN이 올바르지 않습니다. 화면에서 다시 시도하세요.</string>
+    <string name="card_sheet_tap_again">카드를 다시 태그하세요.</string>
+    <string name="card_sheet_payment_failed">결제가 완료되지 않았습니다.</string>
+    <string name="card_sheet_taken_away">카드를 너무 빨리 떼었습니다.</string>
+    <string name="card_sheet_failed">처리에 실패했습니다</string>
+    <string name="card_sheet_cancelled">취소됨</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">이 버전 이후에 다른 버전의 Foxy가 이 휴대폰을 사용했으며, 받은 자금은 별도의 저장소에 있습니다.\n\n두 저장소 모두 그대로 유지됩니다. 전송된 내용은 없습니다. 아무것도 삭제하지 말고 계속하기 전에 도움을 요청하세요.</string>
+    <string name="store_stop_seed_changed">이 휴대폰의 지갑 단어가 저장소를 생성한 단어와 일치하지 않습니다.\n\n둘 다 그대로 유지됩니다. 전송된 내용은 없습니다. 12개 단어로 복구하거나 도움을 요청하세요.</string>
+    <string name="store_stop_seed_unknown">이 휴대폰의 지갑 단어가 저장소를 생성할 때 사용한 단어와 일치하는지 확인해야 합니다.\n\n전송된 내용이 없습니다. 결제할 때처럼 \'확인\'을 탭하고 승인하세요.</string>
+    <string name="store_stop_cannot_open">저장된 지갑을 열 수 없습니다.\n\n변경되거나 삭제된 내용이 없습니다. Foxy를 닫았다가 다시 여세요.</string>
+    <string name="store_stop_old_words">이 휴대폰에는 이전 버전의 Foxy가 사용하던 저장소에 지갑 단어가 아직 남아 있습니다.\n\n이동, 전송 또는 변경된 내용은 없습니다. 이전 버전을 설치해 한 번 열어서 단어를 휴대폰으로 옮긴 뒤 이 버전을 다시 설치하세요.</string>
+    <string name="store_stop_newer">더 새로운 버전의 Foxy가 이 휴대폰을 사용했으며, 현재 버전은 해당 저장소를 읽을 수 없습니다.\n\n전송되거나 변경된 내용이 없습니다. 이 지갑을 열려면 최신 Foxy를 설치하세요.</string>
+    <string name="store_stop_damaged">이 휴대폰의 저장소를 읽을 수 없습니다. 12개 단어로 복구하세요.\n\n전송된 내용이 없으며 손상된 저장소는 휴대폰에 그대로 보관됩니다.</string>
+    <string name="store_stop_check">확인</string>
+    <string name="store_stop_start_empty">빈 지갑으로 시작</string>
+    <string name="store_stop_check_failed">단어를 읽을 수 없어 열리지 않았습니다. 이 휴대폰에 화면 잠금이 없다면 설정에서 화면 잠금을 설정한 뒤 \'확인\'을 탭하세요.</string>
+    <string name="store_stop_start_empty_read_failed">단어를 읽을 수 없어 아무것도 변경되지 않았습니다. 다시 시도하려면 \'빈 지갑으로 시작\'을 탭하세요.</string>
+    <string name="store_stop_start_empty_failed">지금은 \'빈 지갑으로 시작\'을 완료할 수 없습니다. Foxy를 닫았다가 다시 열면 완료됩니다.</string>
+    <string name="store_stop_confirm_title">빈 지갑으로 시작할까요?</string>
+    <string name="store_stop_confirm_message">사용할 수 없는 저장소는 이 휴대폰에 별도로 보관됩니다. 이후 Foxy가 새 휴대폰처럼 열리며, 12개 단어로 자금을 복구할 수 있습니다.</string>
+    <string name="store_stop_confirm_yes">빈 지갑으로 시작</string>
+</resources>

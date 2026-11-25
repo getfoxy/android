@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Urdu (ur) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">منسوخ کریں</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">ادائیگیاں</string>
+    <string name="notify_channel_description">Foxy کھلا ہونے کے دوران بھیجی یا موصول کی گئی ادائیگی۔ کوئی رقم کبھی نہیں دکھائی جاتی۔</string>
+    <string name="notify_sent">ادائیگی بھیج دی گئی</string>
+    <string name="notify_received">ادائیگی موصول ہو گئی</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">کیمرہ کوڈ کی طرف کریں</string>
+    <string name="scan_cancel">منسوخ کریں</string>
+    <string name="scan_progress">اسکین ہو رہا ہے ⁦%1$d%%⁩\nکیمرہ کوڈ پر رکھیں</string>
+    <string name="scan_animated_unread">یہ متحرک کوڈ پڑھا نہیں جا سکا۔ دوبارہ کوشش کے لیے کیمرہ اس پر رکھیں۔</string>
+    <string name="scan_live_progress">اسکین ہو رہا ہے\nکیمرہ کوڈ پر رکھیں</string>
+    <string name="scan_live_unread">یہ کوڈ پڑھا نہیں جا سکا۔\nدوبارہ کوشش کے لیے کیمرہ اس پر رکھیں۔</string>
+    <string name="scan_prompt_token">ecash ٹوکن اسکین کریں</string>
+    <string name="scan_prompt_mint">مینٹ کا پتہ اسکین کریں</string>
+
+    <!-- the paste button -->
+    <string name="paste">پیسٹ کریں</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">اس فون پر · ویب صفحے پر نہیں</string>
+    <string name="seed_back">واپس</string>
+    <string name="seed_your_phrase">آپ کا ریکوری فریز</string>
+    <string name="seed_your_phrase_body">یہ 12 الفاظ کسی بھی Cashu والیٹ پر سب کچھ بحال کر دیتے ہیں۔ جس کے پاس یہ ہوں اس کے پاس آپ کی رقم ہے۔ انہیں کاغذ پر لکھ لیں، کبھی تصویر نہ لیں اور نہ کمپیوٹر پر محفوظ کریں۔</string>
+    <string name="seed_words_always_english">12 ریکوری الفاظ ہمیشہ انگریزی میں ہوتے ہیں۔</string>
+    <string name="seed_no_screen_lock">اس فون پر کوئی اسکرین لاک نہیں ہے، اس لیے جو بھی اسے اٹھائے یہ اسکرین کھول سکتا ہے۔ سیٹنگز میں اسکرین لاک لگانے سے Foxy پہلے وہ مانگے گا۔</string>
+    <string name="seed_verify_words">الفاظ کی تصدیق کریں</string>
+    <string name="seed_hold_to_delete">تمام ڈیٹا حذف کرنے کے لیے دبا کر رکھیں</string>
+    <string name="seed_hold_to_delete_hint">اس فون سے یہ والیٹ مٹانے کے لیے دبا کر رکھیں</string>
+    <string name="seed_tap_to_reveal">دیکھنے کے لیے ٹیپ کریں</string>
+    <string name="seed_tap_to_reveal_label">دیکھنے کے لیے ٹیپ کریں</string>
+    <string name="seed_verify">تصدیق کریں</string>
+    <string name="seed_verify_body">12 الفاظ کو ترتیب سے ٹیپ کریں۔</string>
+    <string name="seed_wrong_word">یہ لفظ نمبر %1$d نہیں ہے۔ دوبارہ شروع کریں۔</string>
+    <string name="seed_backed_up">بیک اپ مکمل</string>
+    <string name="seed_backed_up_body">ان 12 الفاظ کو کسی محفوظ جگہ رکھیں۔ واپسی کا یہی واحد راستہ ہے۔</string>
+    <string name="seed_done">مکمل</string>
+    <string name="seed_restore">والیٹ بحال کریں</string>
+    <string name="seed_look_for_balances">بیلنس تلاش کریں</string>
+    <string name="seed_word_label">لفظ %1$d</string>
+    <string name="seed_key_delete">حرف حذف کریں</string>
+    <string name="seed_word_invalid">لفظ نمبر %1$d ان 2048 ریکوری الفاظ میں شامل نہیں ہے۔</string>
+    <string name="seed_phrase_invalid">یہ 12 الفاظ درست ریکوری فریز نہیں ہیں۔ ہر ایک کو چیک کریں۔</string>
+    <string name="seed_enter_ready">12 الفاظ درج ہو گئے۔ بیلنس تلاش کریں، پھر کسی مینٹ پر ٹیپ کریں۔</string>
+    <string name="seed_enter_prompt">اپنے دوسرے والیٹ کے 12 الفاظ لکھیں۔</string>
+    <string name="seed_paste_refusal">یہ الفاظ Foxy کے اندر کاپی کیے گئے تھے۔ وہ الفاظ لکھیں یا پیسٹ کریں جو آپ نے خود نوٹ کیے ہوں۔</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">اس والیٹ کا ریکوری فریز تبدیل کریں؟</string>
+    <string name="seed_replace_message">اسے صرف انہی الفاظ سے تبدیل کریں جو آپ نے خود لکھے ہوں۔ جس نے بھی آپ کو یہ الفاظ دیے ہوں وہ اس والیٹ میں آنے والی ہر رقم لے سکتا ہے۔</string>
+    <string name="seed_replace_confirm">تبدیل کریں</string>
+    <string name="seed_replace_reason">اس والیٹ کا ریکوری فریز تبدیل کریں</string>
+    <string name="seed_delete_title">اس والیٹ کا ریکوری فریز حذف کریں؟</string>
+    <string name="seed_delete_message">اس فون سے 12 الفاظ اور Foxy کا تمام ڈیٹا ہٹا دیا جائے گا۔ صرف ان کی لکھی ہوئی نقل ہی رقم واپس لا سکتی ہے۔</string>
+    <string name="seed_delete_confirm">حذف کریں</string>
+    <string name="seed_delete_reason">اس والیٹ کا ریکوری فریز حذف کریں</string>
+    <string name="seed_no_lock_replaced">اس فون پر کوئی اسکرین لاک نہیں ہے، اس لیے ریکوری فریز تبدیل کرنے سے پہلے مزید کچھ نہیں پوچھا جائے گا۔</string>
+    <string name="seed_no_lock_deleted">اس فون پر کوئی اسکرین لاک نہیں ہے، اس لیے ریکوری فریز حذف کرنے سے پہلے مزید کچھ نہیں پوچھا جائے گا۔</string>
+    <string name="seed_no_lock_saved">اس فون پر کوئی اسکرین لاک نہیں ہے، اس لیے ریکوری فریز محفوظ کرنے سے پہلے مزید کچھ نہیں پوچھا جائے گا۔</string>
+    <string name="seed_vault_open_reason">اپنا والیٹ کھولیں</string>
+    <string name="seed_vault_show_reason">اپنے والیٹ کا ریکوری فریز دکھائیں</string>
+    <string name="seed_vault_save_reason">اپنے والیٹ کا ریکوری فریز محفوظ کریں</string>
+    <string name="seed_vault_guard_on_reason">اپنے والیٹ پر اسکرین لاک لگائیں</string>
+    <string name="seed_vault_guard_off_reason">اپنے والیٹ سے اسکرین لاک ہٹائیں</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Foxy ان لاک کریں</string>
+    <string name="bio_leave_pos">POS موڈ سے نکلیں</string>
+    <string name="bio_open_till">کیش کاؤنٹر کھولنے کے لیے</string>
+    <string name="bio_close_till">کیش کاؤنٹر بند کرنے کے لیے</string>
+    <string name="bio_cashier_codes">کیشیئر کوڈز دکھانے کے لیے</string>
+    <string name="bio_till_new_mint">نئے مینٹ پر کیش کاؤنٹر چلانے کے لیے</string>
+    <string name="bio_add_mint">مینٹ شامل کرنے کے لیے</string>
+    <string name="bio_add_this_mint">یہ مینٹ شامل کرنے کے لیے</string>
+    <string name="bio_use_this_mint">یہ مینٹ استعمال کرنے کے لیے</string>
+    <string name="bio_keep_new_mint">اسے نئے مینٹ پر رکھنے کے لیے</string>
+    <string name="bio_set_pin">PIN سیٹ کرنے کے لیے</string>
+    <string name="bio_change_pin">اپنا PIN تبدیل کرنے کے لیے</string>
+    <string name="bio_ecash_ids">اپنے Ecash IDs دیکھنے کے لیے</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">کیا Foxy کو ⁦%1$s⁩ سے رابطے کی اجازت دیں؟</string>
+    <string name="host_allow_message">Foxy نے پہلے اس پتے سے رابطہ نہیں کیا۔ یہ مینٹ شامل کرنے، ٹوکن وصول کرنے یا ویب پتے یا درخواست کی ادائیگی پر ہوتا ہے۔ اگر آپ نے ابھی ان میں سے کچھ نہیں کیا تو «اجازت نہ دیں» پر ٹیپ کریں۔ اجازت دینے سے ذیلی ڈومینز جیسے ⁦pay.%1$s⁩ کی اجازت بھی مل جاتی ہے۔</string>
+    <string name="host_allow_yes">اجازت دیں</string>
+    <string name="host_allow_no">اجازت نہ دیں</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Tor کے بغیر جاری رکھیں؟</string>
+    <string name="tor_unprotected_message">مینٹ اور جسے آپ ادائیگی کریں وہ اس فون کا IP پتہ دیکھ سکیں گے۔ Foxy ایپ Tor سے جڑنے کی کوشش جاری رکھتی ہے اور جڑتے ہی اس پر منتقل ہو جاتی ہے۔</string>
+    <string name="tor_unprotected_no">محفوظ رہیں</string>
+    <string name="tor_unprotected_yes">Tor کے بغیر جاری رکھیں</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">وہ کارڈ جس کی کلید ⁦%1$s⁩ سے شروع ہوتی ہے۔</string>
+    <string name="card_next_held">اگلا کارڈ جو اس فون کے قریب رکھا جائے۔</string>
+    <string name="card_lift_words">نکالی جانے والی رقم کے لیے اس کی حد عارضی طور پر ہٹائی جاتی ہے، پھر پہلے جیسی بحال ہو جاتی ہے۔</string>
+    <string name="card_lift_title">اس کارڈ کی حد عارضی طور پر ہٹائیں؟</string>
+    <string name="card_lift_message">اس نکاسی کے لیے اس کی حد ہٹائی جاتی ہے تاکہ یہ پوری رقم کی توثیق کرے، پھر پہلے جیسی بحال ہو جاتی ہے۔</string>
+    <string name="card_lift_yes">حد ہٹائیں</string>
+    <string name="card_rate_title">اس کارڈ کی Bitcoin قیمت تبدیل کریں؟</string>
+    <string name="card_rate_no_limit_change">اس کی حدود تبدیل نہیں ہوں گی۔</string>
+    <string name="card_rate_words">حدود کی جانچ کرتے وقت یہ ایک Bitcoin کو ⁦%1$s⁩ شمار کرے گا۔</string>
+    <string name="card_change_yes">تبدیل کریں</string>
+    <string name="card_limits_title">اس کارڈ کی حدود تبدیل کریں؟</string>
+    <string name="card_limit_day_name">اس کی یومیہ حد</string>
+    <string name="card_limit_tap_name">ایک ادائیگی کی حد</string>
+    <string name="card_limit_nopin_name">اس کی بغیر PIN اجازت</string>
+    <string name="card_limits_default_name">اس کی حدود</string>
+    <string name="card_limit_day_changes">اس کی یومیہ حد بدل کر ⁦%1$s⁩ ہو جائے گی۔</string>
+    <string name="card_limit_tap_changes">ایک ادائیگی کی حد بدل کر ⁦%1$s⁩ ہو جائے گی۔</string>
+    <string name="card_limit_nopin_changes">اس کی بغیر PIN حد بدل کر ⁦%1$s⁩ ہو جائے گی۔</string>
+    <string name="card_limit_pays_without_phone">کارڈ اس فون کے بغیر اتنی رقم ادا کر سکتا ہے۔</string>
+    <string name="card_limit_off_one">%1$s ہٹا دی جائے گی: کوئی حد نہیں، اس لیے کارڈ اس فون کے بغیر کوئی بھی رقم ادا کر سکے گا۔</string>
+    <string name="card_limit_off_many">%1$s ہٹا دی جائیں گی: کوئی حد نہیں، اس لیے کارڈ اس فون کے بغیر کوئی بھی رقم ادا کر سکے گا۔</string>
+    <string name="card_list_two">%1$s اور %2$s</string>
+    <string name="card_list_three">%1$s، %2$s اور %3$s</string>
+    <string name="card_pin_title">اس کارڈ کا PIN تبدیل کریں؟</string>
+    <string name="card_pin_message">اس کا PIN وہ %1$d ہندسوں والا PIN بن جائے گا جو ابھی اس فون پر درج کیا گیا، اور موجودہ PIN کام کرنا بند کر دے گا۔</string>
+    <string name="card_pin_yes">PIN تبدیل کریں</string>
+    <string name="card_pin_reason">کارڈ کا PIN تبدیل کریں</string>
+    <string name="card_owner_title">یہ کارڈ دوسرے والیٹ کے حوالے کریں؟</string>
+    <string name="card_owner_message">اس کے بعد یہ صرف اس والیٹ سے احکامات لے گا جس کی کلید ⁦%1$s⁩ سے شروع ہوتی ہے، اس فون سے نہیں۔</string>
+    <string name="card_owner_yes">حوالے کر دیں</string>
+    <string name="card_owner_reason">کارڈ دوسرے والیٹ کے حوالے کریں</string>
+    <string name="card_move_title">یہ کارڈ دوسرے مینٹ میں منتقل کریں؟</string>
+    <string name="card_move_message">یہ ⁦%2$s⁩ پر %1$s رکھے گا، اور جو رقم یہ خرچ نہ کر سکے وہ اس فون کی کلید پر واپس آ جائے گی۔</string>
+    <string name="card_move_yes">منتقل کریں</string>
+    <string name="card_move_reason">کارڈ دوسرے مینٹ میں منتقل کریں</string>
+    <string name="card_mint_unreadable">اس فون سے نہ پڑھے جا سکنے والے مینٹ</string>
+    <string name="card_unit_bitcoin">Bitcoin</string>
+    <string name="card_unit_dollars">ڈالر</string>
+    <string name="card_unit_current">وہ کرنسی جو اس میں ہے</string>
+    <string name="card_reset_title">اس کارڈ کو ری سیٹ کریں؟</string>
+    <string name="card_reset_message">یہ نئی کلید کے ساتھ اپنی اصل حالت میں واپس چلا جائے گا، اور یہ فون اب اس کا مالک نہیں رہے گا۔</string>
+    <string name="card_reset_yes">ری سیٹ کریں</string>
+    <string name="card_reset_reason">کارڈ ری سیٹ کریں</string>
+    <string name="card_give_up_title">اس کارڈ کا بقایا چھوڑ دیں؟</string>
+    <string name="card_give_up_message">اوپننگ %1$d کے تحت واجب الادا بقایا ہمیشہ کے لیے چھوڑ دیا جائے گا۔</string>
+    <string name="card_give_up_yes">چھوڑ دیں</string>
+    <string name="card_give_up_reason">کارڈ کا بقایا چھوڑ دیں</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">اسکین کے لیے تیار</string>
+    <string name="card_sheet_begin">کارڈ فون کے پچھلے حصے کے قریب رکھیں</string>
+    <string name="card_sheet_tap_behind">فون کے پیچھے ٹیپ کریں۔</string>
+    <string name="card_sheet_again">کارڈ دوبارہ یہاں قریب رکھیں</string>
+    <string name="card_sheet_one_card">ایک کارڈ فون کے پچھلے حصے کے قریب رکھیں</string>
+    <string name="card_sheet_reading">کارڈ پڑھا جا رہا ہے</string>
+    <string name="card_sheet_put_away">Foxy بیک گراؤنڈ میں چلا گیا</string>
+    <string name="card_sheet_see_screen">اسکرین دیکھیں۔</string>
+    <string name="card_sheet_done_see_screen">مکمل۔ اسکرین دیکھیں۔</string>
+    <string name="card_sheet_done">مکمل</string>
+    <string name="card_sheet_pin_needed">اسکرین پر کارڈ کا PIN درج کریں۔</string>
+    <string name="card_sheet_limit_reached">حد پوری ہو گئی۔ اسکرین پر PIN درج کریں۔</string>
+    <string name="card_sheet_wrong_pin">غلط PIN۔ اسکرین پر دوبارہ کوشش کریں۔</string>
+    <string name="card_sheet_tap_again">کارڈ دوبارہ ٹیپ کریں۔</string>
+    <string name="card_sheet_payment_failed">ادائیگی مکمل نہیں ہو سکی۔</string>
+    <string name="card_sheet_taken_away">کارڈ بہت جلدی ہٹا لیا گیا۔</string>
+    <string name="card_sheet_failed">یہ کامیاب نہیں ہوا</string>
+    <string name="card_sheet_cancelled">منسوخ کر دیا گیا</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">اس ورژن کے بعد Foxy کے ایک اور ورژن نے یہ فون استعمال کیا، اور جو رقم اس نے لی وہ ایک الگ اسٹور میں ہے۔\n\nدونوں کو بالکل ویسا ہی محفوظ رکھا گیا ہے۔ کچھ نہیں بھیجا گیا۔ کچھ بھی نہ مٹائیں؛ آگے بڑھنے سے پہلے مدد مانگیں۔</string>
+    <string name="store_stop_seed_changed">اس فون پر موجود والیٹ کے الفاظ وہ نہیں ہیں جن سے اس کا اسٹور بنایا گیا تھا۔\n\nدونوں کو بالکل ویسا ہی محفوظ رکھا گیا ہے۔ کچھ نہیں بھیجا گیا۔ اپنے الفاظ سے بحال کریں یا مدد مانگیں۔</string>
+    <string name="store_stop_seed_unknown">Foxy کو یہ تصدیق کرنی ہے کہ اس فون پر والیٹ کے الفاظ وہی ہیں جن سے اس کا اسٹور بنایا گیا تھا۔\n\nکچھ نہیں بھیجا گیا۔ «چیک کریں» پر ٹیپ کریں اور ادائیگی کی طرح منظور کریں۔</string>
+    <string name="store_stop_cannot_open">Foxy اپنا محفوظ کردہ والیٹ نہیں کھول سکا۔\n\nکچھ تبدیل یا حذف نہیں کیا گیا۔ Foxy بند کر کے دوبارہ کھولیں۔</string>
+    <string name="store_stop_old_words">اس فون پر اب بھی Foxy کے ایک پرانے ورژن کے والیٹ الفاظ اسی پرانے اسٹور میں محفوظ ہیں۔\n\nکچھ بھی منتقل، ارسال یا تبدیل نہیں کیا گیا۔ پچھلا ورژن انسٹال کر کے ایک بار کھولیں تاکہ وہ الفاظ فون میں منتقل کر دے، پھر یہ ورژن دوبارہ انسٹال کریں۔</string>
+    <string name="store_stop_newer">Foxy کے ایک نئے ورژن نے یہ فون استعمال کیا ہے، اور یہ ورژن اس کا اسٹور نہیں پڑھ سکتا۔\n\nکچھ ارسال یا تبدیل نہیں کیا گیا۔ یہ والیٹ کھولنے کے لیے تازہ ترین Foxy انسٹال کریں۔</string>
+    <string name="store_stop_damaged">Foxy اس فون پر اپنا اسٹور نہیں پڑھ سکا۔ اپنے الفاظ سے بحال کریں۔\n\nکچھ نہیں بھیجا گیا، اور خراب شدہ اسٹور فون پر محفوظ رکھا گیا ہے۔</string>
+    <string name="store_stop_check">چیک کریں</string>
+    <string name="store_stop_start_empty">خالی والیٹ شروع کریں</string>
+    <string name="store_stop_check_failed">الفاظ پڑھے نہیں جا سکے، اس لیے کچھ نہیں کھلا۔ اگر اس فون پر اسکرین لاک نہیں ہے تو سیٹنگز میں سیٹ کریں۔ پھر «چیک کریں» پر ٹیپ کریں۔</string>
+    <string name="store_stop_start_empty_read_failed">الفاظ پڑھے نہیں جا سکے، اس لیے کچھ تبدیل نہیں ہوا۔ دوبارہ کوشش کے لیے «خالی والیٹ شروع کریں» پر ٹیپ کریں۔</string>
+    <string name="store_stop_start_empty_failed">«خالی والیٹ شروع کریں» ابھی مکمل نہ ہو سکا۔ Foxy بند کر کے دوبارہ کھولیں تو یہ مکمل ہو جائے گا۔</string>
+    <string name="store_stop_confirm_title">خالی والیٹ سے شروع کریں؟</string>
+    <string name="store_stop_confirm_message">جو اسٹور استعمال نہیں ہو سکا وہ اس فون پر الگ محفوظ رہے گا۔ پھر Foxy نئے فون کی طرح کھلے گا اور آپ اپنے الفاظ سے رقم بحال کر سکیں گے۔</string>
+    <string name="store_stop_confirm_yes">خالی شروع کریں</string>
+</resources>

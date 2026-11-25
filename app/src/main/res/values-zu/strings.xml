@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zulu (zu) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Khansela</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Izinkokhelo</string>
+    <string name="notify_channel_description">Inkokhelo ethunyelwe noma eyamukelwe ngenkathi i-Foxy ivuliwe. Alikho inani elike liboniswe.</string>
+    <string name="notify_sent">Inkokhelo ithunyelwe</string>
+    <string name="notify_received">Inkokhelo yamukelwe</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Khomba kukhodi</string>
+    <string name="scan_cancel">Khansela</string>
+    <string name="scan_progress">KUYASKENWA %1$d%%\nGcina ikhamera ikhombe kukhodi</string>
+    <string name="scan_animated_unread">Leyo khodi enyakazayo ayikwazanga ukufundeka. Gcina ikhamera ikhombe kuyo ukuze uzame futhi.</string>
+    <string name="scan_live_progress">KUYASKENWA\nGcina ikhamera ikhombe kukhodi</string>
+    <string name="scan_live_unread">Leyo khodi ayikwazanga ukufundeka.\nGcina ikhamera ikhombe kuyo ukuze uzame futhi.</string>
+    <string name="scan_prompt_token">Skena ithokheni ye-ecash</string>
+    <string name="scan_prompt_mint">Skena ikheli le-mint</string>
+
+    <!-- the paste button -->
+    <string name="paste">Namathisela</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">Kule foni · hhayi ekhasini lewebhu</string>
+    <string name="seed_back">Emuva</string>
+    <string name="seed_your_phrase">UMUSHO WAKHO WEMBEWU</string>
+    <string name="seed_your_phrase_body">La magama ayi-12 abuyisa konke, kunoma yisiphi isikhwama se-Cashu. Noma ubani onawo unemali yakho. Wabhale phansi ephepheni, ungalokothi uwathathe isithombe noma uwagcine kukhompyutha.</string>
+    <string name="seed_words_always_english">Amagama ayi-12 okubuyisela ahlala esesiNgisini.</string>
+    <string name="seed_no_screen_lock">Le foni ayinawo ukhiye wesikrini, ngakho noma ubani oyithathayo angavula lesi sikrini. Ukusetha owodwa ezilungiselelweni kwenza i-Foxy iwucele kuqala.</string>
+    <string name="seed_verify_words">QINISEKISA AMAGAMA</string>
+    <string name="seed_hold_to_delete">BAMBA USUSE YONKE IDATHA</string>
+    <string name="seed_hold_to_delete_hint">Thinta ubambe ukuze usule lesi sikhwama efonini</string>
+    <string name="seed_tap_to_reveal">THEPHA UBONISE</string>
+    <string name="seed_tap_to_reveal_label">Thepha ubonise</string>
+    <string name="seed_verify">QINISEKISA</string>
+    <string name="seed_verify_body">Thepha amagama ayi-12 ngokulandelana kwawo.</string>
+    <string name="seed_wrong_word">Lelo akulona igama %1$d. Qala phansi.</string>
+    <string name="seed_backed_up">KULONDOLOZIWE</string>
+    <string name="seed_backed_up_body">Gcina lawo magama ayi-12 endaweni ephephile. Iwona kuphela indlela yokubuya.</string>
+    <string name="seed_done">KUQEDIWE</string>
+    <string name="seed_restore">BUYISELA ISIKHWAMA</string>
+    <string name="seed_look_for_balances">BHEKA AMABHALANSI</string>
+    <string name="seed_word_label">Igama %1$d</string>
+    <string name="seed_key_delete">Susa uhlamvu</string>
+    <string name="seed_word_invalid">Igama %1$d alikho emagameni embewu angu-2048.</string>
+    <string name="seed_phrase_invalid">La magama ayi-12 awawona umusho wembewu ovumelekile. Hlola igama ngalinye.</string>
+    <string name="seed_enter_ready">Amagama ayi-12 afakiwe. Bheka amabhalansi, bese uthepha i-mint.</string>
+    <string name="seed_enter_prompt">Thayipha amagama ayi-12 esikhwameni sakho esinye.</string>
+    <string name="seed_paste_refusal">La magama akopishwe ngaphakathi ku-Foxy. Thayipha noma unamathisele amagama owazibhalela wona.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Shintsha imbewu yalesi sikhwama?</string>
+    <string name="seed_replace_message">Yishintshe kuphela ngamagama owazibhalela wona. Noma ubani okunikeze la magama angathatha konke okwamukelwa yilesi sikhwama.</string>
+    <string name="seed_replace_confirm">Shintsha</string>
+    <string name="seed_replace_reason">Shintsha imbewu yalesi sikhwama</string>
+    <string name="seed_delete_title">Susa imbewu yalesi sikhwama?</string>
+    <string name="seed_delete_message">Amagama ayi-12 ayakhishwa kule foni, kanye nakho konke okunye okuphethwe yi-Foxy. Ikhophi yawo ebhalwe phansi kuphela engabuyisa imali.</string>
+    <string name="seed_delete_confirm">Susa</string>
+    <string name="seed_delete_reason">Susa imbewu yalesi sikhwama</string>
+    <string name="seed_no_lock_replaced">Le foni ayinawo ukhiye wesikrini, ngakho akukho okunye okuzocelwa ngaphambi kokuba imbewu ishintshwe.</string>
+    <string name="seed_no_lock_deleted">Le foni ayinawo ukhiye wesikrini, ngakho akukho okunye okuzocelwa ngaphambi kokuba imbewu isuswe.</string>
+    <string name="seed_no_lock_saved">Le foni ayinawo ukhiye wesikrini, ngakho akukho okunye okuzocelwa ngaphambi kokuba imbewu ilondolozwe.</string>
+    <string name="seed_vault_open_reason">Vula isikhwama sakho</string>
+    <string name="seed_vault_show_reason">Bonisa imbewu yesikhwama sakho</string>
+    <string name="seed_vault_save_reason">Londoloza imbewu yesikhwama sakho</string>
+    <string name="seed_vault_guard_on_reason">Vikela isikhwama sakho ngokhiye wesikrini</string>
+    <string name="seed_vault_guard_off_reason">Khipha ukhiye wesikrini esikhwameni sakho</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Vula i-Foxy</string>
+    <string name="bio_leave_pos">Phuma kumodi ye-POS</string>
+    <string name="bio_open_till">Ukuvula itili</string>
+    <string name="bio_close_till">Ukuvala itili</string>
+    <string name="bio_cashier_codes">Ukubonisa amakhodi kakheshiya</string>
+    <string name="bio_till_new_mint">Ukusebenza etilini ku-mint entsha</string>
+    <string name="bio_add_mint">Ukungeza i-mint</string>
+    <string name="bio_add_this_mint">Ukungeza le mint</string>
+    <string name="bio_use_this_mint">Ukusebenzisa le mint</string>
+    <string name="bio_keep_new_mint">Ukukugcina ku-mint entsha</string>
+    <string name="bio_set_pin">Ukusetha i-PIN</string>
+    <string name="bio_change_pin">Ukushintsha i-PIN yakho</string>
+    <string name="bio_ecash_ids">Ukubona ama-Ecash ID akho</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Vumela i-Foxy ixhume ku-%1$s?</string>
+    <string name="host_allow_message">I-Foxy ayikaze ixhume kuleli kheli ngaphambilini. Lokhu kwenzeka uma wengeza i-mint, wamukela ithokheni, noma ukhokhela ikheli lewebhu noma isicelo. Uma ungakwenzanga lokho manje, thepha okuthi Ungavumeli. Ukukuvumela kuphinde kuvumele ama-subdomain afana no-pay.%1$s.</string>
+    <string name="host_allow_yes">Vumela</string>
+    <string name="host_allow_no">Ungavumeli</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Qhubeka ngaphandle kwe-Tor?</string>
+    <string name="tor_unprotected_message">I-mint, nanoma ubani omkhokhelayo, uzobona ikheli le-IP lale foni. I-Foxy iqhubeka izama i-Tor futhi ishintshele kuyo ngokushesha nje uma ixhuma.</string>
+    <string name="tor_unprotected_no">Hlala uvikelekile</string>
+    <string name="tor_unprotected_yes">Qhubeka ngaphandle kwe-Tor</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Ikhadi elinokhiye oqala ngo-%1$s.</string>
+    <string name="card_next_held">Ikhadi elilandelayo elisondezwa kule foni.</string>
+    <string name="card_lift_words">Umkhawulo walo ususwa okwesikhashana ngemali ephuma kulo, bese ubuyiselwa njengoba ubunjalo.</string>
+    <string name="card_lift_title">Susa okwesikhashana umkhawulo waleli khadi?</string>
+    <string name="card_lift_message">Umkhawulo walo ususwa okwesikhashana ngalokhu kukhipha, ukuze lisayinele lonke inani, bese ubuyiselwa njengoba ubunjalo.</string>
+    <string name="card_lift_yes">Susa okwesikhashana</string>
+    <string name="card_rate_title">Shintsha intengo ye-Bitcoin yaleli khadi?</string>
+    <string name="card_rate_no_limit_change">Imikhawulo yalo ngeke ishintshe.</string>
+    <string name="card_rate_words">Lizobala i-bitcoin eyodwa njenge-%1$s uma lihlola inkokhelo kuqhathaniswa nemikhawulo yalo.</string>
+    <string name="card_change_yes">Shintsha</string>
+    <string name="card_limits_title">Shintsha imikhawulo yaleli khadi?</string>
+    <string name="card_limit_day_name">umkhawulo walo wosuku</string>
+    <string name="card_limit_tap_name">umkhawulo walo wenkokhelo eyodwa</string>
+    <string name="card_limit_nopin_name">umkhawulo walo ngaphandle kwe-PIN</string>
+    <string name="card_limits_default_name">imikhawulo yalo</string>
+    <string name="card_limit_day_changes">Umkhawulo walo wosuku ushintshela ku-%1$s.</string>
+    <string name="card_limit_tap_changes">Umkhawulo walo wenkokhelo eyodwa ushintshela ku-%1$s.</string>
+    <string name="card_limit_nopin_changes">Umkhawulo walo ngaphandle kwe-PIN ushintshela ku-%1$s.</string>
+    <string name="card_limit_pays_without_phone">Ikhadi likhokha lelo nani ngaphandle kwale foni.</string>
+    <string name="card_limit_off_one">Kuzosuswa %1$s: awusekho umkhawulo, ngakho ikhadi lingakhokha noma yimalini lapho ngaphandle kwale foni.</string>
+    <string name="card_limit_off_many">Kuzosuswa %1$s: awusekho umkhawulo, ngakho ikhadi lingakhokha noma yimalini lapho ngaphandle kwale foni.</string>
+    <string name="card_list_two">%1$s, okuhlanganisa %2$s</string>
+    <string name="card_list_three">%1$s, %2$s, okuhlanganisa %3$s</string>
+    <string name="card_pin_title">Shintsha i-PIN yaleli khadi?</string>
+    <string name="card_pin_message">I-PIN yalo iba yi-PIN yezinombolo ezi-%1$d esanda kuthayiphwa kule foni, futhi i-PIN elinayo manje iyayeka ukusebenza.</string>
+    <string name="card_pin_yes">Shintsha i-PIN</string>
+    <string name="card_pin_reason">Shintsha i-PIN yekhadi</string>
+    <string name="card_owner_title">Nikela leli khadi kwesinye isikhwama?</string>
+    <string name="card_owner_message">Kusukela lapho lizothatha imiyalo kuphela esikhwameni esinokhiye oqala ngo-%1$s, hhayi kule foni futhi.</string>
+    <string name="card_owner_yes">Linikele</string>
+    <string name="card_owner_reason">Nikela ikhadi kwesinye isikhwama</string>
+    <string name="card_move_title">Yisa leli khadi kwenye i-mint?</string>
+    <string name="card_move_message">Lizobamba %1$s ku-%2$s, futhi imali elingakwazi ukuyisebenzisa izobuyela kukhiye wale foni.</string>
+    <string name="card_move_yes">Yisa</string>
+    <string name="card_move_reason">Yisa ikhadi kwenye i-mint</string>
+    <string name="card_mint_unreadable">mint le foni engakwazi ukuyifunda</string>
+    <string name="card_unit_bitcoin">i-bitcoin</string>
+    <string name="card_unit_dollars">amadola</string>
+    <string name="card_unit_current">imali eliyiphethe</string>
+    <string name="card_reset_title">Setha leli khadi kabusha?</string>
+    <string name="card_reset_message">Libuyela esimweni esasiyiso ekuqaleni, linokhiye omusha, futhi le foni ayiseyona umnikazi walo.</string>
+    <string name="card_reset_yes">Setha kabusha</string>
+    <string name="card_reset_reason">Setha ikhadi kabusha</string>
+    <string name="card_give_up_title">Yekela ushintshi waleli khadi?</string>
+    <string name="card_give_up_message">Ushintshi elikweletwa wona ngaphansi kokuvula %1$d uyekelwa unomphela.</string>
+    <string name="card_give_up_yes">Yekela</string>
+    <string name="card_give_up_reason">Yekela ushintshi wekhadi</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Ilungele ukuskena</string>
+    <string name="card_sheet_begin">Sondeza ikhadi ngemuva kwefoni</string>
+    <string name="card_sheet_tap_behind">Thinta ngemuva kwefoni.</string>
+    <string name="card_sheet_again">Sondeza ikhadi lapha futhi</string>
+    <string name="card_sheet_one_card">Sondeza ikhadi elilodwa ngemuva kwefoni</string>
+    <string name="card_sheet_reading">Kufundwa ikhadi</string>
+    <string name="card_sheet_put_away">I-Foxy ibekwe eceleni</string>
+    <string name="card_sheet_see_screen">Bheka isikrini.</string>
+    <string name="card_sheet_done_see_screen">Kuqediwe. Bheka isikrini.</string>
+    <string name="card_sheet_done">Kuqediwe</string>
+    <string name="card_sheet_pin_needed">Faka i-PIN yekhadi esikrinini.</string>
+    <string name="card_sheet_limit_reached">Umkhawulo ufinyelelwe. Faka i-PIN esikrinini.</string>
+    <string name="card_sheet_wrong_pin">I-PIN ayilungile. Zama futhi esikrinini.</string>
+    <string name="card_sheet_tap_again">Thinta ikhadi futhi.</string>
+    <string name="card_sheet_payment_failed">Inkokhelo ayiphumelelanga.</string>
+    <string name="card_sheet_taken_away">Ikhadi lisuswe ngokushesha kakhulu.</string>
+    <string name="card_sheet_failed">Lokho akusebenzanga</string>
+    <string name="card_sheet_cancelled">Kukhanseliwe</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Enye inguqulo ye-Foxy isebenzise le foni ngemva kwale, futhi imali eyayithatha ikwesinye isitoreji sedatha esihlukene.\n\nZombili zigcinwa zinjengoba zinjalo. Akukho okuthunyelwe. Ungasuli lutho; cela usizo ngaphambi kokuqhubeka.</string>
+    <string name="store_stop_seed_changed">Amagama esikhwama kule foni akusiwo lawo okwakhiwa ngawo isitoreji sayo sedatha.\n\nZombili zigcinwa zinjengoba zinjalo. Akukho okuthunyelwe. Buyisela ngamagama akho, noma ucele usizo.</string>
+    <string name="store_stop_seed_unknown">I-Foxy kumele ihlole ukuthi amagama esikhwama kule foni yiwona okwakhiwa ngawo isitoreji sayo sedatha.\n\nAkukho okuthunyelwe. Thepha okuthi HLOLA bese ugunyaza, njengalapho ukhokha.</string>
+    <string name="store_stop_cannot_open">I-Foxy ayikwazanga ukuvula isikhwama sayo esilondoloziwe.\n\nAkukho okushintshiwe noma okukhishiwe. Vala i-Foxy bese uyivula futhi.</string>
+    <string name="store_stop_old_words">Le foni isenamagama esikhwama asuka enguqulweni endala ye-Foxy, esitorejini sedatha esasigcinwa yileyo nguqulo.\n\nAkukho okususiwe, okuthunyelwe noma okushintshiwe. Faka inguqulo edlule bese uyivula kanye ukuze ithuthe amagama iwayise efonini, bese ufaka le futhi.</string>
+    <string name="store_stop_newer">Inguqulo entsha ye-Foxy yasebenzisa le foni, futhi le nguqulo ayikwazi ukufunda isitoreji sayo sedatha.\n\nAkukho okuthunyelwe noma okushintshiwe. Faka inguqulo entsha kunazo zonke ye-Foxy ukuze uvule lesi sikhwama.</string>
+    <string name="store_stop_damaged">I-Foxy ayikwazanga ukufunda isitoreji sayo sedatha kule foni. Buyisela ngamagama akho.\n\nAkukho okuthunyelwe, futhi isitoreji sedatha esonakele siyagcinwa efonini.</string>
+    <string name="store_stop_check">HLOLA</string>
+    <string name="store_stop_start_empty">QALA KUNGALUTHO</string>
+    <string name="store_stop_check_failed">Amagama awakwazanga ukufundeka, ngakho akukho okuvuliwe. Uma le foni ingenawo ukhiye wesikrini, setha owodwa ezilungiselelweni. Bese uthepha okuthi HLOLA.</string>
+    <string name="store_stop_start_empty_read_failed">Amagama awakwazanga ukufundeka, ngakho akukho okushintshiwe. Thepha okuthi QALA KUNGALUTHO ukuze uzame futhi.</string>
+    <string name="store_stop_start_empty_failed">Ukuthi QALA KUNGALUTHO akukwazanga ukwenziwa manje. Vala i-Foxy bese uyivula futhi: kuzoqedwa lapho.</string>
+    <string name="store_stop_confirm_title">Qala ngesikhwama esingenalutho?</string>
+    <string name="store_stop_confirm_message">Isitoreji sedatha esingakwazanga ukusetshenziswa sihlala kule foni, sibekwe eceleni. I-Foxy ibe isivula njengokungathi ikufoni entsha, bese ubuyisela imali yakho ngamagama akho.</string>
+    <string name="store_stop_confirm_yes">Qala kungalutho</string>
+</resources>

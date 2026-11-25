@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ukrainian (uk) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Скасувати</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Платежі</string>
+    <string name="notify_channel_description">Платіж, надісланий або отриманий, поки Foxy відкритий. Сума ніколи не показується.</string>
+    <string name="notify_sent">Платіж надіслано</string>
+    <string name="notify_received">Платіж отримано</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Наведіть на код</string>
+    <string name="scan_cancel">Скасувати</string>
+    <string name="scan_progress">СКАНУВАННЯ %1$d%%\nТримайте камеру на коді</string>
+    <string name="scan_animated_unread">Не вдалося прочитати анімований код. Тримайте камеру на ньому, щоб спробувати знову.</string>
+    <string name="scan_live_progress">СКАНУВАННЯ\nТримайте камеру на коді</string>
+    <string name="scan_live_unread">Не вдалося прочитати код.\nТримайте камеру на ньому, щоб спробувати знову.</string>
+    <string name="scan_prompt_token">Відскануйте токен ecash</string>
+    <string name="scan_prompt_mint">Відскануйте адресу мінту</string>
+
+    <!-- the paste button -->
+    <string name="paste">Вставити</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">На цьому телефоні · не на вебсторінці</string>
+    <string name="seed_back">Назад</string>
+    <string name="seed_your_phrase">ВАША СІД-ФРАЗА</string>
+    <string name="seed_your_phrase_body">Ці дванадцять слів відновлюють усе в будь-якому гаманці Cashu. Хто їх має — той має ваші гроші. Запишіть їх на папері, ніколи не фотографуйте й не зберігайте на комп’ютері.</string>
+    <string name="seed_words_always_english">12 слів відновлення завжди англійською мовою.</string>
+    <string name="seed_no_screen_lock">На цьому телефоні немає блокування екрана, тому будь-хто, хто візьме його до рук, зможе відкрити цей екран. Якщо налаштувати його в Налаштуваннях, Foxy запитуватиме його спершу.</string>
+    <string name="seed_verify_words">ПЕРЕВІРИТИ СЛОВА</string>
+    <string name="seed_hold_to_delete">УТРИМУЙТЕ, ЩОБ ВИДАЛИТИ</string>
+    <string name="seed_hold_to_delete_hint">Торкніться й утримуйте, щоб стерти цей гаманець із телефона</string>
+    <string name="seed_tap_to_reveal">ТОРКНІТЬСЯ, ЩОБ ПОКАЗАТИ</string>
+    <string name="seed_tap_to_reveal_label">Торкніться, щоб показати</string>
+    <string name="seed_verify">ПЕРЕВІРКА</string>
+    <string name="seed_verify_body">Торкніться дванадцяти слів у правильному порядку.</string>
+    <string name="seed_wrong_word">Це не слово №%1$d. Почніть спочатку.</string>
+    <string name="seed_backed_up">ЗБЕРЕЖЕНО</string>
+    <string name="seed_backed_up_body">Зберігайте ці дванадцять слів у надійному місці. Це єдиний спосіб повернути доступ.</string>
+    <string name="seed_done">ГОТОВО</string>
+    <string name="seed_restore">ВІДНОВИТИ ГАМАНЕЦЬ</string>
+    <string name="seed_look_for_balances">ШУКАТИ БАЛАНСИ</string>
+    <string name="seed_word_label">Слово %1$d</string>
+    <string name="seed_key_delete">Видалити літеру</string>
+    <string name="seed_word_invalid">Слово №%1$d не належить до 2048 слів сід-фрази.</string>
+    <string name="seed_phrase_invalid">Ці дванадцять слів не утворюють дійсну сід-фразу. Перевірте кожне слово.</string>
+    <string name="seed_enter_ready">Дванадцять слів введено. Шукайте баланси, а потім оберіть мінт.</string>
+    <string name="seed_enter_prompt">Введіть дванадцять слів з іншого гаманця.</string>
+    <string name="seed_paste_refusal">Ці слова було скопійовано всередині Foxy. Введіть або вставте слова, які ви записали самі.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Замінити сід-фразу цього гаманця?</string>
+    <string name="seed_replace_message">Замінюйте її лише словами, які ви записали самі. Той, хто дав вам ці слова, зможе забрати все, що надійде на цей гаманець.</string>
+    <string name="seed_replace_confirm">Замінити</string>
+    <string name="seed_replace_reason">Замінити сід-фразу цього гаманця</string>
+    <string name="seed_delete_title">Видалити сід-фразу цього гаманця?</string>
+    <string name="seed_delete_message">Дванадцять слів буде видалено з цього телефона разом з усім іншим, що зберігає Foxy. Повернути кошти зможе лише їхня записана копія.</string>
+    <string name="seed_delete_confirm">Видалити</string>
+    <string name="seed_delete_reason">Видалити сід-фразу цього гаманця</string>
+    <string name="seed_no_lock_replaced">На цьому телефоні немає блокування екрана, тому перед заміною сід-фрази нічого більше не запитають.</string>
+    <string name="seed_no_lock_deleted">На цьому телефоні немає блокування екрана, тому перед видаленням сід-фрази нічого більше не запитають.</string>
+    <string name="seed_no_lock_saved">На цьому телефоні немає блокування екрана, тому перед збереженням сід-фрази нічого більше не запитають.</string>
+    <string name="seed_vault_open_reason">Відкрити гаманець</string>
+    <string name="seed_vault_show_reason">Показати сід-фразу гаманця</string>
+    <string name="seed_vault_save_reason">Зберегти сід-фразу гаманця</string>
+    <string name="seed_vault_guard_on_reason">Увімкнути блокування екрана для гаманця</string>
+    <string name="seed_vault_guard_off_reason">Вимкнути блокування екрана для гаманця</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Розблокувати Foxy</string>
+    <string name="bio_leave_pos">Вийти з режиму POS</string>
+    <string name="bio_open_till">Щоб відкрити касу</string>
+    <string name="bio_close_till">Щоб закрити касу</string>
+    <string name="bio_cashier_codes">Щоб показати коди касира</string>
+    <string name="bio_till_new_mint">Щоб працювати з касою в новому мінті</string>
+    <string name="bio_add_mint">Щоб додати мінт</string>
+    <string name="bio_add_this_mint">Щоб додати цей мінт</string>
+    <string name="bio_use_this_mint">Щоб користуватися цим мінтом</string>
+    <string name="bio_keep_new_mint">Щоб зберігати це в новому мінті</string>
+    <string name="bio_set_pin">Щоб задати PIN</string>
+    <string name="bio_change_pin">Щоб змінити PIN</string>
+    <string name="bio_ecash_ids">Щоб переглянути ваші Ecash ID</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Дозволити Foxy підключитися до %1$s?</string>
+    <string name="host_allow_message">Foxy раніше не звертався до цієї адреси. Це трапляється під час додавання мінту, отримання токена або оплати вебадреси чи запиту. Якщо ви щойно цього не робили, торкніться «Не дозволяти». Дозвіл також відкриє доступ до піддоменів на кшталт pay.%1$s.</string>
+    <string name="host_allow_yes">Дозволити</string>
+    <string name="host_allow_no">Не дозволяти</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Продовжити без Tor?</string>
+    <string name="tor_unprotected_message">Мінт і будь-який отримувач побачать IP-адресу цього телефону. Foxy продовжує підключатися до Tor і перемкнеться на нього одразу після з’єднання.</string>
+    <string name="tor_unprotected_no">Залишитися під захистом</string>
+    <string name="tor_unprotected_yes">Продовжити без Tor</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Картка, ключ якої починається з %1$s.</string>
+    <string name="card_next_held">Наступна картка, прикладена до цього телефону.</string>
+    <string name="card_lift_words">Її ліміт тимчасово знімається для списання коштів, а потім повертається як був.</string>
+    <string name="card_lift_title">Тимчасово зняти ліміт цієї картки?</string>
+    <string name="card_lift_message">Її ліміт тимчасово знімається для цього виведення, щоб підписати всю суму повністю, а потім повертається як був.</string>
+    <string name="card_lift_yes">Зняти ліміт</string>
+    <string name="card_rate_title">Змінити курс Bitcoin на цій картці?</string>
+    <string name="card_rate_no_limit_change">Її ліміти не зміняться.</string>
+    <string name="card_rate_words">Вона рахуватиме один bitcoin як %1$s під час перевірки платежу за лімітами.</string>
+    <string name="card_change_yes">Змінити</string>
+    <string name="card_limits_title">Змінити ліміти цієї картки?</string>
+    <string name="card_limit_day_name">її денний ліміт</string>
+    <string name="card_limit_tap_name">її ліміт на один платіж</string>
+    <string name="card_limit_nopin_name">її ліміт без PIN</string>
+    <string name="card_limits_default_name">її ліміти</string>
+    <string name="card_limit_day_changes">Її денний ліміт зміниться на %1$s.</string>
+    <string name="card_limit_tap_changes">Її ліміт на один платіж зміниться на %1$s.</string>
+    <string name="card_limit_nopin_changes">Її ліміт без PIN зміниться на %1$s.</string>
+    <string name="card_limit_pays_without_phone">Картка може сплачувати таку суму без цього телефону.</string>
+    <string name="card_limit_off_one">%1$s знімається: без обмежень, тому картка зможе оплачувати будь-яку суму без цього телефону.</string>
+    <string name="card_limit_off_many">%1$s знімаються: без обмежень, тому картка зможе оплачувати будь-яку суму без цього телефону.</string>
+    <string name="card_list_two">%1$s та %2$s</string>
+    <string name="card_list_three">%1$s, %2$s та %3$s</string>
+    <string name="card_pin_title">Змінити PIN цієї картки?</string>
+    <string name="card_pin_message">Її новим PIN стане щойно введений на цьому телефоні PIN із %1$d цифр, а попередній PIN перестане працювати.</string>
+    <string name="card_pin_yes">Змінити PIN</string>
+    <string name="card_pin_reason">Змінити PIN картки</string>
+    <string name="card_owner_title">Передати цю картку іншому гаманцю?</string>
+    <string name="card_owner_message">Відтоді вона приймає команди лише від гаманця, ключ якого починається з %1$s, і більше не підпорядковується цьому телефону.</string>
+    <string name="card_owner_yes">Передати</string>
+    <string name="card_owner_reason">Передати картку іншому гаманцю</string>
+    <string name="card_move_title">Перенести цю картку в інший мінт?</string>
+    <string name="card_move_message">Вона зберігатиме %1$s у мінті %2$s, а кошти, які вона не зможе витратити, повернуться на ключ цього телефона.</string>
+    <string name="card_move_yes">Перенести</string>
+    <string name="card_move_reason">Перенести картку в інший мінт</string>
+    <string name="card_mint_unreadable">з адресою, яку цей телефон не може прочитати</string>
+    <string name="card_unit_bitcoin">Bitcoin</string>
+    <string name="card_unit_dollars">долари</string>
+    <string name="card_unit_current">поточну валюту</string>
+    <string name="card_reset_title">Скинути цю картку?</string>
+    <string name="card_reset_message">Картка повернеться до початкового стану з новим ключем, і цей телефон більше нею не володітиме.</string>
+    <string name="card_reset_yes">Скинути</string>
+    <string name="card_reset_reason">Скинути картку</string>
+    <string name="card_give_up_title">Відмовитися від решти з цієї картки?</string>
+    <string name="card_give_up_message">Решту, належну за операцією %1$d, буде безповоротно списано.</string>
+    <string name="card_give_up_yes">Відмовитися</string>
+    <string name="card_give_up_reason">Відмовитися від решти з картки</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Готово до сканування</string>
+    <string name="card_sheet_begin">Прикладіть картку до задньої панелі телефона</string>
+    <string name="card_sheet_tap_behind">Прикладіть до задньої панелі телефона.</string>
+    <string name="card_sheet_again">Прикладіть картку сюди ще раз</string>
+    <string name="card_sheet_one_card">Прикладіть одну картку до задньої панелі телефона</string>
+    <string name="card_sheet_reading">Зчитування картки</string>
+    <string name="card_sheet_put_away">Foxy згорнуто у фоновий режим</string>
+    <string name="card_sheet_see_screen">Подивіться на екран.</string>
+    <string name="card_sheet_done_see_screen">Готово. Подивіться на екран.</string>
+    <string name="card_sheet_done">Готово</string>
+    <string name="card_sheet_pin_needed">Введіть PIN картки на екрані.</string>
+    <string name="card_sheet_limit_reached">Ліміт вичерпано. Введіть PIN на екрані.</string>
+    <string name="card_sheet_wrong_pin">Неправильний PIN. Спробуйте ще раз на екрані.</string>
+    <string name="card_sheet_tap_again">Прикладіть картку ще раз.</string>
+    <string name="card_sheet_payment_failed">Платіж не пройшов.</string>
+    <string name="card_sheet_taken_away">Картку забрали занадто рано.</string>
+    <string name="card_sheet_failed">Не спрацювало</string>
+    <string name="card_sheet_cancelled">Скасовано</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Після цієї версії Foxy на цьому телефоні використовувалася інша версія, і отримані нею кошти зберігаються в окремому сховищі.\n\nОбидва збережено без змін. Нічого не надіслано. Нічого не видаляйте; зверніться по допомогу, перш ніж продовжувати.</string>
+    <string name="store_stop_seed_changed">Слова гаманця на цьому телефоні не збігаються з тими, для яких було створено сховище.\n\nОбидва збережено без змін. Нічого не надіслано. Відновіть гаманець за словами або зверніться по допомогу.</string>
+    <string name="store_stop_seed_unknown">Foxy має переконатися, що слова гаманця на цьому телефоні збігаються з тими, для яких створено сховище.\n\nНічого не надіслано. Торкніться ПЕРЕВІРИТИ та підтвердіть, як під час оплати.</string>
+    <string name="store_stop_cannot_open">Foxy не зміг відкрити збережений гаманець.\n\nНічого не змінено й не видалено. Закрийте Foxy та відкрийте знову.</string>
+    <string name="store_stop_old_words">На цьому телефоні досі зберігаються слова гаманця з ранішої версії Foxy у сховищі, яке використовувала та версія.\n\nНічого не переміщено, не надіслано й не змінено. Встановіть попередню версію й відкрийте її один раз, щоб вона перенесла слова на телефон, а потім знову встановіть цю.</string>
+    <string name="store_stop_newer">На цьому телефоні використовувалася новіша версія Foxy, і ця версія не може прочитати її сховище.\n\nНічого не надіслано й не змінено. Встановіть найновіший Foxy, щоб відкрити цей гаманець.</string>
+    <string name="store_stop_damaged">Foxy не зміг прочитати своє сховище на цьому телефоні. Відновіть гаманець за словами.\n\nНічого не надіслано, а пошкоджене сховище збережено на телефоні.</string>
+    <string name="store_stop_check">ПЕРЕВІРИТИ</string>
+    <string name="store_stop_start_empty">ПОЧАТИ З ПОРОЖНЬОГО</string>
+    <string name="store_stop_check_failed">Не вдалося прочитати слова, тому нічого не відкрилося. Якщо на цьому телефоні немає блокування екрана, налаштуйте його в Налаштуваннях. Потім торкніться ПЕРЕВІРИТИ.</string>
+    <string name="store_stop_start_empty_read_failed">Не вдалося прочитати слова, тому нічого не змінилося. Торкніться ПОЧАТИ З ПОРОЖНЬОГО, щоб спробувати знову.</string>
+    <string name="store_stop_start_empty_failed">Зараз не вдалося виконати «ПОЧАТИ З ПОРОЖНЬОГО». Закрийте Foxy та відкрийте знову — тоді це завершиться.</string>
+    <string name="store_stop_confirm_title">Почати з порожнього гаманця?</string>
+    <string name="store_stop_confirm_message">Сховище, яке не вдалося відкрити, залишиться відкладеним на цьому телефоні. Foxy відкриється як на новому телефоні, і ви відновите кошти за своїми словами.</string>
+    <string name="store_stop_confirm_yes">Почати з порожнього</string>
+</resources>

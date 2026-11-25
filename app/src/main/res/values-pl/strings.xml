@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Polish (pl) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Anuluj</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Płatności</string>
+    <string name="notify_channel_description">Płatność wysłana lub otrzymana, gdy Foxy jest otwarty. Kwota nigdy nie jest wyświetlana.</string>
+    <string name="notify_sent">Wysłano płatność</string>
+    <string name="notify_received">Otrzymano płatność</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Skieruj na kod</string>
+    <string name="scan_cancel">Anuluj</string>
+    <string name="scan_progress">SKANOWANIE %1$d%%\nTrzymaj aparat skierowany na kod</string>
+    <string name="scan_animated_unread">Nie udało się odczytać tego animowanego kodu. Trzymaj na nim aparat, aby spróbować ponownie.</string>
+    <string name="scan_live_progress">SKANOWANIE\nTrzymaj aparat skierowany na kod</string>
+    <string name="scan_live_unread">Nie udało się odczytać tego kodu.\nTrzymaj na nim aparat, aby spróbować ponownie.</string>
+    <string name="scan_prompt_token">Zeskanuj token ecash</string>
+    <string name="scan_prompt_mint">Zeskanuj adres mintu</string>
+
+    <!-- the paste button -->
+    <string name="paste">Wklej</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">Na tym telefonie · poza stroną internetową</string>
+    <string name="seed_back">Wstecz</string>
+    <string name="seed_your_phrase">TWOJA FRAZA ODZYSKIWANIA</string>
+    <string name="seed_your_phrase_body">Te dwanaście słów przywraca wszystko w każdym portfelu Cashu. Kto je ma, ten ma Twoje pieniądze. Zapisz je na papierze — nigdy nie rób im zdjęcia ani nie zapisuj na komputerze.</string>
+    <string name="seed_words_always_english">12 słów odzyskiwania jest zawsze w języku angielskim.</string>
+    <string name="seed_no_screen_lock">Ten telefon nie ma blokady ekranu, więc każdy, kto go weźmie do ręki, może otworzyć ten ekran. Ustawienie blokady w Ustawieniach sprawi, że Foxy najpierw o nią poprosi.</string>
+    <string name="seed_verify_words">ZWERYFIKUJ SŁOWA</string>
+    <string name="seed_hold_to_delete">PRZYTRZYMAJ, ABY USUNĄĆ DANE</string>
+    <string name="seed_hold_to_delete_hint">Dotknij i przytrzymaj, aby usunąć ten portfel z telefonu</string>
+    <string name="seed_tap_to_reveal">STUKNIJ, ABY ODSŁONIĆ</string>
+    <string name="seed_tap_to_reveal_label">Stuknij, aby odsłonić</string>
+    <string name="seed_verify">ZWERYFIKUJ</string>
+    <string name="seed_verify_body">Stuknij dwanaście słów w odpowiedniej kolejności.</string>
+    <string name="seed_wrong_word">To nie jest słowo %1$d. Zacznij od nowa.</string>
+    <string name="seed_backed_up">ZABEZPIECZONO</string>
+    <string name="seed_backed_up_body">Zachowaj te dwanaście słów w bezpiecznym miejscu. To jedyny sposób powrotu.</string>
+    <string name="seed_done">GOTOWE</string>
+    <string name="seed_restore">PRZYWRÓĆ PORTFEL</string>
+    <string name="seed_look_for_balances">SZUKAJ SALD</string>
+    <string name="seed_word_label">Słowo %1$d</string>
+    <string name="seed_key_delete">Usuń literę</string>
+    <string name="seed_word_invalid">Słowo %1$d nie należy do 2048 słów listy seed.</string>
+    <string name="seed_phrase_invalid">Te dwanaście słów nie tworzy prawidłowej frazy odzyskiwania. Sprawdź każde z nich.</string>
+    <string name="seed_enter_ready">Wpisano dwanaście słów. Wyszukaj salda, a potem wybierz mint.</string>
+    <string name="seed_enter_prompt">Wpisz dwanaście słów z drugiego portfela.</string>
+    <string name="seed_paste_refusal">Te słowa zostały skopiowane wewnątrz Foxy. Wpisz lub wklej słowa, które zapisałeś samodzielnie.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Zastąpić frazę seed tego portfela?</string>
+    <string name="seed_replace_message">Zastąp ją tylko słowami zapisanymi samodzielnie. Ktokolwiek podał Ci te słowa, może zabrać wszystko, co wpłynie na ten portfel.</string>
+    <string name="seed_replace_confirm">Zastąp</string>
+    <string name="seed_replace_reason">Zastąp frazę seed tego portfela</string>
+    <string name="seed_delete_title">Usunąć frazę seed tego portfela?</string>
+    <string name="seed_delete_message">Dwanaście słów zostanie usuniętych z tego telefonu wraz ze wszystkim innym, co przechowuje Foxy. Tylko ich zapisana kopia pozwoli odzyskać pieniądze.</string>
+    <string name="seed_delete_confirm">Usuń</string>
+    <string name="seed_delete_reason">Usuń frazę seed tego portfela</string>
+    <string name="seed_no_lock_replaced">Ten telefon nie ma blokady ekranu, więc przed zastąpieniem frazy seed nie pojawi się żadne dodatkowe potwierdzenie.</string>
+    <string name="seed_no_lock_deleted">Ten telefon nie ma blokady ekranu, więc przed usunięciem frazy seed nie pojawi się żadne dodatkowe potwierdzenie.</string>
+    <string name="seed_no_lock_saved">Ten telefon nie ma blokady ekranu, więc przed zapisaniem frazy seed nie pojawi się żadne dodatkowe potwierdzenie.</string>
+    <string name="seed_vault_open_reason">Otwórz portfel</string>
+    <string name="seed_vault_show_reason">Pokaż frazę seed portfela</string>
+    <string name="seed_vault_save_reason">Zapisz frazę seed swojego portfela</string>
+    <string name="seed_vault_guard_on_reason">Włącz blokadę ekranu dla portfela</string>
+    <string name="seed_vault_guard_off_reason">Wyłącz blokadę ekranu dla portfela</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Odblokuj Foxy</string>
+    <string name="bio_leave_pos">Opuść tryb POS</string>
+    <string name="bio_open_till">Aby otworzyć kasę</string>
+    <string name="bio_close_till">Aby zamknąć kasę</string>
+    <string name="bio_cashier_codes">Aby pokazać kody kasjera</string>
+    <string name="bio_till_new_mint">Aby obsługiwać kasę w nowym mincie</string>
+    <string name="bio_add_mint">Aby dodać mint</string>
+    <string name="bio_add_this_mint">Aby dodać ten mint</string>
+    <string name="bio_use_this_mint">Aby użyć tego mintu</string>
+    <string name="bio_keep_new_mint">Aby przechowywać to w nowym mincie</string>
+    <string name="bio_set_pin">Aby ustawić PIN</string>
+    <string name="bio_change_pin">Aby zmienić swój PIN</string>
+    <string name="bio_ecash_ids">Aby zobaczyć swoje Ecash ID</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Zezwolić Foxy na połączenie z %1$s?</string>
+    <string name="host_allow_message">Foxy nie łączył się wcześniej z tym adresem. Zdarza się to przy dodawaniu mintu, odbieraniu tokena lub opłacaniu adresu bądź prośby z sieci. Jeśli przed chwilą nie wykonywałeś żadnej z tych czynności, stuknij Nie zezwalaj. Zezwolenie dopuszcza też subdomeny, takie jak pay.%1$s.</string>
+    <string name="host_allow_yes">Zezwól</string>
+    <string name="host_allow_no">Nie zezwalaj</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Kontynuować bez Tora?</string>
+    <string name="tor_unprotected_message">Mint i każdy, komu zapłacisz, zobaczą adres IP tego telefonu. Foxy nadal próbuje połączyć się z Torem i przełączy się na niego, gdy tylko się uda.</string>
+    <string name="tor_unprotected_no">Zachowaj ochronę</string>
+    <string name="tor_unprotected_yes">Kontynuuj bez Tora</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Karta, której klucz zaczyna się od %1$s.</string>
+    <string name="card_next_held">Następna karta przyłożona do tego telefonu.</string>
+    <string name="card_lift_words">Jej limit zostaje tymczasowo zdjęty na czas wypłaty tych środków, a następnie przywrócony jak dawniej.</string>
+    <string name="card_lift_title">Zdjąć limit tej karty?</string>
+    <string name="card_lift_message">Jej limit zostaje tymczasowo zdjęty dla tej wypłaty, aby podpisała całą kwotę, a następnie przywrócony jak dawniej.</string>
+    <string name="card_lift_yes">Zdejmij limit</string>
+    <string name="card_rate_title">Zmienić cenę Bitcoina tej karty?</string>
+    <string name="card_rate_no_limit_change">Jej limity się nie zmienią.</string>
+    <string name="card_rate_words">Będzie liczyć jednego bitcoina jako %1$s przy sprawdzaniu płatności względem limitów.</string>
+    <string name="card_change_yes">Zmień</string>
+    <string name="card_limits_title">Zmienić limity tej karty?</string>
+    <string name="card_limit_day_name">jej dzienny limit</string>
+    <string name="card_limit_tap_name">jej limit pojedynczej płatności</string>
+    <string name="card_limit_nopin_name">jej limit bez PIN-u</string>
+    <string name="card_limits_default_name">jej limity</string>
+    <string name="card_limit_day_changes">Jej dzienny limit zmienia się na %1$s.</string>
+    <string name="card_limit_tap_changes">Jej limit pojedynczej płatności zmienia się na %1$s.</string>
+    <string name="card_limit_nopin_changes">Jej limit bez PIN-u zmienia się na %1$s.</string>
+    <string name="card_limit_pays_without_phone">Karta może zapłacić tyle bez tego telefonu.</string>
+    <string name="card_limit_off_one">%1$s zostaje zniesiony: brak limitu, więc karta może zapłacić dowolną kwotę bez tego telefonu.</string>
+    <string name="card_limit_off_many">%1$s zostają zniesione: brak limitu, więc karta może zapłacić dowolną kwotę bez tego telefonu.</string>
+    <string name="card_list_two">%1$s i %2$s</string>
+    <string name="card_list_three">%1$s, %2$s i %3$s</string>
+    <string name="card_pin_title">Zmienić PIN tej karty?</string>
+    <string name="card_pin_message">Jej PIN zmieni się na %1$d-cyfrowy PIN wpisany przed chwilą na tym telefonie, a dotychczasowy PIN przestanie działać.</string>
+    <string name="card_pin_yes">Zmień PIN</string>
+    <string name="card_pin_reason">Zmień PIN karty</string>
+    <string name="card_owner_title">Przekazać tę kartę innemu portfelowi?</string>
+    <string name="card_owner_message">Od tej pory będzie przyjmować polecenia wyłącznie od portfela, którego klucz zaczyna się od %1$s, a już nie od tego telefonu.</string>
+    <string name="card_owner_yes">Przekaż kartę</string>
+    <string name="card_owner_reason">Przekaż kartę innemu portfelowi</string>
+    <string name="card_move_title">Przenieść tę kartę do innego mintu?</string>
+    <string name="card_move_message">Będzie przechowywać %1$s w %2$s, a środki, których nie może wydać, wrócą do klucza tego telefonu.</string>
+    <string name="card_move_yes">Przenieś</string>
+    <string name="card_move_reason">Przenieś kartę do innego mintu</string>
+    <string name="card_mint_unreadable">mincie, którego ten telefon nie może odczytać</string>
+    <string name="card_unit_bitcoin">bitcoina</string>
+    <string name="card_unit_dollars">dolary</string>
+    <string name="card_unit_current">swoją walutę</string>
+    <string name="card_reset_title">Zresetować tę kartę?</string>
+    <string name="card_reset_message">Wraca do stanu fabrycznego z nowym kluczem, a ten telefon nie jest już jej właścicielem.</string>
+    <string name="card_reset_yes">Resetuj</string>
+    <string name="card_reset_reason">Zresetuj kartę</string>
+    <string name="card_give_up_title">Zrezygnować z reszty tej karty?</string>
+    <string name="card_give_up_message">Reszta należna w ramach otwarcia %1$d przepada na stałe.</string>
+    <string name="card_give_up_yes">Zrezygnuj</string>
+    <string name="card_give_up_reason">Zrezygnuj z reszty karty</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Gotowe do skanowania</string>
+    <string name="card_sheet_begin">Przyłóż kartę do tylnej części telefonu</string>
+    <string name="card_sheet_tap_behind">Przyłóż z tyłu telefonu.</string>
+    <string name="card_sheet_again">Przyłóż kartę ponownie tutaj</string>
+    <string name="card_sheet_one_card">Przyłóż jedną kartę do tylnej części telefonu</string>
+    <string name="card_sheet_reading">Odczytywanie karty</string>
+    <string name="card_sheet_put_away">Foxy przeszedł w tło</string>
+    <string name="card_sheet_see_screen">Spójrz na ekran.</string>
+    <string name="card_sheet_done_see_screen">Gotowe. Spójrz na ekran.</string>
+    <string name="card_sheet_done">Gotowe</string>
+    <string name="card_sheet_pin_needed">Wpisz PIN karty na ekranie.</string>
+    <string name="card_sheet_limit_reached">Osiągnięto limit. Wpisz PIN na ekranie.</string>
+    <string name="card_sheet_wrong_pin">Błędny PIN. Spróbuj ponownie na ekranie.</string>
+    <string name="card_sheet_tap_again">Przyłóż kartę ponownie.</string>
+    <string name="card_sheet_payment_failed">Płatność nie powiodła się.</string>
+    <string name="card_sheet_taken_away">Karta odsunięta zbyt wcześnie.</string>
+    <string name="card_sheet_failed">To nie zadziałało</string>
+    <string name="card_sheet_cancelled">Anulowano</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Inna wersja Foxy używała tego telefonu po tej wersji, a otrzymane przez nią środki znajdują się w osobnym magazynie danych.\n\nOba pozostają dokładnie takie, jakie są. Nic nie zostało wysłane. Niczego nie usuwaj; poproś o pomoc, zanim przejdziesz dalej.</string>
+    <string name="store_stop_seed_changed">Słowa portfela na tym telefonie nie zgadzają się z tymi, z których utworzono jego dane.\n\nOba pozostają dokładnie takie, jakie są. Nic nie zostało wysłane. Przywróć portfel swoimi słowami lub poproś o pomoc.</string>
+    <string name="store_stop_seed_unknown">Foxy musi sprawdzić, czy słowa portfela na tym telefonie są tymi samymi, z których utworzono jego dane.\n\nNic nie zostało wysłane. Stuknij SPRAWDŹ i zatwierdź tak jak przy płatności.</string>
+    <string name="store_stop_cannot_open">Foxy nie mógł otworzyć zapisanego portfela.\n\nNic nie zostało zmienione ani usunięte. Zamknij Foxy i otwórz go ponownie.</string>
+    <string name="store_stop_old_words">Ten telefon nadal zawiera słowa portfela ze starszej wersji Foxy, w danych używanych przez tamtą wersję.\n\nNic nie zostało przeniesione, wysłane ani zmienione. Zainstaluj poprzednią wersję i otwórz ją raz, aby przeniosła słowa do telefonu, a następnie ponownie zainstaluj tę wersję.</string>
+    <string name="store_stop_newer">Na tym telefonie używano nowszej wersji Foxy, a ta wersja nie potrafi odczytać jej danych.\n\nNic nie zostało wysłane ani zmienione. Zainstaluj najnowszą wersję Foxy, aby otworzyć ten portfel.</string>
+    <string name="store_stop_damaged">Foxy nie mógł odczytać swoich danych na tym telefonie. Przywróć portfel za pomocą swoich słów.\n\nNic nie zostało wysłane, a uszkodzone dane pozostają na telefonie.</string>
+    <string name="store_stop_check">SPRAWDŹ</string>
+    <string name="store_stop_start_empty">ZACZNIJ OD ZERA</string>
+    <string name="store_stop_check_failed">Nie udało się odczytać słów, więc nic nie zostało otwarte. Jeśli ten telefon nie ma blokady ekranu, ustaw ją w Ustawieniach. Potem stuknij SPRAWDŹ.</string>
+    <string name="store_stop_start_empty_read_failed">Nie udało się odczytać słów, więc nic nie zostało zmienione. Stuknij ZACZNIJ OD ZERA, aby spróbować ponownie.</string>
+    <string name="store_stop_start_empty_failed">Nie udało się teraz wykonać ZACZNIJ OD ZERA. Zamknij Foxy i otwórz go ponownie — wtedy operacja się zakończy.</string>
+    <string name="store_stop_confirm_title">Zacząć z pustym portfelem?</string>
+    <string name="store_stop_confirm_message">Dane, których nie udało się użyć, zostaną odłożone na tym telefonie. Foxy otworzy się jak na nowym urządzeniu i przywrócisz swoje środki za pomocą słów.</string>
+    <string name="store_stop_confirm_yes">Zacznij od zera</string>
+</resources>
