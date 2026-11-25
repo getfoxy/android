@@ -65,7 +65,7 @@
     <string name="seed_no_lock_saved">لا يوجد قفل شاشة لهذا الهاتف، لذا لن يُطلب أي شيء آخر قبل حفظ عبارة الاسترداد.</string>
     <string name="seed_vault_open_reason">فتح محفظتك</string>
     <string name="seed_vault_show_reason">إظهار عبارة استرداد محفظتك</string>
-    <string name="seed_vault_save_reason">احفظ عبارة استرداد محفظتك</string>
+    <string name="seed_vault_save_reason">حفظ عبارة استرداد محفظتك</string>
     <string name="seed_vault_guard_on_reason">تفعيل قفل الشاشة لحماية محفظتك</string>
     <string name="seed_vault_guard_off_reason">إزالة قفل الشاشة عن محفظتك</string>
 
@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">هل تسمح لتطبيق Foxy بالاتصال بـ ⁦%1$s⁩؟</string>
-    <string name="host_allow_message">لم يتصل Foxy بهذا العنوان من قبل. يحدث ذلك عند إضافة مينت أو استلام رمز أو دفع عنوان ويب أو طلب. إذا لم تقم للتو بأحد هذه الإجراءات، فاضغط على «عدم السماح». السماح به يسمح أيضاً بالنطاقات الفرعية مثل ⁦pay.%1$s⁩.</string>
+    <string name="host_allow_message">لم يتصل Foxy بهذا العنوان من قبل. يحدث ذلك عند إضافة مينت أو استلام رمز منه أو الدفع إلى عنوان Lightning أو دفع طلب يذكر موقع ويب. إذا لم تقم للتو بأحد هذه الإجراءات، فاضغط على «عدم السماح». السماح به يسمح أيضاً بالنطاقات الفرعية مثل ⁦pay.%1$s⁩.</string>
     <string name="host_allow_yes">سماح</string>
     <string name="host_allow_no">عدم السماح</string>
 
@@ -117,7 +117,7 @@
     <string name="card_limit_nopin_changes">يتغير حدها المسموح دون PIN إلى ⁦%1$s⁩.</string>
     <string name="card_limit_pays_without_phone">تدفع البطاقة هذا المبلغ دون هذا الهاتف.</string>
     <string name="card_limit_off_one">سيُزال %1$s: بلا حد، ما يسمح للبطاقة بدفع أي مبلغ دون هذا الهاتف.</string>
-    <string name="card_limit_off_many">ستُزال %1$s: بلا حد، ما يسمح للبطاقة بدفع أي مبلغ دون هذا الهاتف.</string>
+    <string name="card_limit_off_many">ستتم إزالة %1$s: بلا حد، ما يسمح للبطاقة بدفع أي مبلغ دون هذا الهاتف.</string>
     <string name="card_list_two">%1$s و%2$s</string>
     <string name="card_list_three">%1$s و%2$s و%3$s</string>
     <string name="card_pin_title">هل تريد تغيير رمز PIN لهذه البطاقة؟</string>
@@ -151,7 +151,7 @@
     <string name="card_sheet_tap_behind">قرّب البطاقة خلف الهاتف.</string>
     <string name="card_sheet_again">قرّب البطاقة هنا مجدداً</string>
     <string name="card_sheet_one_card">قرّب بطاقة واحدة من خلف الهاتف</string>
-    <string name="card_sheet_reading">جارٍ قراءة البطاقة</string>
+    <string name="card_sheet_reading">تجري قراءة البطاقة</string>
     <string name="card_sheet_put_away">تم نقل Foxy إلى الخلفية</string>
     <string name="card_sheet_see_screen">انظر إلى الشاشة.</string>
     <string name="card_sheet_done_see_screen">تم. انظر إلى الشاشة.</string>
@@ -167,8 +167,8 @@
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">استخدم إصدار آخر من Foxy هذا الهاتف بعد هذا الإصدار، والأموال التي استلمها موجودة في مخزن منفصل.\n\nتم الاحتفاظ بكليهما كما هما تماماً. لم يُرسل شيء. لا تمسح أي شيء؛ اطلب المساعدة قبل المتابعة.</string>
-    <string name="store_stop_seed_changed">كلمات المحفظة الموجودة على هذا الهاتف لا تطابق الكلمات التي أُنشئ بها مخزنه.\n\nتم الاحتفاظ بكليهما كما هما تماماً. لم يُرسل شيء. استعد المحفظة بكلماتك أو اطلب المساعدة.</string>
-    <string name="store_stop_seed_unknown">يجب على Foxy التحقق من أن كلمات المحفظة على هذا الهاتف هي نفسها التي أُنشئ بها مخزنه.\n\nلم يُرسل شيء. اضغط على «تحقق» ووافق، تماماً كما تفعل عند الدفع.</string>
+    <string name="store_stop_seed_changed">كلمات المحفظة الموجودة على هذا الهاتف لا تطابق الكلمات التي أُنشئ بها مخزنها.\n\nتم الاحتفاظ بكليهما كما هما تماماً. لم يُرسل شيء. استعد المحفظة بكلماتك أو اطلب المساعدة.</string>
+    <string name="store_stop_seed_unknown">يجب على Foxy التحقق من أن كلمات المحفظة على هذا الهاتف هي نفسها التي أُنشئ بها مخزنها.\n\nلم يُرسل شيء. اضغط على «تحقق» ووافق، تماماً كما تفعل عند الدفع.</string>
     <string name="store_stop_cannot_open">تعذر على Foxy فتح محفظته المحفوظة.\n\nلم يتغير أو يُحذف شيء. أغلق Foxy وافتحه مجدداً.</string>
     <string name="store_stop_old_words">لا يزال هذا الهاتف يحتفظ بكلمات محفظة من إصدار أقدم من Foxy في المخزن الذي كان يستخدمه ذلك الإصدار.\n\nلم يُنقل أو يُرسل أو يتغير شيء. ثبّت الإصدار السابق وافتحه مرة واحدة لينقل الكلمات إلى الهاتف، ثم ثبّت هذا الإصدار مجدداً.</string>
     <string name="store_stop_newer">استخدم إصدار أحدث من Foxy هذا الهاتف، ولا يستطيع هذا الإصدار قراءة مخزنه.\n\nلم يُرسل أو يتغير شيء. ثبّت أحدث إصدار من Foxy لفتح هذه المحفظة.</string>

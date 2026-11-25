@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Consentire a Foxy di contattare %1$s?</string>
-    <string name="host_allow_message">Foxy non ha mai contattato questo indirizzo prima. Succede quando aggiungi un mint, ricevi un token o paghi un indirizzo o una richiesta web. Se non hai appena eseguito una di queste azioni, tocca Non consentire. Consentirlo autorizza anche sottodomini come pay.%1$s.</string>
+    <string name="host_allow_message">Foxy non ha mai contattato questo indirizzo prima. Succede quando aggiungi un mint, ricevi un token da uno di essi, paghi un indirizzo Lightning o paghi una richiesta che indica un sito web. Se non hai appena eseguito una di queste azioni, tocca Non consentire. Consentirlo autorizza anche indirizzi collegati, come pay.%1$s.</string>
     <string name="host_allow_yes">Consenti</string>
     <string name="host_allow_no">Non consentire</string>
 

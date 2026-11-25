@@ -31,7 +31,7 @@
     <string name="seed_words_always_english">De 12 herstelwoorden zijn altijd in het Engels.</string>
     <string name="seed_no_screen_lock">Deze telefoon heeft geen schermvergrendeling, dus iedereen die hem oppakt kan dit scherm openen. Als je er een instelt in Instellingen, vraagt Foxy daar eerst om.</string>
     <string name="seed_verify_words">WOORDEN CONTROLEREN</string>
-    <string name="seed_hold_to_delete">INGEDRUKT HOUDEN OM TE WISSEN</string>
+    <string name="seed_hold_to_delete">INGEDRUKT HOUDEN OM ALLE GEGEVENS TE WISSEN</string>
     <string name="seed_hold_to_delete_hint">Houd ingedrukt om deze wallet van de telefoon te wissen</string>
     <string name="seed_tap_to_reveal">TIK OM TE TONEN</string>
     <string name="seed_tap_to_reveal_label">Tik om te tonen</string>
@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Foxy toestaan contact op te nemen met %1$s?</string>
-    <string name="host_allow_message">Foxy heeft dit adres nog niet eerder benaderd. Dit gebeurt bij het toevoegen van een mint, ontvangen van een token of betalen van een webadres of verzoek. Als je niet net een van deze acties deed, tik op Sta niet toe. Toestaan keurt ook subdomeinen zoals pay.%1$s goed.</string>
+    <string name="host_allow_message">Foxy heeft dit adres nog niet eerder benaderd. Dit gebeurt wanneer je een mint toevoegt, een token van een mint ontvangt, een Lightning-adres betaalt of een verzoek betaalt dat een website vermeldt. Als je niet net een van deze acties deed, tik op Sta niet toe. Toestaan keurt ook onderliggende adressen zoals pay.%1$s goed.</string>
     <string name="host_allow_yes">Sta toe</string>
     <string name="host_allow_no">Sta niet toe</string>
 

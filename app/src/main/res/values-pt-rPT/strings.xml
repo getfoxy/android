@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Permitir que o Foxy contacte %1$s?</string>
-    <string name="host_allow_message">O Foxy não contactou este endereço antes. Isto acontece ao adicionar um mint, receber um token ou pagar um endereço ou pedido web. Se não acabou de fazer uma dessas ações, toque em Não Permitir. Permitir autoriza também subdomínios como pay.%1$s.</string>
+    <string name="host_allow_message">O Foxy não contactou este endereço antes. Isto acontece ao adicionar um mint, receber um token de um mint, pagar um endereço Lightning ou pagar um pedido que indique um site. Se não acabou de fazer uma dessas ações, toque em Não Permitir. Permitir autoriza também endereços sob este, como pay.%1$s.</string>
     <string name="host_allow_yes">Permitir</string>
     <string name="host_allow_no">Não Permitir</string>
 

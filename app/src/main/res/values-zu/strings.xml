@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Vumela i-Foxy ixhume ku-%1$s?</string>
-    <string name="host_allow_message">I-Foxy ayikaze ixhume kuleli kheli ngaphambilini. Lokhu kwenzeka uma wengeza i-mint, wamukela ithokheni, noma ukhokhela ikheli lewebhu noma isicelo. Uma ungakwenzanga lokho manje, thepha okuthi Ungavumeli. Ukukuvumela kuphinde kuvumele ama-subdomain afana no-pay.%1$s.</string>
+    <string name="host_allow_message">I-Foxy ayikaze ixhume kuleli kheli ngaphambilini. Lokhu kwenzeka uma wengeza i-mint, wamukela ithokheni kuyo, ukhokhela ikheli le-Lightning, noma ukhokhela isicelo esiqamba iwebhusayithi. Uma ungakwenzanga okunye kwalokho manje, thepha okuthi Ungavumeli. Ukukuvumela kuphinde kuvumele amakheli angaphansi kwalo afana no-pay.%1$s.</string>
     <string name="host_allow_yes">Vumela</string>
     <string name="host_allow_no">Ungavumeli</string>
 

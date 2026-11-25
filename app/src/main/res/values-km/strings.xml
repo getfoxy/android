@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">អនុញ្ញាតឱ្យ Foxy តភ្ជាប់ទៅ %1$s ទេ?</string>
-    <string name="host_allow_message">Foxy មិនធ្លាប់តភ្ជាប់ទៅអាសយដ្ឋាននេះពីមុនទេ។ វាកើតឡើងនៅពេលបន្ថែម Mint ទទួលថូខឹន ឬទូទាត់អាសយដ្ឋាន ឬសំណើគេហទំព័រ។ ប្រសិនបើអ្នកទើបតែមិនបានធ្វើសកម្មភាពទាំងនោះ សូមប៉ះ មិនអនុញ្ញាត។ ការអនុញ្ញាតក៏នឹងអនុញ្ញាតដែនរងដូចជា pay.%1$s ផងដែរ។</string>
+    <string name="host_allow_message">Foxy មិនធ្លាប់តភ្ជាប់ទៅអាសយដ្ឋាននេះពីមុនទេ។ វាកើតឡើងនៅពេលអ្នកបន្ថែម Mint ទទួលថូខឹនពី Mint ទូទាត់ទៅអាសយដ្ឋាន Lightning ឬទូទាត់សំណើដែលបញ្ជាក់គេហទំព័រ។ ប្រសិនបើអ្នកទើបតែមិនបានធ្វើសកម្មភាពទាំងនោះ សូមប៉ះ មិនអនុញ្ញាត។ ការអនុញ្ញាតក៏នឹងអនុញ្ញាតដែនរងដូចជា pay.%1$s ផងដែរ។</string>
     <string name="host_allow_yes">អនុញ្ញាត</string>
     <string name="host_allow_no">មិនអនុញ្ញាត</string>
 
@@ -116,8 +116,8 @@
     <string name="card_limit_tap_changes">កម្រិតក្នុងមួយប្រតិបត្តិការនឹងប្ដូរទៅជា %1$s។</string>
     <string name="card_limit_nopin_changes">កម្រិតមិនបាច់ប្រើ PIN នឹងប្ដូរទៅជា %1$s។</string>
     <string name="card_limit_pays_without_phone">កាតអាចទូទាត់ដល់ចំនួននោះដោយមិនបាច់ប្រើទូរស័ព្ទនេះ។</string>
-    <string name="card_limit_off_one">%1$sត្រូវបានដកចេញ៖ គ្មានកម្រិតកំណត់ទេ ដូច្នេះកាតអាចទូទាត់ចំនួនណាក៏បានដោយមិនបាច់ប្រើទូរស័ព្ទនេះ។</string>
-    <string name="card_limit_off_many">%1$sត្រូវបានដកចេញ៖ គ្មានកម្រិតកំណត់ទេ ដូច្នេះកាតអាចទូទាត់ចំនួនណាក៏បានដោយមិនបាច់ប្រើទូរស័ព្ទនេះ។</string>
+    <string name="card_limit_off_one">%1$s ត្រូវបានដកចេញ៖ គ្មានកម្រិតកំណត់ទេ ដូច្នេះកាតអាចទូទាត់ចំនួនណាក៏បានដោយមិនបាច់ប្រើទូរស័ព្ទនេះ។</string>
+    <string name="card_limit_off_many">%1$s ត្រូវបានដកចេញ៖ គ្មានកម្រិតកំណត់ទេ ដូច្នេះកាតអាចទូទាត់ចំនួនណាក៏បានដោយមិនបាច់ប្រើទូរស័ព្ទនេះ។</string>
     <string name="card_list_two">%1$s និង %2$s</string>
     <string name="card_list_three">%1$s, %2$s និង %3$s</string>
     <string name="card_pin_title">ប្ដូរលេខ PIN នៃកាតនេះទេ?</string>
@@ -129,7 +129,7 @@
     <string name="card_owner_yes">ផ្ទេរសិទ្ធិ</string>
     <string name="card_owner_reason">ផ្ទេរកាតទៅកាបូបផ្សេង</string>
     <string name="card_move_title">ផ្លាស់កាតនេះទៅ Mint ផ្សេងទេ?</string>
-    <string name="card_move_message">កាតនឹងរក្សាទុក%1$sនៅ %2$s ហើយប្រាក់ដែលមិនអាចចំណាយបាននឹងត្រឡប់ទៅសោផ្ទាល់នៃទូរស័ព្ទនេះ។</string>
+    <string name="card_move_message">កាតនឹងរក្សាទុក %1$s នៅ %2$s ហើយប្រាក់ដែលមិនអាចចំណាយបាននឹងត្រឡប់ទៅសោផ្ទាល់នៃទូរស័ព្ទនេះ។</string>
     <string name="card_move_yes">ផ្លាស់ទី</string>
     <string name="card_move_reason">ផ្លាស់កាតទៅ Mint ផ្សេង</string>
     <string name="card_mint_unreadable">Mint ដែលទូរស័ព្ទនេះមិនអាចអានបាន</string>

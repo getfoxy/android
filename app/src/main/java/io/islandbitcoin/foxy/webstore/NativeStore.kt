@@ -99,7 +99,10 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
          * every row. `unlocked` is asked again when the read is over: a read that
          * ended with the phone locked decides nothing.
          */
-        fun open(folder: File, opener: StoreDisk.Opener, unlocked: () -> Boolean = { true }): Opened {
+        fun open(folder: File, opener: StoreDisk.Opener, unlocked: () -> Boolean = { true }): Opened =
+            open(folder, opener, notifyLang = true, unlocked = unlocked)
+
+        fun open(folder: File, opener: StoreDisk.Opener, notifyLang: Boolean, unlocked: () -> Boolean = { true }): Opened {
             try {
                 prepare(folder)
             } catch (e: Exception) {
@@ -134,7 +137,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
                 (result as? Opened.Good)?.store?.close()
                 return Opened.Unreadable("the phone was locked during the read")
             }
-            (result as? Opened.Good)?.store?.let { StoreLangLink.notify(it.lang) }
+            if (notifyLang) (result as? Opened.Good)?.store?.let { StoreLangLink.notify(it.lang) }
             return result
         }
 
@@ -493,7 +496,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
      * disk (`synchronous=FULL` under WAL). Anything thrown leaves the file and
      * this object as they were.
      */
-    fun put(changes: List<Change>, extra: Map<String, String> = emptyMap()) {
+    fun put(changes: List<Change>, extra: Map<String, String> = emptyMap(), notifyLang: Boolean = true) {
         val disk = disk ?: throw PutError.Sqlite(StoreFailure.MISUSE, "the store is closed")
         class Plan(val key: ByteArray, val value: StoreText.Stored?, val sum: ByteArray?)
         // everything worked out before the transaction, so a refusal changes nothing
@@ -550,7 +553,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         }
         if (langChanged) {
             lang = nextLang
-            StoreLangLink.notify(nextLang)
+            if (notifyLang) StoreLangLink.notify(nextLang)
         }
         noteHint(extra["reached"])
     }

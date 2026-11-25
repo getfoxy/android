@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Foxyから%1$sへの接続を許可しますか？</string>
-    <string name="host_allow_message">Foxyがこのアドレスに接続するのは初めてです。Mintの追加、トークンの受け取り、Webアドレスやリクエストへの支払い時に発生します。心当たりがない場合は「許可しない」をタップしてください。許可すると pay.%1$s などのサブドメインも許可されます。</string>
+    <string name="host_allow_message">Foxyがこのアドレスに接続するのは初めてです。Mintの追加、Mintからのトークン受け取り、Lightningアドレスへの支払い、またはWebサイトを指定するリクエストへの支払い時に発生します。心当たりがない場合は「許可しない」をタップしてください。許可すると pay.%1$s などのサブドメインも許可されます。</string>
     <string name="host_allow_yes">許可</string>
     <string name="host_allow_no">許可しない</string>
 

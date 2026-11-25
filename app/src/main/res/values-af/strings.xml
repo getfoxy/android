@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Laat Foxy toe om %1$s te kontak?</string>
-    <string name="host_allow_message">Foxy het nog nie voorheen hierdie adres gekontak nie. Dit gebeur wanneer jy \'n mint byvoeg, \'n token ontvang, of \'n webadres of versoek betaal. As jy nie pas een daarvan gedoen het nie, tik Moenie toelaat nie. Deur dit toe te laat, word subdomeine soos pay.%1$s ook toegelaat.</string>
+    <string name="host_allow_message">Foxy het nog nie voorheen hierdie adres gekontak nie. Dit gebeur wanneer jy \'n mint byvoeg, \'n token van een ontvang, \'n Lightning-adres betaal, of \'n versoek betaal wat \'n webwerf noem. As jy nie pas een daarvan gedoen het nie, tik Moenie toelaat nie. Deur dit toe te laat, word adresse daaronder soos pay.%1$s ook toegelaat.</string>
     <string name="host_allow_yes">Laat toe</string>
     <string name="host_allow_no">Moenie toelaat nie</string>
 

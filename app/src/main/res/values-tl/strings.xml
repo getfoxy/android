@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Payagan ang Foxy na kumonekta sa %1$s?</string>
-    <string name="host_allow_message">Hindi pa nakakonekta ang Foxy sa address na ito dati. Nangyayari ito kapag nagdadagdag ng mint, tumatanggap ng token, o nagbabayad sa isang web address o request. Kung hindi mo iyon ginawa ngayon lang, i-tap ang Huwag Payagan. Ang pagpayag dito ay nagpapahintulot din sa mga subdomain gaya ng pay.%1$s.</string>
+    <string name="host_allow_message">Hindi pa nakakonekta ang Foxy sa address na ito dati. Nangyayari ito kapag nagdadagdag ka ng mint, tumatanggap ng token mula sa isa, nagbabayad sa isang Lightning address, o nagbabayad ng request na may pangalan ng website. Kung hindi mo iyon ginawa ngayon lang, i-tap ang Huwag Payagan. Ang pagpayag dito ay nagpapahintulot din sa mga subdomain gaya ng pay.%1$s.</string>
     <string name="host_allow_yes">Payagan</string>
     <string name="host_allow_no">Huwag Payagan</string>
 
@@ -135,7 +135,7 @@
     <string name="card_mint_unreadable">isang mint na hindi mabasa ng teleponong ito</string>
     <string name="card_unit_bitcoin">bitcoin</string>
     <string name="card_unit_dollars">dolyar</string>
-    <string name="card_unit_current">ang perang hawak nito</string>
+    <string name="card_unit_current">perang hawak nito</string>
     <string name="card_reset_title">I-reset ang card na ito?</string>
     <string name="card_reset_message">Babalik ito sa dati na may bagong susi, at hindi na pagmamay-ari ng teleponong ito.</string>
     <string name="card_reset_yes">I-reset</string>

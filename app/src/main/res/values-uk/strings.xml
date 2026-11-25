@@ -31,8 +31,8 @@
     <string name="seed_words_always_english">12 слів відновлення завжди англійською мовою.</string>
     <string name="seed_no_screen_lock">На цьому телефоні немає блокування екрана, тому будь-хто, хто візьме його до рук, зможе відкрити цей екран. Якщо налаштувати його в Налаштуваннях, Foxy запитуватиме його спершу.</string>
     <string name="seed_verify_words">ПЕРЕВІРИТИ СЛОВА</string>
-    <string name="seed_hold_to_delete">УТРИМУЙТЕ, ЩОБ ВИДАЛИТИ</string>
-    <string name="seed_hold_to_delete_hint">Торкніться й утримуйте, щоб стерти цей гаманець із телефона</string>
+    <string name="seed_hold_to_delete">УТРИМУЙТЕ, ЩОБ ВИДАЛИТИ ВСІ ДАНІ</string>
+    <string name="seed_hold_to_delete_hint">Торкніться й утримуйте, щоб стерти цей гаманець із телефону</string>
     <string name="seed_tap_to_reveal">ТОРКНІТЬСЯ, ЩОБ ПОКАЗАТИ</string>
     <string name="seed_tap_to_reveal_label">Торкніться, щоб показати</string>
     <string name="seed_verify">ПЕРЕВІРКА</string>
@@ -57,7 +57,7 @@
     <string name="seed_replace_confirm">Замінити</string>
     <string name="seed_replace_reason">Замінити сід-фразу цього гаманця</string>
     <string name="seed_delete_title">Видалити сід-фразу цього гаманця?</string>
-    <string name="seed_delete_message">Дванадцять слів буде видалено з цього телефона разом з усім іншим, що зберігає Foxy. Повернути кошти зможе лише їхня записана копія.</string>
+    <string name="seed_delete_message">Дванадцять слів буде видалено з цього телефону разом з усім іншим, що зберігає Foxy. Повернути кошти зможе лише їхня записана копія.</string>
     <string name="seed_delete_confirm">Видалити</string>
     <string name="seed_delete_reason">Видалити сід-фразу цього гаманця</string>
     <string name="seed_no_lock_replaced">На цьому телефоні немає блокування екрана, тому перед заміною сід-фрази нічого більше не запитають.</string>
@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Дозволити Foxy підключитися до %1$s?</string>
-    <string name="host_allow_message">Foxy раніше не звертався до цієї адреси. Це трапляється під час додавання мінту, отримання токена або оплати вебадреси чи запиту. Якщо ви щойно цього не робили, торкніться «Не дозволяти». Дозвіл також відкриє доступ до піддоменів на кшталт pay.%1$s.</string>
+    <string name="host_allow_message">Foxy раніше не звертався до цієї адреси. Це трапляється під час додавання мінту, отримання токена від нього, оплати адреси Lightning або оплати запиту, де вказано сайт. Якщо ви щойно цього не робили, торкніться «Не дозволяти». Дозвіл також відкриє доступ до піддоменів на кшталт pay.%1$s.</string>
     <string name="host_allow_yes">Дозволити</string>
     <string name="host_allow_no">Не дозволяти</string>
 
@@ -129,7 +129,7 @@
     <string name="card_owner_yes">Передати</string>
     <string name="card_owner_reason">Передати картку іншому гаманцю</string>
     <string name="card_move_title">Перенести цю картку в інший мінт?</string>
-    <string name="card_move_message">Вона зберігатиме %1$s у мінті %2$s, а кошти, які вона не зможе витратити, повернуться на ключ цього телефона.</string>
+    <string name="card_move_message">Вона зберігатиме %1$s у мінті %2$s, а кошти, які вона не зможе витратити, повернуться на ключ цього телефону.</string>
     <string name="card_move_yes">Перенести</string>
     <string name="card_move_reason">Перенести картку в інший мінт</string>
     <string name="card_mint_unreadable">з адресою, яку цей телефон не може прочитати</string>
@@ -147,10 +147,10 @@
 
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Готово до сканування</string>
-    <string name="card_sheet_begin">Прикладіть картку до задньої панелі телефона</string>
-    <string name="card_sheet_tap_behind">Прикладіть до задньої панелі телефона.</string>
+    <string name="card_sheet_begin">Прикладіть картку до задньої панелі телефону</string>
+    <string name="card_sheet_tap_behind">Прикладіть до задньої панелі телефону.</string>
     <string name="card_sheet_again">Прикладіть картку сюди ще раз</string>
-    <string name="card_sheet_one_card">Прикладіть одну картку до задньої панелі телефона</string>
+    <string name="card_sheet_one_card">Прикладіть одну картку до задньої панелі телефону</string>
     <string name="card_sheet_reading">Зчитування картки</string>
     <string name="card_sheet_put_away">Foxy згорнуто у фоновий режим</string>
     <string name="card_sheet_see_screen">Подивіться на екран.</string>

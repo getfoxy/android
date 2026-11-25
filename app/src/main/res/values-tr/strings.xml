@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Foxy\'nin %1$s adresine bağlanmasına izin verilsin mi?</string>
-    <string name="host_allow_message">Foxy daha önce bu adrese bağlanmadı. Bu durum bir mint eklerken, token alırken veya bir web adresine ya da isteğe ödeme yaparken gerçekleşir. Az önce bunlardan birini yapmadıysanız İzin Verme\'ye dokunun. İzin vermeniz pay.%1$s gibi alt alan adlarına da izin verir.</string>
+    <string name="host_allow_message">Foxy daha önce bu adrese bağlanmadı. Bu durum bir mint eklerken, bir mint\'ten token alırken, bir Lightning adresine ödeme yaparken veya bir web sitesi belirten bir isteği öderken gerçekleşir. Az önce bunlardan birini yapmadıysanız İzin Verme\'ye dokunun. İzin vermeniz pay.%1$s gibi alt alan adlarına da izin verir.</string>
     <string name="host_allow_yes">İzin Ver</string>
     <string name="host_allow_no">İzin Verme</string>
 
@@ -129,13 +129,13 @@
     <string name="card_owner_yes">Devret</string>
     <string name="card_owner_reason">Kartı başka bir cüzdana devret</string>
     <string name="card_move_title">Bu kart başka bir mint\'e taşınsın mı?</string>
-    <string name="card_move_message">%2$s üzerinde %1$s tutacak ve harcayamadığı para bu telefonun kendi anahtarına geri dönecektir.</string>
+    <string name="card_move_message">Kart, %2$s üzerinde %1$s tutacak ve harcayamadığı para bu telefonun kendi anahtarına geri dönecektir.</string>
     <string name="card_move_yes">Taşı</string>
     <string name="card_move_reason">Kartı başka bir mint\'e taşı</string>
     <string name="card_mint_unreadable">bu telefonun okuyamadığı bir mint</string>
     <string name="card_unit_bitcoin">bitcoin</string>
     <string name="card_unit_dollars">dolar</string>
-    <string name="card_unit_current">tuttuğu para birimi</string>
+    <string name="card_unit_current">mevcut para birimini</string>
     <string name="card_reset_title">Bu kart sıfırlansın mı?</string>
     <string name="card_reset_message">Yeni bir anahtarla ilk haline döner ve artık bu telefona ait olmaz.</string>
     <string name="card_reset_yes">Sıfırla</string>

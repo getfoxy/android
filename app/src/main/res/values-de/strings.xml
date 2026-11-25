@@ -31,7 +31,7 @@
     <string name="seed_words_always_english">Die 12 Wiederherstellungswörter sind immer auf Englisch.</string>
     <string name="seed_no_screen_lock">Dieses Telefon hat keine Bildschirmsperre, sodass jeder, der es in die Hand nimmt, diesen Bildschirm öffnen kann. Wenn du in den Einstellungen eine festlegst, fragt Foxy zuerst danach.</string>
     <string name="seed_verify_words">WÖRTER PRÜFEN</string>
-    <string name="seed_hold_to_delete">HALTEN ZUM LÖSCHEN</string>
+    <string name="seed_hold_to_delete">HALTEN, UM ALLE DATEN ZU LÖSCHEN</string>
     <string name="seed_hold_to_delete_hint">Gedrückt halten, um diese Wallet vom Telefon zu löschen</string>
     <string name="seed_tap_to_reveal">ZUM ANZEIGEN TIPPEN</string>
     <string name="seed_tap_to_reveal_label">Zum Anzeigen tippen</string>
@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Foxy erlauben, %1$s zu kontaktieren?</string>
-    <string name="host_allow_message">Foxy hat diese Adresse zuvor noch nicht kontaktiert. Das passiert beim Hinzufügen eines Mints, beim Empfangen eines Tokens oder beim Bezahlen einer Webadresse oder Anfrage. Wenn du das gerade nicht selbst ausgelöst hast, tippe auf Nicht erlauben. Durch das Erlauben werden auch Subdomains wie pay.%1$s erlaubt.</string>
+    <string name="host_allow_message">Foxy hat diese Adresse zuvor noch nicht kontaktiert. Das passiert, wenn du einen Mint hinzufügst, einen Token von einem empfängst, eine Lightning-Adresse bezahlst oder eine Anfrage bezahlst, die eine Website nennt. Wenn du das gerade nicht selbst ausgelöst hast, tippe auf Nicht erlauben. Durch das Erlauben werden auch untergeordnete Adressen wie pay.%1$s erlaubt.</string>
     <string name="host_allow_yes">Erlauben</string>
     <string name="host_allow_no">Nicht erlauben</string>
 
@@ -129,13 +129,13 @@
     <string name="card_owner_yes">Abgeben</string>
     <string name="card_owner_reason">Eine Karte an eine andere Wallet übergeben</string>
     <string name="card_move_title">Diese Karte auf einen anderen Mint verschieben?</string>
-    <string name="card_move_message">Sie hält %1$s bei %2$s, und Geld, das sie nicht ausgeben kann, geht zurück an den Schlüssel dieses Telefons.</string>
+    <string name="card_move_message">Sie verwahrt %1$s bei %2$s, und Geld, das sie nicht ausgeben kann, geht zurück an den Schlüssel dieses Telefons.</string>
     <string name="card_move_yes">Verschieben</string>
     <string name="card_move_reason">Eine Karte auf einen anderen Mint verschieben</string>
     <string name="card_mint_unreadable">einem Mint, den dieses Telefon nicht lesen kann</string>
     <string name="card_unit_bitcoin">Bitcoin</string>
     <string name="card_unit_dollars">Dollar</string>
-    <string name="card_unit_current">die Währung, die sie hält</string>
+    <string name="card_unit_current">ihre aktuelle Währung</string>
     <string name="card_reset_title">Diese Karte zurücksetzen?</string>
     <string name="card_reset_message">Sie wird mit einem neuen Schlüssel in den Auslieferungszustand zurückgesetzt und gehört nicht mehr diesem Telefon.</string>
     <string name="card_reset_yes">Zurücksetzen</string>

@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Zezwolić Foxy na połączenie z %1$s?</string>
-    <string name="host_allow_message">Foxy nie łączył się wcześniej z tym adresem. Zdarza się to przy dodawaniu mintu, odbieraniu tokena lub opłacaniu adresu bądź prośby z sieci. Jeśli przed chwilą nie wykonywałeś żadnej z tych czynności, stuknij Nie zezwalaj. Zezwolenie dopuszcza też subdomeny, takie jak pay.%1$s.</string>
+    <string name="host_allow_message">Foxy nie łączył się wcześniej z tym adresem. Zdarza się to przy dodawaniu mintu, odbieraniu z niego tokena, opłacaniu adresu Lightning lub opłacaniu prośby wskazującej stronę internetową. Jeśli przed chwilą nie wykonywałeś żadnej z tych czynności, stuknij Nie zezwalaj. Zezwolenie dopuszcza też podrzędne adresy, takie jak pay.%1$s.</string>
     <string name="host_allow_yes">Zezwól</string>
     <string name="host_allow_no">Nie zezwalaj</string>
 

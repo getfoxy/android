@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Ka amince Foxy ya tuntuɓi %1$s?</string>
-    <string name="host_allow_message">Foxy bai taɓa tuntuɓar wannan adireshin a baya ba. Wannan yana faruwa ne lokacin ƙara mint, karɓar token, ko biyan adireshin yanar gizo ko buƙata. Idan ba ka yi ɗaya daga cikin waɗannan ba yanzu, danna Kar a Amince. Amincewa da shi yana kuma amincewa da ƙananan yankuna kamar pay.%1$s.</string>
+    <string name="host_allow_message">Foxy bai taɓa tuntuɓar wannan adireshin a baya ba. Wannan yana faruwa ne lokacin ƙara mint, karɓar token daga cikinsa, biyan adireshin Lightning, ko biyan buƙata da ke nuna shafin yanar gizo. Idan ba ka yi ɗaya daga cikin waɗannan ba yanzu, danna Kar a Amince. Amincewa da shi yana kuma amincewa da adiresoshin ƙarƙashinsa kamar pay.%1$s.</string>
     <string name="host_allow_yes">Amince</string>
     <string name="host_allow_no">Kar a Amince</string>
 
@@ -124,10 +124,10 @@
     <string name="card_pin_message">PIN ɗinsa zai zama PIN mai lambobi %1$d da aka rubuta a wannan wayar, kuma tsohon PIN ɗin zai daina aiki.</string>
     <string name="card_pin_yes">Canja PIN</string>
     <string name="card_pin_reason">Canja PIN ɗin kati</string>
-    <string name="card_owner_title">Mika wannan kati zuwa wani walat?</string>
+    <string name="card_owner_title">Miƙa wannan kati zuwa wani walat?</string>
     <string name="card_owner_message">Daga lokacin zai karɓi umarni ne kawai daga walat ɗin da mabuɗinsa ke farawa da %1$s, ba daga wannan wayar ba kuma.</string>
     <string name="card_owner_yes">Bayar da Shi</string>
-    <string name="card_owner_reason">Mika kati zuwa wani walat</string>
+    <string name="card_owner_reason">Miƙa kati zuwa wani walat</string>
     <string name="card_move_title">Matsar da wannan kati zuwa wani mint?</string>
     <string name="card_move_message">Zai ajiye %1$s a %2$s, kuma kuɗin da ba zai iya kashewa ba zai dawo ga mabuɗin wannan wayar.</string>
     <string name="card_move_yes">Matsar</string>

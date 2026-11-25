@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Autoriser Foxy à contacter %1$s ?</string>
-    <string name="host_allow_message">Foxy n\'a jamais contacté cette adresse auparavant. Cela se produit lors de l\'ajout d\'un mint, de la réception d\'un jeton ou du paiement d\'une adresse ou demande web. Si vous ne venez pas d\'effectuer l\'une de ces actions, touchez Ne pas autoriser. L\'autoriser autorise aussi les sous-domaines tels que pay.%1$s.</string>
+    <string name="host_allow_message">Foxy n\'a jamais contacté cette adresse auparavant. Cela se produit lorsque vous ajoutez un mint, recevez un jeton d\'un mint, payez une adresse Lightning ou payez une demande mentionnant un site web. Si vous ne venez pas d\'effectuer l\'une de ces actions, touchez Ne pas autoriser. L\'autoriser autorise aussi les adresses qui en dépendent, telles que pay.%1$s.</string>
     <string name="host_allow_yes">Autoriser</string>
     <string name="host_allow_no">Ne pas autoriser</string>
 
@@ -133,8 +133,8 @@
     <string name="card_move_yes">Déplacer</string>
     <string name="card_move_reason">Déplacer une carte vers un autre mint</string>
     <string name="card_mint_unreadable">un mint que ce téléphone ne peut pas lire</string>
-    <string name="card_unit_bitcoin">bitcoin</string>
-    <string name="card_unit_dollars">dollars</string>
+    <string name="card_unit_bitcoin">du bitcoin</string>
+    <string name="card_unit_dollars">des dollars</string>
     <string name="card_unit_current">la devise qu\'elle contient</string>
     <string name="card_reset_title">Réinitialiser cette carte ?</string>
     <string name="card_reset_message">Elle revient à son état d\'origine avec une nouvelle clé, et ce téléphone n\'en est plus propriétaire.</string>

@@ -31,6 +31,7 @@ import java.util.Locale
  */
 object FoxyLang {
     const val AUTO = "auto"
+    const val MAX_TAG_LENGTH = 64
     const val SEED_WORDS_ALWAYS_ENGLISH_FALLBACK = "The 12 recovery words are always in English."
 
     /** All 35 Foxy language codes, matching `core/web/foxy-i18n.js` and `Foxy/FoxyLang.swift`. */
@@ -46,6 +47,7 @@ object FoxyLang {
     val RTL_CODES: Set<String> = setOf("ar", "fa", "ur")
 
     private val BY_LOWER: Map<String, String> = SUPPORTED_CODES.associateBy { it.lowercase(Locale.ROOT) }
+    private val PT_PT_TAGS: List<String> = listOf("pt-pt", "pt-ao", "pt-mz", "pt-cv", "pt-gw", "pt-st", "pt-tl")
 
     private val lock = Any()
     private var appContext: Context? = null
@@ -65,26 +67,8 @@ object FoxyLang {
 
     /** Resolves any BCP-47 / Android locale tag to a supported Foxy language code (or `"en"`). */
     fun resolveCode(raw: String?): String {
-        if (raw == null) return "en"
-        val tag = raw.trim().replace('_', '-').lowercase(Locale.ROOT)
-        if (tag.isEmpty()) return "en"
-        BY_LOWER[tag]?.let { return it }
-        if (tag == "pt-pt" || tag.startsWith("pt-pt-") ||
-            tag == "pt-ao" || tag == "pt-mz" || tag == "pt-cv" ||
-            tag == "pt-gw" || tag == "pt-st" || tag == "pt-tl"
-        ) return "pt-PT"
-        if (tag == "pt" || tag.startsWith("pt-")) return "pt-BR"
-        if (tag == "zh-hans" || tag.startsWith("zh-hans-") ||
-            tag == "zh-cn" || tag.startsWith("zh-cn-") ||
-            tag == "zh-sg" || tag.startsWith("zh-sg-") ||
-            tag == "zh"
-        ) return "zh-Hans"
-        if (tag == "fil" || tag.startsWith("fil-")) return "tl"
-        if (tag == "in" || tag.startsWith("in-")) return "id"
-        if (tag == "per" || tag.startsWith("per-")) return "fa"
-        val primary = tag.substringBefore('-')
-        BY_LOWER[primary]?.let { return it }
-        return "en"
+        if (raw == null || raw.length > MAX_TAG_LENGTH) return "en"
+        return resolveNormalized(normalizeTag(raw))
     }
 
     /**
@@ -138,9 +122,10 @@ object FoxyLang {
         if (ov != null) return ov
         val prefs = testList ?: osPreferredLanguages(ctx)
         for (pref in prefs) {
-            val tag = pref.trim().replace('_', '-').lowercase(Locale.ROOT)
+            if (pref.length > MAX_TAG_LENGTH) continue
+            val tag = normalizeTag(pref)
             if (tag.isEmpty()) continue
-            val resolved = resolveCode(pref)
+            val resolved = resolveNormalized(tag)
             if (resolved == "en" && !isEnglishTag(tag)) continue
             return resolved
         }
@@ -325,13 +310,34 @@ object FoxyLang {
         }
     }
 
+    private fun normalizeTag(raw: String): String =
+        raw.trim().replace('_', '-').lowercase(Locale.ROOT)
+
+    private fun resolveNormalized(tag: String): String {
+        if (tag.isEmpty()) return "en"
+        BY_LOWER[tag]?.let { return it }
+        if (PT_PT_TAGS.any { tag == it || tag.startsWith("$it-") }) return "pt-PT"
+        if (tag == "pt" || tag.startsWith("pt-")) return "pt-BR"
+        if (tag == "zh-hans" || tag.startsWith("zh-hans-") ||
+            tag == "zh-cn" || tag.startsWith("zh-cn-") ||
+            tag == "zh-sg" || tag.startsWith("zh-sg-") ||
+            tag == "zh"
+        ) return "zh-Hans"
+        if (tag == "fil" || tag.startsWith("fil-")) return "tl"
+        if (tag == "in" || tag.startsWith("in-")) return "id"
+        if (tag == "per" || tag.startsWith("per-")) return "fa"
+        val primary = tag.substringBefore('-')
+        BY_LOWER[primary]?.let { return it }
+        return "en"
+    }
+
     private fun isEnglishTag(tag: String): Boolean = tag == "en" || tag.startsWith("en-")
 
     private fun parseOverride(raw: String?): String? {
-        if (raw == null) return null
-        val tag = raw.trim().replace('_', '-').lowercase(Locale.ROOT)
+        if (raw == null || raw.length > MAX_TAG_LENGTH) return null
+        val tag = normalizeTag(raw)
         if (tag.isEmpty() || tag == AUTO) return null
-        val resolved = resolveCode(raw)
+        val resolved = resolveNormalized(tag)
         if (resolved == "en" && !isEnglishTag(tag)) return null
         return resolved
     }

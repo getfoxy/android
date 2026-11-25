@@ -53,6 +53,11 @@ class HostApprovalsTest {
         approvals.ask("getfoxy.io") { heard = it }
         assertEquals(true, heard)
         assertTrue(screen.shown.isEmpty())
+        // carrying over getfoxy.io never widens ownSite to subdomains
+        approvals.carryOver(listOf("getfoxy.io"))
+        assertTrue(approvals.isApproved("getfoxy.io"))
+        assertFalse(approvals.isApproved("evil.getfoxy.io"))
+        assertFalse(approvals.isApproved("sub.getfoxy.io"))
     }
 
     @Test

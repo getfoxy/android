@@ -47,7 +47,7 @@
     <string name="seed_key_delete">अक्षर मिटाएं</string>
     <string name="seed_word_invalid">शब्द %1$d उन 2048 सीड शब्दों में से नहीं है।</string>
     <string name="seed_phrase_invalid">ये बारह शब्द मान्य सीड फ़्रेज़ नहीं हैं। हर शब्द जाँचें।</string>
-    <string name="seed_enter_ready">बारह शब्द दर्ज हो गए। बैलेंस खोजें, फिर किसी mint पर टैप करें।</string>
+    <string name="seed_enter_ready">बारह शब्द दर्ज हो गए। बैलेंस खोजें, फिर किसी Mint पर टैप करें।</string>
     <string name="seed_enter_prompt">अपने दूसरे वॉलेट के बारह शब्द लिखें।</string>
     <string name="seed_paste_refusal">ये शब्द Foxy के अंदर से कॉपी किए गए थे। वे शब्द लिखें या पेस्ट करें जिन्हें आपने खुद लिखा है।</string>
 
@@ -75,24 +75,24 @@
     <string name="bio_open_till">कैश काउंटर खोलने के लिए</string>
     <string name="bio_close_till">कैश काउंटर बंद करने के लिए</string>
     <string name="bio_cashier_codes">कैशियर कोड दिखाने के लिए</string>
-    <string name="bio_till_new_mint">नए mint पर कैश काउंटर चलाने के लिए</string>
+    <string name="bio_till_new_mint">नए Mint पर कैश काउंटर चलाने के लिए</string>
     <string name="bio_add_mint">Mint जोड़ने के लिए</string>
-    <string name="bio_add_this_mint">यह mint जोड़ने के लिए</string>
-    <string name="bio_use_this_mint">इस mint को इस्तेमाल करने के लिए</string>
-    <string name="bio_keep_new_mint">इसे नए mint में रखने के लिए</string>
+    <string name="bio_add_this_mint">यह Mint जोड़ने के लिए</string>
+    <string name="bio_use_this_mint">इस Mint को इस्तेमाल करने के लिए</string>
+    <string name="bio_keep_new_mint">इसे नए Mint में रखने के लिए</string>
     <string name="bio_set_pin">PIN सेट करने के लिए</string>
     <string name="bio_change_pin">अपना PIN बदलने के लिए</string>
     <string name="bio_ecash_ids">अपने Ecash ID देखने के लिए</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">क्या Foxy को %1$s से संपर्क करने की अनुमति दें?</string>
-    <string name="host_allow_message">Foxy ने पहले इस पते से संपर्क नहीं किया है। ऐसा नया mint जोड़ने, टोकन पाने या किसी वेब पते/अनुरोध पर भुगतान करते समय होता है। अगर आपने अभी इनमें से कुछ नहीं किया, तो अनुमति न दें पर टैप करें। अनुमति देने से pay.%1$s जैसे सबडोमेन को भी अनुमति मिल जाती है।</string>
+    <string name="host_allow_message">Foxy ने पहले इस पते से संपर्क नहीं किया है। ऐसा तब होता है जब आप नया Mint जोड़ते हैं, किसी Mint से टोकन प्राप्त करते हैं, किसी Lightning पते पर भुगतान करते हैं, या किसी वेबसाइट का नाम रखने वाले अनुरोध का भुगतान करते हैं। अगर आपने अभी इनमें से कुछ नहीं किया, तो अनुमति न दें पर टैप करें। अनुमति देने से pay.%1$s जैसे सबडोमेन को भी अनुमति मिल जाती है।</string>
     <string name="host_allow_yes">अनुमति दें</string>
     <string name="host_allow_no">अनुमति न दें</string>
 
     <!-- continue without Tor dialog -->
     <string name="tor_unprotected_title">Tor के बिना जारी रखें?</string>
-    <string name="tor_unprotected_message">mint और जिसे भी आप भुगतान करेंगे, उन्हें इस फ़ोन का IP पता दिखेगा। Foxy Tor से जुड़ने की कोशिश करता रहता है और जुड़ते ही उस पर स्विच कर लेगा।</string>
+    <string name="tor_unprotected_message">Mint और जिसे भी आप भुगतान करेंगे, उन्हें इस फ़ोन का IP पता दिखेगा। Foxy Tor से जुड़ने की कोशिश करता रहता है और जुड़ते ही उस पर स्विच कर लेगा।</string>
     <string name="tor_unprotected_no">सुरक्षित रहें</string>
     <string name="tor_unprotected_yes">Tor के बिना जारी रखें</string>
 
@@ -128,11 +128,11 @@
     <string name="card_owner_message">इसके बाद यह केवल उस वॉलेट के आदेश मानेगा जिसकी कुंजी %1$s से शुरू होती है, इस फ़ोन के नहीं।</string>
     <string name="card_owner_yes">सौंप दें</string>
     <string name="card_owner_reason">कार्ड दूसरे वॉलेट को सौंपें</string>
-    <string name="card_move_title">इस कार्ड को दूसरे mint में ले जाएं?</string>
+    <string name="card_move_title">इस कार्ड को दूसरे Mint में ले जाएं?</string>
     <string name="card_move_message">यह %2$s पर %1$s रखेगा, और जो पैसा यह खर्च नहीं कर सकेगा वह इस फ़ोन की अपनी कुंजी पर वापस आ जाएगा।</string>
     <string name="card_move_yes">ले जाएं</string>
-    <string name="card_move_reason">कार्ड को दूसरे mint में ले जाएं</string>
-    <string name="card_mint_unreadable">इस फ़ोन से न पढ़े जा सकने वाले mint</string>
+    <string name="card_move_reason">कार्ड को दूसरे Mint में ले जाएं</string>
+    <string name="card_mint_unreadable">इस फ़ोन से न पढ़े जा सकने वाले Mint</string>
     <string name="card_unit_bitcoin">Bitcoin</string>
     <string name="card_unit_dollars">डॉलर</string>
     <string name="card_unit_current">इसमें रखी मुद्रा</string>
@@ -177,7 +177,7 @@
     <string name="store_stop_start_empty">खाली शुरू करें</string>
     <string name="store_stop_check_failed">शब्द पढ़े नहीं जा सके, इसलिए कुछ नहीं खोला गया। अगर इस फ़ोन में स्क्रीन लॉक नहीं है, तो सेटिंग्स में एक सेट करें। फिर जाँचें पर टैप करें।</string>
     <string name="store_stop_start_empty_read_failed">शब्द पढ़े नहीं जा सके, इसलिए कुछ नहीं बदला गया। फिर कोशिश के लिए खाली शुरू करें पर टैप करें।</string>
-    <string name="store_stop_start_empty_failed">अभी खाली शुरू नहीं हो सका। Foxy बंद करके फिर खोलें: तब यह पूरा हो जाएगा।</string>
+    <string name="store_stop_start_empty_failed">अभी खाली शुरू करें पूरा नहीं हो सका। Foxy बंद करके फिर खोलें: तब यह पूरा हो जाएगा।</string>
     <string name="store_stop_confirm_title">खाली वॉलेट से शुरू करें?</string>
     <string name="store_stop_confirm_message">जो डेटा इस्तेमाल नहीं हो सका वह इस फ़ोन पर अलग रखा रहेगा। फिर Foxy नए फ़ोन की तरह खुलेगा और आप अपने शब्दों से अपने पैसे रीस्टोर कर सकते हैं।</string>
     <string name="store_stop_confirm_yes">खाली शुरू करें</string>

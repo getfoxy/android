@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Kwe ka Foxy jikọọ na %1$s?</string>
-    <string name="host_allow_message">Foxy ejikọtabeghị na adreesị a mbụ. Nke a na-eme mgbe ị na-etinye mint, na-anata token, ma ọ bụ na-akwụ adreesị weebụ ma ọ bụ arịrịọ. Ọ bụrụ na ị meghị otu n\'ime ndị ahụ ugbu a, pịa Ekwekwala. Ikwe ya na-ekwekwa mpaghara ngalaba dị ka pay.%1$s.</string>
+    <string name="host_allow_message">Foxy ejikọtabeghị na adreesị a mbụ. Nke a na-eme mgbe ị na-etinye mint, na-anata token n\'aka ya, na-akwụ adreesị Lightning, ma ọ bụ na-akwụ arịrịọ nke kpọrọ aha weebụsaịtị. Ọ bụrụ na ị meghị otu n\'ime ndị ahụ ugbu a, pịa Ekwekwala. Ikwe ya na-ekwekwa adreesị dị n\'okpuru ya dị ka pay.%1$s.</string>
     <string name="host_allow_yes">Kwe</string>
     <string name="host_allow_no">Ekwekwala</string>
 
@@ -170,7 +170,7 @@
     <string name="store_stop_seed_changed">Okwu akpa ego dị n\'ekwentị a abụghị ndị e ji mepụta ebe nchekwa ya.\n\nA na-edebe ha abụọ kpọmkwem dị ka ha dị. Ezigaghị ihe ọ bụla. Jiri okwu gị weghachite, ma ọ bụ rịọ maka enyemaka.</string>
     <string name="store_stop_seed_unknown">Foxy ga-elele na okwu akpa ego dị n\'ekwentị a bụ ndị e ji mepụta ebe nchekwa ya.\n\nEzigaghị ihe ọ bụla. Pịa LELEE ma kwado, dị ka mgbe ị na-akwụ ụgwọ.</string>
     <string name="store_stop_cannot_open">Foxy enweghị ike imeghe akpa ego ya echekwara.\n\nỌ dịghị ihe agbanwere ma ọ bụ wepụrụ. Mechie Foxy ma meghee ya ọzọ.</string>
-    <string name="store_stop_old_words">Ekwentị a ka nwere okwu akpa ego sitere n\'ụdị Foxy ochie, n\'ebe nchekwa nke ụdị ahụ debere.\n\nỌ dịghị ihe ebgharịrị, ezigara, ma ọ bụ gbanwere. Wụnye ụdị gara aga ma meghee ya otu ugboro ka o bufee okwu ndị ahụ n\'ekwentị, mesịa wụnye nke a ọzọ.</string>
+    <string name="store_stop_old_words">Ekwentị a ka nwere okwu akpa ego sitere n\'ụdị Foxy ochie, n\'ebe nchekwa nke ụdị ahụ debere.\n\nỌ dịghị ihe ebugharịrị, ezigara, ma ọ bụ gbanwere. Wụnye ụdị gara aga ma meghee ya otu ugboro ka o bufee okwu ndị ahụ n\'ekwentị, mesịa wụnye nke a ọzọ.</string>
     <string name="store_stop_newer">Ụdị Foxy dị ọhụrụ jiri ekwentị a, ụdị a enweghịkwa ike ịgụ ebe nchekwa ya.\n\nỌ dịghị ihe ezigara ma ọ bụ gbanwere. Wụnye ụdị Foxy kacha ọhụrụ iji meghee akpa ego a.</string>
     <string name="store_stop_damaged">Foxy enweghị ike ịgụ ebe nchekwa ya n\'ekwentị a. Jiri okwu gị weghachite.\n\nEzigaghị ihe ọ bụla, a na-edebekwa ebe nchekwa mebiri emebi n\'ekwentị.</string>
     <string name="store_stop_check">LELEE</string>

@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">به Foxy اجازه ارتباط با ⁦%1$s⁩ داده شود؟</string>
-    <string name="host_allow_message">Foxy قبلاً با این آدرس تماس نگرفته است. این هنگام افزودن مینت، دریافت توکن یا پرداخت به آدرس وب یا درخواست رخ می‌دهد. اگر همین الان یکی از این کارها را انجام نداده‌اید، روی «اجازه نده» بزنید. اجازه دادن شامل زیردامنه‌هایی مانند ⁦pay.%1$s⁩ نیز می‌شود.</string>
+    <string name="host_allow_message">Foxy قبلاً با این آدرس تماس نگرفته است. این هنگام افزودن مینت، دریافت توکن از آن، پرداخت به آدرس Lightning یا پرداخت درخواستی که نام یک وب‌سایت را دارد رخ می‌دهد. اگر همین الان یکی از این کارها را انجام نداده‌اید، روی «اجازه نده» بزنید. اجازه دادن شامل زیردامنه‌هایی مانند ⁦pay.%1$s⁩ نیز می‌شود.</string>
     <string name="host_allow_yes">اجازه دادن</string>
     <string name="host_allow_no">اجازه نده</string>
 
@@ -141,7 +141,7 @@
     <string name="card_reset_yes">بازنشانی</string>
     <string name="card_reset_reason">بازنشانی یک کارت</string>
     <string name="card_give_up_title">از باقی‌مانده این کارت صرف‌نظر شود؟</string>
-    <string name="card_give_up_message">باقی‌مانده مربوط به بازگشایی %1$d برای همیشه صرف‌نظر می‌شود.</string>
+    <string name="card_give_up_message">از باقی‌مانده مربوط به بازگشایی %1$d برای همیشه صرف‌نظر می‌شود.</string>
     <string name="card_give_up_yes">صرف‌نظر کردن</string>
     <string name="card_give_up_reason">صرف‌نظر از باقی‌مانده کارت</string>
 

@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Foxy가 %1$s에 연결하도록 허용할까요?</string>
-    <string name="host_allow_message">Foxy가 이 주소에 처음 연결합니다. Mint 추가, 토큰 수령, 웹 주소 또는 요청 결제 시 발생합니다. 방금 이러한 작업을 하지 않았다면 \'허용 안 함\'을 탭하세요. 허용하면 pay.%1$s 같은 하위 도메인도 함께 허용됩니다.</string>
+    <string name="host_allow_message">Foxy가 이 주소에 처음 연결합니다. Mint 추가, Mint에서 토큰 수령, Lightning 주소 결제, 또는 웹사이트가 지정된 요청 결제 시 발생합니다. 방금 이러한 작업을 하지 않았다면 \'허용 안 함\'을 탭하세요. 허용하면 pay.%1$s 같은 하위 도메인도 함께 허용됩니다.</string>
     <string name="host_allow_yes">허용</string>
     <string name="host_allow_no">허용 안 함</string>
 

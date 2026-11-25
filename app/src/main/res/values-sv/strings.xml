@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Tillåt att Foxy kontaktar %1$s?</string>
-    <string name="host_allow_message">Foxy har inte kontaktat den här adressen tidigare. Det händer när du lägger till en mint, tar emot en token eller betalar till en webbadress eller betalningsbegäran. Om du inte nyss gjorde något av det, tryck på Tillåt inte. Om du tillåter det tillåts även underdomäner som pay.%1$s.</string>
+    <string name="host_allow_message">Foxy har inte kontaktat den här adressen tidigare. Det händer när du lägger till en mint, tar emot en token från en, betalar en Lightning-adress eller betalar en begäran som anger en webbplats. Om du inte nyss gjorde något av det, tryck på Tillåt inte. Om du tillåter det tillåts även underadresser som pay.%1$s.</string>
     <string name="host_allow_yes">Tillåt</string>
     <string name="host_allow_no">Tillåt inte</string>
 

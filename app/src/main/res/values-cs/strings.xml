@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Povolit Foxy připojit se k %1$s?</string>
-    <string name="host_allow_message">Foxy tuto adresu dříve nekontaktoval. Stává se to při přidání mintu, příjmu tokenu nebo placení webové adresy či žádosti. Pokud jste právě neprovedli jednu z těchto akcí, klepněte na Nepovolovat. Povolení zároveň povolí i subdomény jako pay.%1$s.</string>
+    <string name="host_allow_message">Foxy tuto adresu dříve nekontaktoval. Stává se to při přidání mintu, přijetí tokenu z mintu, placení na Lightning adresu nebo placení žádosti, která uvádí webovou stránku. Pokud jste právě neprovedli jednu z těchto akcí, klepněte na Nepovolovat. Povolení zároveň povolí i podřízené adresy jako pay.%1$s.</string>
     <string name="host_allow_yes">Povolit</string>
     <string name="host_allow_no">Nepovolovat</string>
 
@@ -129,7 +129,7 @@
     <string name="card_owner_yes">Předat kartu</string>
     <string name="card_owner_reason">Předat kartu jiné peněžence</string>
     <string name="card_move_title">Přesunout tuto kartu do jiného mintu?</string>
-    <string name="card_move_message">Bude uchovávat %1$s u %2$s a peníze, které nemůže utratit, se vrátí ke klíči tohoto telefonu.</string>
+    <string name="card_move_message">Bude uchovávat %1$s u %2$s, a peníze, které nemůže utratit, se vrátí ke klíči tohoto telefonu.</string>
     <string name="card_move_yes">Přesunout</string>
     <string name="card_move_reason">Přesunout kartu do jiného mintu</string>
     <string name="card_mint_unreadable">mintu, který tento telefon nemůže přečíst</string>
@@ -168,7 +168,7 @@
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Po této verzi použila tento telefon jiná verze Foxy a peníze, které přijala, jsou v samostatném úložišti.\n\nObě zůstávají přesně tak, jak jsou. Nic nebylo odesláno. Nic nemažte; než budete pokračovat, požádejte o pomoc.</string>
     <string name="store_stop_seed_changed">Slova peněženky v tomto telefonu neodpovídají těm, se kterými bylo vytvořeno její úložiště.\n\nObě zůstávají přesně tak, jak jsou. Nic nebylo odesláno. Obnovte peněženku svými slovy nebo požádejte o pomoc.</string>
-    <string name="store_stop_seed_unknown">Foxy musí ověřit, že slova peněženky v tomto telefonu jsou tatáž, se kterými bylo vytvořeno jeho úložiště.\n\nNic nebylo odesláno. Klepněte na ZKONTROLOVAT a schvalte stejně jako při platbě.</string>
+    <string name="store_stop_seed_unknown">Foxy musí ověřit, že slova peněženky v tomto telefonu jsou tatáž, se kterými bylo vytvořeno její úložiště.\n\nNic nebylo odesláno. Klepněte na ZKONTROLOVAT a schvalte stejně jako při platbě.</string>
     <string name="store_stop_cannot_open">Foxy nemohl otevřít uloženou peněženku.\n\nNic nebylo změněno ani smazáno. Zavřete Foxy a znovu ho otevřete.</string>
     <string name="store_stop_old_words">Tento telefon stále uchovává slova peněženky ze starší verze Foxy v úložišti, které ta verze používala.\n\nNic nebylo přesunuto, odesláno ani změněno. Nainstalujte předchozí verzi a jednou ji otevřete, aby slova přesunula do telefonu, a pak znovu nainstalujte tuto verzi.</string>
     <string name="store_stop_newer">Na tomto telefonu byla použita novější verze Foxy a tato verze nedokáže přečíst její úložiště.\n\nNic nebylo odesláno ani změněno. Pro otevření této peněženky nainstalujte nejnovější verzi Foxy.</string>

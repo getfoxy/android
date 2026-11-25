@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Cho phép Foxy kết nối tới %1$s?</string>
-    <string name="host_allow_message">Foxy chưa từng kết nối đến địa chỉ này trước đây. Việc này xảy ra khi thêm Mint, nhận token hoặc thanh toán một địa chỉ hay yêu cầu web. Nếu bạn vừa không thực hiện thao tác nào trong số đó, hãy chạm Không cho phép. Cho phép cũng sẽ cấp quyền cho các tên miền phụ như pay.%1$s.</string>
+    <string name="host_allow_message">Foxy chưa từng kết nối đến địa chỉ này trước đây. Việc này xảy ra khi bạn thêm Mint, nhận token từ một Mint, thanh toán địa chỉ Lightning hoặc thanh toán yêu cầu có nêu một trang web. Nếu bạn vừa không thực hiện thao tác nào trong số đó, hãy chạm Không cho phép. Cho phép cũng sẽ cấp quyền cho các tên miền phụ như pay.%1$s.</string>
     <string name="host_allow_yes">Cho phép</string>
     <string name="host_allow_no">Không cho phép</string>
 

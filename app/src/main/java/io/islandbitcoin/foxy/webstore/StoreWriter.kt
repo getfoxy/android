@@ -170,9 +170,10 @@ class StoreWriter(private val store: NativeStore) {
             if (mode < 2) {
                 done(StoreScript.make(mode, gen, offered, report, null))
             } else {
+                val snapshotEpoch = StoreLangLink.epoch()
                 view { result ->
                     val rows = result.getOrNull()
-                    if (rows != null) StoreLangLink.notifyRows(rows)
+                    if (rows != null) StoreLangLink.notifyRowsIfUnchanged(rows, snapshotEpoch)
                     done(rows?.let { StoreScript.make(mode, gen, offered, store.reports(), it, stalled()) })
                 }
             }
@@ -245,7 +246,9 @@ class StoreWriter(private val store: NativeStore) {
         val started = System.nanoTime()
         try {
             fault?.invoke()?.let { throw it }
-            store.put(collapse(group))
+            // StoreLink.storePut already notified StoreLangLink synchronously on the main thread in batch order;
+            // skip re-notifying from this background commit so an older batch can never revert a newer storePut.
+            store.put(collapse(group), notifyLang = false)
         } catch (e: NativeStore.PutError) {
             if (e.isBroken) {
                 carried = emptyList()

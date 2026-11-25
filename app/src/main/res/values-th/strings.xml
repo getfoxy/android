@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">อนุญาตให้ Foxy ติดต่อ %1$s หรือไม่?</string>
-    <string name="host_allow_message">Foxy ไม่เคยติดต่อที่อยู่นี้มาก่อน กรณีนี้เกิดขึ้นเมื่อเพิ่ม Mint รับโทเค็น หรือชำระที่อยู่หรือคำขอบนเว็บ หากคุณไม่ได้เพิ่งทำสิ่งเหล่านี้ ให้แตะ ไม่อนุญาต การอนุญาตจะรวมถึงโดเมนย่อยอย่าง pay.%1$s ด้วย</string>
+    <string name="host_allow_message">Foxy ไม่เคยติดต่อที่อยู่นี้มาก่อน กรณีนี้เกิดขึ้นเมื่อคุณเพิ่ม Mint รับโทเค็นจาก Mint ชำระเงินไปยังที่อยู่ Lightning หรือชำระคำขอที่ระบุเว็บไซต์ หากคุณไม่ได้เพิ่งทำสิ่งเหล่านี้ ให้แตะ ไม่อนุญาต การอนุญาตจะรวมถึงโดเมนย่อยอย่าง pay.%1$s ด้วย</string>
     <string name="host_allow_yes">อนุญาต</string>
     <string name="host_allow_no">ไม่อนุญาต</string>
 
@@ -129,7 +129,7 @@
     <string name="card_owner_yes">โอนสิทธิ์บัตร</string>
     <string name="card_owner_reason">โอนสิทธิ์บัตรให้กระเป๋าอื่น</string>
     <string name="card_move_title">ย้ายบัตรนี้ไป Mint อื่น?</string>
-    <string name="card_move_message">บัตรจะเก็บ%1$sไว้ที่ %2$s และเงินที่ใช้จ่ายไม่ได้จะกลับเข้าสู่คีย์ของโทรศัพท์เครื่องนี้</string>
+    <string name="card_move_message">บัตรจะเก็บ %1$s ไว้ที่ %2$s และเงินที่ใช้จ่ายไม่ได้จะกลับเข้าสู่คีย์ของโทรศัพท์เครื่องนี้</string>
     <string name="card_move_yes">ย้าย</string>
     <string name="card_move_reason">ย้ายบัตรไป Mint อื่น</string>
     <string name="card_mint_unreadable">Mint ที่โทรศัพท์เครื่องนี้ไม่สามารถอ่านได้</string>

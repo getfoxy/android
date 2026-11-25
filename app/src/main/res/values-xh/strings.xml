@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Vumela i-Foxy iqhagamshele ku-%1$s?</string>
-    <string name="host_allow_message">I-Foxy ayizange iqhagamshele kule dilesi ngaphambili. Oku kwenzeka xa usongeza i-mint, ufumana ithokheni, okanye uhlawula idilesi yewebhu okanye isicelo. Ukuba awukwenzanga oko ngoku, cofa u-Ungavumeli. Ukukuvumela kukwavumela ii-subdomain ezifana no-pay.%1$s.</string>
+    <string name="host_allow_message">I-Foxy ayizange iqhagamshele kule dilesi ngaphambili. Oku kwenzeka xa usongeza i-mint, ufumana ithokheni kuyo, uhlawula idilesi ye-Lightning, okanye uhlawula isicelo esikhankanya iwebhusayithi. Ukuba awukwenzanga okunye koko ngoku, cofa u-Ungavumeli. Ukukuvumela kukwavumela iidilesi ezingaphantsi kwayo ezifana no-pay.%1$s.</string>
     <string name="host_allow_yes">Vumela</string>
     <string name="host_allow_no">Ungavumeli</string>
 

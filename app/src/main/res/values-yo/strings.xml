@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Ṣé kí Foxy kàn sí %1$s?</string>
-    <string name="host_allow_message">Foxy kò tíì kàn sí àdírẹ́ẹ̀sì yìí rí. Èyí máa ń ṣẹlẹ̀ nígbà tí o bá ń fi mint kún, gba tókìnì, tàbí sanwó fún àdírẹ́ẹ̀sì wẹ́ẹ̀bù tàbí ìbéèrè. Tí o kò bá ṣẹ̀ṣẹ̀ ṣe ọ̀kan nínú wọ̀nyí, tẹ Má Fàyè Gbà. Fífàyè gbà á tún ń fàyè gba àwọn àdírẹ́ẹ̀sì abẹ́ rẹ̀ bíi pay.%1$s.</string>
+    <string name="host_allow_message">Foxy kò tíì kàn sí àdírẹ́ẹ̀sì yìí rí. Èyí máa ń ṣẹlẹ̀ nígbà tí o bá ń fi mint kún, gba tókìnì láti ọ̀dọ̀ rẹ̀, sanwó fún àdírẹ́ẹ̀sì Lightning, tàbí sanwó fún ìbéèrè tó dárúkọ ojú-òpó wẹ́ẹ̀bù. Tí o kò bá ṣẹ̀ṣẹ̀ ṣe ọ̀kan nínú wọ̀nyí, tẹ Má Fàyè Gbà. Fífàyè gbà á tún ń fàyè gba àwọn àdírẹ́ẹ̀sì abẹ́ rẹ̀ bíi pay.%1$s.</string>
     <string name="host_allow_yes">Fàyè Gbà</string>
     <string name="host_allow_no">Má Fàyè Gbà</string>
 
@@ -125,7 +125,7 @@
     <string name="card_pin_yes">Yí PIN padà</string>
     <string name="card_pin_reason">Yí PIN káàdì padà</string>
     <string name="card_owner_title">Ṣé kí a fi káàdì yìí fún àpò owó mìíràn?</string>
-    <string name="card_owner_message">Láti ìgbà náà lọ, àpò owó tí kọ́kọ́rọ́ rẹ̀ bẹ̀rẹ̀ pẹ̀lú %1$s nìkan ni yóò máa gba àṣẹ lọ́wọ́ rẹ̀, kì í ṣe fóònù yìí mọ́.</string>
+    <string name="card_owner_message">Láti ìgbà náà lọ, yóò máa gba àṣẹ lọ́wọ́ àpò owó tí kọ́kọ́rọ́ rẹ̀ bẹ̀rẹ̀ pẹ̀lú %1$s nìkan, kì í ṣe lọ́wọ́ fóònù yìí mọ́.</string>
     <string name="card_owner_yes">Fún Ẹlòmíràn</string>
     <string name="card_owner_reason">Fi káàdì fún àpò owó mìíràn</string>
     <string name="card_move_title">Ṣé kí a gbe káàdì yìí lọ sí mint mìíràn?</string>

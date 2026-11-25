@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Ruhusu Foxy iwasiliane na %1$s?</string>
-    <string name="host_allow_message">Foxy haijawahi kuwasiliana na anwani hii hapo awali. Hii hutokea unapoongeza mint, kupokea tokeni, au kulipa anwani au ombi la wavuti. Kama hujafanya mojawapo ya hayo sasa hivi, gusa Usiruhusu. Kuiruhusu pia kunaruhusu vikoa vidogo kama pay.%1$s.</string>
+    <string name="host_allow_message">Foxy haijawahi kuwasiliana na anwani hii hapo awali. Hii hutokea unapoongeza mint, kupokea tokeni kutoka kwake, kulipa anwani ya Lightning, au kulipa ombi linalotaja tovuti. Kama hujafanya mojawapo ya hayo sasa hivi, gusa Usiruhusu. Kuiruhusu pia kunaruhusu anwani zilizo chini yake kama pay.%1$s.</string>
     <string name="host_allow_yes">Ruhusu</string>
     <string name="host_allow_no">Usiruhusu</string>
 
@@ -137,7 +137,7 @@
     <string name="card_unit_dollars">dola</string>
     <string name="card_unit_current">sarafu inayoshikilia</string>
     <string name="card_reset_title">Weka kadi hii upya?</string>
-    <string name="card_reset_message">Inarudi jinsi ilivyokuja, ikiwa na ufunguo mpya, na simu hii haimiliki tena.</string>
+    <string name="card_reset_message">Inarudi jinsi ilivyokuja, ikiwa na ufunguo mpya, na simu hii haiimiliki tena.</string>
     <string name="card_reset_yes">Weka upya</string>
     <string name="card_reset_reason">Weka kadi upya</string>
     <string name="card_give_up_title">Uache chenji ya kadi hii?</string>

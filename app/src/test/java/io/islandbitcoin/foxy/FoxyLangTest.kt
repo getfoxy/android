@@ -1,7 +1,10 @@
 package io.islandbitcoin.foxy
 
 import android.view.View
+import io.islandbitcoin.foxy.bridge.PlatformRules
 import io.islandbitcoin.foxy.bridge.PromptQueue
+import io.islandbitcoin.foxy.bridge.SeedBridge
+import io.islandbitcoin.foxy.keychain.SeedVault
 import io.islandbitcoin.foxy.keychain.TextStore
 import io.islandbitcoin.foxy.network.HostApprovals
 import io.islandbitcoin.foxy.webstore.FakeDisk
@@ -19,6 +22,8 @@ import org.junit.Before
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
+import java.text.Normalizer
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
@@ -63,24 +68,29 @@ class FoxyLangTest {
         assertEquals(expected, FoxyLang.SUPPORTED_CODES)
         for (code in expected) {
             assertEquals(code, FoxyLang.resolveCode(code))
-            assertEquals(code, FoxyLang.resolveCode(code.lowercase()))
-            assertEquals(code, FoxyLang.resolveCode(code.uppercase()))
+            assertEquals(code, FoxyLang.resolveCode(code.lowercase(Locale.ROOT)))
+            assertEquals(code, FoxyLang.resolveCode(code.uppercase(Locale.ROOT)))
         }
     }
 
     @Test
-    fun regionalAndLegacyTagsMapToCanonicalCodes() {
+    fun regionalLegacyAndUnicodeExtensionTagsMapToCanonicalCodes() {
         assertEquals("pt-PT", FoxyLang.resolveCode("pt-PT"))
         assertEquals("pt-PT", FoxyLang.resolveCode("pt_PT"))
+        assertEquals("pt-PT", FoxyLang.resolveCode("pt-PT-u-fw-mon"))
         assertEquals("pt-PT", FoxyLang.resolveCode("pt-AO"))
+        assertEquals("pt-PT", FoxyLang.resolveCode("pt-AO-u-fw-mon"))
         assertEquals("pt-PT", FoxyLang.resolveCode("pt-MZ"))
+        assertEquals("pt-PT", FoxyLang.resolveCode("pt-MZ-x-custom"))
         assertEquals("pt-PT", FoxyLang.resolveCode("pt-CV"))
         assertEquals("pt-PT", FoxyLang.resolveCode("pt-GW"))
         assertEquals("pt-PT", FoxyLang.resolveCode("pt-ST"))
         assertEquals("pt-PT", FoxyLang.resolveCode("pt-TL"))
+        assertEquals("pt-PT", FoxyLang.resolveCode("pt-TL-u-ca-gregory"))
         assertEquals("pt-BR", FoxyLang.resolveCode("pt"))
         assertEquals("pt-BR", FoxyLang.resolveCode("pt-BR"))
         assertEquals("pt-BR", FoxyLang.resolveCode("pt_BR"))
+        assertEquals("pt-BR", FoxyLang.resolveCode("pt-BR-u-fw-mon"))
         assertEquals("pt-BR", FoxyLang.resolveCode("pt-US"))
 
         assertEquals("zh-Hans", FoxyLang.resolveCode("zh"))
@@ -109,10 +119,13 @@ class FoxyLangTest {
         assertEquals("en", FoxyLang.resolveCode("   "))
         assertEquals("en", FoxyLang.resolveCode("eo"))
         assertEquals("en", FoxyLang.resolveCode("xx-YY"))
+        // Oversized values (> MAX_TAG_LENGTH) are rejected cleanly without allocations
+        assertEquals("en", FoxyLang.resolveCode("es-" + "a".repeat(FoxyLang.MAX_TAG_LENGTH)))
+        assertEquals("en", FoxyLang.resolveCode("a".repeat(10_000)))
     }
 
     @Test
-    fun androidResourceQualifiersHandleSpecialLocales() {
+    fun androidResourceQualifiersAndLocaleForHandleAllThirtyFiveCodes() {
         assertEquals("", FoxyLang.androidResQualifier("en"))
         assertEquals("values", FoxyLang.androidResDir("en"))
         assertEquals("es", FoxyLang.androidResQualifier("es"))
@@ -132,6 +145,16 @@ class FoxyLangTest {
 
         val dirs = FoxyLang.SUPPORTED_CODES.map { FoxyLang.androidResDir(it) }
         assertEquals("all 35 languages map to unique resource directories", 35, dirs.toSet().size)
+
+        for (code in FoxyLang.SUPPORTED_CODES) {
+            val loc = FoxyLang.localeFor(code)
+            assertEquals("localeFor($code) round-trips", code, FoxyLang.resolveCode(loc.toLanguageTag()))
+        }
+        assertEquals("zh", FoxyLang.localeFor("zh-Hans").language)
+        assertEquals("Hans", FoxyLang.localeFor("zh-Hans").script)
+        assertEquals("BR", FoxyLang.localeFor("pt-BR").country)
+        assertEquals("PT", FoxyLang.localeFor("pt-PT").country)
+        assertEquals("İ", "i".uppercase(FoxyLang.localeFor("tr")))
     }
 
     @Test
@@ -157,8 +180,13 @@ class FoxyLangTest {
         assertEquals("ar", FoxyLang.currentCode())
         assertFalse("repeating the same override returns false", FoxyLang.setPreferredMode("ar"))
 
-        // explicit English beats Spanish OS language
+        // oversized override restores auto cleanly
         FoxyLang.setOsLanguagesForTesting(listOf("es-MX"))
+        assertTrue(FoxyLang.setPreferredMode("fr-" + "x".repeat(FoxyLang.MAX_TAG_LENGTH)))
+        assertEquals("auto", FoxyLang.mode())
+        assertEquals("es", FoxyLang.currentCode())
+
+        // explicit English beats Spanish OS language
         assertTrue(FoxyLang.setPreferredMode("en"))
         assertEquals("en", FoxyLang.mode())
         assertEquals("en", FoxyLang.currentCode())
@@ -197,7 +225,7 @@ class FoxyLangTest {
     }
 
     @Test
-    fun bip39NoticeIsEmptyInEnglishAndPresentInNonEnglish() {
+    fun bip39NoticeAndAuthReasonsBehaveCleanlyInJvmTests() {
         assertEquals("", FoxyLang.seedWordsAreEnglishNotice())
         FoxyLang.setPreferredMode("es")
         assertEquals(FoxyLang.SEED_WORDS_ALWAYS_ENGLISH_FALLBACK, FoxyLang.seedWordsAreEnglishNotice())
@@ -205,10 +233,31 @@ class FoxyLangTest {
         assertEquals(FoxyLang.SEED_WORDS_ALWAYS_ENGLISH_FALLBACK, FoxyLang.seedWordsAreEnglishNotice())
         FoxyLang.setPreferredMode("en")
         assertEquals("", FoxyLang.seedWordsAreEnglishNotice())
+
+        val authReasons = PlatformRules.BIOMETRIC_REASONS + listOf(
+            SeedVault.OPEN_REASON,
+            SeedVault.SHOW_REASON,
+            SeedVault.SAVE_REASON,
+            SeedVault.GUARD_ON_REASON,
+            SeedVault.GUARD_OFF_REASON,
+            SeedBridge.REPLACE_REASON,
+            SeedBridge.DELETE_REASON,
+            "Change a card's PIN",
+            "Give a card to another wallet",
+            "Move a card to another mint",
+            "Reset a card",
+            "Give up a card's change",
+        )
+        for (reason in authReasons) {
+            assertEquals(reason, FoxyLang.localizeAuthReason(reason))
+        }
+        // Curly apostrophes also normalize cleanly and unknown strings pass through unchanged
+        assertEquals("Show your wallet\u2019s seed", FoxyLang.localizeAuthReason("Show your wallet\u2019s seed"))
+        assertEquals("Custom reason", FoxyLang.localizeAuthReason("Custom reason"))
     }
 
     @Test
-    fun passiveStoreSyncUpdatesFoxyLangAcrossOpenPutViewAndStoreLink() {
+    fun passiveStoreSyncPreservesOrderingAcrossOpenPutViewAndStoreLink() {
         StoreLangLink.attach { raw -> FoxyLang.setPreferredMode(raw) }
 
         val dir = TestSupport.tempDir("lang-store").also { tempDirs.add(it) }
@@ -233,30 +282,63 @@ class FoxyLangTest {
         assertTrue(locked is NativeStore.Opened.Unreadable)
         assertEquals("fr", FoxyLang.currentCode())
 
+        // Re-opening with notifyLang = false must NOT notify StoreLangLink
+        val silent = (NativeStore.open(folder, FakeDisk.OPENER, notifyLang = false) as NativeStore.Opened.Good).store
+        assertEquals("es", silent.lang)
+        assertEquals("fr", FoxyLang.currentCode())
+        silent.close()
+
         // Re-opening unlocked restores persisted "es" from the store
         val reopened = (NativeStore.open(folder, FakeDisk.OPENER) { true } as NativeStore.Opened.Good).store.also { stores.add(it) }
         assertEquals("es", reopened.lang)
         assertEquals("es", FoxyLang.currentCode())
 
-        // StoreLink.storePut updates FoxyLang immediately in memory
+        // StoreLink.storePut multi-op batch takes the last value for foxy.lang
         val writer = StoreWriter(reopened).also { writers.add(it) }
         val link = StoreLink(StoreGate.Mode.THREE, writer, evaluate = {})
         val gen = link.newPage()
-        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 1.0, "ops" to listOf(listOf(StoreLangLink.KEY, "ar"))))
+        link.storePut(
+            mapOf(
+                "gen" to gen.toDouble(),
+                "seq" to 1.0,
+                "ops" to listOf(listOf(StoreLangLink.KEY, "de"), listOf(StoreLangLink.KEY, "ar")),
+            ),
+        )
         assertEquals("ar", FoxyLang.currentCode())
         assertTrue(FoxyLang.isRtl)
 
-        // Unrelated storePut ops keep "ar"
-        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 2.0, "ops" to listOf(listOf("foxy.other", "1"))))
-        assertEquals("ar", FoxyLang.currentCode())
+        // Rapid sequential storePut batches: background drain commit of batch 1 must never revert batch 2
+        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 2.0, "ops" to listOf(listOf(StoreLangLink.KEY, "ja"))))
+        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 3.0, "ops" to listOf(listOf(StoreLangLink.KEY, "ko"))))
+        writer.settle()
+        assertEquals("ko", FoxyLang.currentCode())
+        assertEquals("ko", reopened.lang)
 
-        // Removing foxy.lang restores "auto"
-        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 3.0, "ops" to listOf(listOf(StoreLangLink.KEY, null))))
+        // Stale snapshot epoch is ignored after a newer update
+        val staleEpoch = StoreLangLink.epoch()
+        StoreLangLink.notify("tr")
+        assertEquals("tr", FoxyLang.currentCode())
+        assertFalse(StoreLangLink.notifyIfUnchanged("de", staleEpoch))
+        assertEquals("tr", FoxyLang.currentCode())
+
+        // Unrelated storePut ops keep "tr"
+        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 4.0, "ops" to listOf(listOf("foxy.other", "1"))))
+        assertEquals("tr", FoxyLang.currentCode())
+
+        // Oversized storePut value restores auto cleanly
+        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 5.0, "ops" to listOf(listOf(StoreLangLink.KEY, "x".repeat(500)))))
         assertEquals("auto", FoxyLang.mode())
         assertEquals("en", FoxyLang.currentCode())
 
-        // StoreWriter.storeScriptMaker notifies from view
-        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 4.0, "ops" to listOf(listOf(StoreLangLink.KEY, "pt-BR"))))
+        // Removing foxy.lang restores "auto"
+        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 6.0, "ops" to listOf(listOf(StoreLangLink.KEY, "uk"))))
+        assertEquals("uk", FoxyLang.currentCode())
+        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 7.0, "ops" to listOf(listOf(StoreLangLink.KEY, null))))
+        assertEquals("auto", FoxyLang.mode())
+        assertEquals("en", FoxyLang.currentCode())
+
+        // StoreWriter.storeScriptMaker notifies from view when no newer update raced it
+        link.storePut(mapOf("gen" to gen.toDouble(), "seq" to 8.0, "ops" to listOf(listOf(StoreLangLink.KEY, "pt-BR"))))
         writer.settle()
         FoxyLang.setPreferredMode("en")
         val done = CountDownLatch(1)
@@ -267,7 +349,7 @@ class FoxyLangTest {
     }
 
     @Test
-    fun hostApprovalsAllowsExactGetfoxyIoOnly() {
+    fun hostApprovalsAllowsExactGetfoxyIoOnlyAndCarryOverCannotWidenIt() {
         val prompts = PromptQueue { _, _ -> null }
         val approvals = HostApprovals(TextStore.Memory(), TextStore.Memory(), prompts)
         assertTrue(HostApprovals.isOwnSite("getfoxy.io"))
@@ -277,23 +359,82 @@ class FoxyLangTest {
         assertFalse(approvals.isApproved("evil.getfoxy.io"))
         assertFalse(approvals.isApproved("sub.getfoxy.io"))
         assertFalse(approvals.isApproved("getfoxy.io.evil.com"))
+
+        approvals.carryOver(listOf("getfoxy.io"))
+        assertTrue(approvals.isApproved("getfoxy.io"))
+        assertFalse(approvals.isApproved("evil.getfoxy.io"))
+        assertFalse(approvals.isApproved("sub.getfoxy.io"))
     }
 
     @Test
-    fun englishAndSpanishStringResourcesHaveMatchingKeysAndPlaceholders() {
-        val en = parseStrings(File(res, "values/strings.xml"))
-        val es = parseStrings(File(res, "values-es/strings.xml"))
-        assertTrue("values/strings.xml has keys", en.size >= 100)
-        assertEquals("values/strings.xml and values-es/strings.xml key sets match", en.keys, es.keys)
+    fun allThirtyFiveStringResourcePacksMatchKeysPlaceholdersAndEscaping() {
+        val enFile = File(res, "values/strings.xml")
+        val en = parseStrings(enFile)
+        assertEquals("values/strings.xml has 158 keys", 158, en.size)
         assertEquals("The 12 recovery words are always in English.", en["seed_words_always_english"])
-        assertNotEquals(en["seed_words_always_english"], es["seed_words_always_english"])
 
         val placeholder = Regex("""%(?:\d+\$)?[sd]|%%""")
-        for ((key, enVal) in en) {
-            val esVal = es.getValue(key)
-            val enPh = placeholder.findAll(enVal).map { it.value }.sorted().toList()
-            val esPh = placeholder.findAll(esVal).map { it.value }.sorted().toList()
-            assertEquals("placeholders for $key", enPh, esPh)
+        val bareQuote = Regex("""(?<!\\)'""")
+        val rawTag = Regex("""<string\s+name="([^"]+)">(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+        val sampleArgs: Map<String, Array<Any>> = mapOf(
+            "scan_progress" to arrayOf<Any>(42),
+            "seed_wrong_word" to arrayOf<Any>(3),
+            "seed_word_label" to arrayOf<Any>(7),
+            "seed_word_invalid" to arrayOf<Any>(5),
+            "host_allow_title" to arrayOf<Any>("mint.example.com"),
+            "host_allow_message" to arrayOf<Any>("mint.example.com"),
+            "card_key_begins" to arrayOf<Any>("a1b2c3d4"),
+            "card_rate_words" to arrayOf<Any>("\$65,000"),
+            "card_limit_day_changes" to arrayOf<Any>("\$50"),
+            "card_limit_tap_changes" to arrayOf<Any>("\$20"),
+            "card_limit_nopin_changes" to arrayOf<Any>("\$10"),
+            "card_limit_off_one" to arrayOf<Any>("its daily limit"),
+            "card_limit_off_many" to arrayOf<Any>("its daily limit and its limit on one payment"),
+            "card_list_two" to arrayOf<Any>("A", "B"),
+            "card_list_three" to arrayOf<Any>("A", "B", "C"),
+            "card_pin_message" to arrayOf<Any>(6),
+            "card_owner_message" to arrayOf<Any>("abcd ef01 2345 6789 abcd ef01"),
+            "card_move_message" to arrayOf<Any>("bitcoin", "mint.example.com"),
+            "card_give_up_message" to arrayOf<Any>(2),
+        )
+
+        for (code in FoxyLang.SUPPORTED_CODES) {
+            val dir = FoxyLang.androidResDir(code)
+            val file = File(res, "$dir/strings.xml")
+            assertTrue("$dir/strings.xml exists", file.isFile)
+            val raw = file.readText(Charsets.UTF_8)
+            assertTrue("$dir/strings.xml is NFC normalized", Normalizer.isNormalized(raw, Normalizer.Form.NFC))
+            for (m in rawTag.findAll(raw)) {
+                val key = m.groupValues[1]
+                val body = m.groupValues[2]
+                assertFalse("$dir/$key has unescaped apostrophe", bareQuote.containsMatchIn(body))
+            }
+
+            val pack = parseStrings(file)
+            assertEquals("$dir key set matches values/strings.xml", en.keys, pack.keys)
+            assertEquals("$dir app_name", "Foxy", pack["app_name"])
+            assertTrue("$dir host_allow_message keeps pay.%1\$s", pack.getValue("host_allow_message").contains("pay.%1\$s"))
+            if (code != "en") {
+                val notice = pack.getValue("seed_words_always_english")
+                assertTrue("$dir seed_words_always_english non-empty", notice.isNotBlank())
+                assertNotEquals("$dir seed_words_always_english translated", en["seed_words_always_english"], notice)
+            }
+
+            for ((key, enVal) in en) {
+                val valText = pack.getValue(key)
+                assertFalse("$dir/$key must not start with unescaped @ or ?", valText.startsWith("@") || valText.startsWith("?"))
+                val enPh = placeholder.findAll(enVal).map { it.value }.sorted().toList()
+                val packPh = placeholder.findAll(valText).map { it.value }.sorted().toList()
+                assertEquals("placeholders for $dir/$key", enPh, packPh)
+
+                sampleArgs[key]?.let { args ->
+                    val formatted = String.format(Locale.ROOT, unescapeAndroid(valText), *args)
+                    if (key == "scan_progress") {
+                        assertTrue("$dir/scan_progress contains 42", formatted.contains("42"))
+                        assertTrue("$dir/scan_progress contains %", formatted.contains("%"))
+                    }
+                }
+            }
         }
     }
 
@@ -307,5 +448,25 @@ class FoxyLangTest {
             out[el.getAttribute("name")] = el.textContent
         }
         return out
+    }
+
+    private fun unescapeAndroid(s: String): String {
+        val sb = StringBuilder(s.length)
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '\\' && i + 1 < s.length) {
+                i++
+                when (val n = s[i]) {
+                    'n' -> sb.append('\n')
+                    't' -> sb.append('\t')
+                    else -> sb.append(n)
+                }
+            } else {
+                sb.append(c)
+            }
+            i++
+        }
+        return sb.toString()
     }
 }

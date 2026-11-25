@@ -174,7 +174,7 @@ class StoreLaunch(
             val said = ArrayList<String>()
             val mark = File(folder, STARTING_EMPTY_NAME)
             if (NativeStore.exists(folder)) {
-                when (val o = NativeStore.open(folder, opener, unlocked)) {
+                when (val o = NativeStore.open(folder, opener, notifyLang = false, unlocked = unlocked)) {
                     is NativeStore.Opened.Good -> {
                         val s = o.store
                         if (job != null && s.meta(STARTED_EMPTY_JOB_KEY) == job) {
@@ -193,7 +193,7 @@ class StoreLaunch(
                 }
             }
             if (stopAfter == 1) return said
-            val s = (NativeStore.open(folder, opener, unlocked) as? NativeStore.Opened.Good)?.store ?: throw NativeStore.BadFile("a new file could not be made")
+            val s = (NativeStore.open(folder, opener, notifyLang = false, unlocked = unlocked) as? NativeStore.Opened.Good)?.store ?: throw NativeStore.BadFile("a new file could not be made")
             try {
                 if (stopAfter == 2) return said
                 val meta = HashMap<String, String>()
@@ -222,7 +222,7 @@ class StoreLaunch(
         /** The on-chain address records the file there holds, where it opens good; none otherwise. On the open thread. */
         private fun fileOnchain(folder: File, opener: StoreDisk.Opener): List<String> {
             if (!NativeStore.exists(folder)) return emptyList()
-            val o = try { NativeStore.open(folder, opener) { true } } catch (_: Exception) { return emptyList() }
+            val o = try { NativeStore.open(folder, opener, notifyLang = false) { true } } catch (_: Exception) { return emptyList() }
             val st = (o as? NativeStore.Opened.Good)?.store ?: return emptyList()
             return try {
                 st.readAll().filter { it.first == OnchainCarry.KEY }.map { it.second }
@@ -331,6 +331,7 @@ class StoreLaunch(
         val before = unlocked()
         val box = InFlight()
         val started = System.nanoTime()
+        val openEpoch = StoreLangLink.epoch()
         val job: Future<*> = openThread.submit {
             finishStartEmpty(folder, opener, unlocked)?.let { log(it) }
             val h = NativeStore.readHint(folder)
@@ -342,7 +343,7 @@ class StoreLaunch(
                 // START EMPTY chosen and not yet finished: nothing is decided until it is
                 File(folder, STARTING_EMPTY_NAME).exists() -> Opened.Unreadable("START EMPTY is not finished yet")
                 !NativeStore.exists(folder) -> Opened.Missing
-                else -> when (val o = NativeStore.open(folder, opener, unlocked)) {
+                else -> when (val o = NativeStore.open(folder, opener, notifyLang = false, unlocked = unlocked)) {
                     is NativeStore.Opened.Good -> {
                         val s = o.store
                         found = Facts(s.reached, s.meta("oldCleared") == "1", s.seedTag, s.meta("fromSpare") == "1",
@@ -361,7 +362,7 @@ class StoreLaunch(
                 box.given
             }
             // the launch went on without it: whatever this open found is closed here, on the open thread
-            if (given) good?.close()
+            if (given) good?.close() else good?.let { StoreLangLink.notifyIfUnchanged(it.lang, openEpoch) }
         }
         fun waitFor(ms: Long): Boolean = try {
             job.get(maxOf(0, ms), TimeUnit.MILLISECONDS); true

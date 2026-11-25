@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Benarkan Foxy menghubungi %1$s?</string>
-    <string name="host_allow_message">Foxy belum pernah menghubungi alamat ini sebelum ini. Ini berlaku semasa menambah mint, menerima token, atau membayar alamat atau permintaan web. Jika anda tidak baru sahaja melakukannya, ketik Jangan Benarkan. Membenarkannya turut membenarkan subdomain seperti pay.%1$s.</string>
+    <string name="host_allow_message">Foxy belum pernah menghubungi alamat ini sebelum ini. Ini berlaku semasa anda menambah mint, menerima token daripada mint, membayar alamat Lightning, atau membayar permintaan yang menamakan laman web. Jika anda tidak baru sahaja melakukannya, ketik Jangan Benarkan. Membenarkannya turut membenarkan subdomain seperti pay.%1$s.</string>
     <string name="host_allow_yes">Benarkan</string>
     <string name="host_allow_no">Jangan Benarkan</string>
 

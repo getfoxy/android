@@ -1,10 +1,12 @@
 package io.islandbitcoin.foxy.web
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.DialogInterface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
@@ -35,6 +37,7 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
     /** START EMPTY's question, kept so [hide] takes it down with the screen (audit 2026-11-23). */
     private var confirm: AlertDialog? = null
 
+    @SuppressLint("DiscouragedApi")
     fun show(words: String, button: String?, tapped: () -> Unit) {
         hide()
         val density = activity.resources.displayMetrics.density
@@ -69,11 +72,13 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
                 setOnClickListener {
                     if (button != StoreStop.START_EMPTY) return@setOnClickListener tapped()
                     confirm?.dismiss()
+                    val cancelLabel = FoxyLang.string(activity, R.string.common_cancel)
+                    val confirmLabel = FoxyLang.localizeStoreText(activity, CONFIRM)
                     val dialog = AlertDialog.Builder(activity)
                         .setTitle(FoxyLang.localizeStoreText(activity, CONFIRM_TITLE))
                         .setMessage(FoxyLang.localizeStoreText(activity, CONFIRM_MESSAGE))
-                        .setNegativeButton(FoxyLang.string(activity, R.string.common_cancel), null)
-                        .setPositiveButton(FoxyLang.localizeStoreText(activity, CONFIRM)) { _, _ -> tapped() }
+                        .setNegativeButton(cancelLabel, null)
+                        .setPositiveButton(confirmLabel) { _, _ -> tapped() }
                         .create()
                     // as PromptQueue's: as secure as the activity's window (S19), and no touch through another app's window
                     dialog.window?.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -82,8 +87,25 @@ class StoreStopView(private val activity: Activity, private val container: ViewG
                     dialog.setOnDismissListener { if (confirm === dialog) confirm = null }
                     confirm = dialog
                     dialog.show()
-                    dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.filterTouchesWhenObscured = true
-                    dialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.filterTouchesWhenObscured = true
+                    val locale = FoxyLang.localeFor()
+                    val yes = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+                    val no = dialog.getButton(DialogInterface.BUTTON_NEGATIVE)
+                    yes?.let {
+                        it.isAllCaps = false
+                        it.text = confirmLabel.uppercase(locale)
+                        it.filterTouchesWhenObscured = true
+                    }
+                    no?.let {
+                        it.isAllCaps = false
+                        it.text = cancelLabel.uppercase(locale)
+                        it.filterTouchesWhenObscured = true
+                    }
+                    if (FoxyLang.isRtl) {
+                        val titleId = activity.resources.getIdentifier("alertTitle", "id", "android")
+                        if (titleId != 0) (dialog.findViewById<View>(titleId) as? TextView)?.letterSpacing = 0f
+                        yes?.letterSpacing = 0f
+                        no?.letterSpacing = 0f
+                    }
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(28) })
         }

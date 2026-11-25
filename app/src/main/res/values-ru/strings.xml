@@ -31,7 +31,7 @@
     <string name="seed_words_always_english">12 слов восстановления всегда на английском языке.</string>
     <string name="seed_no_screen_lock">На этом телефоне не настроена блокировка экрана, поэтому любой, кто возьмёт его в руки, сможет открыть этот экран. Если настроить её в Настройках, Foxy будет запрашивать её сначала.</string>
     <string name="seed_verify_words">ПРОВЕРИТЬ СЛОВА</string>
-    <string name="seed_hold_to_delete">УДЕРЖИВАЙТЕ ДЛЯ УДАЛЕНИЯ</string>
+    <string name="seed_hold_to_delete">УДЕРЖИВАЙТЕ, ЧТОБЫ УДАЛИТЬ ВСЕ ДАННЫЕ</string>
     <string name="seed_hold_to_delete_hint">Нажмите и удерживайте, чтобы стереть этот кошелёк с телефона</string>
     <string name="seed_tap_to_reveal">НАЖМИТЕ, ЧТОБЫ ПОКАЗАТЬ</string>
     <string name="seed_tap_to_reveal_label">Нажмите, чтобы показать</string>
@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Разрешить Foxy подключиться к %1$s?</string>
-    <string name="host_allow_message">Foxy раньше не обращался к этому адресу. Такое происходит при добавлении минта, получении токена или оплате веб-адреса или запроса. Если вы сейчас этого не делали, нажмите «Не разрешать». Разрешение также откроет доступ к поддоменам вроде pay.%1$s.</string>
+    <string name="host_allow_message">Foxy раньше не обращался к этому адресу. Такое происходит при добавлении минта, получении токена от него, оплате адреса Lightning или оплате запроса, в котором указан сайт. Если вы сейчас этого не делали, нажмите «Не разрешать». Разрешение также откроет доступ к поддоменам вроде pay.%1$s.</string>
     <string name="host_allow_yes">Разрешить</string>
     <string name="host_allow_no">Не разрешать</string>
 

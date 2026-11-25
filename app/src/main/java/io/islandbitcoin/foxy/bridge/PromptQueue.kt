@@ -1,9 +1,12 @@
 package io.islandbitcoin.foxy.bridge
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.DialogInterface
+import android.view.View
 import android.view.WindowManager
+import android.widget.TextView
 import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
@@ -155,6 +158,7 @@ class PromptQueue(private val show: Show) {
          * any way it goes down without a button is a no. Nothing in front, or
          * an activity finishing, is a no.
          */
+        @SuppressLint("DiscouragedApi")
         fun dialogs(activity: () -> Activity?): Show = Show { prompt, answer ->
             val a = activity()
             if (a == null || a.isFinishing || a.isDestroyed) return@Show null
@@ -182,13 +186,25 @@ class PromptQueue(private val show: Show) {
             try {
                 dialog.show()
                 // the buttons exist once it is shown; no on the left, yes on the right, as iOS's Cancel and its yes
+                val locale = FoxyLang.localeFor()
                 val yes = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
                 val no = dialog.getButton(DialogInterface.BUTTON_NEGATIVE)
-                yes?.setTextColor(a.getColor(yesColour(prompt)))
-                yes?.filterTouchesWhenObscured = true
-                no?.filterTouchesWhenObscured = true
+                yes?.let {
+                    // disable platform textAllCaps so Turkish dotted İ uppercases under Foxy's locale
+                    it.isAllCaps = false
+                    it.text = prompt.yes.uppercase(locale)
+                    it.setTextColor(a.getColor(yesColour(prompt)))
+                    it.filterTouchesWhenObscured = true
+                }
+                no?.let {
+                    it.isAllCaps = false
+                    it.text = prompt.no.uppercase(locale)
+                    it.filterTouchesWhenObscured = true
+                }
                 if (FoxyLang.isRtl) {
                     // Arabic/Farsi/Urdu scripts disconnect ligatures when letterSpacing > 0
+                    val titleId = a.resources.getIdentifier("alertTitle", "id", "android")
+                    if (titleId != 0) (dialog.findViewById<View>(titleId) as? TextView)?.letterSpacing = 0f
                     yes?.letterSpacing = 0f
                     no?.letterSpacing = 0f
                 }

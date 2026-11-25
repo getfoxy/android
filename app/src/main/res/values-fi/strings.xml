@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Sallitaanko Foxyn yhdistää osoitteeseen %1$s?</string>
-    <string name="host_allow_message">Foxy ei ole aiemmin ottanut yhteyttä tähän osoitteeseen. Näin tapahtuu, kun lisäät mintin, vastaanotat tokenin tai maksat verkko-osoitteeseen tai maksupyyntöön. Jos et juuri tehnyt mitään näistä, napauta Älä salli. Salliminen sallii myös aliverkkotunnukset, kuten pay.%1$s.</string>
+    <string name="host_allow_message">Foxy ei ole aiemmin ottanut yhteyttä tähän osoitteeseen. Näin tapahtuu, kun lisäät mintin, vastaanotat siitä tokenin, maksat Lightning-osoitteeseen tai maksat pyynnön, joka mainitsee verkkosivuston. Jos et juuri tehnyt mitään näistä, napauta Älä salli. Salliminen sallii myös sen alla olevat osoitteet, kuten pay.%1$s.</string>
     <string name="host_allow_yes">Salli</string>
     <string name="host_allow_no">Älä salli</string>
 

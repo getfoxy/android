@@ -86,7 +86,7 @@
 
     <!-- host approval dialog -->
     <string name="host_allow_title">允许 Foxy 连接至 %1$s？</string>
-    <string name="host_allow_message">Foxy 此前未连接过此地址。添加铸币厂、接收代币或支付网页地址或请求时会触发此提示。如果刚才并非你本人操作，请轻点“不允许”。允许此域名也会同时允许其子域名（如 pay.%1$s）。</string>
+    <string name="host_allow_message">Foxy 此前未连接过此地址。添加铸币厂、从铸币厂接收代币、向 Lightning 地址付款，或支付指定网站的请求时会触发此提示。如果刚才并非你本人操作，请轻点“不允许”。允许此域名也会同时允许其子域名（如 pay.%1$s）。</string>
     <string name="host_allow_yes">允许</string>
     <string name="host_allow_no">不允许</string>
 
