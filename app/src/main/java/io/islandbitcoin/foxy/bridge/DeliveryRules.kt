@@ -20,7 +20,7 @@ import java.util.Locale
  * counted in UTF-8 bytes and matched whole, and a Nostr body is one of the messages the page sends (a payer's pieces a till
  * passes on held to their sizes, not to Foxy's shape). An onion payment is made again from what a payment holds and nothing
  * else ([onionPaymentBody], iOS F9). The relays a request names are sent to with nothing asked (keeper, 2026-11-26), as on iOS:
- * wss, public names, at most three Foxy does not ship, each over Tor on its own circuit (NostrDelivery.relays).
+ * wss, public names or v3 onions, at most three hosts Foxy does not ship, each over Tor on its own circuit (NostrDelivery.relays).
  *
  * JSON here is [Json.parse]'s: numbers are [Double], booleans [Boolean], and a JSON null is a key that is there with the value
  * null, which every rule refuses where iOS's NSNull is refused.

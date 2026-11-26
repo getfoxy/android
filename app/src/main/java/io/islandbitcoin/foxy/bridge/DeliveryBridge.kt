@@ -125,7 +125,7 @@ class DeliveryBridge(
         const val NOSTR_FAILED = "The payment could not be sent over Nostr."
         const val NO_RELAY_TOOK_IT = "No relay took the payment: "
 
-        /** iOS's words where a request names relays but none Foxy will open a socket to (NostrDelivery.relays: ws://, an IP, a LAN name, an .onion). */
+        /** iOS's words where a request names relays but none Foxy will open a socket to (NostrDelivery.relays: ws://, an IP, a LAN name, a malformed .onion). */
         const val NO_RELAY_ALLOWED = "That request names no relay Foxy can reach."
 
         /** How long a payment's answer key is kept: past the inbox's own 100 s, after which it answered 504. */
@@ -503,12 +503,13 @@ class DeliveryBridge(
         /* No dialog for the body (every first payment between two Foxys would have one): one of the messages the page
          * sends, each held to its shape, no larger than the page ever sends (DeliveryRules, NET-H2; iOS B3-H11, AND-H12).
          * The relays are every one the request names, nothing asked (keeper, 2026-11-26), as on iOS, as NostrDelivery.relays
-         * keeps them: wss public names only, at most three Foxy does not ship, each over Tor on its own circuit. */
+         * keeps them: wss public names and v3 onions only, at most three hosts Foxy does not ship, each over Tor on its own
+         * circuit. */
         DeliveryRules.nostrProblem(payload)?.let { return resolve(id, null, it) }
         // what goes is the page's text as checked: no key twice, its shape held (RT-X1; not rewritten, iOS review of rt2)
         val sent = DeliveryRules.nostrBody(payload) ?: return resolve(id, null, DeliveryRules.NOT_A_NOSTR_MESSAGE)
         // an address that does not read names none here, and NostrDelivery refuses it as before; one that names relays, but
-        // none Foxy will open a socket to (ws://, an IP, a LAN name, an .onion), sends nothing
+        // none Foxy will open a socket to (ws://, an IP, a LAN name, a malformed .onion), sends nothing
         val listed = Bech32.nprofile(target)?.relays ?: emptyList()
         if (listed.isNotEmpty() && NostrDelivery.relays(listed).isEmpty()) return resolve(id, null, NO_RELAY_ALLOWED)
         env.nostrSend(sent, target, listed) { result ->
