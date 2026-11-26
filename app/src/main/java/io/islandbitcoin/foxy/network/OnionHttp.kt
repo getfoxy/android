@@ -70,7 +70,8 @@ object HttpRequestHead {
         if (end < 0) return false
         val head = OnionHttp.strictUtf8(data, offset, end) ?: return false
         val parts = head.split("\r\n")[0].split(" ")
-        return parts.size == 3 && parts[1] == path
+        // a POST, to the path, over HTTP/1: a GET to the right path held a place no newcomer could take (REL-CONN-30)
+        return parts.size == 3 && parts[0] == "POST" && parts[1] == path && parts[2].startsWith("HTTP/1.")
     }
 
     /**

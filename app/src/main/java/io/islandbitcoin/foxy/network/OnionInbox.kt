@@ -112,7 +112,15 @@ interface InboxListener : Closeable {
                 override val input: InputStream = s.inputStream
                 override val output: OutputStream = s.outputStream
                 override fun shutdownOutput() = s.shutdownOutput()
-                override fun close() = s.close()
+                override fun close() {
+                    /* Shut first: a LocalSocket's close does not wake a reader blocked in read() on every Android, and the
+                     * thread serving it stayed blocked after its connection was dropped (neon audit REL-CONN-30). */
+                    try {
+                        android.system.Os.shutdown(s.fileDescriptor, android.system.OsConstants.SHUT_RDWR)
+                    } catch (_: Exception) {
+                    }
+                    s.close()
+                }
             }
         }
 
@@ -208,11 +216,15 @@ interface Inbox {
  * team A5), which the unix socket, theirs to open, rules out. What gets
  * through is only a claim of payment: the mint decides.
  *
- * The bounds are iOS's: four connections at a time, 8 kB of head, 256 kB of
- * body, 30 s for a payer to send its request once connected, 100 s for the page
- * to answer (then 504), 20 s for the address to open at all; the answer, then
- * the close (the write side shut, the socket let go 2 s later, so the bytes are
- * on the wire before the close: iOS found a cut-off answer otherwise).
+ * The bounds are iOS's: thirty-two places ([InboxPlaces]: a connection with no
+ * whole head after 5 s gives its place up, and the oldest of those gives it to a
+ * newcomer when all are taken), 8 kB of head, 256 kB of body, 30 s for a payer
+ * to send its request once connected, 100 s for the page to answer (then 504),
+ * 20 s for the address to open at all; the answer, then the close (the write
+ * side shut, the socket let go 2 s later, so the bytes are on the wire before
+ * the close: iOS found a cut-off answer otherwise), out of its place while it
+ * closes. It was four places and no head's patience, so four idle streams shut
+ * every payer out for 30 s (neon audit REL-CONN-30).
  */
 class OnionInbox(
     override var note: String = "for the request on screen",
@@ -225,6 +237,8 @@ class OnionInbox(
     private val lingerMs: Long = LINGER_MS,
     /** Once a request's head is in, how long its body has ([BODY_PATIENCE_MS], and a second per 16 KB it declares). */
     private val bodyPatienceMs: Long = BODY_PATIENCE_MS,
+    /** How long a connection has to send a whole head before it gives its place up ([HEAD_PATIENCE_MS]). */
+    private val headPatienceMs: Long = HEAD_PATIENCE_MS,
     /**
      * The listeners to try, in order: the first that can be made and that Tor
      * forwards an address to is used. The app's is a unix socket, then the
@@ -238,8 +252,15 @@ class OnionInbox(
         /** A request saying it is longer than this is refused unread: several hundred proofs. */
         const val LARGEST_PAYMENT = 256 * 1024
         const val LARGEST_HEAD = 8 * 1024
-        const val MOST_CONNECTIONS = 4
+        /** How many connections hold a place at once ([InboxPlaces], OnionInbox.swift's). */
+        const val MOST_CONNECTIONS = InboxPlaces.MOST
         const val READ_PATIENCE_MS = 30_000L
+
+        /** How long a connection may take to send a whole head, with the right path, before it gives its place up. */
+        const val HEAD_PATIENCE_MS = 5_000L
+
+        /** At most this many answered connections closing beside the places at once; the oldest is let go first. */
+        const val MOST_LINGERING = 16
 
         /**
          * How long a connection may take, once its head is whole, to send the body that head declared: ten seconds, and one
@@ -287,6 +308,28 @@ class OnionInbox(
     @Volatile private var server: InboxListener? = null
     private val connections: MutableSet<InboxConnection> = ConcurrentHashMap.newKeySet()
     private val threads: ExecutorService = Executors.newCachedThreadPool { r -> Thread(r, "foxy-onion-inbox").apply { isDaemon = true } }
+    /** Who holds the places, in the order they came, and which have sent a head; under [placesLock]. */
+    private val places = InboxPlaces<InboxConnection>()
+    private val placesLock = Any()
+    /** Connections answered and closing: out of [places], let go [lingerMs] after the answer, at most [MOST_LINGERING]. */
+    private val lingering = java.util.LinkedHashSet<InboxConnection>()
+    /** Each connection's clocks, cancelled as it goes: left to run they held it, and the page's answer, up to 100 s. */
+    private val clocks = ConcurrentHashMap<InboxConnection, MutableList<java.util.concurrent.ScheduledFuture<*>>>()
+
+    /** How many places are held now, and how many answered connections are closing: the tests. */
+    val placesHeld: Int get() = synchronized(placesLock) { places.size }
+    val lingeringNow: Int get() = synchronized(placesLock) { lingering.size }
+
+    private fun clock(conn: InboxConnection, ms: Long, work: () -> Unit) {
+        val f = timers.schedule(work, ms, TimeUnit.MILLISECONDS)
+        clocks.compute(conn) { _, list -> (list ?: mutableListOf()).also { it.add(f) } }
+        // gone already: nothing is waited for
+        if (!connections.contains(conn) && synchronized(placesLock) { conn !in lingering }) f.cancel(false)
+    }
+
+    private fun endClocks(conn: InboxConnection) {
+        clocks.remove(conn)?.forEach { it.cancel(false) }
+    }
 
     override val url: String?
         get() {
@@ -315,7 +358,16 @@ class OnionInbox(
                 close()
             }
         }, openPatienceMs, TimeUnit.MILLISECONDS)
-        threads.execute { listen(0, report) }
+        // (an inbox closed already has no threads left: no address, as for any closed inbox)
+        if (!runOrNot { listen(0, report) }) report(null)
+    }
+
+    /** `work` on the inbox's threads; false once they are let go (`close`). */
+    private fun runOrNot(work: () -> Unit): Boolean = try {
+        threads.execute(work)
+        true
+    } catch (e: java.util.concurrent.RejectedExecutionException) {
+        false
     }
 
     /* The listener at `index` of [listeners], and Tor's address for it; the
@@ -335,7 +387,10 @@ class OnionInbox(
             }
             server = listener
         }
-        threads.execute { acceptAll(listener) }
+        if (!runOrNot { acceptAll(listener) }) {
+            closeQuietly(listener)
+            return report(null)
+        }
         val kind = if (listener.port == 0) "a unix socket" else "a loopback port"
         main(Runnable {
             if (closed.get()) return@Runnable report(null)
@@ -361,7 +416,7 @@ class OnionInbox(
                     if (next) {
                         Log.line("[foxy] onion inbox: no address for $kind — $note; the next listener")
                         closeQuietly(listener)
-                        threads.execute { listen(index + 1, report) }
+                        if (!runOrNot { listen(index + 1, report) }) report(null)
                     } else {
                         report(null)
                     }
@@ -384,6 +439,15 @@ class OnionInbox(
         server = null
         connections.forEach { closeQuietly(it) }
         connections.clear()
+        val closing = synchronized(placesLock) {
+            places.clear()
+            lingering.toList().also { lingering.clear() }
+        }
+        closing.forEach { closeQuietly(it) }
+        clocks.values.forEach { list -> list.forEach { it.cancel(false) } }
+        clocks.clear()
+        // and its threads, once what they are doing ends: a pool per inbox was never let go (REL-CONN-30)
+        threads.shutdown()
         Log.line("[foxy] onion inbox closed — $note")
     }
 
@@ -396,12 +460,28 @@ class OnionInbox(
             } catch (e: IOException) {
                 return
             }
-            if (closed.get() || connections.size >= MOST_CONNECTIONS) {
+            if (closed.get()) {
+                closeQuietly(conn)
+                continue
+            }
+            /* Every place taken: the oldest that has not sent a head gives its place up, and only with none of those is
+             * the newcomer turned away (OnionInbox.swift `accept`, InboxPlaces). */
+            val (admit, evict) = synchronized(placesLock) { places.arrive(conn) }
+            if (evict != null) {
+                Log.line("[foxy] onion inbox: every place was taken; the oldest connection with no request gives its place up")
+                drop(evict)
+            }
+            if (!admit) {
                 closeQuietly(conn)
                 continue
             }
             connections.add(conn)
-            threads.execute { serve(conn) }
+            try {
+                threads.execute { serve(conn) }
+            } catch (e: java.util.concurrent.RejectedExecutionException) {
+                drop(conn)
+                return
+            }
         }
     }
 
@@ -409,6 +489,9 @@ class OnionInbox(
         val answering = AtomicBoolean(false)
         // still reading: a payer that stalls does not hold a slot
         val stall = timers.schedule({ if (!answering.get()) drop(conn) }, readPatienceMs, TimeUnit.MILLISECONDS)
+        clocks.compute(conn) { _, list -> (list ?: mutableListOf()).also { it.add(stall) } }
+        // connected and still no whole head: not a payer, and its place is given back
+        clock(conn, headPatienceMs) { if (connections.contains(conn) && !synchronized(placesLock) { places.hasHead(conn) }) drop(conn) }
         var buffer = ByteArray(16 * 1024)
         var count = 0
         var headIn = false
@@ -428,13 +511,14 @@ class OnionInbox(
                 // a whole head has come: from now its body has its own patience, or the place goes
                 if (!headIn && HttpRequestHead.headIsWhole(buffer, path, 0, count)) {
                     headIn = true
+                    synchronized(placesLock) { places.headIn(conn) }
                     val patience = HttpRequestHead.bodyPatienceMs(buffer, bodyPatienceMs, LARGEST_PAYMENT, 0, count)
-                    timers.schedule({
+                    clock(conn, patience) {
                         if (!answering.get() && connections.contains(conn)) {
                             Log.line("[foxy] onion inbox: a request's body did not come in time; its place is given back")
                             drop(conn)
                         }
-                    }, patience, TimeUnit.MILLISECONDS)
+                    }
                 }
                 when (val outcome = HttpRequestHead.parse(buffer, path, LARGEST_HEAD, LARGEST_PAYMENT, 0, count)) {
                     HttpRequestHead.Outcome.NeedMore -> continue
@@ -458,9 +542,15 @@ class OnionInbox(
     private fun handOver(conn: InboxConnection, body: String) {
         val answered = AtomicBoolean(false)
         val answer: InboxAnswer = { status, text ->
-            if (answered.compareAndSet(false, true)) threads.execute { respond(conn, status, text) }
+            if (answered.compareAndSet(false, true)) {
+                try {
+                    threads.execute { respond(conn, status, text) }
+                } catch (e: java.util.concurrent.RejectedExecutionException) {
+                    drop(conn) // the inbox closed meanwhile
+                }
+            }
         }
-        timers.schedule({ answer(504, "{\"error\":\"no answer in time\"}") }, answerPatienceMs, TimeUnit.MILLISECONDS)
+        clock(conn, answerPatienceMs) { answer(504, "{\"error\":\"no answer in time\"}") }
         main(Runnable {
             if (closed.get()) answer(410, "") else onPayment(body, answer)
         })
@@ -477,12 +567,27 @@ class OnionInbox(
         } catch (e: IOException) {
             return drop(conn)
         }
-        timers.schedule({ drop(conn) }, lingerMs, TimeUnit.MILLISECONDS)
+        /* Answered: out of its place at once, and closing beside the places for [lingerMs]. An answer's two seconds held
+         * its place, so 404s asked twice a second held them all (OnionInbox.swift `respond`, REL-CONN-30). */
+        endClocks(conn)
+        if (!connections.remove(conn)) return closeQuietly(conn)
+        val oldest = synchronized(placesLock) {
+            places.leave(conn)
+            lingering.add(conn)
+            if (lingering.size > MOST_LINGERING) lingering.first().also { lingering.remove(it) } else null
+        }
+        oldest?.let { closeQuietly(it) }
+        clock(conn, lingerMs) { drop(conn) }
     }
 
     private fun drop(conn: InboxConnection) {
         closeQuietly(conn)
         connections.remove(conn)
+        synchronized(placesLock) {
+            places.leave(conn)
+            lingering.remove(conn)
+        }
+        endClocks(conn)
     }
 
     private fun closeQuietly(c: Closeable) {
@@ -490,5 +595,50 @@ class OnionInbox(
             c.close()
         } catch (_: IOException) {
         }
+    }
+}
+
+/**
+ * The inbox's places (OnionInbox.swift `InboxPlaces`): who holds one, in the order they came, and which have sent a
+ * whole head to the right path. Thirty-two of them. When all are taken, the oldest connection that has sent no head gives
+ * its place to the newcomer; a connection with a head is a payer's, and is never the one let go. With every place held
+ * by a payer, the newcomer is turned away. Not thread-safe: the inbox holds a lock around it.
+ */
+class InboxPlaces<K> {
+    companion object {
+        const val MOST = 32
+    }
+
+    private val order = ArrayList<K>()
+    private val headed = HashSet<K>()
+
+    val size: Int get() = order.size
+
+    /** Whether `key` may have a place, and whose place it takes, if anyone's. */
+    fun arrive(key: K): Pair<Boolean, K?> {
+        var evict: K? = null
+        if (order.size >= MOST) {
+            val oldest = order.firstOrNull { it !in headed } ?: return false to null
+            leave(oldest)
+            evict = oldest
+        }
+        order.add(key)
+        return true to evict
+    }
+
+    fun headIn(key: K) {
+        if (key in order) headed.add(key)
+    }
+
+    fun hasHead(key: K): Boolean = key in headed
+
+    fun leave(key: K) {
+        order.remove(key)
+        headed.remove(key)
+    }
+
+    fun clear() {
+        order.clear()
+        headed.clear()
     }
 }
