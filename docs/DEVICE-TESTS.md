@@ -1480,3 +1480,17 @@ Not provable off a phone; run on a real device before a release:
    resumed across labels, and requests on one label still resume.
 5. **A card chosen twice**: an owner's tap where the page chooses the applet again mid-tap (a lost card found again):
    a top-up after it still signs for the card held; nothing about limits is signed unasked.
+
+## Connections that drop (build 4, 2026-11-26; needs phone)
+
+Tested in the JVM only (ReconnectTest, B4ConnOnionPostTest, OnionInboxTest, TorMachineTest, NostrDeliveryTest). Over real Tor:
+
+1. **A relay that goes is asked again** (REL-CONN-03): with RECEIVE open, airplane mode for 20 s and back: "a relay is asked
+   again in Ns" lines, and a Nostr payment to the same code still arrives.
+2. **An onion payment whose receiver is slow** (REL-CONN-29): a receiver whose mint takes over 30 s: the payer waits and shows
+   paid, with no Nostr send in its log.
+3. **Thirty-two places** (REL-CONN-30): pay a request while another app holds four idle connections to the inbox's loopback
+   port (where the unix socket could not be had): the payment is taken.
+4. **An onion address's end** (REL-CONN-31): close RECEIVE while Tor is not answering its control link: on the next address
+   made, "onion address(es) left up are ended", and the old address no longer answers.
+5. **Nostr quorum** (REL-CONN-28): one relay unreachable: SENT within a few seconds, not 25 s.
