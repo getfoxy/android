@@ -39,6 +39,12 @@ interface TorControl {
      */
     fun signal(name: String, timeoutMs: Long = 4_000, done: (Boolean) -> Unit) = done(false)
 
+    /**
+     * `SETEVENTS STATUS_CLIENT CIRC ORCONN` (TorService.swift `watchCircuits`): Tor's circuit and relay-connection
+     * events on this link from now on, STATUS_CLIENT kept. Whether Tor took it; a link that cannot answers false.
+     */
+    fun watchCircuits(timeoutMs: Long = 5_000, done: (Boolean) -> Unit) = done(false)
+
     /** The link is let go (a relaunch, or its daemon ended): its worker stops; nothing more is asked of it. */
     fun close() {}
 }
@@ -70,7 +76,8 @@ interface TorDaemon {
  * - tor-android owns the control link (a Unix control socket only this app can
  *   open, authenticated by it); Foxy uses that one link, so there is no
  *   reconnecting of links and no recovery of a listener iOS reclaimed. A link
- *   that does not answer a set-up in 3 s is a failure the page offers RETRY on.
+ *   that does not answer a set-up's first command twice (4 s each, a second
+ *   apart) is given up, and RETRY launches Tor again (REL-CONN-21).
  * - Tor runs in tor-android's bound service; when its thread ends, RETRY
  *   launches it again (tor-android can; iOS's TorThread cannot).
  * - no Orbot bypass (ANDROID-MAPPING decision 3): Orbot is "none".
@@ -97,14 +104,29 @@ class TorMachine(
     private val onEstablished: () -> Unit = {},
     /** Tor's listener moved or Tor left the network: pooled connections to the old one go. */
     private val onPortForgotten: () -> Unit = {},
+    /**
+     * Tor took a request for new circuits (NEWNYM): idle pooled connections ride circuits it has retired and go, none
+     * in flight is cut (REL-CONN-23; TorService.swift's `Route.letJobsGo`).
+     */
+    private val onNewCircuits: () -> Unit = {},
 ) {
     companion object {
         /** The longest a relaunch for a control link given up while Tor was up waits for money out over it. */
         const val WEDGED_MONEY_WAIT_MS: Long = 20_000
-        const val SOCKS_READS = 20
+        /** About twenty seconds of asking for the SOCKS listener at [TorReturn.pollDelayMs]'s pace (PERF-APP-07). */
+        const val SOCKS_READS = 26
         const val STALL_AFTER_MS: Long = 5_000
         const val DIRECT_TRIES_MAX = 2
-        const val CONTROL_WAIT_MS: Long = 3_000
+
+        /**
+         * A set-up's first command (`DisableNetwork 1`) is waited on for its own deadline, [CONTROL_ANSWER_MS], and
+         * asked once more [CONTROL_RETRY_MS] later before the link is given up (REL-CONN-21). A separate three-second
+         * timer used to run beside the command's own four: a reply at 3.1 s under a cold start's load was taken for no
+         * reply, the set-up said it failed and the network was left off. [CONTROL_WAIT_MS] is the whole wait.
+         */
+        const val CONTROL_ANSWER_MS: Long = 4_000
+        const val CONTROL_RETRY_MS: Long = 1_000
+        const val CONTROL_WAIT_MS: Long = CONTROL_ANSWER_MS + CONTROL_RETRY_MS + CONTROL_ANSWER_MS
 
         /**
          * A RETRY or RESTART TOR this soon after a set-up began joins it
@@ -117,6 +139,9 @@ class TorMachine(
          * established.
          */
         const val SET_UP_JOIN_MS: Long = 4_000
+
+        /** What [TorControl.setConf] says when its deadline passed with no reply (JtorctlControl's empty answer). */
+        const val NO_ANSWER = "no answer"
     }
 
     /** Told on every change the page should hear, on the scheduler. */
@@ -139,7 +164,8 @@ class TorMachine(
     @Volatile var socksPort = 0
         private set
     private var circuitUp = false
-    private var dirInfo = true
+    /** Not until Tor says "1" or ENOUGH_DIR_INFO: a timeout is not enough (REL-CONN-53). */
+    private var dirInfo = false
     var everUp = false
         private set
     var firstSetup = false
@@ -180,6 +206,13 @@ class TorMachine(
         private set
 
     /**
+     * The control link on which Tor answered "off the network" as Foxy was put away. A return on that same link has
+     * nothing to switch off, and its set-up goes straight to the settings: one round trip less (PERF-APP-07,
+     * TorService.swift `offOnLink`/`alreadyOff`). Cleared by anything that switches the network on.
+     */
+    private var offOnLink: TorControl? = null
+
+    /**
      * Which Tor daemon this is: one more each time one is launched, and each
      * time one's thread ends. Every onion address lives in the daemon that made
      * it (Flags=Detach ties it to the daemon, not the control link), so an
@@ -200,6 +233,12 @@ class TorMachine(
     private var nudgedAt: Long? = null
     /** When a return last brought a parked Tor back on the network (TorService.swift `broughtBackAt`). */
     private var broughtBackAt: Long? = null
+    /** The relay connections Tor has open now, by its id for them (ORCONN, REL-CONN-21). */
+    private var openLinks: Set<String> = emptySet()
+    /** The tests': how many relay connections are open. */
+    internal val relayLinksOpen: Int get() = openLinks.size
+    /** Moves with every move between networks: a later one replaces one still settling (REL-CONN-08). */
+    private var handoffGen = 0
     private var stallWatching = false
     private var stallAsking = false
     private var stallOn = false
@@ -314,7 +353,7 @@ class TorMachine(
         /* the old daemon may still be alive (a wedged link): its port is not the new one's, so nothing is marked up on it
          * and pooled connections to it go; and its pluggable transports end with it (RT-AND4) */
         forgetSocksPort()
-        if (transport != TorTransport.DIRECT) transports.stopAll()
+        transports.stopAll()                      // whatever the transport (REL-CONN-19)
         controlGaveUp = false
         launched = false
         ready = false
@@ -334,7 +373,10 @@ class TorMachine(
         launched = true
         circuitsCount = true
         transport = forced ?: memory.remembered
-        var settings = transportSettings(transport)
+        /* Put away: Tor boots off the network, and no pluggable transport is started for it. One started here dialled
+         * its broker and bridges with Foxy in the background for as long as it stayed there; the return's set-up starts
+         * the transport and applies its settings (REL-CONN-19, FOXY-MED-84: launch and relaunchWhenQuiet while parked). */
+        var settings = if (parked && transport != TorTransport.DIRECT) emptyList() else transportSettings(transport)
         if (settings == null) {
             transport = TorTransport.DIRECT
             settings = emptyList()
@@ -359,6 +401,7 @@ class TorMachine(
     /** tor-android's control link is up. */
     fun controlReady(ctrl: TorControl) {
         control = ctrl
+        offOnLink = null
         noteLife()
         if (parked) {
             // put away before the link came up: Tor goes off the network now and
@@ -369,7 +412,7 @@ class TorMachine(
             circuitsCount = false
             ctrl.setConf(listOf("DisableNetwork" to "1"), 4_000) { ok, message ->
                 if (gen == setUpGen && parked) {
-                    if (transport != TorTransport.DIRECT) transports.stopAll()
+                    transports.stopAll()          // whatever the transport: none runs while away (REL-CONN-19)
                     Log.line(if (ok) "[foxy] tor: off the network; Foxy was put away before its control link came up" else "[foxy] tor: could not switch its network off ($message)")
                 }
             }
@@ -378,7 +421,9 @@ class TorMachine(
             changed()
             return
         }
-        ctrl.getInfo("status/enough-dir-info") { v -> if (control === ctrl) dirInfoChanged(v != "0") }
+        askDirInfo(ctrl)
+        // the circuit and relay-connection events, a moment after tor-android asked for its own STATUS_CLIENT (REL-CONN-21)
+        sched.after(1_000) { if (control === ctrl) watchCircuits(ctrl) }
         // where Tor has got to, asked rather than waited for: a link that came up late heard no steps
         ctrl.getInfo("status/bootstrap-phase", 5_000) { line ->
             if (control !== ctrl || line == null) return@getInfo
@@ -431,6 +476,7 @@ class TorMachine(
     /** Whether money is out over the route now (the bridge's money in flight); set by Tor. */
     var moneyOut: () -> Boolean = { false }
 
+    /** Parked or not: a launch while parked starts no pluggable transport (`launch`, REL-CONN-19). */
     private fun relaunchWhenQuiet(since: Long) {
         if (!controlGaveUp || stopped || !launched) return
         if (moneyOut() && sched.now() - since < WEDGED_MONEY_WAIT_MS) {
@@ -588,6 +634,39 @@ class TorMachine(
         changed()
     }
 
+    /**
+     * Whether Tor has the directory info to build circuits: "1" or "0" is the answer, and anything else (a timeout's
+     * null) is asked again a second later, [TorReturn.DIR_INFO_ASKS] times at most, while `ctrl` is still the link.
+     * A timeout used to read as enough, `v != "0"` (REL-CONN-53).
+     */
+    private fun askDirInfo(ctrl: TorControl, tries: Int = 0) {
+        ctrl.getInfo("status/enough-dir-info") { v ->
+            if (control !== ctrl) return@getInfo
+            val enough = TorReturn.dirInfoAnswer(v)
+            if (enough != null) {
+                dirInfoChanged(enough)
+            } else if (tries + 1 < TorReturn.DIR_INFO_ASKS) {
+                sched.after(1_000) { askDirInfo(ctrl, tries + 1) }
+            }
+        }
+    }
+
+    /** Tor's circuit and relay-connection events on `ctrl` (REL-CONN-21; TorService.swift `watchCircuits`). */
+    private fun watchCircuits(ctrl: TorControl) {
+        ctrl.watchCircuits { took -> if (!took && control === ctrl) Log.line("[foxy] tor: no circuit events from Tor") }
+    }
+
+    /**
+     * A CIRC or ORCONN event, as tor-android's link hands it on ("CIRC 12 EXTENDED …"): relay connections opening count
+     * as life, so a set-up building its circuit is not called stuck, and the ones open are kept for direct's patience
+     * ([TorReturn.onDirectDeadline]). Names no relay (REL-CONN-21).
+     */
+    fun circuitEvent(line: String) {
+        val e = TorReturn.parse(line) ?: return
+        openLinks = TorReturn.openLinks(openLinks, e)
+        if (TorReturn.isProgress(e)) noteLife()
+    }
+
     private fun dirInfoChanged(enough: Boolean) {
         if (enough == dirInfo) return
         dirInfo = enough
@@ -621,7 +700,8 @@ class TorMachine(
             val port = value?.let { loopbackPort(it) } ?: 0
             if (port == 0) {
                 if (attempt < SOCKS_READS) {
-                    sched.after(1_000) { readSocksPort(attempt + 1, gen) }
+                    // 25, 50, 100 ms … up to a second, where it was a second each time (PERF-APP-07)
+                    sched.after(TorReturn.pollDelayMs(attempt + 1, 1_000)) { readSocksPort(attempt + 1, gen) }
                 } else {
                     socksReadingGen = -1
                     Log.line("[foxy] tor: reports no SOCKS listener")
@@ -710,24 +790,42 @@ class TorMachine(
          * one already dealt with (iOS 4b94612b, red team 2026-11-23) */
         offForBlackout = false
         Log.line("[foxy] tor: setting up a private connection ($reason) through ${transport.wire}")
-        var answered = false
         circuitsCount = false
-        ctrl.setConf(listOf("DisableNetwork" to "1"), 4_000) { _, _ ->
-            if (gen != setUpGen || answered) return@setConf
-            answered = true
-            networkOff(gen, ctrl)
+        /* Off the network already, on this very link, since Foxy was put away: nothing to switch off. Direct only, where
+         * the settings change nothing; a bridge's start keeps its full order (TorService.swift `alreadyOff`). */
+        val alreadyOff = transport == TorTransport.DIRECT && offOnLink === ctrl
+        offOnLink = null
+        if (alreadyOff) {
+            Log.line("[foxy] tor: off the network since Foxy was put away; straight to its settings")
+            return networkOff(gen, ctrl)
         }
-        sched.after(CONTROL_WAIT_MS) {
-            if (gen != setUpGen || answered) return@after
-            answered = true
+        firstCommand(gen, ctrl, tries = 0)
+    }
+
+    /**
+     * The set-up's first command, `DisableNetwork 1`, on its own deadline ([CONTROL_ANSWER_MS]): its answer, a yes or
+     * a refusal, goes on to the settings; no answer is asked once more after [CONTROL_RETRY_MS], and a second silence
+     * gives the link up, so RETRY launches Tor again rather than set up on a link that says nothing (REL-CONN-21).
+     */
+    private fun firstCommand(gen: Int, ctrl: TorControl, tries: Int) {
+        ctrl.setConf(listOf("DisableNetwork" to "1"), CONTROL_ANSWER_MS) { ok, message ->
+            if (gen != setUpGen || control !== ctrl) return@setConf
+            if (ok || message != NO_ANSWER) return@setConf networkOff(gen, ctrl)
+            if (tries < 1) {
+                Log.line("[foxy] tor: the control link did not answer in ${CONTROL_ANSWER_MS / 1000}s; asking once more")
+                sched.after(CONTROL_RETRY_MS) { if (gen == setUpGen && control === ctrl) firstCommand(gen, ctrl, tries + 1) }
+                return@setConf
+            }
             Log.line("[foxy] tor: the control link is not answering")
+            controlGaveUp = true
             fail()
         }
     }
 
     private fun networkOff(gen: Int, ctrl: TorControl) {
         setUpProgress(10)
-        if (transport != TorTransport.DIRECT) transports.stopAll()
+        watchCircuits(ctrl)                       // again on every set-up: SETEVENTS replaces, and is cheap
+        transports.stopAll()                      // one left from before a switch to direct too (REL-CONN-19)
         val settings = transportSettings(transport)
         if (settings == null) {
             // this transport will not start now: on with the network, and the next one
@@ -743,13 +841,15 @@ class TorMachine(
     private fun networkOn(gen: Int, ctrl: TorControl, then: (() -> Unit)? = null) {
         // never on for a set-up something newer superseded: that could be Foxy put away (S21)
         if (gen != setUpGen) return
+        offOnLink = null
         ctrl.setConf(listOf("DisableNetwork" to "0")) { ok, _ ->
             if (gen != setUpGen) return@setConf
             circuitsCount = true
             if (!ok) Log.line("[foxy] tor: could not switch the network back on")
+            openLinks = emptySet()
             stallReset()
             setUpProgress(30)
-            ctrl.getInfo("status/enough-dir-info") { v -> if (control === ctrl) dirInfoChanged(v != "0") }
+            askDirInfo(ctrl)
             readSocksPort()
             if (then == null) {
                 if (clockKeptFor != gen) armDeadline()
@@ -825,9 +925,12 @@ class TorMachine(
         socksGen += 1
         onPortForgotten()
         changed()
+        openLinks = emptySet()
         ctrl.setConf(listOf("DisableNetwork" to "1"), 4_000) { ok, message ->
             if (gen == setUpGen && parked) {
-                if (transport != TorTransport.DIRECT) transports.stopAll()
+                transports.stopAll()              // whatever the transport (REL-CONN-19)
+                // Tor said it is off, on this link: the return has nothing to switch off (`setUp`, alreadyOff)
+                if (ok) offOnLink = ctrl
                 Log.line(if (ok) "[foxy] tor: off the network while Foxy is in the background" else "[foxy] tor: could not switch its network off ($message)")
             }
             done()
@@ -854,6 +957,8 @@ class TorMachine(
             restartRule.returned()
         }
         if (stopped) return relaunch("back after ${awayS}s; Tor had stopped")
+        // a link given up while away (no answer to a set-up, a wedged call): nothing can be set up on it (REL-CONN-21)
+        if (controlGaveUp) return relaunch("back after ${awayS}s; Tor's control link was given up")
         val awayMs = awayS * 1_000
         if (TorReturn.returnFindsRouteUp(ready, wasParked, awayMs, sinceBroughtBack)) {
             Log.line("[foxy] tor: back after ${awayS}s and the circuit is up; nothing to set up")
@@ -881,7 +986,11 @@ class TorMachine(
     private val rebuild = TorReturn.Rebuild { done ->
         val ctrl = control
         if (!ready || parked || ctrl == null) return@Rebuild false
-        ctrl.signal("NEWNYM", 4_000) { took -> done(took) }
+        ctrl.signal("NEWNYM", 4_000) { took ->
+            // idle pooled connections ride the circuits Tor has just retired: they go, none in flight is cut (REL-CONN-23)
+            if (took) onNewCircuits()
+            done(took)
+        }
         true
     }.also { r ->
         r.told = { took ->
@@ -911,7 +1020,7 @@ class TorMachine(
 
     /**
      * The page has asked `count` times in a row on another circuit, each left
-     * unanswered, since Foxy came back (`torRebuild`; TorService.swift:1997-2020).
+     * unanswered (`torRebuild`; TorService.swift `silentAskings`), from launch on (REL-CONN-23).
      * "rebuilding" when Tor was asked for new circuits; once it has been on this
      * return, the second stage's words, "restarting" when Tor's network was
      * switched off and on; otherwise why not. `moneyOut`: a swap or a restore is
@@ -926,7 +1035,8 @@ class TorMachine(
                 Log.line("[foxy] tor: $count askings in a row on fresh circuits went unanswered since the return; asking Tor for new circuits (NEWNYM)")
             }
             TorReturn.Rebuild.Answer.TOO_FEW -> {}
-            TorReturn.Rebuild.Answer.DONE_THIS_RETURN -> {
+            TorReturn.Rebuild.Answer.COOLING_DOWN -> {
+                // asked for new circuits within the minute: the second stage decides (REL-CONN-23)
                 val second = restartRule.silent(now, nudgedAt, moneyOut)
                 when (second) {
                     TorReturn.Restart.Answer.SENT, TorReturn.Restart.Answer.TOO_FEW,
@@ -985,14 +1095,52 @@ class TorMachine(
 
     // MARK: The phone's network
 
-    /** The network monitor's word (TorService.swift `networkWent`): it only decides what the ladder may conclude. */
-    fun networkWent(have: Boolean) {
+    /**
+     * The network monitor's word (TorService.swift `networkWent`): whether there is a network, and whether this change
+     * is a move from one network to another ([TorReturn.isHandoff]).
+     */
+    fun networkWent(have: Boolean, handoff: Boolean = false) {
         if (!have) {
             blackout = true
             // after a moment: a handover from wifi to cellular is a brief gap
             sched.after(1_500) { if (!hasNetwork()) networkWentAway() }
         } else {
-            sched.post { networkCameBack() }
+            sched.post {
+                networkCameBack()
+                if (handoff) networkMoved()
+            }
+        }
+    }
+
+    /**
+     * The phone moved from one network to another with Tor up (REL-CONN-08; TorService.swift `networkMoved`). Its guard
+     * connections were made from the old network and stay half open for 30 to 120 s while Tor says its circuit is up.
+     * Once the move has settled, idle pooled connections go and Tor's network is switched off and on ([nudge]); never
+     * NEWNYM, never with money out ([TorReturn.onHandoff]), which it waits for a second at a time.
+     */
+    private fun networkMoved() {
+        handoffGen += 1
+        val hg = handoffGen
+        val began = sched.now()
+        sched.after(TorReturn.HANDOFF_SETTLE_MS) { handoffSettled(hg, began, first = true) }
+    }
+
+    private fun handoffSettled(hg: Int, began: Long, first: Boolean) {
+        if (hg != handoffGen) return
+        if (first) onNewCircuits()                // idle pooled connections go; none in flight is cut
+        val waited = sched.now() - began
+        when (TorReturn.onHandoff(ready, parked, control != null, moneyOut(), waited)) {
+            TorReturn.OnHandoff.NOTHING -> if (waited >= TorReturn.HANDOFF_MONEY_WAIT_MS) {
+                Log.line("[foxy] tor: the phone moved to another network; money was out for ${waited / 1000}s, so Tor's connections are left as they are")
+            }
+            TorReturn.OnHandoff.WAIT -> {
+                if (first) Log.line("[foxy] tor: the phone moved to another network; waiting for the money out before Tor's connections start again")
+                sched.after(1_000) { handoffSettled(hg, began, first = false) }
+            }
+            TorReturn.OnHandoff.RESTART -> {
+                Log.line("[foxy] tor: the phone moved to another network; starting Tor's connections again on it")
+                nudge()
+            }
         }
     }
 
@@ -1011,6 +1159,9 @@ class TorMachine(
         socksPort = 0
         socksGen += 1
         onPortForgotten()
+        openLinks = emptySet()
+        // and the transport with it: Snowflake or obfs4 dialled its broker and bridges through the whole blackout (REL-CONN-19)
+        transports.stopAll()
         changed()
         ctrl.setConf(listOf("DisableNetwork" to "1"), 4_000) { ok, message ->
             Log.line(if (ok) "[foxy] tor: off the network while the phone has none" else "[foxy] tor: could not switch its network off ($message)")
@@ -1091,6 +1242,16 @@ class TorMachine(
             armDeadline(extending = true)
             return
         }
+        /* Not out of a circuit on its way over a relay connection already open: another circuit is asked for over it and
+         * the clock given two more rounds, rather than the restart throwing the open connection away (REL-CONN-21;
+         * TorService.swift, `TorReturn.onDirectDeadline`). Tor's ORCONN events say which are open. */
+        if (transport == TorTransport.DIRECT && TorReturn.onDirectDeadline(openLinks.size, extensions) == TorReturn.OnDeadline.ANOTHER_CIRCUIT) {
+            extensions += 1
+            Log.line("[foxy] tor: direct has ${openLinks.size} relay connection(s) open and no circuit after ${transport.patienceMs / 1000}s; asking for another circuit and giving it longer")
+            control?.extendCircuit(5_000) { }
+            armDeadline(extending = true)
+            return
+        }
         if (transport == TorTransport.DIRECT && directTries < DIRECT_TRIES_MAX) {
             directTries += 1
             Log.line("[foxy] tor: direct has not moved in ${transport.patienceMs / 1000}s; restarting it (try ${directTries + 1} of ${DIRECT_TRIES_MAX + 1})")
@@ -1117,6 +1278,8 @@ class TorMachine(
 
     private fun switchTransport(next: TorTransport) {
         tried.add(next)
+        // the transport before goes first, whatever it was: once on direct nothing stopped it (REL-CONN-19, FOXY-MED-84)
+        transports.stopAll()
         val ctrl = control
         val settings = if (ctrl == null) null else transportSettings(next)
         if (ctrl == null || settings == null) {
@@ -1163,6 +1326,7 @@ class TorMachine(
         if (parked) return
         val gen = setUpGen
         nudgedAt = sched.now()
+        offOnLink = null
         Log.line("[foxy] tor: retrying")
         forgetSocksPort()
         stallReset()

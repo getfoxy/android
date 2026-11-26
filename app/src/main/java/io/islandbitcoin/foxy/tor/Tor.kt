@@ -77,6 +77,8 @@ object Tor : TorRoute, OnionServices {
             hasNetwork = { NetworkKind.hasNetwork },
             onEstablished = { Route.unprotected = false },
             onPortForgotten = { RouteHttp.forgetTorConnections() },
+            // NEWNYM, and a move between networks: idle pooled connections go (evictAll closes idle ones only) (REL-CONN-23)
+            onNewCircuits = { RouteHttp.forgetTorConnections() },
         )
         m.forced = forced
         if (forced != null) Log.line("[foxy] tor: the transport is forced to ${forced.wire} (debug)")
@@ -92,6 +94,8 @@ object Tor : TorRoute, OnionServices {
                 onChange?.invoke()
             }
         }
+        // a move between networks with one on both sides: Wi-Fi to cellular, another network, a VPN on or off (REL-CONN-08)
+        NetworkKind.onHandoff = { main.post { machine?.networkWent(true, handoff = true) } }
     }
 
     fun start() = main.post { machine?.start() }
@@ -181,7 +185,9 @@ object Tor : TorRoute, OnionServices {
         @Volatile private var service: TorService? = null
         @Volatile private var ended = false
         private var connection: ServiceConnection? = null
-        private var generation = 0
+        /** Which launch a broadcast or a callback belongs to, and when the new service may be bound (REL-CONN-06). */
+        private val gate = DaemonGate(MainScheduler(main)).also { g -> g.bind = { gen -> bind(gen) } }
+        private val generation: Int get() = gate.generation
 
         override val finished: Boolean get() = ended
 
@@ -205,26 +211,26 @@ object Tor : TorRoute, OnionServices {
                         return
                     }
                     val status = intent.getStringExtra(TorService.EXTRA_STATUS)
-                    if (status == TorService.STATUS_STOPPING || status == TorService.STATUS_OFF) {
-                        // only the service this launch bound: an earlier one, unbound by a relaunch, says OFF as it goes
-                        if (!ended && service != null) {
-                            ended = true
-                            machine()?.daemonFinished("tor-android said $status")
-                        }
+                    /* only the service this launch bound: an earlier one, unbound by a relaunch, says STOPPING and OFF as it
+                     * goes, after the new one is bound, and those killed the fresh launch (REL-CONN-06, FOXY-MED-90) */
+                    if (gate.status(status) && !ended) {
+                        ended = true
+                        machine()?.daemonFinished("tor-android said $status")
                     }
                 }
             }, filter)
         }
 
         override fun launch(torrc: String) {
-            generation += 1
-            val gen = generation
+            val hadBound = connection != null
             connection?.let {
                 try {
                     context.unbindService(it)
                 } catch (_: IllegalArgumentException) {
                 }
             }
+            // a service still bound: the new one is bound once it has said OFF, or 2.5 s on (DaemonGate, REL-CONN-06)
+            val gen = gate.launch(hadBound)
             connection = null
             service = null
             ended = false
@@ -248,7 +254,7 @@ object Tor : TorRoute, OnionServices {
                         machine()?.daemonFinished("no torrc")
                         return@post
                     }
-                    bind(gen)
+                    gate.torrcWritten(gen)
                 }
             }
         }
@@ -281,13 +287,22 @@ object Tor : TorRoute, OnionServices {
             }
         }
 
-        /** tor-android opens its control link once Tor has made the socket: asked every 250 ms, for 30 s. */
-        private fun waitForControl(gen: Int, since: Long) {
+        /**
+         * tor-android opens its control link once Tor has made the socket: looked for at once, then after 25, 50, 100 ms
+         * and up to 250 ms apart (PERF-APP-07; it was every 250 ms), for 30 s.
+         */
+        private fun waitForControl(gen: Int, since: Long, attempt: Int = 0) {
             if (gen != generation || ended) return
             val link = service?.torControlConnection
             if (link != null) {
+                gate.ownLink(gen)
                 link.addRawEventListener(RawEventListener { keyword, data ->
-                    if (keyword == "STATUS_CLIENT" && data != null) main.post { if (gen == generation) machine()?.statusEvent(data) }
+                    if (data == null) return@RawEventListener
+                    when (keyword) {
+                        "STATUS_CLIENT" -> main.post { if (gen == generation) machine()?.statusEvent(data) }
+                        // relay connections and circuits, for direct's patience and the stuck clock (REL-CONN-21)
+                        "CIRC", "ORCONN" -> main.post { if (gen == generation) machine()?.circuitEvent("$keyword $data") }
+                    }
                 })
                 machine()?.controlReady(JtorctlControl(link, MainScheduler(main), wedged = { c -> if (gen == generation) machine()?.controlWedged(c) }))
                 return
@@ -296,7 +311,7 @@ object Tor : TorRoute, OnionServices {
                 machine()?.noControl("no control link 30s after Tor started")
                 return
             }
-            main.postDelayed({ waitForControl(gen, since) }, 250)
+            main.postDelayed({ waitForControl(gen, since, attempt + 1) }, TorReturn.pollDelayMs(attempt + 1, 250))
         }
     }
 }
@@ -402,6 +417,15 @@ internal class JtorctlControl(
 
     override fun delOnion(serviceId: String) {
         call(10_000, Unit, {}) { link.delOnion(serviceId) }
+    }
+
+    /* jtorctl writes `SETEVENTS STATUS_CLIENT CIRC ORCONN` and throws on anything but 250, which answers false.
+     * STATUS_CLIENT is kept: tor-android's own listener and the machine read it (REL-CONN-21). */
+    override fun watchCircuits(timeoutMs: Long, done: (Boolean) -> Unit) {
+        call(timeoutMs, false, done) {
+            link.setEvents(listOf("STATUS_CLIENT", "CIRC", "ORCONN"))
+            true
+        }
     }
 
     /* jtorctl writes `SIGNAL <name>` and throws on anything but 250, which answers false. */

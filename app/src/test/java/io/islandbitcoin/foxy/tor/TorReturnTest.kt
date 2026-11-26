@@ -42,7 +42,7 @@ class TorReturnTest {
     }
 
     @Test
-    fun newCircuitsAreAskedForOnceAReturnAfterThreeUnansweredAndAMinuteApart() {
+    fun newCircuitsAreAskedForFromLaunchAfterThreeUnansweredAndAMinuteApart() {
         val signals = mutableListOf<Boolean>()
         var link = true
         var took = true
@@ -54,8 +54,7 @@ class TorReturnTest {
         }
         val told = mutableListOf<Boolean>()
         r.told = { told.add(it) }
-        assertEquals("not after a return", r.silent(5, now = 0).words)
-        r.returned()
+        // no return needed (REL-CONN-23)
         assertEquals("counted", r.silent(2, now = 0).words)
         assertTrue("nothing asked under three", signals.isEmpty())
         link = false
@@ -64,15 +63,17 @@ class TorReturnTest {
         link = true
         assertEquals("rebuilding", r.silent(3, now = 0).words)
         assertEquals(listOf(true), told)
-        assertEquals("already asked on this return", r.silent(9, now = 1_000).words)
-        // the next return, inside the minute: cooling down, across returns too
+        assertEquals("inside the minute: the second stage's", "asked a moment ago", r.silent(9, now = 1_000).words)
+        // a return inside the minute: still cooling down, across returns too
         r.returned()
         assertEquals("asked a moment ago", r.silent(3, now = TorReturn.REBUILD_COOL_DOWN_MS - 1).words)
         took = false
         assertEquals("a minute on: asked again", "rebuilding", r.silent(3, now = TorReturn.REBUILD_COOL_DOWN_MS).words)
         assertEquals("Tor's NO is said in the log, and the asking is used up all the same", listOf(true, false), told)
         assertEquals(2, signals.size)
-        assertEquals("already asked on this return", r.silent(3, now = TorReturn.REBUILD_COOL_DOWN_MS + 1).words)
+        // the same stall still going ten minutes in: asked again, where it was once a return
+        assertEquals("rebuilding", r.silent(40, now = 10 * TorReturn.REBUILD_COOL_DOWN_MS).words)
+        assertEquals(3, signals.size)
     }
 
     @Test
@@ -119,7 +120,7 @@ class TorReturnTest {
         val words = TorReturn.Rebuild.Answer.values().map { it.words } + TorReturn.Restart.Answer.values().map { it.words }
         assertEquals(
             setOf(
-                "rebuilding", "counted", "not after a return", "already asked on this return", "asked a moment ago", "no control link",
+                "rebuilding", "counted", "asked a moment ago", "no control link",
                 "restarting", "counted after new circuits", "no new circuits asked for on this return", "a host answered since the return",
                 "already restarted on this return", "Tor's connections started again a moment ago", "money in flight",
             ),
