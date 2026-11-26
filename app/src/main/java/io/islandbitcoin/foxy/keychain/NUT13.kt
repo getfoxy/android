@@ -135,24 +135,28 @@ object NUT13 {
         if (!countersFit(version, start, count)) throw Failure.BadCounter()
         if (version == 1) {
             val id = Bytes.fromHex(keysetId) ?: throw Failure.BadKeysetId()
-            return (0 until count).map { hmacPair(seed, id, start + it) }
+            // one HMAC keyed with the seed for every counter of the call (PERF-APP-11: a provider lookup and a key set-up a counter)
+            val seeded = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(seed.bytes(), "HmacSHA256")) }
+            return (0 until count).map { hmacPair(seed, id, start + it, seeded) }
         }
         val keysetInt = derivationIndex(keysetId) ?: throw Failure.BadKeysetId()
+        // one HMAC-SHA512 for the call, keyed again for each child (PERF-APP-11: Mac.getInstance three times a counter)
+        val mac = Mac.getInstance("HmacSHA512")
         // m/129372'/0'/{keysetIdInt}' is the same for every counter: walked once
         var parent = master(seed)
         try {
             for (index in longArrayOf(129372, 0, keysetInt)) {
-                val next = child(parent, index or 0x8000_0000L)
+                val next = child(parent, index or 0x8000_0000L, mac = mac)
                 parent.wipe()
                 parent = next
             }
             return (0 until count).map { offset ->
-                val base = child(parent, (start + offset) or 0x8000_0000L)
+                val base = child(parent, (start + offset) or 0x8000_0000L, mac = mac)
                 try {
                     // children 0 and 1 hash the same public key: computed once
                     val point = publicKey(base.key)
-                    val secret = child(base, 0, point)
-                    val blinding = child(base, 1, point)
+                    val secret = child(base, 0, point, mac)
+                    val blinding = child(base, 1, point, mac)
                     // the keys are the answer; the chain codes are not, and go now
                     Bytes.wipe(secret.chain)
                     Bytes.wipe(blinding.chain)
@@ -181,14 +185,14 @@ object NUT13 {
      * bytes || counter (u64 big-endian) || 0x00 for the secret or 0x01 for the
      * blinding factor, which is reduced mod n by one subtraction.
      */
-    fun hmacPair(seed: Seed, keysetId: ByteArray, counter: Long): Pair {
+    fun hmacPair(seed: Seed, keysetId: ByteArray, counter: Long, seeded: Mac? = null): Pair {
         val label = "Cashu_KDF_HMAC_SHA256".toByteArray(Charsets.US_ASCII)
         val message = ByteArray(label.size + keysetId.size + 9)
         System.arraycopy(label, 0, message, 0, label.size)
         System.arraycopy(keysetId, 0, message, label.size, keysetId.size)
         for (k in 0 until 8) message[label.size + keysetId.size + k] = (counter ushr (8 * (7 - k))).toByte()
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(seed.bytes(), "HmacSHA256"))
+        // `seeded`: an HMAC already keyed with this seed (derive's, one for the call); doFinal leaves it keyed as it was
+        val mac = seeded ?: Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(seed.bytes(), "HmacSHA256")) }
         message[message.size - 1] = 0x00
         val secret = mac.doFinal(message)
         message[message.size - 1] = 0x01
@@ -245,7 +249,7 @@ object NUT13 {
     }
 
     /** BIP-32's CKDpriv. A hardened index hashes 0x00 || k; a normal one the compressed public key of k. */
-    fun child(parent: ExtendedKey, index: Long, publicKey: ByteArray? = null): ExtendedKey {
+    fun child(parent: ExtendedKey, index: Long, publicKey: ByteArray? = null, mac: Mac? = null): ExtendedKey {
         require(index in 0..0xFFFF_FFFFL)
         /* The key and chain are 32 bytes, a point given 33: anything else is refused as invalid, never copied in part or
          * handed to libsecp256k1 (iOS 9b291834, red team FSV-H3). */
@@ -265,9 +269,10 @@ object NUT13 {
         data[head + 1] = (index ushr 16).toByte()
         data[head + 2] = (index ushr 8).toByte()
         data[head + 3] = index.toByte()
-        val mac = Mac.getInstance("HmacSHA512")
-        mac.init(SecretKeySpec(parent.chain, "HmacSHA512"))
-        val i = mac.doFinal(data)
+        // `mac`: derive's one HMAC-SHA512, keyed here with this parent's chain code as a new one would be
+        val hmac = mac ?: Mac.getInstance("HmacSHA512")
+        hmac.init(SecretKeySpec(parent.chain, "HmacSHA512"))
+        val i = hmac.doFinal(data)
         val tweak = i.copyOfRange(0, 32)
         try {
             // BIP-32: IL ≥ n makes this child invalid. IL = 0 is let through, as iOS lets it (1 in 2^256).

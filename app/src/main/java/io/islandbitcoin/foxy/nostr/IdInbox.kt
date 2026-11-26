@@ -62,9 +62,21 @@ class IdInbox private constructor(
     private val main: (Runnable) -> Unit,
     private val after: (Long, () -> Unit) -> Unit,
 ) {
+    /** Each REQ's place in [asks] by its subscription (PERF-APP-05): a line named its REQ by a walk of up to 2,816 of them. */
+    private val askAt: Map<String, Int> = HashMap<String, Int>().also { m -> asks.forEachIndexed { i, a -> m[a.subscription] = i } }
+
     companion object {
         /** Every REQ of an ID's inbox names exactly this many keys: three days of sixteen. */
         const val ASK_KEYS = 48
+
+        /**
+         * Where a relay's wraps are opened (PERF-APP-05): two signature checks, two shared secrets and two decryptions a
+         * wrap, on the main thread a hundred milliseconds and more for a page of them. Set once by the app
+         * ([io.islandbitcoin.foxy.FoxyServices]) to a thread of its own; null (the tests) opens a wrap on the thread that
+         * read its line, before [took] returns, as before.
+         */
+        @Volatile
+        var opening: ((Runnable) -> Unit)? = null
 
         /** The most REQs an ID's inbox holds open at once at its one relay. */
         const val MOST_OPEN_ASKS = 16
@@ -149,11 +161,7 @@ class IdInbox private constructor(
          * out (iOS NostrInbox.swift `stablePad`). Null for the rare hash that is not a key.
          */
         internal fun stablePad(material: ByteArray, n: Int): ByteArray? {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            digest.update("foxy-inbox-pad-v2".toByteArray(Charsets.UTF_8))
-            digest.update(material)
-            digest.update(u32(n.toLong()))
-            val secret = digest.digest()
+            val secret = stableSecret(material, n)
             return try {
                 NostrCrypto.publicKey(secret)
                 secret
@@ -161,6 +169,30 @@ class IdInbox private constructor(
                 Bytes.wipe(secret)
                 null
             }
+        }
+
+        /**
+         * The `n`th stable filler's x-only public key ([stablePad]'s secret, the same key), its secret wiped before this
+         * returns: the key its check works out is the one kept, so a filler costs one multiplication on the curve, not two
+         * (PERF-APP-05, iOS `stablePadKey`), and its secret never leaves here. Null for the rare hash that is not a key.
+         */
+        internal fun stablePadKey(material: ByteArray, n: Int): ByteArray? {
+            val secret = stableSecret(material, n)
+            return try {
+                NostrCrypto.publicKey(secret)
+            } catch (e: NostrCrypto.Failure) {
+                null
+            } finally {
+                Bytes.wipe(secret)
+            }
+        }
+
+        private fun stableSecret(material: ByteArray, n: Int): ByteArray {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            digest.update("foxy-inbox-pad-v2".toByteArray(Charsets.UTF_8))
+            digest.update(material)
+            digest.update(u32(n.toLong()))
+            return digest.digest()
         }
 
         private fun u32(n: Long): ByteArray = byteArrayOf((n ushr 24).toByte(), (n ushr 16).toByte(), (n ushr 8).toByte(), n.toByte())
@@ -278,17 +310,20 @@ class IdInbox private constructor(
                     }
                     var n = 0
                     while (keys.size < ASK_KEYS) {
-                        val filler = if (stable) stablePad(material, n) else NostrCrypto.newKey()
+                        /* the filler's public key, its secret wiped where it was made: a stable one's is the key its check
+                         * worked out, not worked out a second time (PERF-APP-05: forty-seven multiplications on the curve a REQ) */
+                        val key = if (stable) {
+                            stablePadKey(material, n)
+                        } else {
+                            val fresh = NostrCrypto.newKey()
+                            try { NostrCrypto.publicKey(fresh) } finally { Bytes.wipe(fresh) }
+                        }
                         n++
-                        if (filler == null) {
+                        if (key == null) {
                             if (n < ASK_KEYS * 4) continue
                             throw NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_KEY)
                         }
-                        try {
-                            keys.add(NostrCrypto.publicKey(filler))
-                        } finally {
-                            Bytes.wipe(filler)
-                        }
+                        keys.add(key)
                     }
                     if (stable) keys.sortBy { Bytes.hex(it) } else keys.shuffle(java.security.SecureRandom())
                 }
@@ -813,7 +848,7 @@ class IdInbox private constructor(
         if (EventCap.isEventLine(text) && !eventCap.within(relay)) {
             // over the second's allowance: dropped, and its REQ at this relay (every REQ, where that cannot be told) not read whole
             if (relay >= 0) {
-                val named = EventCap.eventSubscription(text)?.let { sub -> asks.indexOfFirst { it.subscription == sub }.takeIf { it >= 0 } }
+                val named = EventCap.eventSubscription(text)?.let { sub -> askAt[sub] }
                 droppedBy.getOrPut(relay) { HashSet() }.addAll(named?.let { listOf(it) } ?: asks.indices)
             }
             return
@@ -829,7 +864,7 @@ class IdInbox private constructor(
              * small ones read as a page not full, and the answer as whole (iOS 1f3a3cd2, red team EID-S4). */
             if (relay >= 0 && pages > 1) {
                 val sub = EventCap.eventSubscription(text)
-                val index = asks.indexOfFirst { it.subscription == sub }
+                val index = sub?.let { askAt[it] } ?: -1
                 if (sub != null && index >= 0) {
                     if (overfilled(relay, index)) return
                     paging.getOrPut(relay to index) { Paging() }.count++
@@ -859,8 +894,7 @@ class IdInbox private constructor(
         }
         if (parts.size < 2) return
         val sub = parts[1] as? String ?: return
-        val index = asks.indexOfFirst { it.subscription == sub }
-        if (index < 0) return
+        val index = askAt[sub] ?: return
         when (parts[0]) {
             "EOSE" -> {
                 // an end for a REQ this relay was not sent yet is no end
@@ -964,8 +998,28 @@ class IdInbox private constructor(
         if (wrap.id.isEmpty() || wrap.id in seen) return
         // the key the wrap names; an inbox of one key tries that key whatever it names
         val named = wrap.tags.firstOrNull { it.size >= 2 && it[0] == "p" }?.get(1)?.lowercase()
-        val secret = named?.let { secrets[it] } ?: secrets.values.singleOrNull() ?: return
+        val key = named?.takeIf { secrets[it] != null } ?: secrets.keys.singleOrNull() ?: return
+        val secret = secrets[key] ?: return
+        val off = opening
+        if (off != null) {
+            /* Opened on [opening], with a copy of the key's secret wiped there once used; then, on main, handed on only if
+             * the inbox is still open, the key still held, and no relay's copy of the same wrap opened first. */
+            val copy = secret.copyOf()
+            off(Runnable {
+                val rumor = try { NostrEvent.unwrap(wrap, copy) } finally { Bytes.wipe(copy) }
+                main(Runnable {
+                    if (closed || rumor == null || secrets[key] == null || wrap.id in seen) return@Runnable
+                    opened(rumor, wrap, named)
+                })
+            })
+            return
+        }
         val rumor = NostrEvent.unwrap(wrap, secret) ?: return
+        opened(rumor, wrap, named)
+    }
+
+    /** A wrap opened: remembered, and its payment handed on. Main thread. */
+    private fun opened(rumor: NostrEvent.Event, wrap: NostrEvent.Event, named: String?) {
         seen.add(wrap.id)
         seenOrder.addLast(wrap.id)
         if (seenOrder.size > SEEN_CAP) seen.remove(seenOrder.removeFirst())

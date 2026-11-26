@@ -40,6 +40,12 @@ import java.util.concurrent.Executors
  */
 class FoxyServices(context: Context) {
     private val app = context.applicationContext
+
+    init {
+        /* A relay's wraps opened on a thread of their own, one after another, not on the main thread (PERF-APP-05). */
+        val opening = Executors.newSingleThreadExecutor { r -> Thread(r, "foxy-nostr-opening").apply { isDaemon = true } }
+        io.islandbitcoin.foxy.nostr.IdInbox.opening = { opening.execute(it) }
+    }
     val directory = app.noBackupFilesDir
     val flags = Flags(directory)
 

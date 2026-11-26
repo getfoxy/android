@@ -13,18 +13,25 @@ import io.islandbitcoin.foxy.debug.Log
 
 /**
  * How both scanners use the camera (QRScannerViewController.swift,
- * LiveScanner.swift): as many pixels as the phone will give for the decoder,
- * 4K and then 1080p, because a dense code is the hard case (a Cashu request is
- * 61 modules across, and under about three pixels a module the decoder never
- * locks on); and close focus, zoomed until a code of a realistic size fills
- * enough of the frame from the nearest the lens focuses ([closeFocus]).
+ * LiveScanner.swift): 1080p frames for the decoder, and close focus, zoomed
+ * until a code of a realistic size fills enough of the frame from the nearest
+ * the lens focuses ([closeFocus]). It asked for 4K: zxing-cpp reads on the
+ * CPU, and a 4K frame took 120 to 350 ms, slower than the animated code's five
+ * frames a second (PERF-APP-09). A dense code is still the hard case (a Cashu
+ * request is 61 modules across, and under about three pixels a module the
+ * decoder never locks on): at 1080p one filling half the frame's height has
+ * about eight a module.
  */
 object ScanCamera {
-    /** The decoder's frames: 4K, else the closest below it, the latest frame only. */
+    /** The decoder's frame size asked for (PERF-APP-09). */
+    const val ANALYSIS_WIDTH = 1920
+    const val ANALYSIS_HEIGHT = 1080
+
+    /** The decoder's frames: 1080p, else the closest below it, the latest frame only. */
     fun analysis(): ImageAnalysis = ImageAnalysis.Builder()
         .setResolutionSelector(
             ResolutionSelector.Builder()
-                .setResolutionStrategy(ResolutionStrategy(Size(3840, 2160), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+                .setResolutionStrategy(ResolutionStrategy(Size(ANALYSIS_WIDTH, ANALYSIS_HEIGHT), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
                 .build(),
         )
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
