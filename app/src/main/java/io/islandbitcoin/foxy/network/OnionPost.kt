@@ -6,7 +6,10 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -54,7 +57,11 @@ object OnionPost {
     /** Where a post may go: the host (lowercased), the port and the request target. */
     data class Target(val host: String, val port: Int, val path: String)
 
-    private val workers = Executors.newCachedThreadPool { r -> Thread(r, "foxy-onion-post").apply { isDaemon = true } }
+    /* At most sixteen posts at once, the rest queued (sixty-four), each thread let go after thirty seconds idle: an
+     * unbounded pool made a thread for every post a page could start (neon audit REL-CONN-55). */
+    private val workers = ThreadPoolExecutor(16, 16, 30, TimeUnit.SECONDS, LinkedBlockingQueue(64)) { r ->
+        Thread(r, "foxy-onion-post").apply { isDaemon = true }
+    }.apply { allowCoreThreadTimeOut(true) }
     private val timers: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "foxy-onion-post-timer").apply { isDaemon = true }
     }
@@ -128,9 +135,15 @@ object OnionPost {
          * timing out a moment earlier; and the handshake may take as long as the
          * attempt, an onion's descriptor and rendezvous taking their time. */
         val ms = (timeoutMs + 1_000).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
-        workers.execute {
-            exchange.run(Socks5SocketFactory(circuit, { tor.socksPort }, handshakeTimeoutMs = ms), target, request(target, body), ms)
+        try {
+            workers.execute {
+                exchange.run(Socks5SocketFactory(circuit, { tor.socksPort }, handshakeTimeoutMs = ms), target, request(target, body), ms)
+                deadline.cancel(false)
+            }
+        } catch (e: RejectedExecutionException) {
+            // sixty-four posts already waiting: this one is not sent at all
             deadline.cancel(false)
+            exchange.finish(Result.Failed(Failure.NoTor))
         }
     }
 
@@ -177,11 +190,12 @@ object OnionPost {
             } catch (e: IOException) {
                 return finish(Result.Failed(Failure.Broken))
             }
-            /* Read to the close. An error is a broken answer, unless what had come
-             * by then is whole by its own Content-Length: it was read as the whole
-             * answer, and a connection cut half way through a body was taken for
-             * what the other side said (OnionPost.swift `collect`, iOS 69521d2c,
-             * red team TAP-M9). A clean close reads what came, to its length. */
+            /* Read to the close, or until what came is whole by its own Content-Length: that is the answer at once,
+             * whatever the connection does next. It waited for the close, and a phone or Tor slow to send its end held
+             * a payment already answered to the attempt's clock (OnionPost.swift `readStep`, neon audit REL-CONN-55).
+             * An error is a broken answer, unless what had come by then is whole by that length: a connection cut half
+             * way through a body was taken for what the other side said (OnionPost.swift `collect`, iOS 69521d2c, red
+             * team TAP-M9). A clean close reads what came, to its length. */
             val answer = ByteArrayOutputStream()
             var broke = false
             try {
@@ -192,6 +206,8 @@ object OnionPost {
                     if (n < 0) break
                     answer.write(chunk, 0, n)
                     if (answer.size() > LARGEST_ANSWER) return finish(Result.Failed(Failure.Broken))
+                    val whole = HttpAnswer.parse(answer.toByteArray(), lengthNeeded = true)
+                    if (whole != null) return finish(Result.Done(whole.status, whole.body))
                 }
             } catch (e: IOException) {
                 if (over.get()) return

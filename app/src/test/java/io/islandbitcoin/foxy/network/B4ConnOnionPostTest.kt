@@ -1,0 +1,86 @@
+package io.islandbitcoin.foxy.network
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
+
+/**
+ * Build 4, connections that drop: the onion post (REL-CONN-55, REL-CONN-29), through a SOCKS server of the test's own
+ * (FakeSocks) to a server on loopback. Nothing leaves the machine. iOS: B4ConnOnionTests.swift.
+ */
+class B4ConnOnionPostTest {
+    private val host = "a".repeat(55) + "d.onion"
+    private val closers = CopyOnWriteArrayList<AutoCloseable>()
+
+    @After
+    fun tearDown() {
+        closers.forEach { runCatching { it.close() } }
+    }
+
+    /** A server on loopback that answers each connection with `answer` once it has read the request, and then holds the connection open, unclosed, for `holdMs`. */
+    private fun holdingServer(answer: String, holdMs: Long): Int {
+        val server = ServerSocket(0, 50, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+        closers.add(server)
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val s: Socket = try { server.accept() } catch (e: Exception) { break }
+                closers.add(s)
+                thread(isDaemon = true) {
+                    runCatching {
+                        s.getInputStream().read(ByteArray(8192))
+                        s.getOutputStream().write(answer.toByteArray())
+                        s.getOutputStream().flush()
+                        Thread.sleep(holdMs)
+                        s.close()
+                    }
+                }
+            }
+        }
+        return server.localPort
+    }
+
+    private fun tor(socks: FakeSocks) = object : TorRoute {
+        override val isRunning = true
+        override val socksPort get() = socks.port
+    }
+
+    private fun post(socks: FakeSocks, timeoutMs: Long): Pair<OnionPost.Result?, Long> {
+        val got = AtomicReference<OnionPost.Result?>()
+        val latch = CountDownLatch(1)
+        val started = System.nanoTime()
+        OnionPost.send("http://$host/pay", "{}".toByteArray(), "c".repeat(32), timeoutMs = timeoutMs, tor = tor(socks), doorShut = { false }) {
+            got.set(it)
+            latch.countDown()
+        }
+        latch.await(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
+        return got.get() to (System.nanoTime() - started) / 1_000_000
+    }
+
+    /** REL-CONN-55: an answer whole by its Content-Length is the answer at once, though the other side has not closed. */
+    @Test
+    fun anAnswerWholeByItsLengthEndsBeforeTheClose() {
+        val port = holdingServer("HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}", holdMs = 10_000)
+        val socks = FakeSocks(port).also { closers.add(it) }
+        val (result, ms) = post(socks, timeoutMs = 6_000)
+        assertEquals(OnionPost.Result.Done(200, "{\"ok\":true}"), result)
+        assertTrue("the post waited ${ms} ms for a close that was not coming", ms < 2_000)
+    }
+
+    /** And one short of its length is read on, and at the clock it is no answer. */
+    @Test
+    fun anAnswerShortOfItsLengthIsNotTakenEarly() {
+        val port = holdingServer("HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n{\"ok\":true}", holdMs = 10_000)
+        val socks = FakeSocks(port).also { closers.add(it) }
+        val (result, _) = post(socks, timeoutMs = 1_500)
+        assertEquals(OnionPost.Result.Failed(OnionPost.Failure.TimedOut), result)
+    }
+}
