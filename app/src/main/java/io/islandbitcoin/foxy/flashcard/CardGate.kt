@@ -173,6 +173,23 @@ object CardGate {
     }
 
     /**
+     * The most wrong PINs (VERIFY_PIN answered 63CX) one card session carries; the next VERIFY_PIN is not sent (iOS
+     * `mostWrongPins`). The page's own most in a tap is three, and a person typing it again once or twice more is room
+     * enough; a script in the page burning a card's tries, or its waits, stops here (neon audit 2026-11-25, FOXY-HIGH-18).
+     */
+    const val MOST_WRONG_PINS = 5
+
+    /** Whether a command is VERIFY_PIN to this app's applet. */
+    fun checksPin(apdu: ByteArray): Boolean = read(apdu) == Command.Applet(0x40)
+
+    /** Whether an answer is a wrong PIN: 63CX. */
+    fun wrongPin(answer: ByteArray): Boolean =
+        answer.size >= 2 && answer[answer.size - 2] == 0x63.toByte() && (answer[answer.size - 1].toInt() and 0xF0) == 0xC0
+
+    /** Whether a VERIFY_PIN may go, with `wrong` wrong PINs already answered in this session. Any other command may. */
+    fun pinCheckAllowed(apdu: ByteArray, wrong: Int): Boolean = !checksPin(apdu) || wrong < MOST_WRONG_PINS
+
+    /**
      * The most commands one batch carries (`cardSendMany`): a few seconds of a card's
      * work at the most, so the sheet's line is told how far it has got between batches
      * (CardGate.swift `batchMost`).

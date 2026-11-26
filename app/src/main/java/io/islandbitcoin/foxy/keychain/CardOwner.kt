@@ -472,15 +472,22 @@ object CardOwner {
          * proves the card's key only over these, never over bytes the page chose (iOS 35e29be8, external audit 2026-11-23, B3-H7).
          */
         var authNonce: ByteArray? = null,
+        /**
+         * A record (SET_CARD) and a limit (SET_LIMIT) this phone signed in this tap, held until the card answers 9000 to it:
+         * then the unit and mint, or the budget and switch, it carries are what the peg keeps for the card (FOXY-HIGH-16).
+         */
+        var recordSigned: ByteArray? = null,
+        var limitSigned: ByteArray? = null,
     ) {
         fun copy(): Seen = Seen(
             limits, unit, mint, unowned, granted, key, moveSigned, setUpBefore, rate, budget, window, owned, said, agreed, rateSigned,
-            resetSigned, heldPegs, proved, authNonce,
+            resetSigned, heldPegs, proved, authNonce, recordSigned, limitSigned,
         )
 
         val isEmpty: Boolean get() = limits == null && unit == null && mint == null && !unowned && !granted && key == null &&
             moveSigned == null && !setUpBefore && rate == null && budget == null && window == null && !owned && said == null &&
-            agreed == null && !rateSigned && resetSigned == null && heldPegs == null && !proved && authNonce == null
+            agreed == null && !rateSigned && resetSigned == null && heldPegs == null && !proved && authNonce == null &&
+            recordSigned == null && limitSigned == null
     }
 
     private fun u32(bytes: ByteArray, i: Int): Long =
@@ -613,6 +620,18 @@ object CardOwner {
         return given.contentEquals(ours)
     }
 
+    /**
+     * Whether a command may go to the card at all, as far as its owner key goes (iOS `claimSendable`): a claim (SET_OWNER
+     * P1 = 0) only where it gives the card held (`key`, as it gave it in this tap) the owner key this phone derived for it
+     * (`ours`). Checked before it is sent: after the card answered, a blank card being set up was already some other key's
+     * (neon audit 2026-11-25, FOXY-HIGH-18). Every other command passes here.
+     */
+    fun claimSendable(command: ByteArray, key: ByteArray?, ours: (ByteArray) -> ByteArray?): Boolean {
+        if (command.size < 3 || command[1] != 0x43.toByte() || command[2] != 0x00.toByte()) return true
+        val card = key ?: return false
+        return claimIsOurs(command, ours(card))
+    }
+
     /** The owner key in cardOwnerKey's answer ({"pub": 130 hex, from 04}), or null. */
     fun ownerKeyAnswered(text: String?): ByteArray? {
         val json = try {
@@ -689,9 +708,11 @@ object CardOwner {
     fun windowOf(value: ByteArray): Int? = if (value.size == 18) value[17].toInt() and 0xff else null
 
     /** Whether the budget and the switch a limit carries are the card's own, as it said them in this tap. One the card did not say holds nothing. */
-    fun settingsKept(request: SignRequest, seen: Seen): Boolean {
-        budgetOf(request.value)?.let { if (it != seen.budget) return false }
-        windowOf(request.value)?.let { if (it != seen.window) return false }
+    fun settingsKept(request: SignRequest, seen: Seen, pegs: List<Peg> = emptyList()): Boolean {
+        // as kept for the card (Peg.budget, Peg.window), or, where none is kept, as it said them in this tap (FOXY-HIGH-16)
+        val peg = pegs.firstOrNull { it.card.contentEquals(request.key) }
+        budgetOf(request.value)?.let { if (it != (peg?.budget ?: seen.budget)) return false }
+        windowOf(request.value)?.let { if (it != (peg?.window ?: seen.window)) return false }
         return true
     }
 
@@ -725,7 +746,7 @@ object CardOwner {
         val limits = seen.limits ?: return false
         if (request.label != Label.SET_LIMIT) return false
         if (!((limits[Figure.DAY] ?: 0) > 0 || (limits[Figure.TAP] ?: 0) > 0)) return false
-        if (!rateKept(request, seen) || !rateAgreed(request, seen, pegs) || !settingsKept(request, seen)) return false
+        if (!rateKept(request, seen) || !rateAgreed(request, seen, pegs) || !settingsKept(request, seen, pegs)) return false
         val asked = figures(request.value)
         if (!asked.keys.all { limits[it] != null } || asked[Figure.DAY] != 0L) return false
         if (limits[Figure.TAP] != null && asked[Figure.TAP] != 0L) return false
@@ -769,7 +790,7 @@ object CardOwner {
     fun putsBack(request: SignRequest, kept: List<Lift>, seen: Seen, pegs: List<Peg> = emptyList()): Int? {
         val limits = seen.limits
         if (request.label != Label.SET_LIMIT || limits == null) return null
-        if (!rateKept(request, seen) || !rateAgreed(request, seen, pegs) || !settingsKept(request, seen)) return null
+        if (!rateKept(request, seen) || !rateAgreed(request, seen, pegs) || !settingsKept(request, seen, pegs)) return null
         val asked = figures(request.value)
         val i = kept.indexOfFirst { lift ->
             lift.card.contentEquals(request.key) &&
@@ -835,15 +856,15 @@ object CardOwner {
                 // the rate alone: that rate, every figure the card's own
                 if (approval.figures == null) {
                     val rate = approval.rate ?: return false
-                    if (carried != rate || !settingsKept(request, seen)) return false
+                    if (carried != rate || !settingsKept(request, seen, pegs)) return false
                     val others = held(request.key, seen, kept) ?: return false
                     return figures(request.value).all { (f, n) -> others[f] == n }
                 }
                 val numbers = approval.numbers ?: return false
                 val cents = approval.cents ?: return false
                 // the numbers in what the card counts: its record's unit as it said it in this tap (1, dollars: cents)
-                val unit = seen.unit ?: return false
-                if ((unit == 0x01) != cents || !settingsKept(request, seen)) return false
+                val unit = recordHeld(request.key, seen, pegs)?.first ?: seen.unit ?: return false
+                if ((unit == 0x01) != cents || !settingsKept(request, seen, pegs)) return false
                 val chosen = approval.figures.toSet()
                 val asked = figures(request.value)
                 // every figure named is in the value, at the number the keeper was shown
@@ -945,6 +966,17 @@ object CardOwner {
          * build 3's `held`). Null in a peg kept before this was. A figure in [figures] is the keeper's set one, and wins.
          */
         val held: Map<Figure, Long>? = null,
+        /**
+         * The card's unit and mint, kept together (FOXY-HIGH-16, iOS `Peg.unit`/`Peg.mint`): from the first owner's read
+         * here in which the card proved its key ([recordAdopted]), or from a record this phone signed that the card took.
+         * A record written with nobody asked is held to these, never to what a tap's record answer says. Null in a peg kept
+         * before this was.
+         */
+        val unit: Int? = null,
+        val mint: ByteArray? = null,
+        /** The card's rollover budget and its no-PIN window's switch, kept the same way (iOS `Peg.budget`/`Peg.window`). */
+        val budget: Int? = null,
+        val window: Int? = null,
     ) {
         val figures: Map<Figure, Long>
             get() = buildMap {
@@ -953,20 +985,75 @@ object CardOwner {
                 noPin?.let { put(Figure.NO_PIN, it) }
             }
 
+        private fun copy(
+            day: Long? = this.day, tap: Long? = this.tap, noPin: Long? = this.noPin, rate: Long? = this.rate,
+            held: Map<Figure, Long>? = this.held, unit: Int? = this.unit, mint: ByteArray? = this.mint,
+            budget: Int? = this.budget, window: Int? = this.window,
+        ) = Peg(card, day, tap, noPin, rate, held, unit, mint, budget, window)
+
         /** This peg with `figures` set over what it held. */
         fun with(figures: Map<Figure, Long>): Peg =
-            Peg(card, figures[Figure.DAY] ?: day, figures[Figure.TAP] ?: tap, figures[Figure.NO_PIN] ?: noPin, rate, held)
+            copy(day = figures[Figure.DAY] ?: day, tap = figures[Figure.TAP] ?: tap, noPin = figures[Figure.NO_PIN] ?: noPin)
 
         /** This peg with `rate` as the rate agreed (0 is none, and is not kept). */
-        fun withRate(rate: Long): Peg = if (rate > 0) Peg(card, day, tap, noPin, rate, held) else this
+        fun withRate(rate: Long): Peg = if (rate > 0) copy(rate = rate) else this
 
         /** This peg with `figures` held as the card holds them ([held]), over what it held. */
-        fun holding(figures: Map<Figure, Long>): Peg = if (figures.isEmpty()) this else Peg(card, day, tap, noPin, rate, held.orEmpty() + figures)
+        fun holding(figures: Map<Figure, Long>): Peg = if (figures.isEmpty()) this else copy(held = held.orEmpty() + figures)
+
+        /** This peg with the record (unit and mint, together) and the settings given, where they are given (iOS `settled`). */
+        fun settled(record: Pair<Int, ByteArray>?, budget: Int?, window: Int?): Peg = copy(
+            unit = record?.first ?: unit, mint = record?.second ?: mint, budget = budget ?: this.budget, window = window ?: this.window,
+        )
 
         override fun equals(other: Any?): Boolean = other is Peg && card.contentEquals(other.card) && day == other.day && tap == other.tap &&
-            noPin == other.noPin && rate == other.rate && held.orEmpty() == other.held.orEmpty()
-        override fun hashCode(): Int = listOf(card.contentHashCode(), day, tap, noPin, rate, held.orEmpty()).hashCode()
-        override fun toString(): String = "Peg($figures${rate?.let { ", rate $it" } ?: ""}${held?.let { ", held $it" } ?: ""})"
+            noPin == other.noPin && rate == other.rate && held.orEmpty() == other.held.orEmpty() && unit == other.unit &&
+            (mint?.let { m -> other.mint?.contentEquals(m) == true } ?: (other.mint == null)) && budget == other.budget && window == other.window
+        override fun hashCode(): Int = listOf(card.contentHashCode(), day, tap, noPin, rate, held.orEmpty(), unit, mint?.contentHashCode(), budget, window).hashCode()
+        override fun toString(): String = "Peg($figures${rate?.let { ", rate $it" } ?: ""}${held?.let { ", held $it" } ?: ""}" +
+            "${unit?.let { ", unit $it" } ?: ""}${mint?.let { ", mint ${it.size} bytes" } ?: ""}${budget?.let { ", budget $it" } ?: ""}" +
+            "${window?.let { ", window $it" } ?: ""})"
+    }
+
+    /**
+     * What a tap's own answers stand for when nobody is asked (iOS `trusted`): all of them where the card proved its key in
+     * this tap (AUTH over this tap's native nonce), and where it did not, nothing of its record (GET_CARD's unit, mint,
+     * budget and switch). An unproved device's record is never what a signature with nobody asked is held to; the peg kept
+     * for the card is (neon audit 2026-11-25, FOXY-HIGH-16).
+     */
+    fun trusted(seen: Seen): Seen {
+        if (seen.proved) return seen
+        return seen.copy().also { it.unit = null; it.mint = null; it.budget = null; it.window = null }
+    }
+
+    /** The card's unit and mint as kept for it ([Peg.unit], [Peg.mint], together), or, where none is kept, as `seen` said them. */
+    fun recordHeld(card: ByteArray, seen: Seen, pegs: List<Peg>): Pair<Int, ByteArray>? {
+        val peg = pegs.firstOrNull { it.card.contentEquals(card) }
+        val pu = peg?.unit
+        val pm = peg?.mint
+        if (pu != null && pm != null) return pu to pm
+        if (seen.key?.contentEquals(card) != true) return null
+        val unit = seen.unit ?: return null
+        val mint = seen.mint ?: return null
+        return unit to mint
+    }
+
+    /**
+     * The peg for a card that proved its key in this tap, with its record (unit and mint together), its rollover budget and
+     * its no-PIN switch kept where the peg had none of them yet (iOS `recordAdopted`): what a later signature with nobody
+     * asked is held to, whatever a later tap's record says. Null where nothing is added, the card did not prove its key, or
+     * the pegs kept are full.
+     */
+    fun recordAdopted(card: ByteArray, seen: Seen, pegs: List<Peg>): Peg? {
+        if (!seen.proved || !seen.owned || seen.key?.contentEquals(card) != true) return null
+        val was = pegs.firstOrNull { it.card.contentEquals(card) }
+        if (was == null && pegs.size >= MOST_PEGS) return null
+        val base = was ?: Peg(card)
+        val unit = seen.unit
+        val mint = seen.mint
+        val record = if ((base.unit == null || base.mint == null) && unit != null && mint != null) unit to mint else null
+        val peg = base.settled(record, seen.budget.takeIf { base.budget == null }, seen.window.takeIf { base.window == null })
+        return if (peg == base) null else peg
     }
 
     /** The keeper's 2026-11-19 rule: a rate signed without the keeper's yes to it stays within this many percent of the rate agreed. */
@@ -1059,7 +1146,8 @@ object CardOwner {
     fun adoptable(n: Long): Boolean = n in 1..MOST_FIGURE
 
     fun figuresAdopted(card: ByteArray, seen: Seen, pegs: List<Peg>, lifted: Boolean): Map<Figure, Long>? {
-        if (!seen.owned || !seen.granted || lifted || seen.rateSigned || seen.key?.contentEquals(card) != true) return null
+        // only from a card that proved its key in this tap (FOXY-HIGH-16): a device answering as the card is never the keeper's figures
+        if (!seen.proved || !seen.owned || !seen.granted || lifted || seen.rateSigned || seen.key?.contentEquals(card) != true) return null
         val limits = seen.limits ?: return null
         val peg = pegs.firstOrNull { it.card.contentEquals(card) }
         if (peg == null && pegs.size >= MOST_PEGS) return null
@@ -1078,27 +1166,55 @@ object CardOwner {
      *    twice of the rate the card said in this tap and of the rate the keeper last agreed to ([rateAgreed]: the rate
      *    follows the phone's price, and cannot be walked away from that one); a card that said none is not given its
      *    first this way;
-     *  - REFRESH, for the card held, which said in this tap that it has an owner: a block header is the time;
+     *  - REFRESH, for the card held, which said in this tap that it has an owner: a block header is the time, where its
+     *    time is within [REFRESH_FRESH_S] of this phone's clock ([headerFresh]);
      *  - a record at the card's own mint and unit, said in this tap: only its refund key
      *    changes, and that is checked to be this phone's (SeedActions.cardOwnerSign).
      */
-    fun signsUnasked(request: SignRequest, seen: Seen, pegs: List<Peg> = emptyList()): Boolean = when (request.label) {
+    /** How far a REFRESH header's time may be from this phone's clock and still sign with nobody asked (iOS `refreshFresh`). */
+    const val REFRESH_FRESH_S = 3L * 3600
+
+    /**
+     * Whether a REFRESH value (a block header, 80 bytes, or the header and 01) carries a time (bytes 68 to 71,
+     * little-endian) within [REFRESH_FRESH_S] of `nowS`, seconds since 1970 (iOS `headerFresh`).
+     */
+    fun headerFresh(value: ByteArray, nowS: Long): Boolean {
+        if (value.size != 80 && value.size != 81) return false
+        var time = 0L
+        for (i in 71 downTo 68) time = (time shl 8) or (value[i].toLong() and 0xff)
+        return kotlin.math.abs(nowS - time) <= REFRESH_FRESH_S
+    }
+
+    fun signsUnasked(
+        request: SignRequest,
+        seen: Seen,
+        pegs: List<Peg> = emptyList(),
+        nowS: Long = System.currentTimeMillis() / 1000,
+    ): Boolean = when (request.label) {
         /* Never because the card said in this tap that it has no owner (iOS b19/cardapp 1a7de815): that is its own answer,
          * which nothing proves, and a phone restored from the words has no list of the cards it set up (CardsSetUp is this
          * device's alone), so a relay of its own card saying "no owner" was signed any limit at all. A card of 2.3 takes
          * its first numbers under its PIN at its set-up (SET_LIMIT_PIN, before the claim), and a limit the owner key signs
          * is only ever for a card that has an owner: held to the same rules as every other. */
-        Label.SET_LIMIT -> when {
-            rateOf(request.value) == null || !rateKept(request, seen) || !rateAgreed(request, seen, pegs) ||
-                !settingsKept(request, seen) -> false
-            else -> repegged(request, seen, pegs)
+        Label.SET_LIMIT -> {
+            // the card's record as kept for it, or said in a tap it proved its key in; never an unproved device's (FOXY-HIGH-16)
+            val said = trusted(seen)
+            when {
+                rateOf(request.value) == null || !rateKept(request, seen) || !rateAgreed(request, seen, pegs) ||
+                    !settingsKept(request, said, pegs) -> false
+                else -> repegged(request, said, pegs)
+            }
         }
-        Label.REFRESH -> seen.owned && seen.key?.contentEquals(request.key) == true
+        /* Only a header whose time is within REFRESH_FRESH_S of this phone's clock, in either form: the page refreshes only
+         * with a header it fetched within that window, and the card checks nothing but its proof of work, so a real header
+         * from days back, signed unasked, rewound the card's day and its rollover budget (neon audit 2026-11-25,
+         * FOXY-HIGH-17). Outside it, the keeper is asked as for anything else. */
+        Label.REFRESH -> seen.owned && seen.key?.contentEquals(request.key) == true && headerFresh(request.value, nowS)
         Label.SET_CARD -> {
+            // at the mint and unit kept for the card (Peg), or said in a tap it proved its key in (FOXY-HIGH-16)
             val record = recordMint(request.value)
-            val unit = seen.unit
-            val mint = seen.mint
-            record != null && unit != null && mint != null && record.first == unit && record.second.contentEquals(mint)
+            val held = recordHeld(request.key, trusted(seen), pegs)
+            record != null && held != null && record.first == held.first && record.second.contentEquals(held.second)
         }
         else -> false
     }
@@ -1117,7 +1233,14 @@ object CardOwner {
      * the yeses for this session alone, and the index is into them; `lifts` and `pegs` what the phone keeps. Pure: the
      * gate keeps and uses up what the way says (CardOwnerGate.allows). Null: nothing signs it.
      */
-    fun way(request: SignRequest, seen: Seen, yeses: List<Approval>, lifts: List<Lift>, pegs: List<Peg>): Way? {
+    fun way(
+        request: SignRequest,
+        seen: Seen,
+        yeses: List<Approval>,
+        lifts: List<Lift>,
+        pegs: List<Peg>,
+        nowS: Long = System.currentTimeMillis() / 1000,
+    ): Way? {
         // the card held gave its key in this tap (GET_KEY), and what is signed is for it
         val key = seen.key ?: return null
         if (!key.contentEquals(request.key)) return null
@@ -1126,7 +1249,7 @@ object CardOwner {
         ) {
             return Way.Lift
         }
-        if (signsUnasked(request, seen, pegs)) return Way.Unasked
+        if (signsUnasked(request, seen, pegs, nowS)) return Way.Unasked
         putsBack(request, lifts, seen, pegs)?.let { return Way.PutBack(it) }
         val i = yeses.indexOfFirst { !it.lift && matches(request, it, seen, lifts, pegs) }
         return if (i >= 0) Way.Yes(i) else null
@@ -1144,6 +1267,8 @@ object CardOwner {
         val said = seen.said ?: return false
         // a rate no keeper could agree to here (RATE_LOWEST..RATE_HIGHEST) is not taken as agreed (iOS 0816f78b, B3-H7)
         if (said !in RATE_LOWEST..RATE_HIGHEST || seen.rateSigned) return false
+        // and only from a card that proved its key in this tap (FOXY-HIGH-16)
+        if (!seen.proved || seen.key?.contentEquals(card) != true) return false
         return (pegs.firstOrNull { it.card.contentEquals(card) }?.rate ?: 0L) == 0L && pegs.size < MOST_PEGS
     }
 

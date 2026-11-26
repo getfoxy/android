@@ -1,6 +1,7 @@
 package io.islandbitcoin.foxy.bridge
 
 import io.islandbitcoin.foxy.debug.Log
+import io.islandbitcoin.foxy.flashcard.CardGate
 import io.islandbitcoin.foxy.keychain.AtomicWrite
 import io.islandbitcoin.foxy.keychain.Bytes
 import io.islandbitcoin.foxy.keychain.CardOwner
@@ -213,11 +214,38 @@ class CardOwnerGate(
         }
     }
 
+    /** Wrong PINs answered in this card session (CardGate.wrongPin), held to CardGate.MOST_WRONG_PINS (FOXY-HIGH-18). */
+    private var wrongPins = 0
+
+    /**
+     * Why a command may not go to the card, checked before it is sent; null when it may (iOS FoxyBridge+Flashcard):
+     * a claim for an owner key that is not this phone's for the card held, or a PIN check past the session's most.
+     */
+    @Synchronized
+    fun refusal(command: ByteArray): String? {
+        if (!CardOwner.claimSendable(command, seen.key) { ownerKeys[Bytes.hex(it)] }) {
+            Log.line("[foxy] card: a claim for an owner key that is not this phone's for the card held: not sent")
+            return CLAIM_REFUSED
+        }
+        if (!CardGate.pinCheckAllowed(command, wrongPins)) {
+            Log.line("[foxy] card: $wrongPins wrong PINs in this session: no more PIN checks sent")
+            return TOO_MANY_PINS
+        }
+        return null
+    }
+
+    /** A card answer to `command`, counted where it is a wrong PIN, for the session it was sent in. */
+    @Synchronized
+    fun answered(command: ByteArray, answer: ByteArray, sentIn: Int) {
+        if (sentIn == session && CardGate.checksPin(command) && CardGate.wrongPin(answer)) wrongPins += 1
+    }
+
     /** A card session begins: yeses given since the last one are for it, and what the last card said is forgotten. */
     @Synchronized
     fun sessionBegan() {
         session += 1
         sessionOpen = true
+        wrongPins = 0
         seen = CardOwner.Seen()
         dropSpent()
         for (i in approvals.indices) if (approvals[i].second == null) approvals[i] = approvals[i].first to session
@@ -335,7 +363,7 @@ class CardOwnerGate(
                 // "no owner" and "an owner" never both held (CardOwner.seenAfterInfo, iOS cf8ab472)
                 seen = CardOwner.seenAfterInfo(seen, body)
                 // the figures it said, kept as the keeper's where none are kept yet (CardOwner.figuresAdopted, AND-H10)
-                seen.key?.let { adoptFigures(it) }
+                seen.key?.let { adoptFigures(it); adoptRecord(it) }
                 // the rate the card said to its owner in this tap, which a rate written with nobody asked is held near
                 CardOwner.rateSeen(body, seen.granted)?.let { rate ->
                     seen.rate = rate
@@ -361,7 +389,13 @@ class CardOwnerGate(
                 val nonce = seen.authNonce
                 if (key != null && nonce != null) {
                     seen.authNonce = null
-                    if (CardOwner.authProved(command, body, key, nonce)) seen.proved = true
+                    if (CardOwner.authProved(command, body, key, nonce)) {
+                        seen.proved = true
+                        // what this tap said before the proof is the card's own now: kept where nothing is kept for it (FOXY-HIGH-16)
+                        adoptRate(key)
+                        adoptFigures(key)
+                        adoptRecord(key)
+                    }
                 }
             }
             // the card took an owner (SET_OWNER): its key is kept as one that has, for good
@@ -399,6 +433,7 @@ class CardOwnerGate(
                 val budget = body[77].toInt() and 0xff
                 seen.budget = if (budget == 0) 7 else budget
                 seen.window = body[87].toInt() and 0xff
+                seen.key?.let { adoptRecord(it) }
             }
             // the holder's numbers written at a card's first set-up (SET_LIMIT_PIN, under the PIN, before this phone claims it):
             // the figures the keeper chose, pegged at those sats for the re-peg at a later price (CardOwner.repegged), once the
@@ -421,10 +456,27 @@ class CardOwnerGate(
             }
             // the owner's grant (6200 on a card of 2.3; 9000 in the flows recorded before it): from here the card says its limit on one payment
             0x45 -> seen.granted = true
-            // a record the card took: a move kept for it is done with
-            0x32 -> seen.moveSigned?.let {
-                doneMove(it)
-                seen.moveSigned = null
+            // a record the card took: a move kept for it is done with, and one this phone signed is the card's record (FOXY-HIGH-16)
+            0x32 -> {
+                seen.moveSigned?.let {
+                    doneMove(it)
+                    seen.moveSigned = null
+                }
+                val signed = seen.recordSigned
+                val key = seen.key
+                if (signed != null && key != null) {
+                    seen.recordSigned = null
+                    settlePeg(key, CardOwner.recordMint(signed), null, null)
+                }
+            }
+            // a limit this phone signed, taken: the budget and switch it carried are the card's (FOXY-HIGH-16)
+            0x34 -> {
+                val signed = seen.limitSigned
+                val key = seen.key
+                if (signed != null && key != null) {
+                    seen.limitSigned = null
+                    settlePeg(key, null, CardOwner.budgetOf(signed), CardOwner.windowOf(signed))
+                }
             }
         }
     }
@@ -448,7 +500,7 @@ class CardOwnerGate(
         }
         val inSession: (Pair<CardOwner.Approval, Int?>) -> Boolean = { it.second == session && sessionOpen }
         val lifts = if (request.label == CardOwner.Label.SET_LIMIT) keptLifts() else emptyList()
-        val pegs = if (request.label == CardOwner.Label.SET_LIMIT) keptPegs() else emptyList()
+        val pegs = if (request.label == CardOwner.Label.SET_LIMIT || request.label == CardOwner.Label.SET_CARD) keptPegs() else emptyList()
         // the yeses for this session, and where each is in what is kept
         val mine = approvals.indices.filter { inSession(approvals[it]) }
         when (val way = CardOwner.way(request, seen, mine.map { approvals[it].first }, lifts, pegs)) {
@@ -513,6 +565,12 @@ class CardOwnerGate(
         }
         // what the card holds once it takes this, for what is asked after it in the tap
         seen = CardOwner.seenAfter(request, seen)
+        // kept for the card once it answers 9000 to it (saw: 0x32, 0x34), whatever way it was signed (FOXY-HIGH-16)
+        when (request.label) {
+            CardOwner.Label.SET_CARD -> seen.recordSigned = request.value.copyOf()
+            CardOwner.Label.SET_LIMIT -> seen.limitSigned = request.value.copyOf()
+            else -> {}
+        }
         // a reset signed: only now may a RESET_CARD answered 9000 let the phone forget this card (CardOwner.dropsAtReset)
         // (a whole reset only: a give-up with a value leaves the card set up, iOS 26336c52, CRD-H1)
         if (CardOwner.signsWholeReset(request)) seen.resetSigned = request.key
@@ -594,6 +652,30 @@ class CardOwnerGate(
         val peg = (list.firstOrNull { it.card.contentEquals(key) } ?: CardOwner.Peg(key)).holding(figures)
         val ok = kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap))) && keptPegs().any { it == peg }
         if (!ok) Log.line("[foxy] card: the figures it holds could not be kept on the phone as the keeper's")
+    }
+
+    /**
+     * The record (unit and mint) and the settings of a card that proved its key in this tap, kept where its peg holds none
+     * of them (CardOwner.recordAdopted): what a record or a limit written with nobody asked is held to, never a later tap's
+     * record answer (FOXY-HIGH-16). Nothing where the pegs could not be read.
+     */
+    private fun adoptRecord(key: ByteArray) {
+        val list = storedPegs() ?: return
+        val peg = CardOwner.recordAdopted(key, seen, list) ?: return
+        val ok = kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap))) && keptPegs().any { it == peg }
+        if (!ok) Log.line("[foxy] card: its record could not be kept on the phone")
+    }
+
+    /** A record or settings this phone signed and the card took, kept in its peg (iOS `Peg.settled`). */
+    private fun settlePeg(key: ByteArray, record: Pair<Int, ByteArray>?, budget: Int?, window: Int?) {
+        if (record == null && budget == null && window == null) return
+        val list = storedPegs() ?: return
+        val was = list.firstOrNull { it.card.contentEquals(key) }
+        if (was == null && list.size >= CardOwner.MOST_PEGS) return
+        val peg = (was ?: CardOwner.Peg(key)).settled(record, budget, window)
+        if (peg == was) return
+        val ok = kept.write(CardKept.PEGS, Json.write(CardOwner.keepPeg(list, peg).map(::pegMap))) && keptPegs().any { it == peg }
+        if (!ok) Log.line("[foxy] card: what it took could not be kept on the phone")
     }
 
     /** The rate agreed for the card, 0 for none kept (CardPegs.rate). */
@@ -724,6 +806,9 @@ class CardOwnerGate(
         kept.write(CardKept.LIFTS, if (list.isEmpty()) null else Json.write(list.map(::liftMap)))
 
     companion object {
+        /** Refusals of a command before it is sent (`cardSend`, `cardSendMany`), as iOS words them. */
+        const val CLAIM_REFUSED = "That is not a command Foxy sends to a card."
+        const val TOO_MANY_PINS = "Too many wrong PINs. Try again later."
         /** At most this many yeses are kept, the oldest going first. */
         const val MOST_APPROVALS = 4
 
@@ -762,6 +847,10 @@ class CardOwnerGate(
             p.noPin?.let { put("noPin", it) }
             p.rate?.let { put("rate", it) }
             p.held?.let { h -> put("held", h.entries.associate { (f, n) -> f.raw to n }) }
+            p.unit?.let { put("unit", it.toLong()) }
+            p.mint?.let { put("mint", Bytes.hex(it)) }
+            p.budget?.let { put("budget", it.toLong()) }
+            p.window?.let { put("window", it.toLong()) }
         }
 
         fun pegOf(m: Map<*, *>): CardOwner.Peg? {
@@ -778,7 +867,13 @@ class CardOwnerGate(
             } else {
                 null
             }
-            return CardOwner.Peg(card, day, tap, noPin, rate, held)
+            // the record and settings kept with it (FOXY-HIGH-16); a peg kept before them reads with none. Unit and mint only together.
+            val unit = if (m.containsKey("unit")) whole(m["unit"])?.takeIf { it in 0..255 }?.toInt() ?: return null else null
+            val mint = if (m.containsKey("mint")) bytesOf(m["mint"])?.takeIf { it.size in 1..80 } ?: return null else null
+            if ((unit == null) != (mint == null)) return null
+            val budget = if (m.containsKey("budget")) whole(m["budget"])?.takeIf { it in 1..30 }?.toInt() ?: return null else null
+            val window = if (m.containsKey("window")) whole(m["window"])?.takeIf { it in 0..255 }?.toInt() ?: return null else null
+            return CardOwner.Peg(card, day, tap, noPin, rate, held, unit, mint, budget, window)
         }
 
         fun liftMap(l: CardOwner.Lift): Map<String, Any?> = buildMap {

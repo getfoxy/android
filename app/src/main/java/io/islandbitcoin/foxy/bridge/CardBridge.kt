@@ -198,6 +198,12 @@ class CardBridge(
                 resolve(id, null, NOT_FOXYS)
                 return@post
             }
+            // a claim for this phone's own owner key only, and no more wrong PINs than a person types (FOXY-HIGH-18)
+            gate.refusal(apdu)?.let { why ->
+                resolve(id, null, why)
+                return@post
+            }
+            val session = gate.session
             val choosing = CardGate.read(apdu) == CardGate.Command.Select
             val mine = tap
             /* A SELECT on its way: nothing is chosen until it answers, and the card drops its owner's grant whatever it
@@ -220,6 +226,7 @@ class CardBridge(
                         // chosen again: the card has dropped its owner's grant, and so does what this phone keeps of it (NFC-H1)
                         gate.selected(selected)
                     }
+                    gate.answered(apdu, answer, session)
                     // what the card said of its key, its limits and its record, for what the owner key signs unasked
                     if (readable(current, mine)) gate.saw(apdu, answer)
                     resolve(id, CardGate.hex(answer), null)
@@ -252,6 +259,7 @@ class CardBridge(
                 resolve(id, null, NOT_FOXYS)
                 return@post
             }
+            val session = gate.session
             val mine = tap
             val answers = ArrayList<ByteArray>()
             fun next(i: Int) {
@@ -261,6 +269,10 @@ class CardBridge(
                     return if (answers.isEmpty()) resolve(id, null, CardLinkError.LOST.words)
                     else resolve(id, CardGate.batchAnswer(answers, lost = true), null)
                 }
+                // each checked as it goes, as one sent alone is (FOXY-HIGH-18)
+                gate.refusal(apdus[i])?.let { why ->
+                    return if (answers.isEmpty()) resolve(id, null, why) else resolve(id, CardGate.batchAnswer(answers, lost = false), null)
+                }
                 current.send(apdus[i]) { answer, why ->
                     if (answer == null) {
                         if (readable(current, mine)) lost()
@@ -268,6 +280,7 @@ class CardBridge(
                         else resolve(id, CardGate.batchAnswer(answers, lost = true), null)
                         return@send
                     }
+                    gate.answered(apdus[i], answer, session)
                     if (readable(current, mine)) gate.saw(apdus[i], answer)
                     answers.add(answer)
                     if (!CardGate.succeeded(answer)) return@send resolve(id, CardGate.batchAnswer(answers, lost = false), null)

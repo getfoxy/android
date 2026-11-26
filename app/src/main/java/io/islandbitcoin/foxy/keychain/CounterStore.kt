@@ -48,6 +48,8 @@ class CounterStore(
         class TooFarAhead : Failure("too far ahead")
         class TooManyKeysets : Failure("too many keysets")
         class AlreadyImported : Failure("counters were already imported")
+        /** A lock-key reservation past what a restore walks (P2PK.LAST_SCANNED): a key there is one the words never find again. */
+        class PastLockKeys : Failure("past the lock keys a restore walks")
 
         override fun equals(other: Any?): Boolean = other != null && other::class == this::class
         override fun hashCode(): Int = this::class.hashCode()
@@ -71,6 +73,9 @@ class CounterStore(
     companion object {
         const val FILE_NAME = "foxy-counters.json"
         const val P2PK_FILE_NAME = "foxy-p2pk.json"
+
+        /** The highest index p2pkConfirm moves `next` past: room is left for one reservation below P2PK.LAST_SCANNED (iOS `p2pkConfirmLast`). */
+        const val P2PK_CONFIRM_LAST: Long = P2PK.LAST_SCANNED - P2PK.MOST_RESERVED
         /** Per slot, how far typed words were read when they were adopted ([raiseReach]; iOS b19/money 78f609a6). */
         const val REACH_FILE_NAME = "foxy-reach.json"
         /** Whose the counter, lock-key and reach files are (docs/SEED-ADOPT-ORDER.md). */
@@ -228,7 +233,7 @@ class CounterStore(
                 throw Failure.Unreadable()
             }
             val hash = Bytes.hex(MessageDigest.getInstance("SHA-256").digest(data))
-            return "$hash ${data.size} ${t.seconds}.${"%09d".format(t.nanos)}"
+            return "$hash ${data.size} ${t.seconds}.${"%09d".format(java.util.Locale.ROOT, t.nanos)}"
         }
 
         private fun wholeNumber(v: Any?, most: Long): Long? {
@@ -924,9 +929,17 @@ class CounterStore(
 
     fun p2pkNext(): Long = synchronized(lock) { loadP2PK() }
 
+    /**
+     * At most [P2PK.MOST_RESERVED] in one call, and never past [P2PK.LAST_SCANNED]: a key past the walk's end is one a
+     * restore from the words never finds, so money locked to it is lost with the phone, and a script calling this over and
+     * over (313 calls of 64) put every later request there. Refused out loud instead (neon audit 2026-11-25, FOXY-HIGH-19,
+     * iOS `pastLockKeys`).
+     */
     fun p2pkReserve(count: Int): Long = synchronized(lock) {
         val start = loadP2PK()
         if (count <= 0) return@synchronized start
+        if (count > P2PK.MOST_RESERVED) throw Failure.OutOfRange()
+        if (start + count > P2PK.LAST_SCANNED) throw Failure.PastLockKeys()
         if (!P2PK.indicesFit(start, count)) throw Failure.OutOfRange()
         saveP2PK(start + count)
         start
@@ -940,9 +953,11 @@ class CounterStore(
      * A scan's index whose key is asked for (p2pkKey): `next` moved past it, so the window still reaches it after a
      * relaunch and a new request never reuses it (iOS 22faadb6, STR-H5). Only inside what a scan served this session, so a
      * page cannot move it further than it walked. Never lowered; true when the file now reaches past `index`.
+     * Never to within [P2PK.MOST_RESERVED] of [P2PK.LAST_SCANNED] ([P2PK_CONFIRM_LAST]): one scan to the walk's end and its
+     * last key moved `next` to 20,000, and every later request's lock key past what a restore walks (FOXY-HIGH-19).
      */
     fun p2pkConfirm(index: Long): Boolean = synchronized(lock) {
-        if (index < 0 || index >= p2pkServedEnd || index >= P2PK.LAST_SCANNED) return@synchronized false
+        if (index < 0 || index >= p2pkServedEnd || index >= P2PK_CONFIRM_LAST) return@synchronized false
         val next = loadP2PK()
         if (index < next) return@synchronized true
         saveP2PK(index + 1)
