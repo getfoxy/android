@@ -938,9 +938,8 @@ class CounterStore(
     fun p2pkReserve(count: Int): Long = synchronized(lock) {
         val start = loadP2PK()
         if (count <= 0) return@synchronized start
-        if (count > P2PK.MOST_RESERVED) throw Failure.OutOfRange()
+        if (count > P2PK.MOST_RESERVED || !P2PK.indicesFit(start, count)) throw Failure.OutOfRange()
         if (start + count > P2PK.LAST_SCANNED) throw Failure.PastLockKeys()
-        if (!P2PK.indicesFit(start, count)) throw Failure.OutOfRange()
         saveP2PK(start + count)
         start
     }

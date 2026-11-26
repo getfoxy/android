@@ -230,8 +230,9 @@ class DeliveryNostrTest {
         send("""{"action":"inboxOpen","id":"o2"}""")
         assertEquals("a new onion for the new daemon", 2, inboxes.size)
         assertTrue(inboxes[0].closed)
-        assertEquals(inboxes[1].url, opened("o2")["onion"])
         keys[0].listen(true)
+        // the second ask waited for the key's open (FOXY-HIGH-21), and names its own onion
+        assertEquals(inboxes[1].url, opened("o2")["onion"])
         assertEquals("the first ask, its onion gone, is told there is none", Triple("o1", null, DeliveryBridge.NO_ONION), reply("o1"))
         assertTrue("the dead onion named nowhere", host.evaluated.none { it.contains(inboxes[0].url) })
     }

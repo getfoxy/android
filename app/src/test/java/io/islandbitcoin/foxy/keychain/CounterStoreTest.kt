@@ -284,9 +284,9 @@ class CounterStoreTest {
         assertEquals(0x7FFF_FFFEL, fresh.p2pkNext())
         fails<CounterStore.Failure.OutOfRange> { fresh.p2pkReserve(3) }
         assertEquals("a refused reserve moves nothing", 0x7FFF_FFFEL, fresh.p2pkNext())
-        assertEquals(0x7FFF_FFFEL, fresh.p2pkReserve(2))
-        assertEquals(1L shl 31, fresh.p2pkNext())
-        fails<CounterStore.Failure.OutOfRange> { fresh.p2pkReserve(1) }
+        // an index already past what a restore walks hands out nothing more, out loud (FOXY-HIGH-19, iOS pastLockKeys)
+        fails<CounterStore.Failure.PastLockKeys> { fresh.p2pkReserve(2) }
+        assertEquals(0x7FFF_FFFEL, fresh.p2pkNext())
     }
 
     @Test
