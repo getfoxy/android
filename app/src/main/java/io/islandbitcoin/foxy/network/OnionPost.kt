@@ -85,6 +85,8 @@ object OnionPost {
         failure == Failure.Broken && !sent -> Failure.LostBeforeSending
         failure == Failure.Broken && paying -> Failure.AnswerLost
         failure == Failure.TimedOut && sent && paying -> Failure.AnswerLost
+        // (and Tor's side failing after it went: L1)
+        failure == Failure.NoTor && sent && paying -> Failure.AnswerLost
         else -> failure
     }
 

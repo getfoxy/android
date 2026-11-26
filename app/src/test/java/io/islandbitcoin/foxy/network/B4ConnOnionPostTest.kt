@@ -129,6 +129,9 @@ class B4ConnOnionPostTest {
         assertEquals(OnionPost.Failure.AnswerLost, OnionPost.failure(OnionPost.Failure.Broken, sent = true, paying = true))
         assertEquals(OnionPost.Failure.AnswerLost, OnionPost.failure(OnionPost.Failure.TimedOut, sent = true, paying = true))
         assertEquals(OnionPost.Failure.Broken, OnionPost.failure(OnionPost.Failure.Broken, sent = true, paying = false))
+        // L1: Tor's side failing after the payment went may have reached them
+        assertEquals(OnionPost.Failure.AnswerLost, OnionPost.failure(OnionPost.Failure.NoTor, sent = true, paying = true))
+        assertEquals(OnionPost.Failure.NoTor, OnionPost.failure(OnionPost.Failure.NoTor, sent = false, paying = true))
         assertTrue(OnionPost.ANSWER_MS > OnionInbox.ANSWER_PATIENCE_MS)
     }
 }
