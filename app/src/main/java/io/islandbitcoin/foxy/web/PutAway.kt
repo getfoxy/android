@@ -243,7 +243,8 @@ class PutAway(
         backgroundedAt = since
         wentAway()
         vault.putAway()
-        FieldLog.saveForNextRun()
+        // off the main thread, after the lines before it (PERF-APP-04)
+        FieldLog.saveInBackground()
         host()?.keepAwake(false)
         host()?.letGo()
         parkRun += 1

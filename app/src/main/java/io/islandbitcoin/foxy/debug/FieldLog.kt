@@ -34,8 +34,28 @@ object FieldLog {
     @Volatile private var dir: File? = null
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
 
+    @Volatile private var logThread: Thread? = null
     private val saver = Executors.newSingleThreadScheduledExecutor { r ->
-        Thread(r, "foxy-fieldlog").apply { isDaemon = true }
+        Thread(r, "foxy-fieldlog").apply { isDaemon = true; logThread = this }
+    }
+
+    /**
+     * The word list is on its way (PERF-APP-15): the app reads it off the main thread at start, and lines written
+     * before it is here wait on the log's thread, unredacted only in memory and only there, until it is ([useWords]),
+     * so no line is ever kept without the phrase check. At most [WORDS_WAIT_MS]: then they are taken as with none.
+     */
+    @Volatile private var wordsComing: java.util.concurrent.CountDownLatch? = null
+    const val WORDS_WAIT_MS = 5_000L
+
+    /** At start, before the first line: the word list will be given ([useWords]); lines wait for it. */
+    fun expectWords() {
+        if (wordSet.isEmpty()) wordsComing = java.util.concurrent.CountDownLatch(1)
+    }
+
+    /** Every line written so far stored (redacted), unless asked from the log's own thread. */
+    fun drain() {
+        if (Thread.currentThread() === logThread) return
+        try { saver.submit {}.get(WORDS_WAIT_MS + 2_000, TimeUnit.MILLISECONDS) } catch (_: Exception) {}
     }
 
     private val troubles = listOf(
@@ -107,9 +127,20 @@ object FieldLog {
         return troubles.any { low.contains(it) }
     }
 
+    /**
+     * A line, stored on the log's thread (PERF-APP-04/15): the redaction (fifteen expressions and the word list) ran on
+     * the caller's, the main thread for most lines. The time is the caller's.
+     */
     fun write(raw: String) {
+        val at = clock()
+        try { saver.execute { take(raw, at) } } catch (_: java.util.concurrent.RejectedExecutionException) {}
+    }
+
+    /** One line, on the log's thread: redacted first, and only the redacted text is kept. */
+    private fun take(raw: String, at: Long) {
+        wordsComing?.let { try { it.await(WORDS_WAIT_MS, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) {} }
         val text = redact(raw)
-        val line = Line(clock(), text, isBad(text))
+        val line = Line(at, text, isBad(text))
         synchronized(lock) {
             ring.addLast(line)
             while (ring.size > CAPACITY) ring.removeFirst()
@@ -131,9 +162,15 @@ object FieldLog {
         }, 5, TimeUnit.SECONDS)
     }
 
+    /** The diary written out on the log's thread, after every line already written (PutAway: never on the main thread). */
+    fun saveInBackground() {
+        try { saver.execute { saveForNextRun() } } catch (_: java.util.concurrent.RejectedExecutionException) {}
+    }
+
     /** The diary, written out: on the way to the background, and a few seconds after a kept line. */
     fun saveForNextRun() {
         val d = dir ?: return
+        drain()
         val held = synchronized(lock) { keep.toList() }
         if (held.isEmpty()) return
         val text = held.joinToString("\n") { "${it.at}\t${it.text}" }
@@ -174,11 +211,13 @@ object FieldLog {
     }
 
     fun lines(onlyBad: Boolean = false): List<Line> {
+        drain()
         val all = synchronized(lock) { ring.toList() }
         return if (onlyBad) all.filter { it.bad } else all
     }
 
     fun clear() {
+        drain()
         synchronized(lock) {
             ring.clear()
             keep.clear()
@@ -234,6 +273,9 @@ object FieldLog {
     /** The word list for the phrase check; null or empty turns it off and answers the line to log ([NO_WORD_LIST]). */
     fun useWords(list: List<String>?): String? {
         wordSet = list?.toSet() ?: emptySet()
+        // the lines waiting for it go on now, with it (or with none, which the line below says)
+        wordsComing?.countDown()
+        wordsComing = null
         return if (wordSet.isEmpty()) NO_WORD_LIST else null
     }
 
@@ -350,6 +392,9 @@ object FieldLog {
 
     /** For tests: everything forgotten, and no directory. */
     internal fun resetForTests() {
+        wordsComing?.countDown()
+        wordsComing = null
+        drain()
         synchronized(lock) {
             ring.clear()
             keep.clear()

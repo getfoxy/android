@@ -59,6 +59,8 @@ import io.islandbitcoin.foxy.web.WebHost
 class MainActivity : ComponentActivity(), WebHost.Permissions {
     companion object {
         const val SPLASH_BACKSTOP_MS = SplashCover.BACKSTOP_MS
+        /** The longest Android's splash waits for the cover's still to be decoded. */
+        const val STILL_WAIT_MS = 600L
 
         /** Debug builds only: start Tor on this transport (direct, obfs4, snowflake), for the device exit test. */
         const val FORCE_TRANSPORT = "FoxyForceTransport"
@@ -84,6 +86,8 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
 
     private val main = Handler(Looper.getMainLooper())
     private var cover: SplashCover? = null
+    /** The cover's still is decoded and on it (or will not be): Android's own splash may go. Main thread. */
+    @Volatile private var stillShown = false
 
     /** A card held to the phone, on its way to this activity's page (ENG-668). */
     private val cardTaps = CardTapDelivery(
@@ -185,7 +189,11 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
             finish()
             return
         }
-        // Android's own splash goes with the first frame, fading onto the cover below (SplashCover)
+        /* Android's own splash stays until the cover's still is decoded (off the main thread, PERF-APP-15: a full-screen
+         * PNG decoded in onCreate held the first frame), at most [STILL_WAIT_MS], then goes, fading onto the cover below
+         * (SplashCover) */
+        splash.setKeepOnScreenCondition { !stillShown }
+        main.postDelayed({ stillShown = true }, STILL_WAIT_MS)
         splash.setOnExitAnimationListener { provider ->
             provider.view.animate().alpha(0f).setDuration(SplashCover.SYSTEM_FADE_MS).withEndAction { provider.remove() }
         }
@@ -263,12 +271,20 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         // above whatever the web host adds later (the live pane, the paste button), and casting no shadow
         image.outlineProvider = null
         image.translationZ = 1_000f
-        try {
-            assets.open(SplashCover.STILL).use { image.setImageBitmap(BitmapFactory.decodeStream(it)) }
-        } catch (e: java.io.IOException) {
-            // the page ships byte for byte (AssetsMatchPinTest); black, as iOS's splash colour, if it ever does not
-            Log.line("[foxy] splash still not read: ${e.javaClass.simpleName}")
-        }
+        // decoded off the main thread, and shown when it is (Android's splash waits for it: `stillShown`)
+        Thread({
+            val still = try {
+                assets.open(SplashCover.STILL).use { BitmapFactory.decodeStream(it) }
+            } catch (e: java.io.IOException) {
+                // the page ships byte for byte (AssetsMatchPinTest); black, as iOS's splash colour, if it ever does not
+                Log.line("[foxy] splash still not read: ${e.javaClass.simpleName}")
+                null
+            }
+            main.post {
+                if (still != null && coverView === image) image.setImageBitmap(still)
+                stillShown = true
+            }
+        }, "foxy-splash").start()
         container.addView(image, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         coverView = image
         // the page is uncovered from now: a card's address that was waiting for it goes (CardTapDelivery)

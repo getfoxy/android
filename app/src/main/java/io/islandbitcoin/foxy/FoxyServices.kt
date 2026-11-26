@@ -93,11 +93,8 @@ class FoxyServices(context: Context) {
 
     /** The bundled wordlist, only if it is the pinned one. */
     val wordlist: List<String>? by lazy {
-        val list = try {
-            app.assets.open(BIP39.ASSET).use { BIP39.wordlist(it.readBytes()) }
-        } catch (e: Exception) {
-            null
-        }
+        // the app's one read of it, begun as the app started (FoxyApplication, PERF-APP-15); a read here where there is none
+        val list = ((app as? FoxyApplication)?.takeIf { it.wordsBegun }?.words ?: io.islandbitcoin.foxy.keychain.BundledWords(app.assets)).get()
         if (list == null) Log.line("[foxy] bip39: the bundled wordlist is missing or not the pinned list; nothing is made or checked with it")
         list
     }

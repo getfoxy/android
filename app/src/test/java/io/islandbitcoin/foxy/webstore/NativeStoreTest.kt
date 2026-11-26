@@ -104,6 +104,25 @@ class NativeStoreTest {
         assertArrayEquals("the salt is made once", s.salt, again.salt)
     }
 
+    /** PERF-APP-03: the open's check reads and verifies every row once, and readAll answers those rows until the page has them or a write. */
+    @Test
+    fun readAllIsTheOpensOwnCheckedRowsUntilThePageHasThem() {
+        val s = good()
+        put(s, "foxy.b" to "2", "foxy.a" to "1\u2028🦊", "foxy.c" to "3")
+        s.close()
+        val t = good()
+        assertTrue("the open's check did not keep the rows it read", t.holdsOpeningRows)
+        assertEquals(listOf("foxy.a" to "1\u2028🦊", "foxy.b" to "2", "foxy.c" to "3"), t.readAll())
+        assertTrue("the launch reads them too, before the page", t.holdsOpeningRows)
+        t.dropOpeningRows()
+        assertEquals(listOf("foxy.a" to "1\u2028🦊", "foxy.b" to "2", "foxy.c" to "3"), t.readAll())
+        t.close()
+        val u = good()
+        put(u, "foxy.d" to "4")
+        assertFalse("a write left the open's rows standing for the file", u.holdsOpeningRows)
+        assertEquals(listOf("foxy.a", "foxy.b", "foxy.c", "foxy.d"), u.readAll().map { it.first })
+    }
+
     @Test
     fun rowsSurviveAReopen() {
         val s = good()

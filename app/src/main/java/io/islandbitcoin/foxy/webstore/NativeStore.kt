@@ -384,6 +384,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
     fun close() {
         val d = disk ?: return
         disk = null
+        opening = null
         try { d.close() } catch (_: Exception) {}
     }
 
@@ -423,6 +424,9 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         var total = 0L
         val idx = HashMap<String, Entry>()
         var loadedLang: String? = null
+        /* The rows as readAll gives them, kept from this read for the first page load (PERF-APP-03): the launch read and
+         * decoded every row here and dropped it, then read and decoded all of them again for the page. */
+        val snap = ArrayList<Pair<String, String>>()
         for (r in d().rows()) {
             if (r.form != 0 && r.form != 1) throw BadFile("a row of form ${r.form}")
             val name = StoreText.utf8(r.key) ?: throw BadFile("a key that is not UTF-8")
@@ -436,6 +440,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
             total += size
             idx[name] = Entry(made, size)
             if (name == StoreLangLink.KEY) loadedLang = decoded
+            snap.add(name to decoded)
         }
         val metaRows = meta("rows")?.toIntOrNull()
         if (metaRows != n) throw BadFile("$n rows and meta says ${meta("rows") ?: "nothing"}")
@@ -448,6 +453,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         bytes = total
         index = idx
         lang = loadedLang
+        opening = snap
         val s = d().metaBlob("salt")
         if (s != null && s.size == 16) {
             salt = s
@@ -461,8 +467,21 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
 
     private fun tryReached(): Int? = try { if (disk == null) null else meta("reached")?.toIntOrNull() } catch (_: Exception) { null }
 
+    /**
+     * The rows the open's check read and verified, answered by readAll until the first write or until the page has been
+     * given them (`dropOpeningRows`, StoreWriter.view): the launch reads them too, before the page (PERF-APP-03).
+     */
+    private var opening: List<Pair<String, String>>? = null
+
+    /** Whether the open's rows are still held for readAll (tests). */
+    val holdsOpeningRows: Boolean get() = opening != null
+
+    /** The open's rows are let go: the page has them, and a later readAll reads the file. */
+    fun dropOpeningRows() { opening = null }
+
     /** Every row, as the page wrote it, in key order. */
     fun readAll(): List<Pair<String, String>> {
+        opening?.let { return it }
         val out = ArrayList<Pair<String, String>>()
         for (r in d().rows()) {
             val k = StoreText.utf8(r.key)
@@ -498,6 +517,8 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
      */
     fun put(changes: List<Change>, extra: Map<String, String> = emptyMap(), notifyLang: Boolean = true) {
         val disk = disk ?: throw PutError.Sqlite(StoreFailure.MISUSE, "the store is closed")
+        // the open's rows are the file's no longer
+        opening = null
         class Plan(val key: ByteArray, val value: StoreText.Stored?, val sum: ByteArray?)
         // everything worked out before the transaction, so a refusal changes nothing
         val plan = ArrayList<Plan>()
