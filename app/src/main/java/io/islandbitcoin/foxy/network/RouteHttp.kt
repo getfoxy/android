@@ -85,10 +85,17 @@ sealed class RouteAnswer {
 class RouteCall internal constructor(private val client: OkHttpClient, private val request: RouteRequest, private val cap: Int) {
     @Volatile private var current: Call? = null
     @Volatile private var cancelled = false
+    private val lock = Any()
 
+    /* The check and the hand-over under one lock, here and in `hop`: a cancel that came between `hop`'s check of
+     * `cancelled` and its `current = call` found the old call (or none) and missed the new one, which went out anyway
+     * (neon audit REL-CONN-54). */
     fun cancel() {
-        cancelled = true
-        current?.cancel()
+        val call = synchronized(lock) {
+            cancelled = true
+            current
+        }
+        call?.cancel()
     }
 
     internal fun start(done: (RouteAnswer) -> Unit) {
@@ -114,7 +121,11 @@ class RouteCall internal constructor(private val client: OkHttpClient, private v
             .connectTimeout(left, TimeUnit.MILLISECONDS)
             .build()
             .newCall(build(url, method, body))
-        current = call
+        val stopped = synchronized(lock) {
+            if (!cancelled) current = call
+            cancelled
+        }
+        if (stopped) return done(RouteAnswer.Failed(IOException("Canceled"), beforeRequest = false, dialled = 0))
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 val socks = generateSequence(e as Throwable) { it.cause }.filterIsInstance<Socks5Failure>().firstOrNull()
