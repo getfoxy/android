@@ -29,7 +29,7 @@ class CardRateWalkTest {
     /** A tap of a card of 2.3: its key, the owner's grant, its info (saying `rate` and its limits) and its record (`unit`). */
     private fun tap(rate: Long, unit: Int, day: Long = 5_000, perTap: Long = 2_000) {
         gate.sessionBegan()
-        gate.saw(byteArrayOf(0xB0.toByte(), 0x10, 0, 0, 0), key + ok)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x10, 0, 0, 0), key + ok).also { gate.proveKey() }
         gate.saw(byteArrayOf(0xB0.toByte(), 0x45, 0, 0), byteArrayOf(0x62, 0x00))
         val info = ByteArray(59)
         info[0] = 2; info[1] = 3; info[6] = 15; info[16] = 1

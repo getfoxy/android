@@ -37,7 +37,8 @@ class CardOwnerLimitsTest {
     /** A card of 2.3 as it said itself in this tap: its limits, its rate, its budget, and dollars unless said. */
     private fun said(limits: Map<Figure, Long>?, rate: Long? = 97_000, unit: Int? = 0x01): CardOwner.Seen =
         // the rate the keeper agreed to is the card's own, as for a card read at its first owner's read
-        CardOwner.Seen(limits = limits, unit = unit, rate = rate, budget = 7, said = rate, agreed = rate?.takeIf { it > 0 })
+        // a card that proved its key in this tap (FOXY-HIGH-16)
+        CardOwner.Seen(limits = limits, unit = unit, rate = rate, budget = 7, said = rate, agreed = rate?.takeIf { it > 0 }, proved = true)
 
     @Test
     fun aNewOwnerKeyMayCarryTheHeaderThatAnchorsTheCardsClock() {
@@ -155,11 +156,14 @@ class CardOwnerLimitsTest {
             assertFalse(label.raw, CardOwner.signsUnasked(request(if (label == CardOwner.Label.CHANGE_PIN) "1234".toByteArray() else ByteArray(0), label = label), setUp))
         }
         // REFRESH (Build 27): for the card held, which said in this tap that it has an owner
+        // its time (bytes 68 to 71) within 3 h of this phone's clock (FOXY-HIGH-17)
         val header = ByteArray(80) { 0x11 }
+        val now = 0x11111111L
         val refresh = request(header, label = CardOwner.Label.REFRESH)
         assertFalse("a card that said nothing", CardOwner.signsUnasked(refresh, CardOwner.Seen()))
         assertFalse("its owner said, its key not", CardOwner.signsUnasked(refresh, CardOwner.Seen(owned = true)))
-        assertTrue(CardOwner.signsUnasked(refresh, CardOwner.Seen(owned = true, key = key)))
+        assertTrue(CardOwner.signsUnasked(refresh, CardOwner.Seen(owned = true, key = key), nowS = now))
+        assertFalse("a header 3 h and a second from the clock", CardOwner.signsUnasked(refresh, CardOwner.Seen(owned = true, key = key), nowS = now + CardOwner.REFRESH_FRESH_S + 1))
         assertFalse("another card's key", CardOwner.signsUnasked(refresh, CardOwner.Seen(owned = true, key = other)))
         assertFalse("a card with no owner", CardOwner.signsUnasked(refresh, CardOwner.Seen(unowned = true, key = key)))
         assertFalse("a refresh is never a yes's", CardOwner.matches(refresh, approval(mapOf("label" to "set-limit", "lift" to true)), CardOwner.Seen(owned = true, key = key)))
@@ -261,7 +265,7 @@ class CardOwnerLimitsTest {
     @Test
     fun aRateWrittenUnaskedIsNearTheCardsOwn() {
         val own = v(u32(1), u32(2), u32(3))
-        val seen = CardOwner.Seen(limits = mapOf(Figure.DAY to 1L, Figure.TAP to 2L, Figure.NO_PIN to 3L))
+        val seen = CardOwner.Seen(limits = mapOf(Figure.DAY to 1L, Figure.TAP to 2L, Figure.NO_PIN to 3L), proved = true)
         assertFalse("the card said no rate in this tap", CardOwner.signsUnasked(request(v(own, seven, u32(1000))), seen))
         seen.rate = 0
         seen.said = 0
@@ -555,7 +559,7 @@ class CardOwnerLimitsTest {
     @Test
     fun everyRateSignedStaysWithinTenPercentOfTheRateAgreed() {
         val own = v(u32(0), u32(500), u32(200))
-        val seen = CardOwner.Seen(key = key, unit = 0x01, limits = mapOf(Figure.DAY to 0L, Figure.TAP to 500L, Figure.NO_PIN to 200L), budget = 7)
+        val seen = CardOwner.Seen(key = key, unit = 0x01, limits = mapOf(Figure.DAY to 0L, Figure.TAP to 500L, Figure.NO_PIN to 200L), budget = 7, proved = true)
         // the agreed rate, with the card's figures kept as the keeper's (AND-H10)
         val agreed = listOf(CardOwner.Peg(key, 0, 500, 200).withRate(1000))
         seen.rate = 1000
@@ -639,7 +643,7 @@ class CardOwnerLimitsTest {
     @Test
     fun theRecordedWalkIsRefusedFromItsFirstStep() {
         val seen = CardOwner.Seen(key = key, unit = 0x01, limits = mapOf(Figure.DAY to 1000L, Figure.TAP to 200L, Figure.NO_PIN to 50L),
-            budget = 7, rate = 97_000, said = 97_000)
+            budget = 7, rate = 97_000, said = 97_000, proved = true)
         val agreed = listOf(CardOwner.Peg(key, 1000, 200, 50).withRate(97_000))
         val twice = CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, nonce, bytes("000003e8000000c800000032070002f5d0"))
         val thrice = CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, nonce, bytes("000003e8000000c80000003207000470b8"))

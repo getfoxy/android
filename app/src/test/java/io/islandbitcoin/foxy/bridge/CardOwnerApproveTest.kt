@@ -1,5 +1,6 @@
 package io.islandbitcoin.foxy.bridge
 
+import fr.acinq.secp256k1.Secp256k1
 import io.islandbitcoin.foxy.FakeHost
 import io.islandbitcoin.foxy.TestSupport
 import io.islandbitcoin.foxy.flashcard.CardGate
@@ -119,6 +120,7 @@ class CardOwnerApproveTest {
         ask("cardSend", mapOf("apdu" to "00a404000bf04341534855434152440100"))
         card.answer = { Bytes.fromHex(cardKey)!! + byteArrayOf(0x90.toByte(), 0x00) }
         ask("cardSend", mapOf("apdu" to "b010000000"))
+        proveKey(card)
         if (day != null) {
             val info = ByteArray(51)
             info[0] = 1
@@ -130,6 +132,21 @@ class CardOwnerApproveTest {
             ask("cardSend", mapOf("apdu" to "b001030000"))
         }
         return card
+    }
+
+    /**
+     * The card proves its key in this tap (AUTH over the phone's own nonce, cardAuthNonce), as the page does in every owner's
+     * tap: only then are its figures, rate and record taken as the card's (FOXY-HIGH-16). cardKey is G: its secret is 1.
+     */
+    private fun proveKey(card: Card) {
+        val mine = Bytes.fromHex(reply(ask("cardAuthNonce"))!!.first!!)!!
+        val theirs = ByteArray(16) { 0x5A }
+        val key = Bytes.fromHex(cardKey)!!
+        fun sha(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b)
+        val tag = sha(CardOwner.AUTH_LABEL)
+        val sig = Secp256k1.signSchnorr(sha(tag + tag + mine + theirs + key), ByteArray(31) + byteArrayOf(1), ByteArray(32) { 3 })
+        card.answer = { theirs + sig + byteArrayOf(0x90.toByte(), 0x00) }
+        ask("cardSend", mapOf("apdu" to "b015000010" + Bytes.hex(mine) + "50"))
     }
 
     private fun sign(label: String, value: String, extra: Map<String, Any?> = emptyMap()): Pair<String?, String?> =
@@ -375,7 +392,12 @@ class CardOwnerApproveTest {
         card.answer = { byteArrayOf(0x90.toByte(), 0x00) }
         ask("cardSend", mapOf("apdu" to "b032000001" + "00"))
         assertFalse("the card took it: done with", kept.files.containsKey(CardKept.MOVES))
-        assertEquals(declined, sign("set-card", record, mapOf("refundIndex" to 0)))
+        // the record it took is the one kept for the card now (FOXY-HIGH-16): the same mint and unit is its own record, and
+        // only another mint needs a yes again
+        val elsewhere = "https://other.example"
+        val other = "00" + refund + "00".repeat(65) + "%02x".format(elsewhere.length) + Bytes.hex(elsewhere.toByteArray())
+        assertEquals("the move is used up: another mint is asked", declined, sign("set-card", other, mapOf("refundIndex" to 0)))
+        assertTrue("its own record, as kept", verifies(sign("set-card", record, mapOf("refundIndex" to 0)), "set-card", record))
     }
 
     @Test
@@ -608,12 +630,16 @@ class CardOwnerApproveTest {
     /** Build 27: REFRESH signs unasked for the card held that said it has an owner, and for no other. */
     @Test
     fun aRefreshSignsForTheCardHeldThatHasAnOwner() {
-        val header = "11".repeat(80)
+        // a header whose time (bytes 68 to 71, little-endian) is this phone's clock: within 3 h (FOXY-HIGH-17)
+        val t = System.currentTimeMillis() / 1000
+        val header = "11".repeat(68) + Bytes.hex(byteArrayOf(t.toByte(), (t shr 8).toByte(), (t shr 16).toByte(), (t shr 24).toByte())) + "11".repeat(8)
         session()
         assertEquals("the card said nothing of its owner", declined, sign("refresh", header))
         ownerSaid(cards.last(), 1000, 200, 50)
         assertTrue(verifies(sign("refresh", header), "refresh", header))
         assertTrue(verifies(sign("refresh", header + "01"), "refresh", header + "01"))
+        val stale = "11".repeat(80)
+        assertEquals("a header from 1979: the keeper is asked", declined, sign("refresh", stale))
         assertEquals(null to "bad request", sign("refresh", "11".repeat(79)))
         assertEquals(null to "bad request", reply(ask("cardOwnerApprove", mapOf("label" to "refresh", "value" to header))))
     }

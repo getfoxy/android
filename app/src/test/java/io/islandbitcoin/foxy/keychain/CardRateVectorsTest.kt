@@ -44,7 +44,7 @@ class CardRateVectorsTest {
 
     private fun seens(): List<CardOwner.Seen> = (all["seens"] as List<*>).map { s ->
         s as Map<*, *>
-        CardOwner.Seen().apply {
+        CardOwner.Seen(proved = true).apply {
             key = (s["key"] as? String)?.let { CardOwner.key(it) }
             limits = figures(s["limits"])
             rate = n(s["rate"])
@@ -132,7 +132,7 @@ class CardRateVectorsTest {
                 CardOwner.Peg(byteArrayOf(0x02, (i shr 8).toByte(), (i and 0xff).toByte()) + ByteArray(30) { 0x33 }).withRate(1)
             }.toMutableList()
             if (agreed > 0) list.add(CardOwner.Peg(key).withRate(agreed))
-            val seen = CardOwner.Seen(said = rate)
+            val seen = CardOwner.Seen(said = rate, proved = true)
             assertEquals("$s", want, CardOwner.seedsAgreed(key, seen, list))
         }
     }

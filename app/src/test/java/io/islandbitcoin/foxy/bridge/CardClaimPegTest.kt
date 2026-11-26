@@ -134,7 +134,7 @@ class CardClaimPegTest {
     @Test
     fun aRateSaidOutOfBoundsIsNotAdopted() {
         val key = byteArrayOf(0x02) + ByteArray(32) { 0x5C }
-        val s = CardOwner.Seen(key = key, owned = true, granted = true)
+        val s = CardOwner.Seen(key = key, owned = true, granted = true, proved = true)
         for ((rate, want) in listOf(
             1_000L to true, CardOwner.RATE_LOWEST to true, CardOwner.RATE_HIGHEST to true,
             CardOwner.RATE_LOWEST - 1 to false, CardOwner.RATE_HIGHEST + 1 to false, 1L to false, 0xFFFF_FFFFL to false,
@@ -146,7 +146,7 @@ class CardClaimPegTest {
 
     @Test
     fun aFigureAboveTheLargestTheKeeperCanSetIsNotAdopted() {
-        val s = CardOwner.Seen(key = cardKey, owned = true, granted = true)
+        val s = CardOwner.Seen(key = cardKey, owned = true, granted = true, proved = true)
         s.limits = mapOf(CardOwner.Figure.DAY to CardOwner.MOST_FIGURE, CardOwner.Figure.TAP to CardOwner.MOST_FIGURE + 1, CardOwner.Figure.NO_PIN to 0x7FFF_FFFEL)
         assertEquals(mapOf(CardOwner.Figure.DAY to CardOwner.MOST_FIGURE), CardOwner.figuresAdopted(cardKey, s, emptyList(), lifted = false))
     }
@@ -374,8 +374,8 @@ class CardClaimPegTest {
         gate.noteOwnerKey(a, pub)
         gate.noteOwnerKey(b, pub)
         gate.sessionBegan(); gate.sawKey(a); gate.sawUnowned(); gate.sawClaim(); gate.sessionEnded()
-        // a's rate agreed at its first owner's read
-        gate.sessionBegan(); gate.sawKey(a)
+        // a's rate agreed at its first owner's read, in a tap it proved its key in (FOXY-HIGH-16)
+        gate.sessionBegan(); gate.sawKey(a); gate.proveKey()
         gate.saw(byteArrayOf(0xB0.toByte(), 0x45, 0, 0, 0), byteArrayOf(0x62, 0x00))
         val info = ByteArray(51).also { it[0] = 1; it[1] = 23; it[16] = 1 }
         u32(1_000).copyInto(info, 44)

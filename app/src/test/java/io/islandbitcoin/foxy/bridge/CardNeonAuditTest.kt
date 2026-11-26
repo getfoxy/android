@@ -120,11 +120,13 @@ class CardNeonAuditTest {
     @Test
     fun aPegKeepsItsRecordAndSettingsTogetherOnDisk() {
         val peg = CardOwner.Peg(k, 0, 20_000, 5_000, 1_000, null, 1, "https://a.example".toByteArray(), 9, 1)
-        assertEquals(peg, CardOwnerGate.pegOf(CardOwnerGate.pegMap(peg)))
+        // through the JSON the store writes and reads (numbers read back as doubles)
+        fun disk(m: Map<String, Any?>) = Json.parse(Json.write(m)) as Map<*, *>
+        assertEquals(peg, CardOwnerGate.pegOf(disk(CardOwnerGate.pegMap(peg))))
         val older = CardOwner.Peg(k, 0, 20_000, 5_000, 1_000)
-        assertEquals("a peg kept before them reads with none", older, CardOwnerGate.pegOf(CardOwnerGate.pegMap(older)))
-        assertNull("a unit with no mint is no peg", CardOwnerGate.pegOf(CardOwnerGate.pegMap(peg) - "mint"))
-        assertNull("a mint with no unit is no peg", CardOwnerGate.pegOf(CardOwnerGate.pegMap(peg) - "unit"))
+        assertEquals("a peg kept before them reads with none", older, CardOwnerGate.pegOf(disk(CardOwnerGate.pegMap(older))))
+        assertNull("a unit with no mint is no peg", CardOwnerGate.pegOf(disk(CardOwnerGate.pegMap(peg) - "mint")))
+        assertNull("a mint with no unit is no peg", CardOwnerGate.pegOf(disk(CardOwnerGate.pegMap(peg) - "unit")))
     }
 
     // the gate: a proved tap keeps the record, a later tap's answer does not move it

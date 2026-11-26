@@ -26,7 +26,7 @@ class CardOwnerH10Test {
     private fun u32(n: Long) = byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte())
     private fun limit(day: Long, tap: Long, np: Long, rate: Long, k: ByteArray = key) =
         CardOwner.SignRequest(k, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, u32(day) + u32(tap) + u32(np) + byteArrayOf(7) + u32(rate))
-    private fun sawKey(k: ByteArray = key) = gate.saw(byteArrayOf(0xB0.toByte(), 0x10, 0, 0, 0), k + ok)
+    private fun sawKey(k: ByteArray = key) = gate.saw(byteArrayOf(0xB0.toByte(), 0x10, 0, 0, 0), k + ok).also { gate.proveKey() }
     private fun sawGrant() = gate.saw(byteArrayOf(0xB0.toByte(), 0x45, 0x00, 0x00, 0x03, 0x30, 0x01, 0x00), ok)
     private fun sawRecord(unit: Int) {
         val mint = "https://mint.example.com".toByteArray()
@@ -68,7 +68,7 @@ class CardOwnerH10Test {
 
     @Test
     fun aPegForTheKeepersFiguresHolds() {
-        val seen = CardOwner.Seen(key = key.copyOf(), unit = 0, owned = true, granted = true, rate = 1_000, said = 1_000, budget = 7, window = 0)
+        val seen = CardOwner.Seen(key = key.copyOf(), unit = 0, owned = true, granted = true, rate = 1_000, said = 1_000, budget = 7, window = 0, proved = true)
         seen.limits = mapOf(CardOwner.Figure.DAY to 0L, CardOwner.Figure.TAP to 0L, CardOwner.Figure.NO_PIN to 0L)
         val pegs = listOf(CardOwner.Peg(key.copyOf(), day = 100_000, tap = 5_000, noPin = 2_000, rate = 1_000))
         assertFalse("the card 'says' 0: off is asked", CardOwner.signsUnasked(limit(0, 0, 0, 1_000), seen, pegs))

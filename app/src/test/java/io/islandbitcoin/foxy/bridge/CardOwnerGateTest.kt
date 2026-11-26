@@ -81,7 +81,7 @@ class CardOwnerGateTest {
         gate.saw(byteArrayOf(0xB0.toByte(), 0x16, 0x00, 0x00, 0x00), record + mint + ok)
     }
 
-    private fun sawKey(k: ByteArray = key) = gate.saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), k + ok)
+    private fun sawKey(k: ByteArray = key) = gate.saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), k + ok).also { gate.proveKey() }
     private fun sawGrant() = gate.saw(byteArrayOf(0xB0.toByte(), 0x45, 0x00, 0x00, 0x03, 0x30, 0x01, 0x00), ok)
 
     /** A GET_INFO answer saying the card has no owner (byte 16): the tap that sets it up. */
@@ -322,7 +322,7 @@ class CardOwnerGateTest {
                 g.saw(byteArrayOf(0xB0.toByte(), 0x01, if (length == 30) 0x00 else 0x03, 0x00, 0x00), b + ok)
                 if (g.seen.budget == null) g.seen.budget = 7
             }
-            fun k() = g.saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), key + ok)
+            fun k() = g.saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), key + ok).also { g.proveKey() }
             g.sessionBegan()
             k()
             info(1000, 200, 50)
@@ -376,13 +376,17 @@ class CardOwnerGateTest {
         assertEquals("a refusal is not the card taking it", 1, gate.keptMoves().size)
         gate.saw(byteArrayOf(0xB0.toByte(), 0x32, 0x00, 0x00, 0x01, 0x00), ok)
         assertTrue("the card took it: done with", gate.keptMoves().isEmpty())
-        assertFalse("and nothing after that", gate.allows(write))
+        // the record it took is the one kept for the card now (FOXY-HIGH-16): only another mint needs a yes again
+        val elsewhere = "https://other.example".toByteArray()
+        val other = byteArrayOf(0x00, 0x02) + ByteArray(32) { 0x44 } + ByteArray(65) + byteArrayOf(elsewhere.size.toByte()) + elsewhere
+        assertFalse("and no move after that", gate.allows(CardOwner.SignRequest(key, CardOwner.Label.SET_CARD, ByteArray(16) { 7 }, other)))
+        assertTrue("its own record, as kept", gate.allows(write))
         gate.sessionEnded()
         // a move kept on the phone is read back by a bridge made later (Foxy started again)
         gate.approved(approval(mapOf("label" to "set-card", "mint" to "https://mint.example.com", "keep" to true, "card" to Bytes.hex(key))))
         val later = CardOwnerGate(kept) { now }
         later.sessionBegan()
-        later.saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), key + ok)
+        later.saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), key + ok).also { later.proveKey() }
         assertTrue(later.allows(write))
     }
 
@@ -481,13 +485,18 @@ class CardOwnerGateTest {
                     "begin" -> g.sessionBegan()
                     "again" -> g.again()
                     "end" -> g.sessionEnded()
-                    "saw" -> g.saw(Bytes.fromHex(step["apdu"] as String)!!, Bytes.fromHex(step["answer"] as String)!!)
+                    "saw" -> {
+                        val apdu = Bytes.fromHex(step["apdu"] as String)!!
+                        g.saw(apdu, Bytes.fromHex(step["answer"] as String)!!)
+                        // the flows were recorded before the proof (FOXY-HIGH-16): the card proves its key after its GET_KEY, as the page asks
+                        if (apdu.size >= 2 && apdu[1] == 0x10.toByte()) g.proveKey()
+                    }
                     "sign" -> {
                         val request = CardOwner.signRequest(body!!)
                         assertTrue("$name #$n", request != null)
                         val recorded = step["allowed"] as? Boolean ?: false
                         // where the keeper's 10% rule (2026-11-19) refuses what iOS d7a00a41 recorded as signed
-                        val want = if ((name to n) in TEN_PERCENT_REFUSES) false else recorded
+                        val want = if ((name to n) in TEN_PERCENT_REFUSES || (name to n) in KEPT_RECORD_REFUSES) false else recorded
                         assertEquals("$name #$n: ${request!!.label.raw} ${Bytes.hex(request.value)}", want, g.allows(request))
                         if (want) signed++ else refused++
                         if (want && request.label == CardOwner.Label.SET_LIMIT && Bytes.hex(request.value.copyOf(4)) == "00000000") lifted = true
@@ -505,6 +514,13 @@ class CardOwnerGateTest {
     /** The steps of iOS's recorded flows the phone refuses where iOS signed them: none, since the recording at f54e2b2a (b19/rate10). */
     private val TEN_PERCENT_REFUSES = emptySet<Pair<String, Int>>()
 
+    /**
+     * Where the record kept for a card that proved its key (FOXY-HIGH-16) refuses what was recorded as signed: in ATTACKS the
+     * card's record says dollars (#132) and then sats (#141) with no record this phone signed in between, so a yes in sats is
+     * held to the dollars kept and not signed.
+     */
+    private val KEPT_RECORD_REFUSES = setOf("ATTACKS" to 143)
+
     /** A kept list that is never kept: writes report failure and nothing reads back. */
     private class Broken : CardKept {
         override fun read(name: String): String? = null
@@ -513,7 +529,7 @@ class CardOwnerGateTest {
 
     private fun CardOwnerGate.tap(day: Long, tap: Long, noPin: Long) {
         sessionBegan()
-        saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), key + ok)
+        saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), key + ok).also { proveKey() }
         val info = ByteArray(51)
         info[0] = 1
         info[1] = 23
@@ -655,7 +671,7 @@ class CardOwnerGateTest {
         saw(byteArrayOf(0xB0.toByte(), 0x01, 0x03, 0x00, 0x00), info + ok)
     }
 
-    private fun CardOwnerGate.sawKeyOf(k: ByteArray) = saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), k + ok)
+    private fun CardOwnerGate.sawKeyOf(k: ByteArray) = saw(byteArrayOf(0xB0.toByte(), 0x10, 0x00, 0x00, 0x00), k + ok).also { proveKey() }
 
     /** This phone's owner key for a card in these tests (cardOwnerKey's answer, as the gate notes it). */
     private val ownerPub = byteArrayOf(0x04) + ByteArray(64) { 0x55 }
@@ -796,7 +812,8 @@ class CardOwnerGateTest {
         sawInfo(1000, 200, 50)
         assertTrue(gate.allows(limit(1000, 700, 50, 9_700)))
         // with the rate the card said at the first owner's read that found none kept (iOS d7a00a41)
-        assertEquals(listOf(CardOwner.Peg(key, 1000, 700, 50, 9_700)), gate.keptPegs())
+        // and the card's record and settings, kept from this proved tap (FOXY-HIGH-16)
+        assertEquals(listOf(CardOwner.Peg(key, 1000, 700, 50, 9_700, null, 0, "https://mint.example.com".toByteArray(), 7, 0)), gate.keptPegs())
         gate.sawOwnerTaken()
         assertTrue(gate.setUpBefore(key))
         // a reset answered 9000 that this phone did not sign moves nothing (iOS f54e2b2a, CardOwner.dropsAtReset)
@@ -835,7 +852,11 @@ class CardOwnerGateTest {
         assertFalse("another rollover budget", gate.allows(CardOwner.SignRequest(key, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 },
             u32(1000) + u32(200) + u32(50) + byteArrayOf(30) + u32(10_400))))
         // a refresh, for the card held that has an owner
-        assertTrue(gate.allows(CardOwner.SignRequest(key, CardOwner.Label.REFRESH, ByteArray(16) { 7 }, ByteArray(80) { 0x11 })))
+        // (its header's time this phone's clock, FOXY-HIGH-17)
+        val t = System.currentTimeMillis() / 1000
+        val header = ByteArray(80) { 0x11 }.also { for (i in 0..3) it[68 + i] = (t shr (8 * i)).toByte() }
+        assertTrue(gate.allows(CardOwner.SignRequest(key, CardOwner.Label.REFRESH, ByteArray(16) { 7 }, header)))
+        assertFalse("a header from 1979: the keeper is asked", gate.allows(CardOwner.SignRequest(key, CardOwner.Label.REFRESH, ByteArray(16) { 7 }, ByteArray(80) { 0x11 })))
         gate.sessionEnded()
     }
 

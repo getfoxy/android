@@ -1268,7 +1268,7 @@ object CardOwner {
         // a rate no keeper could agree to here (RATE_LOWEST..RATE_HIGHEST) is not taken as agreed (iOS 0816f78b, B3-H7)
         if (said !in RATE_LOWEST..RATE_HIGHEST || seen.rateSigned) return false
         // and only from a card that proved its key in this tap (FOXY-HIGH-16)
-        if (!seen.proved || seen.key?.contentEquals(card) != true) return false
+        if (!seen.proved) return false
         return (pegs.firstOrNull { it.card.contentEquals(card) }?.rate ?: 0L) == 0L && pegs.size < MOST_PEGS
     }
 

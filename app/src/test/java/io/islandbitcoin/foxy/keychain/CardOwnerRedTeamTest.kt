@@ -35,7 +35,7 @@ class CardOwnerRedTeamTest {
 
     /** The seen of a tap that had the grant and read the card's figures, tap limit 5,000. */
     private fun grantedSeen(): CardOwner.Seen {
-        val seen = CardOwner.Seen(key = key.copyOf(), unit = 0, owned = true, granted = true, rate = 1_000, said = 1_000, budget = 7, window = 0)
+        val seen = CardOwner.Seen(key = key.copyOf(), unit = 0, owned = true, granted = true, rate = 1_000, said = 1_000, budget = 7, window = 0, proved = true)
         seen.limits = CardOwner.limitsSeen(info(5_000), granted = true)
         return seen
     }
