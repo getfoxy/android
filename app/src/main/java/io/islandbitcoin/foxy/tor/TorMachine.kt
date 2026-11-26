@@ -156,6 +156,10 @@ class TorMachine(
     private var bootSaid = 0
     private var extensions = 0
     private var deadline: Cancel? = null
+
+    /** The tests': whether Tor has said a circuit is up, and whether the set-up's deadline is armed. */
+    internal val circuitSaidUp: Boolean get() = circuitUp
+    internal val deadlineArmed: Boolean get() = deadline != null
     private var lifeAt = 0L
     private var stuckTold = false
     private var lifeTicking = false
@@ -1148,8 +1152,13 @@ class TorMachine(
         }
     }
 
-    /** Switching the network off and on: Tor tries its relays again now, keeping what it fetched. */
-    private fun nudge() {
+    /**
+     * Switching the network off and on: Tor tries its relays again now, keeping what it fetched. Its circuits go with
+     * the network, so the circuit is not up until Tor says one is again, and the deadline is armed for it where none was
+     * (an extension: the ladder's count is left as it is), so a nudge that brings no circuit back still ends in the next
+     * step (neon audit 2026-11-25, REL-CONN-18).
+     */
+    internal fun nudge() {
         val ctrl = control ?: return
         if (parked) return
         val gen = setUpGen
@@ -1158,6 +1167,8 @@ class TorMachine(
         forgetSocksPort()
         stallReset()
         circuitsCount = false
+        circuitUp = false
+        if (deadline == null) armDeadline(extending = true)
         ctrl.setConf(listOf("DisableNetwork" to "1")) { _, _ ->
             if (gen != setUpGen || parked) return@setConf
             ctrl.setConf(listOf("DisableNetwork" to "0")) { ok, _ ->

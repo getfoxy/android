@@ -234,6 +234,24 @@ class TorMachineTest {
         assertFalse(daemon.torrcs.single().contains("UseBridges"))
     }
 
+    /** REL-CONN-18: a nudge takes the circuit down with the network and arms the deadline, so the ladder goes on. */
+    @Test
+    fun aNudgeForgetsTheCircuitAndArmsTheDeadline() {
+        val m = connected()
+        circuit(m)
+        assertTrue(m.isRunning)
+        assertTrue(m.circuitSaidUp)
+        assertFalse("none armed once up", m.deadlineArmed)
+        m.nudge()
+        assertFalse("the circuit went with the network", m.circuitSaidUp)
+        assertTrue("armed for the circuit to come back", m.deadlineArmed)
+        sched.drain()
+        assertEquals(listOf("DisableNetwork" to "0"), control.setConfs.last())
+        circuit(m)
+        assertTrue(m.circuitSaidUp)
+        assertTrue(m.isRunning)
+    }
+
     @Test
     fun putAwayTorLeavesTheNetworkAndComesBackWithAFreshSetUp() {
         val m = connected()

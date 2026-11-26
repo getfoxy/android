@@ -597,6 +597,8 @@ class PriceWalk(
     private val running = HashMap<Int, () -> Unit>()
     private var next = 0
     private var over = false
+    /** A source Route would not send (no Tor for it). */
+    private var refused = false
 
     private val nothing: String
         get() = if (agree && answers.isNotEmpty()) "the price sources did not agree" else "no price source answered"
@@ -616,13 +618,16 @@ class PriceWalk(
             val call = env.send(RouteRequest(url, timeoutMs = if (onion) onionMs else perSourceMs), circuit) { answer ->
                 host.post { answered(i, answer) }
             }
+            /* a source Route refuses (an .onion with Tor off, in "continue without Tor") is skipped, not the end of the
+             * walk: the clear sources after it still answer (neon audit 2026-11-25, FOXY-MED-87, REL-CONN-10) */
             if (call == null) {
-                end(null, Route.REFUSAL)
-                return
+                refused = true
+                continue
             }
             running[i] = call
         }
-        if (!over && running.isEmpty()) end(null, nothing)
+        // every source refused and none answered: Route's own words, as before
+        if (!over && running.isEmpty()) end(null, if (refused && answers.isEmpty()) Route.REFUSAL else nothing)
     }
 
     private fun answered(i: Int, answer: RouteAnswer) {

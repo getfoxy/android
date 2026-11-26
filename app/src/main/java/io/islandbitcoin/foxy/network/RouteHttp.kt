@@ -263,6 +263,33 @@ object RouteHttp {
             .build()
     }
 
+    /**
+     * How often a relay's WebSocket is pinged: a socket whose Tor circuit died answers no pong, and OkHttp fails it, so
+     * the inbox hears it end and opens another (neon audit 2026-11-25, REL-CONN-02). Without it a dead socket stayed
+     * "live" for good: OkHttp reads a WebSocket with no timeout.
+     */
+    const val SOCKET_PING_S = 30L
+
+    /**
+     * A client for one relay's WebSocket on `label`: the label's SOCKS login, a TLS context and a pool of its own, the
+     * pings above. Not kept in [circuits]: each inbox opens sockets on labels of their own, and those filled the 256
+     * labels, whose overflow let every label's pooled connection go at once (REL-CONN-02).
+     */
+    fun socketClient(label: String): OkHttpClient {
+        val (tls, trust) = ownTls()
+        return base.newBuilder()
+            .proxy(Proxy.NO_PROXY)
+            .dns(TorDns)
+            .socketFactory(Socks5SocketFactory(label, { torPort() }))
+            .sslSocketFactory(tls, trust)
+            .connectionPool(ConnectionPool(1, KEPT_IDLE_MS, TimeUnit.MILLISECONDS))
+            .pingInterval(SOCKET_PING_S, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** How many labels hold a pool now (the tests'). */
+    internal val labelsKept: Int get() = circuits.size
+
     /** The open connection: the system's resolver, never for an onion. Made on first use while unprotected. */
     fun clearClient(): OkHttpClient {
         clear?.let { return it }

@@ -144,6 +144,23 @@ class RouteSocketTest {
         assertTrue(!socket.send("late"))
     }
 
+    /** REL-CONN-02: a relay socket's own client pings, logs in with its label, and adds no label to the pools. */
+    @Test
+    fun aRelaySocketsClientPingsAndIsKeptOutOfTheLabelsPools() {
+        val before = RouteHttp.labelsKept
+        val label = "fedcba9876543210fedcba9876543210"
+        val client = RouteHttp.socketClient(label)
+        assertEquals(RouteHttp.SOCKET_PING_S * 1000, client.pingIntervalMillis.toLong())
+        assertEquals("no label kept for a socket", before, RouteHttp.labelsKept)
+        relay.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {}))
+        val heard = Heard()
+        val socket = RouteSocket.open(client, "ws://relayrelay.example:${relay.port}/", heard)
+        assertEquals("opened", heard.next())
+        assertEquals("its own label is the login", label, socks.handshakes.single().user)
+        assertEquals(before, RouteHttp.labelsKept)
+        socket.close()
+    }
+
     @Test
     fun aRelayTorRefusesIsEndedWithRoutesWords() {
         socks.refuseNext = 1

@@ -808,7 +808,8 @@ class TapLinkTest {
         air.link()
         air.failWrites = 1
         assertEquals(TapPayerLink.Handover.Lost("That phone stopped taking the payment."), air.pay("{\"proofs\":[]}"))
-        assertNull("not a reason to look for another receiver", air.gaveUp)
+        // its pieces spent their places in the count: the held link goes, and another is made (FOXY-MED-82)
+        assertEquals("a word did not get through", air.gaveUp)
     }
 
     /** A large payment says its size first, goes in parts, and both screens say how far it has got. */

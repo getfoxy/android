@@ -33,6 +33,8 @@ class NetBridgeTest {
     private var unprotected = false
     private var restarts = mutableListOf<String>()
     private var routeOpen = true
+    /** Route as in "continue without Tor": an .onion is refused, a clear host is sent. */
+    private var refuseOnions = false
     private val approvals = HostApprovals(TextStore.Memory(), TextStore.Memory(), prompts)
     private val env = NetEnvironment(
         torRunning = { tor },
@@ -45,7 +47,7 @@ class NetBridgeTest {
         approvals = approvals,
         prompts = prompts,
         send = { r, c, d ->
-            if (!routeOpen) {
+            if (!routeOpen || (refuseOnions && r.url.host.endsWith(".onion"))) {
                 null
             } else {
                 sent.add(Sent(r, c, d))
@@ -306,6 +308,26 @@ class NetBridgeTest {
         sent[1].done(RouteAnswer.Done(200, """{"result":{"XXBTZUSD":{"c":["65000.5","0.1"]}}}""".toByteArray(), sent[1].request.url))
         assertEquals(Triple("p", "65000.5", null), replies.single())
         assertEquals("the source still asking is called off", listOf(sent[2].request), cancelled)
+    }
+
+    /** FOXY-MED-87, REL-CONN-10: with Tor off, the onion source is skipped and the clear sources still give the price. */
+    @Test
+    fun withTorOffTheOnionSourceIsSkippedAndTheClearOnesAnswer() {
+        unprotected = true
+        refuseOnions = true
+        net.handle("price", "p", emptyMap())
+        assertEquals(listOf("api.kraken.com", "www.bitstamp.net"), sent.map { it.request.url.host })
+        sent[0].done(RouteAnswer.Done(200, """{"result":{"XXBTZUSD":{"c":["65000.5","0.1"]}}}""".toByteArray(), sent[0].request.url))
+        assertEquals(Triple("p", "65000.5", null), replies.single())
+    }
+
+    @Test
+    fun aWalkWhoseEverySourceIsRefusedSaysRoutesWords() {
+        unprotected = true
+        routeOpen = false
+        net.handle("price", "p", emptyMap())
+        assertTrue(sent.isEmpty())
+        assertEquals(Triple("p", "", Route.REFUSAL), replies.single())
     }
 
     @Test

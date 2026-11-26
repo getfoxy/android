@@ -63,12 +63,25 @@ class ReaderModeRadio(
          */
         const val TRANSCEIVE_MS = 10_000
 
+        /**
+         * How often Android checks that the card is still there while a tap is idle between commands, ms
+         * (`EXTRA_READER_PRESENCE_CHECK_DELAY`). Android's own default, 125 ms on many phones, sends a check command
+         * between the page's commands, and a slow JCOP card mid-signature or a hand that moves a little takes it as
+         * the card gone (PERF-CARD-09). The card's own leaving is still heard on the next command.
+         */
+        const val PRESENCE_CHECK_MS = 5_000
+
+        /** Reader mode's options: the presence check above. Made on the phone only (Bundle is the platform's). */
+        fun options(): android.os.Bundle = android.os.Bundle().apply {
+            putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, PRESENCE_CHECK_MS)
+        }
+
         /** The activity's NfcAdapter as a [ReaderMode], or null when the phone has none. */
         fun of(activity: Activity): ReaderMode? {
             val nfc = NfcAdapter.getDefaultAdapter(activity) ?: return null
             return object : ReaderMode {
                 override val isEnabled: Boolean get() = nfc.isEnabled
-                override fun enable(found: (Tag) -> Unit) = nfc.enableReaderMode(activity, { found(it) }, FLAGS, null)
+                override fun enable(found: (Tag) -> Unit) = nfc.enableReaderMode(activity, { found(it) }, FLAGS, options())
                 override fun disable() = nfc.disableReaderMode(activity)
             }
         }

@@ -496,8 +496,10 @@ class TapPayerLink(
                 stop()
                 return
             }
-            // any other word took its place in the count and did not go: the link cannot carry the next one
-            if (failed == TapWriteFailure.LET_LINK_GO && !finished) {
+            /* any other word took its place in the count and did not go: the link cannot carry the next one. Nor after the
+             * payment itself: its sealed pieces spent their places too, and a held link kept after it answered nothing more
+             * (neon audit 2026-11-25, FOXY-MED-82) */
+            if ((failed == TapWriteFailure.LET_LINK_GO || failed == TapWriteFailure.PAYMENT_LOST) && !finished) {
                 say("that word took its place in the count and did not go; letting this link go and making another")
                 linked = false
                 retry("a word did not get through")

@@ -599,7 +599,7 @@ class NativeStore private constructor(val folder: File, private var disk: StoreD
         val names = d().metaNames("report.")
         val last = names.lastOrNull()?.removePrefix("report.")?.toIntOrNull() ?: 0
         val change = HashMap<String, String?>()
-        change["report.%08d".format(last + 1)] = line
+        change["report.%08d".format(java.util.Locale.ROOT, last + 1)] = line
         for (old in names.dropLast(maxOf(0, REPORTS_KEPT - 1))) change[old] = null
         setMeta(change)
     }

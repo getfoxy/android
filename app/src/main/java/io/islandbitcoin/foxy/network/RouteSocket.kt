@@ -54,7 +54,7 @@ interface RelaySocket {
  * null with nothing sent. Never the open connection, even with CONTINUE WITHOUT
  * TOR on (S11 "never for onion or Nostr"), as on iOS.
  *
- * OkHttp's WebSocket on the Tor client of [RouteHttp.torClient]: the SOCKS
+ * OkHttp's WebSocket on a Tor client of its own ([RouteHttp.socketClient]): the SOCKS
  * factory with the circuit label as the login, the relay's name handed to Tor
  * (ATYP 3, [TorDns] never looks anything up), TLS end to end with the relay,
  * the generic headers on the upgrade. The relay sees a Tor exit.
@@ -72,7 +72,8 @@ object RouteSocket {
         }
         if (problem(url) != null) return null
         if (!Route.tor.isRunning) return null
-        return open(RouteHttp.torClient(circuit), url, listener)
+        // a client of its own, pinged, and kept out of the labels' pools (REL-CONN-02)
+        return open(RouteHttp.socketClient(circuit), url, listener)
     }
 
     /** Why `url` is not a relay Foxy will open a socket to, or null when it is one. */
