@@ -690,8 +690,9 @@ test('the owner key\'s rule: the page\'s own taps replayed through the fake host
   // the order is iOS's pure CardOwner.way (6060463c) in CardOwner.kt; the gate asks it, then a move kept for the card
   const kt = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy', 'bridge', 'CardOwnerGate.kt'), 'utf8');
   const owner = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy', 'keychain', 'CardOwner.kt'), 'utf8');
-  const way = owner.slice(owner.indexOf('fun way(request: SignRequest'));
-  const order = ['it.lift && matches(request, it, seen', 'signsUnasked(request, seen, pegs)', 'putsBack(request, lifts, seen, pegs)',
+  // (its signature over several lines since it takes the clock for REFRESH, FOXY-HIGH-17)
+  const way = owner.slice(owner.search(/fun way\(\s*request: SignRequest/));
+  const order = ['it.lift && matches(request, it, seen', 'signsUnasked(request, seen, pegs, nowS)', 'putsBack(request, lifts, seen, pegs)',
     '!it.lift && matches(request, it, seen, lifts, pegs)'].map((t) => way.indexOf(t));
   assert.ok(order.every((i) => i > 0), 'each of the four in CardOwner.way');
   assert.deepEqual(order.slice().sort((x, y) => x - y), order, 'in iOS\'s order');
