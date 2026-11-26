@@ -68,6 +68,10 @@ object NetworkKind {
 
     private val kind = AtomicReference("unknown")
     private val print = AtomicReference("")
+    /** The last network there was, and when the phone last went to none, for a move through a short gap (review L5). */
+    @Volatile private var lastKind = ""
+    @Volatile private var lastPrint = ""
+    @Volatile private var noneAtMs = Long.MIN_VALUE / 2
     @Volatile private var vpnUp = false
     @Volatile private var vpnSaid = false
 
@@ -118,9 +122,18 @@ object NetworkKind {
      * Said, and acted on, only when it changed: its kind, a VPN coming or going (pushed, so the page's VPN flag is
      * right: it was set quietly before), and a move between networks ([onHandoff], REL-CONN-08).
      */
-    fun became(now: String, fingerprint: String = "") {
+    fun became(now: String, fingerprint: String = "", atMs: Long = System.nanoTime() / 1_000_000) {
         val was = kind.getAndSet(now)
         val wasPrint = print.getAndSet(fingerprint)
+        val gapKind = lastKind
+        val gapPrint = lastPrint
+        val gapMs = atMs - noneAtMs
+        if (now == "none") {
+            if (was != "none") noneAtMs = atMs
+        } else if (now != "unknown") {
+            lastKind = now
+            lastPrint = fingerprint
+        }
         val vpnNow = vpnUp
         val vpnChanged = vpnNow != vpnSaid
         vpnSaid = vpnNow
@@ -131,6 +144,11 @@ object NetworkKind {
             Log.line("[foxy] network: $now, a VPN " + (if (vpnNow) "on" else "off"))
             onChange?.invoke(now)
         }
-        if (TorReturn.isHandoff(was, now, wasPrint, fingerprint)) onHandoff?.invoke()
+        // Wi-Fi to none to cellular inside the 1.5 s Tor waits before leaving the network: a move all the same (review L5)
+        if (TorReturn.isHandoff(was, now, wasPrint, fingerprint) ||
+            (was == "none" && TorReturn.isHandoffAcrossGap(gapKind, gapPrint, now, fingerprint, gapMs))
+        ) {
+            onHandoff?.invoke()
+        }
     }
 }

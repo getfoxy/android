@@ -358,6 +358,7 @@ class TorMachine(
         launched = false
         ready = false
         circuitUp = false
+        dirInfo = false                           // a new daemon says its own (review M3)
         failed = false
         changed()
         launch()
@@ -1210,6 +1211,8 @@ class TorMachine(
         }
         if (circuitUp && !dirInfo) {
             Log.line("[foxy] tor: ${transport.wire} has a circuit and is fetching directory info, giving it longer")
+            // and asked again: Tor says ENOUGH_DIR_INFO only on a change, so it could otherwise stay false for good (review M3)
+            control?.let { askDirInfo(it) }
             armDeadline(extending = true)
             return
         }

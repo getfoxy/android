@@ -11,8 +11,9 @@ package io.islandbitcoin.foxy.tor
  * stopping: the fresh launch was declared finished, and the next RETRY's relaunch could meet the same fate.
  *
  * Now a relaunch with a service still bound waits for the old one's OFF (or [STOP_WAIT_MS], whichever is first)
- * before it binds again, and once bound, a STOPPING or OFF counts only after this launch's own Tor has said STARTING
- * or ON, or handed over its control link: one before that is the old service's.
+ * before it binds again, and once bound, a STOPPING or OFF counts only after this launch's own Tor has handed over
+ * its control link: one before that may be the old service's, late. Not on STARTING or ON, which carry no instance
+ * either (review L4).
  */
 class DaemonGate(private val sched: TorScheduler) {
     companion object {
@@ -82,10 +83,9 @@ class DaemonGate(private val sched: TorScheduler) {
      */
     fun status(status: String?): Boolean {
         when (status) {
-            STARTING, ON -> {
-                if (bound) seenOwn = true
-                return false
-            }
+            /* Not taken as this launch's own: an old service whose OFF comes after the 2.5 s fallback would then end the
+             * fresh launch (review L4). Only its control link (`ownLink`), which is per instance, says so. */
+            STARTING, ON -> return false
             STOPPING, OFF -> {
                 if (awaitingStop) {
                     // the old service going: its OFF is what the relaunch waited for

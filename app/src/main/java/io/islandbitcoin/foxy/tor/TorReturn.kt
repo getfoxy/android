@@ -309,8 +309,17 @@ object TorReturn {
     /** A move is acted on once it has held this long, so the path changes one move makes are one. */
     const val HANDOFF_SETTLE_MS: Long = 500
 
-    /** While a request that moves money is out, the move waits this long at most, looking again every second. */
-    const val HANDOFF_MONEY_WAIT_MS: Long = 20_000
+    /**
+     * While a request that moves money is out, the move waits for it, looking again every second, as long as the
+     * longest money request may take (a melt, 90 s; its bridge 100 s), not less (review L1).
+     */
+    const val HANDOFF_MONEY_WAIT_MS: Long = 100_000
+
+    /** A gap of no network this short between two networks is a move too (review L5; TorReturn.swift `handoffGap`). */
+    const val HANDOFF_GAP_MS: Long = 1_500
+
+    fun isHandoffAcrossGap(lastKind: String, lastPrint: String, nowKind: String, nowPrint: String, gapMs: Long): Boolean =
+        gapMs in 0 until HANDOFF_GAP_MS && isHandoff(lastKind, nowKind, lastPrint, nowPrint)
 
     enum class OnHandoff { NOTHING, WAIT, RESTART }
 

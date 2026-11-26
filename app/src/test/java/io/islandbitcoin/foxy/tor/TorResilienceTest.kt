@@ -65,7 +65,9 @@ class TorResilienceTest {
         assertEquals(listOf(g1), bound)
         assertFalse("the new Tor has said nothing yet: a STOPPING is not its own", gate.status(DaemonGate.STOPPING))
         assertFalse(gate.status(DaemonGate.STARTING))
-        assertTrue("its own OFF ends it", gate.status(DaemonGate.OFF))
+        assertFalse("STARTING names no instance: an OFF after it is not yet taken as its own (review L4)", gate.status(DaemonGate.OFF))
+        gate.ownLink(g1)
+        assertTrue("its own OFF, once it handed over its link, ends it", gate.status(DaemonGate.OFF))
         // a relaunch with the old service still bound: not bound again until the old one has said OFF
         val g2 = gate.launch(hadBound = true)
         gate.torrcWritten(g2)
@@ -92,6 +94,12 @@ class TorResilienceTest {
         assertTrue(bound.isEmpty())
         sched.advance(1)
         assertEquals(listOf(g), bound)
+        // review L4: the old service's OFF later than the fallback, after the new one said STARTING, does not end it
+        assertFalse(gate.status(DaemonGate.STARTING))
+        assertFalse("a late OFF after STARTING", gate.status(DaemonGate.OFF))
+        assertFalse(gate.status(DaemonGate.STOPPING))
+        gate.ownLink(g)
+        assertTrue(gate.status(DaemonGate.OFF))
         // a launch superseded before its fallback: the old fallback binds nothing
         val g3 = gate.launch(hadBound = true)
         val g4 = gate.launch(hadBound = true)
@@ -312,6 +320,9 @@ class TorResilienceTest {
         sched.advance(2_000)
         assertEquals(offs3 + 1, networkValues().count { it == "1" })
         assertEquals(TorReturn.OnHandoff.NOTHING, TorReturn.onHandoff(true, false, true, true, TorReturn.HANDOFF_MONEY_WAIT_MS))
+        // review L1: past 20 s with money still out it keeps waiting, as long as the money request itself may take
+        assertEquals(TorReturn.OnHandoff.WAIT, TorReturn.onHandoff(true, false, true, true, 60_000))
+        assertTrue(TorReturn.HANDOFF_MONEY_WAIT_MS >= 100_000)
         assertEquals(TorReturn.OnHandoff.NOTHING, TorReturn.onHandoff(true, true, true, false, 0))
     }
 
@@ -335,10 +346,18 @@ class TorResilienceTest {
             assertEquals("another Wi-Fi", 1, moves)
             NetworkKind.became("cellular", NetworkKind.fingerprint("cellular", "102", false))
             assertEquals("Wi-Fi to cellular", 2, moves)
-            NetworkKind.became("none")
-            NetworkKind.became("wifi", NetworkKind.fingerprint("wifi", "103", false))
-            assertEquals("through none: the network back, not a move", 2, moves)
-            assertEquals(listOf("wifi", "cellular", "none", "wifi"), told)
+            NetworkKind.became("none", atMs = 1_000_000)
+            NetworkKind.became("wifi", NetworkKind.fingerprint("wifi", "103", false), atMs = 1_000_000 + TorReturn.HANDOFF_GAP_MS)
+            assertEquals("through none for 1.5 s: the network back, not a move", 2, moves)
+            // review L5: Wi-Fi to none to cellular inside 1.5 s is a move
+            NetworkKind.became("none", atMs = 2_000_000)
+            NetworkKind.became("cellular", NetworkKind.fingerprint("cellular", "104", false), atMs = 2_000_000 + 800)
+            assertEquals("a short gap between two networks", 3, moves)
+            // and the same network back after a short gap is not
+            NetworkKind.became("none", atMs = 3_000_000)
+            NetworkKind.became("cellular", NetworkKind.fingerprint("cellular", "104", false), atMs = 3_000_000 + 300)
+            assertEquals(3, moves)
+            assertEquals(listOf("wifi", "cellular", "none", "wifi", "none", "cellular", "none", "cellular"), told)
         } finally {
             NetworkKind.onChange = null
             NetworkKind.onHandoff = null
@@ -378,5 +397,26 @@ class TorResilienceTest {
         val launches = daemon.torrcs.size
         m.resumed(60)
         assertEquals(launches + 1, daemon.torrcs.size)
+    }
+
+    // MARK: review M3
+
+    @Test
+    fun theDeadlineAsksForDirectoryInfoAgainSoItCannotStayFalse() {
+        control.info.remove("status/enough-dir-info")
+        val m = machine()
+        m.start()
+        m.controlReady(control)
+        sched.drain()
+        m.statusEvent("NOTICE CIRCUIT_ESTABLISHED")
+        // the asks of askDirInfo all go unanswered
+        sched.advance(TorReturn.DIR_INFO_ASKS * 1_000L + 1_000)
+        val asked = control.asked.count { it == "status/enough-dir-info" }
+        assertFalse(m.isRunning)
+        // Tor now has it, and says nothing (no ENOUGH_DIR_INFO on no change): the deadline asks again
+        control.info["status/enough-dir-info"] = "1"
+        sched.advance(TorTransport.DIRECT.patienceMs * 2)
+        assertTrue("asked again from the deadline", control.asked.count { it == "status/enough-dir-info" } > asked)
+        assertTrue(m.isRunning)
     }
 }
