@@ -192,6 +192,12 @@ class CashuIdBridge(
             return page.toInt() to true
         }
 
+        /**
+         * The copies read's cut count for the page: its REQs cut short, or every REQ where a relay was let go before its end
+         * (FoxyBridge+CashuID.swift `cashuIdCopiesCut`, review of b4/connections, M2).
+         */
+        fun copiesCut(cut: Int, short: Boolean, asks: Int): Int = if (short) maxOf(cut, asks, 1) else cut
+
         /** For each REQ of a listen, the IDs it holds keys of; for each ID, how many REQs it is in. */
         fun whose(plan: List<CashuID.ListenAsk>): Pair<List<Set<Long>>, Map<Long, Int>> {
             val byAsk = plan.map { ask -> ask.pairs.map { it.index }.toSet() }
@@ -338,8 +344,13 @@ class CashuIdBridge(
             /* only now does the page count these requests as asked (a listen put away before this asks them again); never one
              * whose REQ a relay cut short or dropped lines from: the page asks that one again (iOS a6b6405a) */
             later?.onEnded = {
-                val asked = anyAsked(anyHex, later?.cutAsks?.toSet() ?: emptySet())
-                if (asked.isNotEmpty()) host.evaluate(push("_cashuIdAnyHeard", FoxyBridge.literal(asked.joinToString(","))))
+                // none at all where a relay was let go before its end: what it holds was not read (review of b4/connections, M2)
+                if (later?.endedShort == true) {
+                    Log.line("[foxy] ecash id any wallet: a relay was let go before its end; the requests are asked again")
+                } else {
+                    val asked = anyAsked(anyHex, later?.cutAsks?.toSet() ?: emptySet())
+                    if (asked.isNotEmpty()) host.evaluate(push("_cashuIdAnyHeard", FoxyBridge.literal(asked.joinToString(","))))
+                }
             }
             inbox = made
             answer = { n -> resolve(id, n.toString(), null) }
@@ -419,7 +430,7 @@ class CashuIdBridge(
                      * read or failed, and how many REQs were cut short, and reads again where one was (iOS
                      * FoxyBridge+CashuID.swift, neon audit REL-CONN-56). */
                     made.onEnded = {
-                        if (copies === made) host.evaluate(push("_cashuIdCopiesHeard", made.cutAsks.size.toString()))
+                        if (copies === made) host.evaluate(push("_cashuIdCopiesHeard", copiesCut(made.cutAsks.size, made.endedShort, made.asks.size).toString()))
                     }
                     made.open { ok ->
                         if (copies !== made) return@open

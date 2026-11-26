@@ -75,12 +75,23 @@ class NostrInbox(
         /** The first wait's base before a relay is asked again, doubled each try (six at most), and the longest. */
         const val RECONNECT_BASE_MS = 2_000L
         const val RECONNECT_MOST_MS = 60_000L
+        const val LONG_AFTER = 5
+        val LONG_WAIT_MS = 300_000L..600_000L
+
+        /**
+         * How long a relay's socket must have stayed up for its tries to start again when it goes (NostrInbox.swift
+         * `healthyFor`): every EOSE reset them, so a relay that answered EOSE and then CLOSED was redialled every one to
+         * two seconds (review of b4/connections, M3).
+         */
+        const val HEALTHY_FOR_MS = 60_000L
 
         /**
          * The wait before asking a relay again after `tries` tries: at random up to [RECONNECT_BASE_MS] doubled each try, at
          * least a second, at most [RECONNECT_MOST_MS] (full jitter: relays let go together are not asked again together).
          */
         fun reconnectWaitMs(tries: Int, random: java.util.Random, baseMs: Long = RECONNECT_BASE_MS, mostMs: Long = RECONNECT_MOST_MS): Long {
+            // past five tries in a row, five to ten minutes: a till open all day redialled a dead relay a thousand times (L3)
+            if (tries >= LONG_AFTER) return LONG_WAIT_MS.first + (random.nextDouble() * (LONG_WAIT_MS.last - LONG_WAIT_MS.first)).toLong()
             val cap = minOf(mostMs, baseMs shl minOf(maxOf(tries, 0), 6))
             return maxOf(1_000L, (random.nextDouble() * cap).toLong())
         }
@@ -89,6 +100,8 @@ class NostrInbox(
     /** Each relay's socket now, by its place, and how often it was asked again in a row. */
     private val current = HashMap<Int, RelaySocket>()
     private val tries = HashMap<Int, Int>()
+    /** When each relay's socket came up (`now()`, seconds), for [HEALTHY_FOR_MS]. */
+    private val upSince = HashMap<Int, Long>()
     private val waiting = HashSet<Int>()
 
     /** How many times a relay was asked again: a test reads it. */
@@ -185,6 +198,7 @@ class NostrInbox(
                 main(Runnable {
                     if (closed || current[place] !== socket) return@Runnable
                     up = true
+                    upSince[place] = now()
                     live++
                     report?.invoke(true)
                 })
@@ -245,6 +259,8 @@ class NostrInbox(
     private fun reconnectLater(place: Int, relay: String, ask: String) {
         val later = after ?: return
         if (closed || !waiting.add(place)) return
+        val since = upSince.remove(place)
+        if (since != null && (now() - since) * 1000 >= HEALTHY_FOR_MS) tries[place] = 0
         val n = tries[place] ?: 0
         tries[place] = n + 1
         val ms = reconnectWaitMs(n, random)
@@ -278,8 +294,6 @@ class NostrInbox(
         } ?: return
         // an EVENT whose name was written escaped got past the cap, which reads the raw text: dropped (RT-X2)
         if (parts.firstOrNull() == "EVENT" && !EventCap.isEventLine(text)) return
-        // the relay ended the REQ's stored wraps: it is answering, and asked again from the first wait if it goes
-        if (parts.size >= 2 && parts[0] == "EOSE" && parts[1] == subscription && relay >= 0) tries[relay] = 0
         // a CLOSED for the REQ: that relay is listening for nothing on it, and is let go (and asked again) (REL-CONN-03)
         if (parts.size >= 2 && parts[0] == "CLOSED" && parts[1] == subscription && relay >= 0) {
             Log.line("[foxy] nostr inbox: a relay closed the REQ (${parts.getOrNull(2) ?: ""}); let go")

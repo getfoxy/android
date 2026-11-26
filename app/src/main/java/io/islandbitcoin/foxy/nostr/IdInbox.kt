@@ -413,6 +413,16 @@ class IdInbox private constructor(
     /** Whether what came back was cut short at any counted relay. */
     val cutShort: Boolean get() = cutAsks.isNotEmpty()
 
+    /**
+     * The relays of an every-relay inbox let go before they ended every REQ (a deadline, a CLOSED, a socket that failed or
+     * never opened): nothing they hold was read, so a look that ended without them is not whole (NostrInbox.swift `letGo`,
+     * review of b4/connections, M2).
+     */
+    private val letGo = HashSet<Int>()
+
+    /** Whether an every-relay look ended without every relay it opened: some relay was let go before its end. */
+    val endedShort: Boolean get() = letGo.isNotEmpty()
+
     /** The sockets, by the relay's place in this listen's list. */
     private val sockets = HashMap<Int, RelaySocket>()
 
@@ -585,12 +595,16 @@ class IdInbox private constructor(
      * let go (settled, its cuts not counted). One relay that never ended held the look's end for ever (NostrInbox.swift
      * `armManyDeadline`, neon audit REL-CONN-03). */
     private val manyGen = HashMap<Int, Int>()
+    /** When each relay's page began: its socket coming up, then each end (the overall clock starts again per page, M2). */
+    private val manyPageAt = HashMap<Int, Long>()
 
-    private fun armMany(place: Int) {
+    /** `page`: a page has ended there, so its overall clock starts again too. */
+    private fun armMany(place: Int, page: Boolean = false) {
         if (oneRelay || onEnded == null) return
         val mine = (manyGen[place] ?: 0) + 1
         manyGen[place] = mine
-        val began = upAt[place] ?: now()
+        if (page || manyPageAt[place] == null) manyPageAt[place] = now()
+        val began = manyPageAt[place] ?: now()
         val left = minOf(RELAY_DEADLINE_MS, RELAY_OVERALL_MS - (now() - began)).coerceAtLeast(0L)
         after(left) {
             main(Runnable {
@@ -655,7 +669,10 @@ class IdInbox private constructor(
         }
         val made = connect(url, MintCircuit.label(null), listener)
         if (made == null) {
-            if (!oneRelay) settled.add(place)
+            if (!oneRelay) {
+                settled.add(place)
+                if (place !in endedPlaces) letGo.add(place)
+            }
             main(Runnable {
                 endedCheck()
                 once(false)
@@ -705,6 +722,7 @@ class IdInbox private constructor(
         socket.close()
         if (sockets[place] === socket) sockets.remove(place)
         endMany(place)
+        if (!oneRelay && place !in endedPlaces) letGo.add(place)
         paging.keys.removeAll { it.first == place }
         if (!oneRelay) {
             settled.add(place)
@@ -910,7 +928,7 @@ class IdInbox private constructor(
                     armDeadline(relay)
                 }
                 // an every-relay look's relay that ends a REQ is answering: its clock starts again
-                if (!oneRelay && manyGen.containsKey(relay)) armMany(relay)
+                if (!oneRelay && manyGen.containsKey(relay)) armMany(relay, page = true)
                 if (more) return
                 if (!finished.getOrPut(relay) { HashSet() }.add(index)) return
                 // this relay ended the REQ: nothing of it left to resume there

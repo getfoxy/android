@@ -64,11 +64,13 @@ class ReconnectTest {
     @Test
     fun theWaitIsAtRandomAndCapped() {
         val r = Random(1)
-        for (tries in 0..9) repeat(20) {
+        for (tries in 0..4) repeat(20) {
             val ms = NostrInbox.reconnectWaitMs(tries, r)
             assertTrue(ms >= 1_000L && ms <= minOf(NostrInbox.RECONNECT_MOST_MS, NostrInbox.RECONNECT_BASE_MS shl minOf(tries, 6)).coerceAtLeast(1_000L))
         }
-        assertTrue((0 until 50).map { NostrInbox.reconnectWaitMs(6, r) / 1000 }.toSet().size > 5)
+        assertTrue((0 until 50).map { NostrInbox.reconnectWaitMs(4, r) / 1000 }.toSet().size > 5)
+        // L3: five failures in a row and it waits five to ten minutes
+        repeat(20) { assertTrue(NostrInbox.reconnectWaitMs(5, r) in NostrInbox.LONG_WAIT_MS) }
     }
 
     /** An every-relay look that reports its end: a relay that never ends its REQ is let go at its deadline, one that CLOSEs
@@ -90,5 +92,46 @@ class ReconnectTest {
         relays.runTimers()
         assertTrue("the look never ended: one relay held it", ended)
         assertTrue(relays.sockets[2].closed)
+        // M2: but not whole: two relays were let go before their end, and what they hold was not read
+        assertTrue("a look with relays let go read as whole", look.endedShort)
+        assertEquals(1, io.islandbitcoin.foxy.bridge.CashuIdBridge.copiesCut(0, look.endedShort, look.asks.size))
+    }
+
+    /** M2: a look every relay ended is whole. */
+    @Test
+    fun aLookEveryRelayEndedIsWhole() {
+        val look = IdInbox.make(listOf(IdInbox.Wanted(listOf(NostrCrypto.newKey()), 1_700_000_000)), "test any", everyRelay = true,
+            onPayment = {}, connect = relays.connect, main = relays.main, after = relays.after)!!
+        var ended = false
+        look.onEnded = { ended = true }
+        look.open {}
+        relays.sockets.forEach { it.listener.opened() }
+        val sub = look.asks[0].subscription
+        for (place in relays.sockets.indices) look.took("[\"EOSE\",\"$sub\"]", place)
+        assertTrue(ended)
+        assertEquals(false, look.endedShort)
+    }
+
+    /** M3: a relay that answers EOSE and then CLOSED, over and over, waits longer each time, and minutes once it has done
+     *  it five times; L3: so does one that always fails. */
+    @Test
+    fun aRelayThatEndsAndClosesOverAndOverWaitsLongerEachTime() {
+        val inbox = NostrInbox({}, relays.connect, relays.main, relays.after, Random(3)) { 1_700_000_000 }
+        inbox.open {}
+        relays.sockets.toList().forEach { it.listener.opened() }
+        val place = 0
+        val url = relays.sockets[0].url
+        val waits = mutableListOf<Long>()
+        repeat(7) {
+            val s = relays.sockets.last { it.url == url }
+            s.listener.opened()
+            inbox.took("[\"EOSE\",\"${sub(s)}\"]", place)
+            inbox.took("[\"CLOSED\",\"${sub(s)}\",\"rate-limited\"]", place)
+            val t = relays.timers.single()
+            waits.add(t.first)
+            relays.runTimers()
+        }
+        assertTrue("still asked again within seconds: $waits", waits.drop(5).all { it >= 300_000L })
+        inbox.close()
     }
 }
