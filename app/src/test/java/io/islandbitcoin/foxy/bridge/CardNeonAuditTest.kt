@@ -312,25 +312,183 @@ class CardNeonAuditTest {
         }
     }
 
+    /**
+     * Review of b32/android, R4: 312 calls of 64 reached 20,000 and refused every later request for good. Now a launch gives
+     * a burst of RESERVE_BURST, one more every RESERVE_REFILL_S seconds, and MOST_RESERVED_PER_LAUNCH at the most.
+     */
     @Test
-    fun reservingOverAndOverStopsAtTheWalksEnd() {
+    fun reservingOverAndOverIsHeldToAPaceAndCannotUseUpTheWalk() {
         val d = TestSupport.tempDir("p2pk-loop")
         try {
-            val counters = CounterStore(d)
+            var t = 1_000_000L
+            val counters = CounterStore(d) { t }
             var calls = 0
             while (true) {
                 try {
                     counters.p2pkReserve(64)
                     calls++
-                } catch (e: CounterStore.Failure.PastLockKeys) {
+                } catch (e: CounterStore.Failure.TooManyLockKeys) {
                     break
                 }
-                if (calls > 400) fail("never refused")
+                if (calls > 400) fail("never held")
             }
-            assertEquals(312, calls)
-            assertTrue("every key handed out is one a restore walks", counters.p2pkNext() <= P2PK.LAST_SCANNED)
+            assertEquals("the burst", CounterStore.RESERVE_BURST / 64, calls)
+            assertEquals(CounterStore.RESERVE_BURST.toLong(), counters.p2pkNext())
+            // what the page's pool asks (8) comes back with time
+            t += 8 * CounterStore.RESERVE_REFILL_S - 1
+            try {
+                counters.p2pkReserve(8)
+                fail("not yet earned")
+            } catch (e: CounterStore.Failure.TooManyLockKeys) {}
+            t += 1
+            assertEquals(CounterStore.RESERVE_BURST.toLong(), counters.p2pkReserve(8))
+            // a clock run on as far as a script likes still stops at the launch's most
+            var total = CounterStore.RESERVE_BURST + 8
+            while (true) {
+                t += 64 * CounterStore.RESERVE_REFILL_S
+                try {
+                    counters.p2pkReserve(64)
+                    total += 64
+                } catch (e: CounterStore.Failure.TooManyLockKeys) {
+                    break
+                }
+                if (total > 20_000) fail("never held")
+            }
+            assertTrue("one launch: $total", total <= CounterStore.MOST_RESERVED_PER_LAUNCH)
+            assertTrue("nowhere near the walk's end", counters.p2pkNext() < P2PK.LAST_SCANNED / 5)
+            // a clock set back refills nothing
+            t -= 1_000_000
+            try {
+                counters.p2pkReserve(64)
+                fail("the launch's most")
+            } catch (e: CounterStore.Failure.TooManyLockKeys) {}
+            // a real restore is never held back: a scan, and a key found in use far on, moves next past it
+            counters.noteP2PKServed(P2PK.LAST_SCANNED)
+            assertTrue(counters.p2pkConfirm(15_000))
+            assertEquals(15_001L, counters.p2pkNext())
+            // and the next launch reserves again from there
+            val later = CounterStore(d) { t }
+            assertEquals(15_001L, later.p2pkReserve(8))
         } finally {
             d.deleteRecursively()
         }
+    }
+
+    // MARK: Review of b32/android, R2: PIN checks sent without waiting
+
+    @Test
+    fun pipelinedPinChecksCannotGetPastTheCap() {
+        val held = ArrayList<() -> Unit>()
+        var deferring = false
+        val card = object : CardLink {
+            val sent = ArrayList<ByteArray>()
+            override var onGone: (() -> Unit)? = null
+            override var onProgress: ((String, String) -> Unit)? = null
+            override fun begin(text: String, found: (CardLinkError?) -> Unit) = found(null)
+            override fun again(text: String, found: (CardLinkError?) -> Unit) = found(null)
+            override fun send(apdu: ByteArray, done: (ByteArray?, CardLinkError?) -> Unit) {
+                sent.add(apdu)
+                val a = when (apdu[1].toInt() and 0xff) {
+                    0xA4 -> byteArrayOf(0x02, 0x03) + ok
+                    0x10 -> cardKey + ok
+                    0x40 -> byteArrayOf(0x63, 0xC2.toByte())
+                    else -> ok
+                }
+                if (deferring) held.add { done(a, null) } else done(a, null)
+            }
+            override fun say(text: String) {}
+            override fun end(error: String?, text: String?) { onGone?.let { onGone = null; it() } }
+            override fun putAway() = end(null, null)
+        }
+        host.cardLinks = { card }
+        assertEquals("ok" to null, reply(ask("cardBegin", mapOf("text" to "Hold the card"))))
+        send("00a404000bf04341534855434152440100")
+        send("b010000000")
+        deferring = true
+        // the page sends 20 without waiting, as an NFC link queues them on its own thread
+        val asked = (1..20).map { ask("cardSend", mapOf("apdu" to "b040000004" + "31323334")) }
+        assertEquals("only as many as the cap go", CardGate.MOST_WRONG_PINS, card.sent.count { it[1] == 0x40.toByte() })
+        assertEquals("the rest are refused at once", 20 - CardGate.MOST_WRONG_PINS, asked.count { reply(it) == (null to CardOwnerGate.TOO_MANY_PINS) })
+        held.forEach { it() }
+        held.clear()
+        deferring = false
+        assertEquals("answered wrong: still none", null to CardOwnerGate.TOO_MANY_PINS, send("b040000004" + "31323334"))
+        assertEquals(CardGate.MOST_WRONG_PINS, card.sent.count { it[1] == 0x40.toByte() })
+    }
+
+    @Test
+    fun aRightPinAnsweredFreesItsPlace() {
+        val held = ArrayList<() -> Unit>()
+        var deferring = false
+        val card = object : CardLink {
+            val sent = ArrayList<ByteArray>()
+            override var onGone: (() -> Unit)? = null
+            override var onProgress: ((String, String) -> Unit)? = null
+            override fun begin(text: String, found: (CardLinkError?) -> Unit) = found(null)
+            override fun again(text: String, found: (CardLinkError?) -> Unit) = found(null)
+            override fun send(apdu: ByteArray, done: (ByteArray?, CardLinkError?) -> Unit) {
+                sent.add(apdu)
+                val a = when (apdu[1].toInt() and 0xff) { 0xA4 -> byteArrayOf(0x02, 0x03) + ok; 0x10 -> cardKey + ok; else -> ok }
+                if (deferring) held.add { done(a, null) } else done(a, null)
+            }
+            override fun say(text: String) {}
+            override fun end(error: String?, text: String?) { onGone?.let { onGone = null; it() } }
+            override fun putAway() = end(null, null)
+        }
+        host.cardLinks = { card }
+        reply(ask("cardBegin", mapOf("text" to "Hold the card")))
+        send("00a404000bf04341534855434152440100")
+        send("b010000000")
+        deferring = true
+        repeat(CardGate.MOST_WRONG_PINS) { ask("cardSend", mapOf("apdu" to "b040000004" + "31323334")) }
+        assertEquals(null to CardOwnerGate.TOO_MANY_PINS, send("b040000004" + "31323334"))
+        held.forEach { it() }
+        held.clear()
+        deferring = false
+        assertEquals("right PINs answered: their places are free again", "9000", send("b040000004" + "31323334")!!.first)
+    }
+
+    // MARK: Review of b32/android, R3: what a device that never proved the card's key says is never kept
+
+    @Test
+    fun aRecordOrLimitTakenByAnUnprovedDeviceSettlesNothing() {
+        val kept = CardKept.Memory()
+        val gate = CardOwnerGate(kept) { 1_000_000L }
+        // the keeper's yes to a new mint and to new figures, in a tap where the card never proved its key
+        gate.approved(CardOwner.approval(mapOf("label" to "set-card", "mint" to "https://b.example", "units" to listOf("sat")), 1_000_000L)!!)
+        gate.approved(CardOwner.approval(mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 700.0), "unit" to "sat"), 1_000_000L)!!)
+        gate.sessionBegan()
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x10, 0, 0, 0), cardKey + ok)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x45, 0, 0), byteArrayOf(0x62, 0x00))
+        val info = ByteArray(59).also { it[0] = 2; it[1] = 3; it[6] = 15; it[16] = 1 }
+        for ((at, n) in listOf(12 to 1000L, 30 to 200L, 34 to 50L, 44 to 9_700L)) u32(n).copyInto(info, at)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x01, 0x03, 0, 0), info + ok)
+        // the device says a rollover budget of 30 and its switch on
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x16, 0, 0, 0), cardRecord(0, "https://a.example", budget = 30, window = 1) + ok)
+        assertFalse(gate.seen.proved)
+        // the yes's limit carrying the device's budget: the dialog never showed it, so it is not signed
+        val withThirty = CardOwner.SignRequest(cardKey, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, u32(1000) + u32(700) + u32(50) + byteArrayOf(30) + u32(9_700) + byteArrayOf(1))
+        assertFalse("the keeper's yes is not to the device's budget", gate.allows(withThirty))
+        // the record the keeper said yes to is signed, and the device's 9000 to it keeps nothing
+        val toB = CardOwner.SignRequest(cardKey, CardOwner.Label.SET_CARD, ByteArray(16) { 1 }, record(0, "https://b.example"))
+        assertTrue(gate.allows(toB))
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x32, 0, 0, 1, 0), ok)
+        val limit = CardOwner.SignRequest(cardKey, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, u32(1000) + u32(700) + u32(50) + byteArrayOf(30) + u32(9_700))
+        // a limit this phone signed (as under a yes that carried no budget of the device's), then the device's 9000 to it
+        gate.seen.limitSigned = limit.value
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x34, 0, 0, 17) + limit.value, ok)
+        assertTrue("no mint, budget or switch kept from an unproved device", gate.keptPegs().none { it.mint != null || it.budget != null || it.window != null })
+        gate.sessionEnded()
+        // a later tap of the real card, proved: a limit carrying budget 30 asks, and its own record is what is kept
+        gate.sessionBegan()
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x10, 0, 0, 0), cardKey + ok)
+        val n = gate.authNonce { it.fill(0x42) }!!
+        val a = auth(cardKey, n)
+        gate.saw(a.first, a.second + ok)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x01, 0x03, 0, 0), owned + ok)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x16, 0, 0, 0), cardRecord(0, "https://a.example") + ok)
+        assertEquals(7, gate.keptPegs().single().budget)
+        assertEquals("https://a.example", String(gate.keptPegs().single().mint!!))
+        gate.sessionEnded()
     }
 }

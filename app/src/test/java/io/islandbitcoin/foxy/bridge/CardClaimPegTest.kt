@@ -369,7 +369,7 @@ class CardClaimPegTest {
 
     @Test
     fun aCardListThePhoneWillNotGiveIsWrittenOverByNothing() {
-        val a = byteArrayOf(0x02) + ByteArray(32) { 0x11 }
+        val a = cardKeyOf(5)
         val b = byteArrayOf(0x02) + ByteArray(32) { 0x22 }
         gate.noteOwnerKey(a, pub)
         gate.noteOwnerKey(b, pub)

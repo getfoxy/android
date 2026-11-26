@@ -709,10 +709,12 @@ object CardOwner {
 
     /** Whether the budget and the switch a limit carries are the card's own, as it said them in this tap. One the card did not say holds nothing. */
     fun settingsKept(request: SignRequest, seen: Seen, pegs: List<Peg> = emptyList()): Boolean {
-        // as kept for the card (Peg.budget, Peg.window), or, where none is kept, as it said them in this tap (FOXY-HIGH-16)
+        // as kept for the card (Peg.budget, Peg.window), or, where none is kept, as it said them in a tap it proved its key in
+        // (FOXY-HIGH-16): on every path, a keeper's yes too, since the dialog never shows them (review of b32/android, R3)
+        val said = trusted(seen)
         val peg = pegs.firstOrNull { it.card.contentEquals(request.key) }
-        budgetOf(request.value)?.let { if (it != (peg?.budget ?: seen.budget)) return false }
-        windowOf(request.value)?.let { if (it != (peg?.window ?: seen.window)) return false }
+        budgetOf(request.value)?.let { if (it != (peg?.budget ?: said.budget)) return false }
+        windowOf(request.value)?.let { if (it != (peg?.window ?: said.window)) return false }
         return true
     }
 

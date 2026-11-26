@@ -21,7 +21,7 @@ class CardOwnerH10Test {
     private val kept = CardKept.Memory()
     private val gate = CardOwnerGate(kept) { now }
     private val key = Bytes.fromHex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")!!
-    private val keyB = Bytes.fromHex("03" + "22".repeat(32))!!
+    private val keyB = cardKeyOf(9)
     private val ok = byteArrayOf(0x90.toByte(), 0x00)
     private fun u32(n: Long) = byteArrayOf((n shr 24).toByte(), (n shr 16).toByte(), (n shr 8).toByte(), n.toByte())
     private fun limit(day: Long, tap: Long, np: Long, rate: Long, k: ByteArray = key) =

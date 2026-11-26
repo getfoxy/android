@@ -476,7 +476,7 @@ class CardOwnerLimitsTest {
     fun aLiftIsPutBackToWhatTheCardSaidAndNothingElse() {
         val lift = CardOwner.Lift(key, mapOf(Figure.DAY to 1000L, Figure.TAP to 200L, Figure.NO_PIN to 50L))
         val kept = CardOwner.keepLift(listOf(CardOwner.Lift(other, mapOf(Figure.DAY to 5L))), lift)
-        val lifted = CardOwner.Seen(limits = mapOf(Figure.DAY to 0L, Figure.TAP to 0L, Figure.NO_PIN to 50L), rate = 95_000, budget = 7,
+        val lifted = CardOwner.Seen(limits = mapOf(Figure.DAY to 0L, Figure.TAP to 0L, Figure.NO_PIN to 50L), rate = 95_000, budget = 7, proved = true,
             said = 95_000, agreed = 95_000)
         assertEquals(1, CardOwner.putsBack(request(v(u32(1000), u32(200))), kept, lifted))
         assertEquals("with a rate near the card's own", 1, CardOwner.putsBack(request(v(u32(1000), u32(200), u32(50), seven, u32(96_000))), kept, lifted))
@@ -620,7 +620,7 @@ class CardOwnerLimitsTest {
     @Test
     fun aLiftAPutBackAndAYesWithNoRateAreHeldToTheAgreedRate() {
         val limits = mapOf(Figure.DAY to 1000L, Figure.TAP to 200L, Figure.NO_PIN to 50L)
-        val seen = CardOwner.Seen(key = key, unit = 0x01, limits = limits, budget = 7, rate = 1000, said = 1000, agreed = 1000)
+        val seen = CardOwner.Seen(key = key, unit = 0x01, limits = limits, budget = 7, rate = 1000, said = 1000, agreed = 1000, proved = true)
         val lift = approval(mapOf("label" to "set-limit", "lift" to true))
         assertTrue("a lift at the agreed rate", CardOwner.matches(request(v(u32(0), u32(0), u32(50), seven, u32(1050))), lift, seen))
         assertFalse("a lift that doubles the rate", CardOwner.matches(request(v(u32(0), u32(0), u32(50), seven, u32(2000))), lift, seen))

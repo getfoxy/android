@@ -218,8 +218,16 @@ class CardOwnerGate(
     private var wrongPins = 0
 
     /**
+     * PIN checks let go in this session and not answered yet: counted against the same cap as the wrong ones when they are
+     * sent, so a page that sends many without waiting cannot get more tries past the cap than it could one by one (review of
+     * b32/android, R2). One whose answer never came (the card left) stays counted.
+     */
+    private var pinsOut = 0
+
+    /**
      * Why a command may not go to the card, checked before it is sent; null when it may (iOS FoxyBridge+Flashcard):
      * a claim for an owner key that is not this phone's for the card held, or a PIN check past the session's most.
+     * A PIN check it lets go is counted as sent (pinsOut): call it only right before the command is sent.
      */
     @Synchronized
     fun refusal(command: ByteArray): String? {
@@ -227,17 +235,21 @@ class CardOwnerGate(
             Log.line("[foxy] card: a claim for an owner key that is not this phone's for the card held: not sent")
             return CLAIM_REFUSED
         }
-        if (!CardGate.pinCheckAllowed(command, wrongPins)) {
-            Log.line("[foxy] card: $wrongPins wrong PINs in this session: no more PIN checks sent")
+        if (!CardGate.pinCheckAllowed(command, wrongPins + pinsOut)) {
+            Log.line("[foxy] card: $wrongPins wrong PINs and $pinsOut unanswered in this session: no more PIN checks sent")
             return TOO_MANY_PINS
         }
+        // let go: counted from here until its answer
+        if (CardGate.checksPin(command)) pinsOut += 1
         return null
     }
 
     /** A card answer to `command`, counted where it is a wrong PIN, for the session it was sent in. */
     @Synchronized
     fun answered(command: ByteArray, answer: ByteArray, sentIn: Int) {
-        if (sentIn == session && CardGate.checksPin(command) && CardGate.wrongPin(answer)) wrongPins += 1
+        if (sentIn != session || !CardGate.checksPin(command)) return
+        if (pinsOut > 0) pinsOut -= 1
+        if (CardGate.wrongPin(answer)) wrongPins += 1
     }
 
     /** A card session begins: yeses given since the last one are for it, and what the last card said is forgotten. */
@@ -246,6 +258,7 @@ class CardOwnerGate(
         session += 1
         sessionOpen = true
         wrongPins = 0
+        pinsOut = 0
         seen = CardOwner.Seen()
         dropSpent()
         for (i in approvals.indices) if (approvals[i].second == null) approvals[i] = approvals[i].first to session
@@ -464,19 +477,17 @@ class CardOwnerGate(
                 }
                 val signed = seen.recordSigned
                 val key = seen.key
-                if (signed != null && key != null) {
-                    seen.recordSigned = null
-                    settlePeg(key, CardOwner.recordMint(signed), null, null)
-                }
+                seen.recordSigned = null
+                // only a card that proved its key in this tap: a device's 9000 is no card taking it (review of b32/android, R3)
+                if (signed != null && key != null && seen.proved) settlePeg(key, CardOwner.recordMint(signed), null, null)
             }
             // a limit this phone signed, taken: the budget and switch it carried are the card's (FOXY-HIGH-16)
             0x34 -> {
                 val signed = seen.limitSigned
                 val key = seen.key
-                if (signed != null && key != null) {
-                    seen.limitSigned = null
-                    settlePeg(key, null, CardOwner.budgetOf(signed), CardOwner.windowOf(signed))
-                }
+                seen.limitSigned = null
+                // only a card that proved its key in this tap (review of b32/android, R3)
+                if (signed != null && key != null && seen.proved) settlePeg(key, null, CardOwner.budgetOf(signed), CardOwner.windowOf(signed))
             }
         }
     }

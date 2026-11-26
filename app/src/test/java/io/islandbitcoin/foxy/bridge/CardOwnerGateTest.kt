@@ -272,7 +272,7 @@ class CardOwnerGateTest {
         sawInfo(1000, 0, 0, length = 30)
         assertNull(gate.seen.limits)
         assertFalse("C: no lift from them", gate.allows(limit(0, 0)))
-        sawKey(byteArrayOf(0x03) + ByteArray(32) { 0x22 })
+        sawKey(cardKeyOf(8))
         sawInfo(1000, 200, 50)
         assertFalse("a request for another card than the one held", gate.allows(limit(1000, 200, 50, 9_700)))
         gate.sessionEnded()
@@ -489,7 +489,7 @@ class CardOwnerGateTest {
                         val apdu = Bytes.fromHex(step["apdu"] as String)!!
                         g.saw(apdu, Bytes.fromHex(step["answer"] as String)!!)
                         // the flows were recorded before the proof (FOXY-HIGH-16): the card proves its key after its GET_KEY, as the page asks
-                        if (apdu.size >= 2 && apdu[1] == 0x10.toByte()) g.proveKey()
+                        if (apdu.size >= 2 && apdu[1] == 0x10.toByte()) g.proofOfARecordedFlow()
                     }
                     "sign" -> {
                         val request = CardOwner.signRequest(body!!)
@@ -713,7 +713,7 @@ class CardOwnerGateTest {
         assertFalse(gate.allows(wide))
         gate.sessionEnded()
         // a card never seen here, saying it has none: nothing either (a phone restored from the words cannot tell)
-        val other = Bytes.fromHex("03" + "11".repeat(32))!!
+        val other = cardKeyOf(2)
         val first = CardOwner.SignRequest(other, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 }, byteArrayOf(0, 0, 1, 0))
         gate.sessionBegan()
         gate.sawKeyOf(other)
@@ -723,7 +723,7 @@ class CardOwnerGateTest {
         gate.sessionEnded()
         assertFalse("nothing signed, nothing noted", gate.setUpBefore(other))
         // a card takes its owner (SET_OWNER answered 9000): kept from that answer alone
-        val fourth = Bytes.fromHex("03" + "44".repeat(32))!!
+        val fourth = cardKeyOf(4)
         gate.sessionBegan()
         gate.sawKeyOf(fourth)
         gate.sawUnowned()
@@ -738,7 +738,7 @@ class CardOwnerGateTest {
     /** A set-up whose card cannot be noted on the phone signs nothing unasked: the next "no owner" from it could not be told apart. */
     @Test
     fun aSetUpThatCannotBeNotedSignsNothing() {
-        val third = Bytes.fromHex("02" + "33".repeat(32))!!
+        val third = cardKeyOf(3)
         val stuck = object : CardKept {
             val files = HashMap<String, String>()
             override fun read(name: String): String? = files[name]

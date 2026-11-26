@@ -50,6 +50,8 @@ class CounterStore(
         class AlreadyImported : Failure("counters were already imported")
         /** A lock-key reservation past what a restore walks (P2PK.LAST_SCANNED): a key there is one the words never find again. */
         class PastLockKeys : Failure("past the lock keys a restore walks")
+        /** More lock keys asked for than this launch or this minute gives ([p2pkReserve]); a later ask may have them. */
+        class TooManyLockKeys : Failure("too many lock keys asked for; try again later")
 
         override fun equals(other: Any?): Boolean = other != null && other::class == this::class
         override fun hashCode(): Int = this::class.hashCode()
@@ -76,6 +78,17 @@ class CounterStore(
 
         /** The highest index p2pkConfirm moves `next` past: room is left for one reservation below P2PK.LAST_SCANNED (iOS `p2pkConfirmLast`). */
         const val P2PK_CONFIRM_LAST: Long = P2PK.LAST_SCANNED - P2PK.MOST_RESERVED
+
+        /**
+         * The pace lock keys are reserved at (review of b32/android, R4): at most [RESERVE_BURST] at once, one more every
+         * [RESERVE_REFILL_S] seconds after that, and at most [MOST_RESERVED_PER_LAUNCH] in one launch. The page keeps 8 in its
+         * pool, so a person never meets these; a script calling p2pkReserve(64) over and over needs many launches, not 312 calls,
+         * to reach [P2PK.LAST_SCANNED] and leave every later request refused. A restore walks with p2pkPubkeys and p2pkConfirm,
+         * which these never hold back.
+         */
+        const val RESERVE_BURST = 256
+        const val RESERVE_REFILL_S = 10L
+        const val MOST_RESERVED_PER_LAUNCH = 2_000
         /** Per slot, how far typed words were read when they were adopted ([raiseReach]; iOS b19/money 78f609a6). */
         const val REACH_FILE_NAME = "foxy-reach.json"
         /** Whose the counter, lock-key and reach files are (docs/SEED-ADOPT-ORDER.md). */
@@ -940,9 +953,27 @@ class CounterStore(
         if (count <= 0) return@synchronized start
         if (count > P2PK.MOST_RESERVED || !P2PK.indicesFit(start, count)) throw Failure.OutOfRange()
         if (start + count > P2PK.LAST_SCANNED) throw Failure.PastLockKeys()
+        // the pace (RESERVE_BURST, RESERVE_REFILL_S, MOST_RESERVED_PER_LAUNCH): refused before anything moves
+        val t = now()
+        val at = reserveAt
+        if (at == null) {
+            reserveBucket = RESERVE_BURST.toLong()
+        } else if (t > at) {
+            reserveBucket = minOf(RESERVE_BURST.toLong(), reserveBucket + (t - at) / RESERVE_REFILL_S)
+        }
+        // a clock that went back refills nothing; one that moved on keeps the part of RESERVE_REFILL_S not yet earned
+        reserveAt = if (at == null || t < at) t else at + ((t - at) / RESERVE_REFILL_S) * RESERVE_REFILL_S
+        if (reservedThisLaunch + count > MOST_RESERVED_PER_LAUNCH || reserveBucket < count) throw Failure.TooManyLockKeys()
         saveP2PK(start + count)
+        reserveBucket -= count
+        reservedThisLaunch += count
         start
     }
+
+    /** What [p2pkReserve] may still give: keys in the bucket, when it was last filled, and the launch's total (in memory: a launch's). */
+    private var reserveBucket = 0L
+    private var reserveAt: Long? = null
+    private var reservedThisLaunch = 0
 
     fun noteP2PKServed(end: Long) = synchronized(lock) { p2pkServedEnd = maxOf(p2pkServedEnd, end) }
 
