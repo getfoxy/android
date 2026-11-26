@@ -53,15 +53,16 @@ class B4ConnOnionPostTest {
         override val socksPort get() = socks.port
     }
 
-    private fun post(socks: FakeSocks, timeoutMs: Long): Pair<OnionPost.Result?, Long> {
+    private fun post(socks: FakeSocks, timeoutMs: Long, answerMs: Long? = null): Pair<OnionPost.Result?, Long> {
         val got = AtomicReference<OnionPost.Result?>()
         val latch = CountDownLatch(1)
         val started = System.nanoTime()
-        OnionPost.send("http://$host/pay", "{}".toByteArray(), "c".repeat(32), timeoutMs = timeoutMs, tor = tor(socks), doorShut = { false }) {
+        OnionPost.send("http://$host/pay", "{}".toByteArray(), "c".repeat(32), timeoutMs = timeoutMs, answerMs = answerMs,
+            tor = tor(socks), doorShut = { false }) {
             got.set(it)
             latch.countDown()
         }
-        latch.await(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
+        latch.await(timeoutMs + (answerMs ?: 0) + 5_000, TimeUnit.MILLISECONDS)
         return got.get() to (System.nanoTime() - started) / 1_000_000
     }
 
@@ -82,5 +83,52 @@ class B4ConnOnionPostTest {
         val socks = FakeSocks(port).also { closers.add(it) }
         val (result, _) = post(socks, timeoutMs = 1_500)
         assertEquals(OnionPost.Result.Failed(OnionPost.Failure.TimedOut), result)
+    }
+
+    /** REL-CONN-29: once the payment went, the answer has its own clock, and running out of it is an answer lost, never a
+     *  road to try another way. */
+    @Test
+    fun aPaymentThatWentHasItsOwnClockAndIsAnAnswerLost() {
+        val port = holdingServer("", holdMs = 10_000)
+        val socks = FakeSocks(port).also { closers.add(it) }
+        val (result, ms) = post(socks, timeoutMs = 1_000, answerMs = 2_000)
+        assertEquals(OnionPost.Result.Failed(OnionPost.Failure.AnswerLost), result)
+        assertTrue("the answer was cut at the clock for reaching their phone ($ms ms)", ms >= 1_900)
+        assertEquals(OnionPost.ANSWER_LOST_TEXT, OnionPost.Failure.AnswerLost.text)
+    }
+
+    /** Before the payment went, the clock is the one for reaching their phone, and running out of it is a timeout. */
+    @Test
+    fun beforeThePaymentWentItIsATimeout() {
+        val socks = FakeSocks(0).also { closers.add(it) }
+        socks.holdConnects = true
+        val (result, _) = post(socks, timeoutMs = 1_000, answerMs = 60_000)
+        assertEquals(OnionPost.Result.Failed(OnionPost.Failure.TimedOut), result)
+    }
+
+    /** An address Tor says will never be reached is told from one not found yet, by its words. */
+    @Test
+    fun anAddressThatWillNeverBeReachedIsToldApart() {
+        val socks = FakeSocks(0).also { closers.add(it) }
+        socks.refuseNext = 1
+        socks.refuseWith = 0xF6
+        val (result, _) = post(socks, timeoutMs = 3_000, answerMs = 60_000)
+        assertEquals(OnionPost.Result.Failed(OnionPost.Failure.Unreachable(0xF6)), result)
+        val f = (result as OnionPost.Result.Failed).failure
+        assertTrue(f.text, f.text.contains("cannot be reached") && !f.text.contains("could not be reached"))
+        for (code in listOf(0xF0, 0xF2, 0xF3, 0xF7, 0x01, 0x04)) {
+            assertTrue(OnionPost.Failure.Unreachable(code).text.contains("could not be reached"))
+        }
+        assertTrue(OnionPost.Failure.LostBeforeSending.text.contains("could not be reached"))
+    }
+
+    @Test
+    fun aFailureIsToldByWhetherThePaymentWent() {
+        assertEquals(OnionPost.Failure.LostBeforeSending, OnionPost.failure(OnionPost.Failure.Broken, sent = false, paying = true))
+        assertEquals(OnionPost.Failure.TimedOut, OnionPost.failure(OnionPost.Failure.TimedOut, sent = false, paying = true))
+        assertEquals(OnionPost.Failure.AnswerLost, OnionPost.failure(OnionPost.Failure.Broken, sent = true, paying = true))
+        assertEquals(OnionPost.Failure.AnswerLost, OnionPost.failure(OnionPost.Failure.TimedOut, sent = true, paying = true))
+        assertEquals(OnionPost.Failure.Broken, OnionPost.failure(OnionPost.Failure.Broken, sent = true, paying = false))
+        assertTrue(OnionPost.ANSWER_MS > OnionInbox.ANSWER_PATIENCE_MS)
     }
 }

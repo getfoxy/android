@@ -34,18 +34,58 @@ object OnionPost {
     /** Left to itself an attempt waits this long, which is also Tor's SocksTimeout. */
     const val DEFAULT_TIMEOUT_MS = 120_000L
 
+    /**
+     * How long a payment that went has for its answer: the receiver's inbox gives itself 100 s to take it
+     * ([OnionInbox] `answerPatience`) and five more for the answer to come back (OnionPost.swift `answerPatience`). It was
+     * the same budget reaching their phone had, so a receiver whose mint took 32 s had the payment while the payer, out of
+     * time, sent the same proofs to public relays as well (neon audit REL-CONN-29).
+     */
+    const val ANSWER_MS = 105_000L
+
+    /** The page's words for a payment that went and was not answered (07-request-delivery.js `ONION_MAYBE`). */
+    const val ANSWER_LOST_TEXT = "Their phone has the payment and did not say whether it took it."
+
+    /**
+     * Whether a SOCKS5 reply code says the address will not be reached however often it is asked: Tor's own for a
+     * descriptor that does not read (0xF1), an address that needs a key Foxy has none of (0xF4, 0xF5) or is no address
+     * (0xF6), and SOCKS's not allowed, refused and not supported. The rest (a descriptor not found yet, 0xF0, an
+     * introduction or rendezvous that failed or timed out, 0xF2, 0xF3, 0xF7, and the network's own) are asked again
+     * (OnionPost.swift `permanent`, REL-CONN-29).
+     */
+    fun permanent(code: Int): Boolean = code in setOf(0xF1, 0xF4, 0xF5, 0xF6, 0x02, 0x05, 0x07, 0x08)
+
     /** What went wrong, and what the page is told (OnionPost.swift `Failure.text`). */
     sealed class Failure(val text: String) {
         object NotOnion : Failure("That is not an onion address.")
         object NoTor : Failure(Route.REFUSAL)
 
-        /** Tor could not reach the address: not published yet, or gone. */
-        data class Unreachable(val code: Int) : Failure("Their phone could not be reached over Tor.")
+        /** Tor could not reach the address: not published yet, or gone; its reply code says which kind ([permanent]). */
+        data class Unreachable(val code: Int) : Failure(
+            if (permanent(code)) "Their phone's address cannot be reached over Tor." else "Their phone could not be reached over Tor.",
+        )
         object RefusedBySocks : Failure("Tor refused the connection.")
         object TimedOut : Failure("Their phone did not answer in time.")
         object Broken : Failure("The connection to their phone broke.")
 
+        /** The connection to Tor broke before the payment went: tried again as an address not yet found is (REL-CONN-29). */
+        object LostBeforeSending : Failure("Their phone could not be reached over Tor (the connection broke before the payment went).")
+
+        /** The payment went and no whole answer came in [ANSWER_MS]: their phone may have it (REL-CONN-29). */
+        object AnswerLost : Failure(ANSWER_LOST_TEXT)
+
         override fun toString(): String = javaClass.simpleName + (if (this is Unreachable) "($code)" else "")
+    }
+
+    /**
+     * What a failure is, told where the exchange was (OnionPost.swift `failure`): a break before the payment went is
+     * [Failure.LostBeforeSending]; a timeout or a break after a payment went (`paying`: an answer clock given) is
+     * [Failure.AnswerLost].
+     */
+    fun failure(failure: Failure, sent: Boolean, paying: Boolean): Failure = when {
+        failure == Failure.Broken && !sent -> Failure.LostBeforeSending
+        failure == Failure.Broken && paying -> Failure.AnswerLost
+        failure == Failure.TimedOut && sent && paying -> Failure.AnswerLost
+        else -> failure
     }
 
     sealed class Result {
@@ -110,7 +150,9 @@ object OnionPost {
     /**
      * POST `body` to `url` on the circuit `circuit`. `done` once, from any
      * thread, with the HTTP status and body or the failure. `tor`: Tor as Route
-     * sees it (running, and its SOCKS port).
+     * sees it (running, and its SOCKS port). `timeoutMs` bounds reaching their
+     * phone and sending the payment; `answerMs`, where given, the answer once it
+     * went ([ANSWER_MS] for a payment); without one, `timeoutMs` bounds it all.
      */
     fun send(
         url: String,
@@ -119,6 +161,7 @@ object OnionPost {
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
         tor: TorRoute = Route.tor,
         doorShut: () -> Boolean = { Route.shut() },
+        answerMs: Long? = null,
         done: (Result) -> Unit,
     ) {
         val target = target(url) ?: return done(Result.Failed(Failure.NotOnion))
@@ -128,8 +171,9 @@ object OnionPost {
         if (!tor.isRunning || tor.socksPort <= 0 || doorShut()) return done(Result.Failed(Failure.NoTor))
         // the login is the circuit label (IsolateSOCKSAuth); the bridge's labels are 16-64 hex (MintCircuit)
         if (circuit.toByteArray(Charsets.UTF_8).size !in 1..255) return done(Result.Failed(Failure.RefusedBySocks))
-        val exchange = Exchange(done)
+        val exchange = Exchange(done, answerMs)
         val deadline = timers.schedule({ exchange.finish(Result.Failed(Failure.TimedOut)) }, timeoutMs, TimeUnit.MILLISECONDS)
+        exchange.clock = deadline
         /* The socket's own timeouts sit a second past the attempt's ceiling, so the
          * ceiling is what ends a slow attempt (TimedOut, as iOS), never a read
          * timing out a moment earlier; and the handshake may take as long as the
@@ -138,7 +182,7 @@ object OnionPost {
         try {
             workers.execute {
                 exchange.run(Socks5SocketFactory(circuit, { tor.socksPort }, handshakeTimeoutMs = ms), target, request(target, body), ms)
-                deadline.cancel(false)
+                exchange.clock?.cancel(false)
             }
         } catch (e: RejectedExecutionException) {
             // sixty-four posts already waiting: this one is not sent at all
@@ -148,18 +192,24 @@ object OnionPost {
     }
 
     /** One connection's steps; the first ending wins and closes the socket. */
-    private class Exchange(private val done: (Result) -> Unit) {
+    private class Exchange(private val done: (Result) -> Unit, private val answerMs: Long?) {
         private val over = AtomicBoolean(false)
         @Volatile private var socket: Socket? = null
+        /** Every byte of the request went. */
+        @Volatile private var sent = false
+        /** The clock running now: reaching their phone and sending, then the answer's. */
+        @Volatile var clock: java.util.concurrent.ScheduledFuture<*>? = null
 
         fun finish(result: Result) {
             if (!over.compareAndSet(false, true)) return
+            clock?.cancel(false)
             try {
                 socket?.close()
             } catch (_: IOException) {
             }
-            if (result is Result.Failed) Log.line("[foxy] onion post: ${result.failure}")
-            done(result)
+            val told = if (result is Result.Failed) Result.Failed(failure(result.failure, sent, answerMs != null)) else result
+            if (told is Result.Failed) Log.line("[foxy] onion post: ${told.failure}")
+            done(told)
         }
 
         fun run(factory: Socks5SocketFactory, target: Target, request: ByteArray, timeoutMs: Int) {
@@ -189,6 +239,13 @@ object OnionPost {
                 out.flush()
             } catch (e: IOException) {
                 return finish(Result.Failed(Failure.Broken))
+            }
+            sent = true
+            // the payment went: from here the answer's own clock, not the one for reaching their phone (REL-CONN-29)
+            if (answerMs != null) {
+                clock?.cancel(false)
+                clock = timers.schedule({ finish(Result.Failed(Failure.TimedOut)) }, answerMs, TimeUnit.MILLISECONDS)
+                if (over.get()) clock?.cancel(false)
             }
             /* Read to the close, or until what came is whole by its own Content-Length: that is the answer at once,
              * whatever the connection does next. It waited for the close, and a phone or Tor slow to send its end held
