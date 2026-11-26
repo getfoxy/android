@@ -348,6 +348,108 @@ class TapRadioReliabilityTest {
         assertTrue("up in $at s, well before MODEL_WAIT", at < TapPayer.MODEL_WAIT)
     }
 
+    // MARK: the receiver's notifications (REL-CONN-57)
+
+    @Test
+    fun aPieceTheRadioWillNotTakeAgainAtOnceGoesAMomentLaterAndThePaymentIsAnswered() {
+        val air = GattAir(mtu = 23)
+        air.link()
+        val p = air.bluetooth.peripheral
+        p.holdSent = true
+        // the answer's first piece never reaches the payer (the fake hands every notification over; Android's failed one does not)
+        air.payerAway = true
+        var how: TapPayerLink.Handover? = null
+        air.payer.send("{\"proofs\":[]}") { how = it }
+        air.settle()
+        air.payerAway = false
+        val before = p.notifications.size
+        val inAir = p.notifications.last()
+        // Android says the piece did not go, and will not take it again on the spot
+        p.refuseNotifications = 1
+        p.sentSays("payer-1", 257)
+        air.settle()
+        assertEquals("not dropped, not sent yet", before, p.notifications.size)
+        air.advance(TapGattServer.RESEND_WAIT + 0.01)
+        assertEquals("the same piece, a moment later", before + 1, p.notifications.size)
+        org.junit.Assert.assertArrayEquals(inAir.third, p.notifications.last().third)
+        assertTrue(air.diary.none { it.contains("the rest of that message") })
+        p.holdSent = false
+        p.releaseSent("payer-1")
+        air.advance(1.0)
+        assertTrue("answered: $how\n" + air.diary.joinToString("\n"), how is TapPayerLink.Handover.Answered)
+    }
+
+    @Test
+    fun aPieceLostForGoodPartWayThroughAMessageLetsThePayerGo() {
+        val air = GattAir(mtu = 23)
+        air.link()
+        val p = air.bluetooth.peripheral
+        p.holdSent = true
+        var how: TapPayerLink.Handover? = null
+        air.payer.send("{\"proofs\":[]}") { how = it }
+        air.settle()
+        // the first piece of the answer went; the second does not, however often it is sent
+        p.releaseSent("payer-1")
+        air.settle()
+        repeat(TapGattServer.MOST_RESENDS + 1) {
+            p.sentSays("payer-1", 257)
+            air.settle()
+        }
+        assertTrue(air.diary.any { it.contains("the rest of that message") })
+        assertEquals("the payer, holding half a frame, is let go", listOf("payer-1"), p.letGo)
+        assertFalse(air.central.isConnected)
+        assertTrue("told it is lost, never answered with a hole: $how", how is TapPayerLink.Handover.Lost)
+    }
+
+    @Test
+    fun aMessageOfOnePieceLostLeavesTheLinkUp() {
+        val air = GattAir(mtu = 512)
+        air.link()
+        val p = air.bluetooth.peripheral
+        p.holdSent = true
+        assertTrue(air.receiver.sendTerms("{\"v\":2}"))
+        air.settle()
+        repeat(TapGattServer.MOST_RESENDS + 1) {
+            p.sentSays("payer-1", 257)
+            air.settle()
+        }
+        assertTrue(air.diary.any { it.contains("the rest of that message") })
+        assertEquals("nothing of it reached the payer: nothing to let go", emptyList<String>(), p.letGo)
+        assertTrue(air.central.isConnected)
+    }
+
+    @Test
+    fun anMtuSaidBeforeTheConnectIsKept() {
+        val air = GattAir()
+        air.onAir()
+        val server = air.bluetooth.peripheral.server
+        server.mtuChanged("payer-9", 185)
+        server.connected("payer-9")
+        assertEquals(182, server.notifyLength("payer-9"))
+        server.connected("payer-8")
+        assertEquals(20, server.notifyLength("payer-8"))
+    }
+
+    @Test
+    fun aDoorByteLostForGoodIsOwedAgain() {
+        val air = GattAir()
+        air.onAir()
+        air.central.connect()
+        air.settle()
+        val p = air.bluetooth.peripheral
+        val layout = TapGatt.Layout(air.receiver.link.service)
+        p.holdSent = true
+        air.central.cccd(layout.nearLeft.uuid, TapGatt.NOTIFY_ON)
+        air.settle()
+        fun doorBytes() = p.notifications.count { it.second == layout.nearLeft.uuid }
+        assertEquals(1, doorBytes())
+        repeat(TapGattServer.MOST_RESENDS + 1) {
+            p.sentSays("payer-1", 257)
+            air.settle()
+        }
+        assertEquals("sent, resent three times, then owed and said again", 1 + TapGattServer.MOST_RESENDS + 1, doorBytes())
+    }
+
     private fun listening(rssi: Int = -30): Pair<PayerAir, AirReceiver> {
         val air = PayerAir()
         val r = air.receiver("AA:01")

@@ -139,4 +139,7 @@ interface TapPeripheral {
 
     /** Off the air, the service removed, every connection let go, the GATT server closed. */
     fun close()
+
+    /** One connection let go (`cancelConnection`); [TapGattServer.disconnected] follows when the stack says it is down. */
+    fun disconnect(device: String) {}
 }

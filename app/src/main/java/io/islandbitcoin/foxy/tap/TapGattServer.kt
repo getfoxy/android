@@ -68,6 +68,9 @@ class TapGattServer(
         /** After the stack refused a notification, it is offered again this soon. */
         const val NOTIFY_RETRY = 0.05
 
+        /** A piece the radio would not take again at once is offered again this soon, still in the air meanwhile. */
+        const val RESEND_WAIT = 0.04
+
         /** A notification Android says it did not send is sent again, this many times at most (audit 2026-11-23, TAP-H3 c). */
         const val MOST_RESENDS = 3
 
@@ -133,6 +136,7 @@ class TapGattServer(
     private val staleUsed = HashSet<String>()
     private var stallTimer: TapClock.Timer? = null
     private var retryTimer: TapClock.Timer? = null
+    private var resendTimer: TapClock.Timer? = null
 
     // the near doors (TapLink.swift:97-209)
     private val nearCentrals = LinkedHashMap<String, String>()
@@ -254,6 +258,11 @@ class TapGattServer(
 
     override fun notifyLength(central: String): Int = TapGatt.notifyLength(mtu[central] ?: TapGatt.DEFAULT_MTU)
 
+    override fun letGo(central: String) {
+        if (closed) return
+        peripheral?.disconnect(central)
+    }
+
     override fun close() {
         if (closed) return
         closed = true
@@ -342,7 +351,8 @@ class TapGattServer(
     /** onConnectionStateChange, connected. */
     fun connected(device: String) {
         if (closed) return
-        mtu[device] = TapGatt.DEFAULT_MTU
+        // an MTU the stack said before the connect was posted here stays: it is the one the link has (REL-CONN-57)
+        mtu.putIfAbsent(device, TapGatt.DEFAULT_MTU)
     }
 
     /** onConnectionStateChange, disconnected: every door that central held is let go of, as iOS says. */
@@ -503,26 +513,57 @@ class TapGattServer(
         if (inFlightTo == null || device != inFlightTo) return
         if (status != TapGatt.SUCCESS) {
             say("a notification was not sent (status $status)")
-            val door = inFlightDoor
-            val bytes = inFlightBytes
-            val p = peripheral
             // not counted as sent: the same piece goes again, or the link's next message would be read short
-            if (door != null && bytes != null && p != null && inFlightTries < MOST_RESENDS && door in subscriptions[device].orEmpty()) {
-                val tries = inFlightTries + 1
-                if (p.notify(device, door, bytes)) {
-                    sent(device, door, bytes)
-                    inFlightTries = tries
-                    return
-                }
-            }
-            // lost for good: a piece of the link's message fails the message, never sent with a hole (review T4)
-            if (door == layout.out.uuid) {
-                clearInFlight()
-                link.pieceLost(device)
-                return ready()
-            }
+            if (!resend(device)) lostInFlight(device)
+            return
         }
         clearInFlight()
+        ready()
+    }
+
+    /**
+     * The piece in the air did not go, and goes again: now, or [RESEND_WAIT] on when the radio will not take it yet,
+     * still in the air meanwhile so nothing goes before it. A refusal used to drop the piece on the spot, though the
+     * radio takes it a moment later (REL-CONN-57). False when no try is left: it is lost.
+     */
+    private fun resend(device: String): Boolean {
+        val door = inFlightDoor
+        val bytes = inFlightBytes
+        val p = peripheral
+        if (door == null || bytes == null || p == null || inFlightTries >= MOST_RESENDS || door !in subscriptions[device].orEmpty()) return false
+        val tries = inFlightTries + 1
+        if (p.notify(device, door, bytes)) {
+            sent(device, door, bytes)
+            inFlightTries = tries
+            return true
+        }
+        inFlightTries = tries
+        // nothing went to the stack: no callback is owed for it, so no stall clock
+        stallTimer?.cancel()
+        stallTimer = null
+        resendTimer?.cancel()
+        resendTimer = clock.after(RESEND_WAIT) {
+            resendTimer = null
+            if (closed || inFlightTo != device || inFlightBytes !== bytes) return@after
+            if (!resend(device)) lostInFlight(device)
+        }
+        return true
+    }
+
+    /**
+     * The piece in the air is lost for good: a piece of the link's message fails the message, never sent with a hole
+     * (review T4); a door byte is owed again, as one the radio refused is, within [MOST_DOOR_REFUSALS].
+     */
+    private fun lostInFlight(device: String) {
+        val door = inFlightDoor
+        clearInFlight()
+        if (door == layout.out.uuid) {
+            link.pieceLost(device)
+        } else if (door != null && device in nearCentrals) {
+            val n = (doorRefusals[device] ?: 0) + 1
+            doorRefusals[device] = n
+            if (n < MOST_DOOR_REFUSALS) doorOwedTo.add(device)
+        }
         ready()
     }
 
@@ -560,6 +601,8 @@ class TapGattServer(
         inFlightTries = 0
         stallTimer?.cancel()
         stallTimer = null
+        resendTimer?.cancel()
+        resendTimer = null
     }
 
     private fun retrySoon() {

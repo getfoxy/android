@@ -406,6 +406,17 @@ class AndroidTapPeripheral private constructor(
         }
     }
 
+    override fun disconnect(device: String) {
+        val g = gatt ?: return
+        val d = devices[device] ?: return
+        if (!allowed()) return
+        try {
+            g.cancelConnection(d)
+        } catch (e: SecurityException) {
+            Log.line("[tap] receive: could not let a phone go (${e.javaClass.simpleName})")
+        }
+    }
+
     override fun close() {
         if (closed) return
         stopAdvertising()
