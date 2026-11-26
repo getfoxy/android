@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Aloitetaanko tyhjällä lompakolla?</string>
     <string name="store_stop_confirm_message">Tietovarasto, jota ei voitu käyttää, jää syrjään tähän puhelimeen. Foxy avautuu sitten kuin uudessa puhelimessa, ja voit palauttaa rahasi sanoillasi.</string>
     <string name="store_stop_confirm_yes">Aloita tyhjänä</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

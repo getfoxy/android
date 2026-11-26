@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">¿Empezar con una billetera vacía?</string>
     <string name="store_stop_confirm_message">El almacén que no se pudo abrir se queda apartado en este teléfono. Foxy abrirá como nuevo y podrás restaurar tu dinero con tus palabras.</string>
     <string name="store_stop_confirm_yes">Empezar de cero</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

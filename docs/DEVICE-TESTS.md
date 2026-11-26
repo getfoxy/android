@@ -1480,3 +1480,17 @@ Not provable off a phone; run on a real device before a release:
    resumed across labels, and requests on one label still resume.
 5. **A card chosen twice**: an owner's tap where the page chooses the applet again mid-tap (a lost card found again):
    a top-up after it still signs for the card held; nothing about limits is signed unasked.
+
+## Captive Wi-Fi hint (b32/captive)
+
+Needs phone. `CaptiveHintTest` proves the rule and its transitions; these steps prove Android's own flag reaches the line.
+
+1. **A sign-in Wi-Fi shows the hint.** Join a Wi-Fi that wants a sign-in (a hotel or airport network, or a test access
+   point with a portal) with Foxy open. The line "This Wi-Fi may need you to sign in. Open your browser." shows at the top
+   of the page, and the debug log has `network: captive portal reported`. Nothing else is sent: the log shows no new request.
+2. **Signing in clears it.** Open the browser, sign in. The line goes as soon as Android marks the network validated
+   (`network: captive portal cleared`), without leaving Foxy.
+3. **Changing network clears it.** With the line up, switch to mobile data or another Wi-Fi: the line goes at once, and
+   comes back only if the new network is itself a portal.
+4. **An ordinary Wi-Fi never shows it**, and neither does mobile data or a VPN.
+5. **Words in other languages** are still English (marked TRANSLATE in each `values-*/strings.xml`) until translated.

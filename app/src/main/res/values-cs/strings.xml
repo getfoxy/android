@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Začít s prázdnou peněženkou?</string>
     <string name="store_stop_confirm_message">Nepoužitelné úložiště zůstane v tomto telefonu odložené stranou. Foxy se pak otevře jako na novém telefonu a své peníze obnovíte pomocí slov.</string>
     <string name="store_stop_confirm_yes">Začít s prázdnou</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

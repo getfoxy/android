@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Malite n\'akpa ego tọgbọrọ chakoo?</string>
     <string name="store_stop_confirm_message">Ebe nchekwa ahụ enweghị ike iji na-anọgide n\'ekwentị a, edobere ya n\'akụkụ. Foxy ga-emeghe dị ka n\'ekwentị ọhụrụ, ị ga-ejikwa okwu gị weghachite ego gị.</string>
     <string name="store_stop_confirm_yes">Malite n\'efu</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

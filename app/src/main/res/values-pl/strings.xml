@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Zacząć z pustym portfelem?</string>
     <string name="store_stop_confirm_message">Dane, których nie udało się użyć, zostaną odłożone na tym telefonie. Foxy otworzy się jak na nowym urządzeniu i przywrócisz swoje środki za pomocą słów.</string>
     <string name="store_stop_confirm_yes">Zacznij od zera</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

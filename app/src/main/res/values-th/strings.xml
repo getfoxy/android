@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">เริ่มต้นด้วยกระเป๋าเปล่า?</string>
     <string name="store_stop_confirm_message">ข้อมูลที่ใช้งานไม่ได้จะถูกเก็บแยกไว้บนเครื่องนี้ จากนั้น Foxy จะเปิดเหมือนเครื่องใหม่เพื่อให้คุณกู้คืนเงินด้วย 12 คำของคุณ</string>
     <string name="store_stop_confirm_yes">เริ่มกระเป๋าเปล่า</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">خالی والیٹ سے شروع کریں؟</string>
     <string name="store_stop_confirm_message">جو اسٹور استعمال نہیں ہو سکا وہ اس فون پر الگ محفوظ رہے گا۔ پھر Foxy نئے فون کی طرح کھلے گا اور آپ اپنے الفاظ سے رقم بحال کر سکیں گے۔</string>
     <string name="store_stop_confirm_yes">خالی شروع کریں</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

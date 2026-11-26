@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Начать с пустого кошелька?</string>
     <string name="store_stop_confirm_message">Хранилище, которое не удалось открыть, останется в стороне на этом телефоне. Foxy откроется как на новом телефоне, и вы восстановите средства по своим словам.</string>
     <string name="store_stop_confirm_yes">Начать с пустого</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

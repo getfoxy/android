@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">以空钱包开始？</string>
     <string name="store_stop_confirm_message">无法使用的存储数据会单独保留在此手机上。随后 Foxy 将以全新状态打开，你可以使用助记词恢复资金。</string>
     <string name="store_stop_confirm_yes">创建空钱包</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

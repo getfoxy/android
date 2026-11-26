@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Почати з порожнього гаманця?</string>
     <string name="store_stop_confirm_message">Сховище, яке не вдалося відкрити, залишиться відкладеним на цьому телефоні. Foxy відкриється як на новому телефоні, і ви відновите кошти за своїми словами.</string>
     <string name="store_stop_confirm_yes">Почати з порожнього</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

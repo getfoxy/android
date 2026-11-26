@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Mit einer leeren Wallet starten?</string>
     <string name="store_stop_confirm_message">Der unbrauchbare Speicher bleibt beiseitegelegt auf diesem Telefon. Foxy öffnet sich dann wie auf einem neuen Telefon, und du stellst dein Geld mit deinen Wörtern wieder her.</string>
     <string name="store_stop_confirm_yes">Leer starten</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

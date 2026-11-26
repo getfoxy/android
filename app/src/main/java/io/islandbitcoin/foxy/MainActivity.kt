@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
 
     private val main = Handler(Looper.getMainLooper())
     private var cover: SplashCover? = null
+    private var captiveView: io.islandbitcoin.foxy.web.CaptiveHintView? = null
 
     /** A card held to the phone, on its way to this activity's page (ENG-668). */
     private val cardTaps = CardTapDelivery(
@@ -216,6 +217,11 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
             io.islandbitcoin.foxy.flashcard.RotatingTag.Mine(found.owned.map { io.islandbitcoin.foxy.flashcard.RotatingTag.Owned(it.first, it.second) }, found.unsure)
         }
         webHost.create()
+        // the Wi-Fi needs a sign-in (Android says so): one line until it is validated or changes
+        val captiveLine = io.islandbitcoin.foxy.web.CaptiveHintView(this, container)
+        captiveView = captiveLine
+        io.islandbitcoin.foxy.network.CaptiveHint.onChange = { on -> main.post { if (on) captiveLine.show() else captiveLine.hide() } }
+        if (io.islandbitcoin.foxy.network.CaptiveHint.captive) captiveLine.show()
         cover = addCover(container)
         main.postDelayed({ cover?.down() }, SPLASH_BACKSTOP_MS)
 
@@ -444,6 +450,9 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         }
         putAway = null
         main.removeCallbacksAndMessages(null)
+        io.islandbitcoin.foxy.network.CaptiveHint.onChange = null
+        captiveView?.hide()
+        captiveView = null
         cardTaps.tell = null
         cardTaps.ownedKeys = null
         if (alive?.get() === this) alive = null

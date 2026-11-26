@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Börja med en tom plånbok?</string>
     <string name="store_stop_confirm_message">Datalagret som inte kunde användas stannar kvar åt sidan på den här telefonen. Foxy öppnas sedan som på en ny telefon och du återställer dina pengar med dina ord.</string>
     <string name="store_stop_confirm_yes">Börja tom</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

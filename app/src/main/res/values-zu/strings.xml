@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Qala ngesikhwama esingenalutho?</string>
     <string name="store_stop_confirm_message">Isitoreji sedatha esingakwazanga ukusetshenziswa sihlala kule foni, sibekwe eceleni. I-Foxy ibe isivula njengokungathi ikufoni entsha, bese ubuyisela imali yakho ngamagama akho.</string>
     <string name="store_stop_confirm_yes">Qala kungalutho</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

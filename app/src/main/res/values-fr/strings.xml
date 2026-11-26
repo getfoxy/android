@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Démarrer avec un portefeuille vide ?</string>
     <string name="store_stop_confirm_message">Le stockage inutilisable reste mis de côté sur ce téléphone. Foxy s\'ouvre alors comme sur un appareil neuf et vous restaurez votre argent avec vos mots.</string>
     <string name="store_stop_confirm_yes">Partir de zéro</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

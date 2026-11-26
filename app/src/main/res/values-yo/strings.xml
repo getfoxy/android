@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Ṣé kí o bẹ̀rẹ̀ pẹ̀lú àpò owó òfo?</string>
     <string name="store_stop_confirm_message">Ibi ìpamọ́ tí kò ṣeé lò yóò dúró sórí fóònù yìí ní ẹ̀gbẹ́ kan. Lẹ́yìn náà Foxy yóò ṣí bíi lórí fóònù tuntun, o sì lè dá owó rẹ padà pẹ̀lú àwọn ọ̀rọ̀ rẹ.</string>
     <string name="store_stop_confirm_yes">Bẹ̀rẹ̀ ní òfo</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

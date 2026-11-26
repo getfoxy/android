@@ -188,4 +188,5 @@
     <string name="store_stop_confirm_title">Start with an empty wallet?</string>
     <string name="store_stop_confirm_message">The store that could not be used stays on this phone, set aside. Foxy then opens as on a new phone, and you restore your money with your words.</string>
     <string name="store_stop_confirm_yes">Start empty</string>
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

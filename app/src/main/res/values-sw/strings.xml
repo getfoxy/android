@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Anza na pochi tupu?</string>
     <string name="store_stop_confirm_message">Hifadhi isiyoweza kutumika inabaki pembeni kwenye simu hii. Foxy kisha itafunguka kama kwenye simu mpya, na utarejesha pesa zako kwa maneno yako.</string>
     <string name="store_stop_confirm_yes">Anza upya bila salio</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

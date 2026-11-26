@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">Qala ngesipaji esingenanto?</string>
     <string name="store_stop_confirm_message">Ugcino lwedatha olungakwazanga ukusetyenziswa luhlala kule fowuni, lubekwe ecaleni. I-Foxy ibe isivula njengakwifowuni entsha, uze ubuyisele imali yakho ngamagama akho.</string>
     <string name="store_stop_confirm_yes">Qala kungenanto</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

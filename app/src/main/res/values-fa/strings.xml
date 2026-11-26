@@ -185,4 +185,6 @@
     <string name="store_stop_confirm_title">با یک کیف پول خالی شروع می‌کنید؟</string>
     <string name="store_stop_confirm_message">مخزنی که قابل استفاده نبود کنار گذاشته شده و روی گوشی می‌ماند. سپس Foxy مانند یک گوشی جدید باز می‌شود و پولتان را با کلمات خود بازیابی می‌کنید.</string>
     <string name="store_stop_confirm_yes">شروع با کیف پول خالی</string>
+    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
+    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>
