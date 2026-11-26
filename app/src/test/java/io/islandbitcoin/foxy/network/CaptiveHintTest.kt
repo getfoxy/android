@@ -57,4 +57,10 @@ class CaptiveHintTest {
         assertFalse(CaptiveHint.captive)
         assertEquals(listOf(true, false), told)
     }
+
+    @Test fun tryingAgainFollowsASignInOnly() {
+        assertTrue("flag cleared, network still there: signed in", CaptiveHint.retryAfter(on = false, hasNetwork = true))
+        assertFalse("flag set", CaptiveHint.retryAfter(on = true, hasNetwork = true))
+        assertFalse("cleared because the network went", CaptiveHint.retryAfter(on = false, hasNetwork = false))
+    }
 }

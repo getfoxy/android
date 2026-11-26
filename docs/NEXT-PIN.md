@@ -228,3 +228,7 @@ expected words moved.
   every Android build (web/LaunchFacts.kt; the build refuses `-Pfoxy.beta=true`). A closed-testing build that sends
   reports needs iOS's `Foxy/Debug/BetaReports.swift` ported first (the queue, the notice's "seen", the collector's onion
   set at ae73065e), and only then `BuildConfig.BETA` true with `betaSeen` from that store.
+
+## Captive Wi-Fi pill (b32/captive)
+
+The native strip is gone and `captive` rides in the `_privacy` snapshot. Until `core/` is re-pinned to a page that carries iOS b32/captive-pill (SIGN IN TO WI-FI in the price pill), Android shows no sign-in hint at all: merge this branch together with that re-pin. After a sign-in (flag cleared, network still there) Tor is asked to try again.

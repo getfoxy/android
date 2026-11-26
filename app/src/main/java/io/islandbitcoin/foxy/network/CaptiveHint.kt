@@ -27,6 +27,13 @@ object CaptiveHint {
         )
     }
 
+    /**
+     * The flag went [on]/off. When it goes off with a network still there, the person has signed in (Android marked it
+     * validated): Tor was trying behind the portal and may have given up, and Wi-Fi to Wi-Fi is no network change, so Tor
+     * is asked to try again. Off because the network went is the network monitor's own business.
+     */
+    fun retryAfter(on: Boolean, hasNetwork: Boolean): Boolean = !on && hasNetwork
+
     @Volatile private var up = false
     private var networkId: Long? = null
 

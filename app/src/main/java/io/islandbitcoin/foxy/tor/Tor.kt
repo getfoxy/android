@@ -88,7 +88,13 @@ object Tor : TorRoute, OnionServices {
         // any host answering through the route: Tor carries, so the second stage of torRebuild is off for this return
         Route.onHostAnswered = { main.post { machine?.hostAnswered() } }
         // the Wi-Fi's sign-in flag changed without the kind of network changing: tell the page (the price pill's words)
-        CaptiveHint.onChange = { main.post { onChange?.invoke() } }
+        CaptiveHint.onChange = { on ->
+            main.post {
+                // signed in (validated): Tor may have given up behind the portal, and this is no network change
+                if (CaptiveHint.retryAfter(on, NetworkKind.hasNetwork)) machine?.restart("the Wi-Fi was signed in")
+                onChange?.invoke()
+            }
+        }
         NetworkKind.onChange = { kind ->
             main.post {
                 machine?.networkWent(kind != "none")
