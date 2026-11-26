@@ -564,6 +564,8 @@ class TorMachine(
         deadline = null
         if (ready) return
         ready = true
+        // the route is open: inboxes waiting to ask a relay again ask it now (NostrInbox.routeOpened, R2-L1)
+        io.islandbitcoin.foxy.nostr.NostrInbox.routeOpened()
         everUp = true
         directTries = 0
         daemon.seedDir()?.let { TorSeed.proven(it) }
@@ -1070,6 +1072,8 @@ class TorMachine(
     }
 
     private fun networkCameBack() {
+        // with Tor up throughout, the network's return is the route's: inboxes ask their relays now (R2-L1)
+        if (ready) io.islandbitcoin.foxy.nostr.NostrInbox.routeOpened()
         if (!offForBlackout) return
         offForBlackout = false
         if (!launched || parked || ready) return

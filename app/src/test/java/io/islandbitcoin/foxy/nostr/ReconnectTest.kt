@@ -134,4 +134,30 @@ class ReconnectTest {
         assertTrue("still asked again within seconds: $waits", waits.drop(5).all { it >= 300_000L })
         inbox.close()
     }
+
+    /** R2-L1: a relay in its long wait is asked at once when the route opens, its tries from the first. */
+    @Test
+    fun theRouteOpeningAsksAWaitingRelayAtOnce() {
+        val inbox = NostrInbox({}, relays.connect, relays.main, relays.after, Random(5)) { 1_700_000_000 }
+        inbox.open {}
+        relays.sockets.toList().forEach { it.listener.opened() }
+        val url = relays.sockets[0].url
+        // the route goes: every dial is refused, and the tries climb into the long wait
+        relays.refuse = true
+        relays.sockets[0].listener.ended("gone")
+        var guard = 0
+        while (relays.timers.single().first < 300_000L && guard++ < 20) relays.runTimers()
+        assertTrue("never reached the long wait", relays.timers.single().first >= 300_000L)
+        val before = relays.sockets.count { it.url == url }
+        // the route opens: asked at once
+        relays.refuse = false
+        NostrInbox.routeOpened()
+        assertEquals("not asked when the route opened", before + 1, relays.sockets.count { it.url == url })
+        // and the old long wait asks nothing more when it runs
+        relays.runTimers()
+        assertEquals(before + 1, relays.sockets.count { it.url == url })
+        inbox.close()
+        NostrInbox.routeOpened()
+        assertEquals(before + 1, relays.sockets.count { it.url == url })
+    }
 }

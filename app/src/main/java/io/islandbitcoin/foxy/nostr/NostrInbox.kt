@@ -85,6 +85,19 @@ class NostrInbox(
          */
         const val HEALTHY_FOR_MS = 60_000L
 
+        /** The inboxes that reconnect, while open: told when the route opens ([routeOpened]). */
+        private val listening = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap<NostrInbox, Boolean>()))
+
+        /**
+         * The route opened (Tor up, or the network back with Tor up: TorMachine): every listening inbox asks the relays
+         * waiting to be asked again at once, their tries from the first (NostrInbox.swift `routeCameBack`, review R2-L1:
+         * after a long outage a receive screen sat deaf in the five-to-ten-minute wait). Any thread.
+         */
+        fun routeOpened() {
+            val all = synchronized(listening) { listening.toList() }
+            all.forEach { inbox -> inbox.main(Runnable { inbox.routeCameBack() }) }
+        }
+
         /**
          * The wait before asking a relay again after `tries` tries: at random up to [RECONNECT_BASE_MS] doubled each try, at
          * least a second, at most [RECONNECT_MOST_MS] (full jitter: relays let go together are not asked again together).
@@ -100,6 +113,10 @@ class NostrInbox(
     /** Each relay's socket now, by its place, and how often it was asked again in a row. */
     private val current = HashMap<Int, RelaySocket>()
     private val tries = HashMap<Int, Int>()
+    /** The relays waiting to be asked again, by place: their address and REQ, to ask now when the route opens. */
+    private val pending = HashMap<Int, Pair<String, String>>()
+    /** Bumped when the route opens: a wait from before is no longer the one that asks. */
+    private val waitGen = HashMap<Int, Int>()
     /** When each relay's socket came up (`now()`, seconds), for [HEALTHY_FOR_MS]. */
     private val upSince = HashMap<Int, Long>()
     private val waiting = HashSet<Int>()
@@ -159,6 +176,7 @@ class NostrInbox(
         val urls = NostrDelivery.relays(RELAYS.take(MOST_RELAYS))
         if (urls.isEmpty()) return done(false)
         val ask = ask()
+        if (after != null) listening.add(this)
         var answered = false
         var left = urls.size
         // a close while this open waits answers it no, once (audit 2026-11-23; iOS NostrInbox close): the page no longer waits out its own 25 s
@@ -259,6 +277,8 @@ class NostrInbox(
     private fun reconnectLater(place: Int, relay: String, ask: String) {
         val later = after ?: return
         if (closed || !waiting.add(place)) return
+        pending[place] = relay to ask
+        val gen = waitGen[place] ?: 0
         val since = upSince.remove(place)
         if (since != null && (now() - since) * 1000 >= HEALTHY_FOR_MS) tries[place] = 0
         val n = tries[place] ?: 0
@@ -266,10 +286,26 @@ class NostrInbox(
         val ms = reconnectWaitMs(n, random)
         Log.line("[foxy] nostr inbox: a relay is asked again in ${ms / 1000}s")
         later(ms) {
+            if ((waitGen[place] ?: 0) != gen) return@later
             waiting.remove(place)
+            pending.remove(place)
             if (closed || current[place] != null) return@later
             reconnected++
             startRelay(place, relay, ask, null)
+        }
+    }
+
+    /** The route opened: each relay waiting to be asked again is asked now, its tries from the first. Main thread. */
+    internal fun routeCameBack() {
+        if (closed || after == null) return
+        for ((place, target) in pending.toList()) {
+            waitGen[place] = (waitGen[place] ?: 0) + 1
+            waiting.remove(place)
+            pending.remove(place)
+            tries[place] = 0
+            if (current[place] != null) continue
+            reconnected++
+            startRelay(place, target.first, target.second, null)
         }
     }
 
@@ -329,6 +365,8 @@ class NostrInbox(
         closed = true
         // answered on a later turn of the main thread, as IdInbox.close does: whoever is closing finishes first (RT-AND3)
         waitingOpen?.let { waitingOpen = null; main(Runnable { it() }) }
+        listening.remove(this)
+        pending.clear()
         sockets.forEach { it.close() }
         sockets.clear()
         current.clear()
