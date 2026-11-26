@@ -44,7 +44,7 @@ class FoxyServices(context: Context) {
     val flags = Flags(directory)
 
     /** A card's moves and lifts the keeper said yes to, kept between taps (the bridge's CardOwnerGate). */
-    val cardKept = io.islandbitcoin.foxy.bridge.CardKept.Files(directory)
+    val cardKept: io.islandbitcoin.foxy.bridge.CardKept = io.islandbitcoin.foxy.bridge.CardKept.Cached(io.islandbitcoin.foxy.bridge.CardKept.Files(directory))
 
     /** The Keystore key a card's secrets c are sealed with: their own alias, as the host approvals have theirs. */
     private val cardSecretKeys by lazy { KeystoreSeedKeys(app, CARD_SECRETS_KEY) }

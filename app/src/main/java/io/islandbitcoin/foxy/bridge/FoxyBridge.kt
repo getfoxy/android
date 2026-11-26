@@ -394,8 +394,14 @@ class FoxyBridge(
     /** The phone came to portrait (false) or upside down (true): `_turned`. Main thread. */
     fun turned(upsideDown: Boolean) = tap.turned(upsideDown)
 
-    /** The saved seed was written or deleted: no seed screen shows words from before (L4). Main thread. */
-    fun seedChanged() = seeds.closeScreens()
+    /**
+     * The saved seed was written or deleted: no seed screen shows words from before (L4), and the card lists held in memory
+     * are read from the store afresh (PERF-CARD-11). Main thread.
+     */
+    fun seedChanged() {
+        seeds.closeScreens()
+        cardGate.forgetKept()
+    }
 
     /** Every action the bridge answers, and the one function that answers it. */
     val handlers: Map<String, (id: String, body: Map<String, Any?>) -> Unit> = buildMap {

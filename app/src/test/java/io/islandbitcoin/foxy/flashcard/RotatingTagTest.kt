@@ -317,4 +317,31 @@ class RotatingTagTest {
         intake.tap(replayed = true, tag = "https://getfoxy.io/card#new")
         assertEquals(listOf(RotatingTag.pageCall(RotatingTag.Route.Mine(cardA)), CardAddress.PAGE_CALL), rig.calls)
     }
+
+    /**
+     * PERF-CARD-11: the cards' sealed files are read off the main thread, and only the route comes back to it; nothing is
+     * asked of the page meanwhile, and an address that came while they were read is read instead.
+     */
+    @Test
+    fun theCardsAreReadOffTheMainThreadAndOnlyTheRouteComesBack() {
+        val off = ArrayList<() -> Unit>()
+        val back = ArrayList<() -> Unit>()
+        val delivery = CardTapDelivery(now = { 0L }, wait = { _, _ -> }, say = {}, offMain = { off.add(it) }, toMain = { back.add(it) })
+        val calls = ArrayList<String>()
+        var readOn: String? = null
+        delivery.ownedKeys = { done -> done(CardTapDelivery.OwnedKeys.Keys(owned.map { it.card })) }
+        delivery.ownedCards = { keys -> readOn = Thread.currentThread().name; RotatingTag.Mine(owned.filter { keys.contains(it.card) }, unsure = false) }
+        delivery.tell = { done -> calls.add(delivery.pageCall); done(true) }
+        delivery.pageLoaded()
+        delivery.coverChanged(up = false)
+        delivery.received("https://getfoxy.io/card#" + RotatingTag.fragment(bytes(c1), bytes(r1)))
+        assertEquals("the files are not read on the caller's thread", null, readOn)
+        assertTrue("nothing told while they are read", calls.isEmpty())
+        val worker = Thread { off.removeAt(0)() }.apply { name = "card-tag-test"; start(); join() }
+        assertEquals("card-tag-test", readOn)
+        assertTrue("the route waits for the main thread", calls.isEmpty())
+        back.removeAt(0)()
+        assertEquals(listOf(RotatingTag.pageCall(RotatingTag.Route.Mine(cardA))), calls)
+        assertFalse(worker.isAlive)
+    }
 }

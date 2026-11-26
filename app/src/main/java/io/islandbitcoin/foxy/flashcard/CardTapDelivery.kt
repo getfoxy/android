@@ -42,6 +42,14 @@ class CardTapDelivery(
     /** Runs `run` after `ms` on the main thread (a Handler post in the app). */
     private val wait: (ms: Long, run: () -> Unit) -> Unit,
     private val say: (String) -> Unit,
+    /**
+     * Runs `task` off the main thread: [ownedCards] opens up to 32 sealed files, a Keystore call each, which held the
+     * main thread for 20 to 80 ms while Foxy was opening from a card (PERF-CARD-11). Only the route comes back, through
+     * [toMain]. Both at once on the caller's thread by default (the tests).
+     */
+    private val offMain: (task: () -> Unit) -> Unit = { it() },
+    /** Runs `task` on the main thread (a Handler post in the app). */
+    private val toMain: (task: () -> Unit) -> Unit = { it() },
 ) {
     companion object {
         /** How long after the address arrived a tap is still told. */
@@ -229,7 +237,21 @@ class CardTapDelivery(
                         }
                         is OwnedKeys.Keys -> {
                             unread = null
-                            route = RotatingTag.routeOf(url) { ownedCards(answer.keys) }
+                            // the sealed files read off the main thread; only the route comes back to it, and nothing is asked meanwhile
+                            asking = true
+                            val reading = generation
+                            offMain {
+                                val found = RotatingTag.routeOf(url) { ownedCards(answer.keys) }
+                                toMain {
+                                    if (reading != generation) return@toMain
+                                    asking = false
+                                    if (since == null) return@toMain
+                                    // another address came while the cards were read: that one is read instead
+                                    if (unread == null) route = found
+                                    attempt()
+                                }
+                            }
+                            return@keysAsk
                         }
                     }
                     attempt()

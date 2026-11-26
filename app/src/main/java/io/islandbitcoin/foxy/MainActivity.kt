@@ -90,6 +90,9 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         now = { SystemClock.elapsedRealtime() },
         wait = { ms, run -> main.postDelayed(run, ms) },
         say = { Log.line("[foxy] card tap: $it") },
+        // a card's sealed files read on the seed thread, never the main one (PERF-CARD-11)
+        offMain = { task -> (application as FoxyApplication).services.seedExecutor.execute(task) },
+        toMain = { task -> main.post(task) },
     )
     private val cardIntake = CardTapIntake(
         cardTaps,
