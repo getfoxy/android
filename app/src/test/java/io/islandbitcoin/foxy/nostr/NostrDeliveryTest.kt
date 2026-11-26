@@ -72,6 +72,46 @@ class NostrDeliveryTest {
         assertTrue("each socket closed once it answered", relays.sockets.all { it.closed })
     }
 
+    /** REL-CONN-28: two relays taking it is the answer; a dead third is not waited for, but stays counted out. */
+    @Test
+    fun twoRelaysTakingItAnswerWithoutTheDeadOne() {
+        val before = Route.out
+        send(profile("wss://one.example", "wss://two.example", "wss://three.example"))
+        val id = wrapId(relays.sockets[0])
+        relays.sockets[0].listener.text("[\"OK\",\"$id\",true,\"\"]")
+        assertNull("one of three is not yet the answer", result)
+        relays.sockets[1].listener.text("[\"OK\",\"$id\",true,\"\"]")
+        val sent = result as NostrDelivery.Result.Sent
+        assertEquals(listOf("wss://one.example", "wss://two.example"), sent.outcome.accepted)
+        assertEquals("the third relay is still being asked, and counted out", before + 1, Route.out)
+        relays.runTimers()
+        assertEquals("answered once", sent, result)
+        assertEquals(before, Route.out)
+    }
+
+    /** One relay taking it, the others silent: answered at the grace after it, not at their patience. */
+    @Test
+    fun oneRelayTakingItIsTheAnswerAfterTheGrace() {
+        send(profile("wss://one.example", "wss://two.example", "wss://three.example"))
+        val id = wrapId(relays.sockets[0])
+        relays.sockets[0].listener.text("[\"OK\",\"$id\",true,\"\"]")
+        assertNull(result)
+        val grace = relays.timers.single { it.first == NostrDelivery.GRACE_AFTER_FIRST_MS }
+        grace.second()
+        assertEquals(listOf("wss://one.example"), (result as NostrDelivery.Result.Sent).outcome.accepted)
+    }
+
+    /** A NOTICE that says no is the relay's refusal at once; one that says something else is not. */
+    @Test
+    fun aNoticeThatRefusesIsARefusal() {
+        assertEquals("the relay said: rate-limited: slow down", NostrDelivery.reading("[\"NOTICE\",\"rate-limited: slow down\"]", "x"))
+        assertNull(NostrDelivery.reading("[\"NOTICE\",\"welcome\"]", "x"))
+        send(profile("wss://one.example"))
+        relays.sockets[0].listener.text("[\"NOTICE\",\"blocked: not on this relay\"]")
+        val sent = result as NostrDelivery.Result.Sent
+        assertEquals(mapOf("wss://one.example" to "the relay said: blocked: not on this relay"), sent.outcome.refused)
+    }
+
     @Test
     fun aRelayFinishesOnceWhateverRaces() {
         send(profile("wss://one.example", "wss://two.example"))

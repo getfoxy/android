@@ -136,6 +136,17 @@ object Route {
     fun openDoor() = shutUntil.set(Long.MIN_VALUE)
 
     /**
+     * Something out on the route that is not a request of [start]'s (a Nostr publish still being asked after its payment
+     * was answered, NostrDelivery): counted in [out] until the returned call, once, so Foxy put away waits for it as for
+     * any request (Route.swift `hold`, neon audit REL-CONN-28).
+     */
+    fun hold(): () -> Unit {
+        traffic.incrementAndGet()
+        val once = AtomicBoolean(false)
+        return { if (once.compareAndSet(false, true)) traffic.updateAndGet { maxOf(0, it - 1) } }
+    }
+
+    /**
      * One request, on the route as it is at this moment; null, with nothing
      * sent, when there is none (the door is shut, or neither Tor nor the
      * person's yes). Tor's client is made for the request's circuit label with
