@@ -319,10 +319,10 @@ class NostrInboxTest {
         assertEquals(3, relays.sockets.map { it.circuit }.toSet().size)
         assertTrue(relays.sockets.all { it.sent == listOf(i.ask()) })
         assertNull("not until a relay is up", opened)
-        assertTrue("waiting on its relays still counts as open, as iOS's !sockets.isEmpty", i.isOpen)
+        assertFalse("waiting on its relays is not open: no relay has taken the key yet (FOXY-HIGH-21)", i.isOpen)
         relays.sockets[2].listener.ended("the relay answered 503")
         assertNull(opened)
-        assertTrue(i.isOpen)
+        assertFalse(i.isOpen)
         relays.sockets[1].listener.opened()
         assertEquals(true, opened)
         assertTrue(i.isOpen)
@@ -365,7 +365,7 @@ class NostrInboxTest {
         val i = inbox()
         var opened: Boolean? = null
         i.open { opened = it }
-        assertTrue(i.isOpen)
+        assertFalse("not open until a relay listens", i.isOpen)
         i.close()
         assertFalse("a closed key is not open, even with its open unanswered", i.isOpen)
         relays.sockets[0].listener.opened()

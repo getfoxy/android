@@ -84,25 +84,16 @@ class NostrInbox(
     private val seenOrder = ArrayDeque<String>()
     private var closed = false
 
-    /**
-     * An open whose relays have not answered yet. It counts as open, as on iOS
-     * (NostrInbox.swift `isOpen`, `!sockets.isEmpty`): a second `inboxOpen`
-     * arriving while the first waits names this key at once rather than closing
-     * it and starting four more Tor sockets, which would leave the first never
-     * answered (a closed key's open is never answered).
-     */
-    private var pending = false
-
     override val nprofile: String?
         get() = if (closed) null else Bech32.nprofile(pubkey, RELAYS.take(MOST_RELAYS))
 
     /**
-     * Live sockets, or an open still waiting on its relays. Once the open is
-     * answered only live sockets count, so a key whose relays all dropped after
-     * listening is replaced rather than named again (a deliberate deviation:
-     * iOS keeps counting sockets that were opened).
+     * A relay is listening: live sockets alone. An open still waiting on its relays is not open: the bridge holds a
+     * second request for that open's answer instead (DeliveryBridge.openNostrInbox), so a key no relay has taken yet is
+     * never named to a payer (neon audit 2026-11-25, FOXY-HIGH-21, REL-CONN-26). A key whose relays all dropped after
+     * listening is replaced rather than named again.
      */
-    override val isOpen: Boolean get() = !closed && (live > 0 || (pending && sockets.isNotEmpty()))
+    override val isOpen: Boolean get() = !closed && live > 0
 
     /** The open still waiting on its relays, answered no by a [close]. */
     private var waitingOpen: (() -> Unit)? = null
@@ -129,7 +120,6 @@ class NostrInbox(
         val ask = ask()
         var answered = false
         var left = urls.size
-        pending = true
         // a close while this open waits answers it no, once (audit 2026-11-23; iOS NostrInbox close): the page no longer waits out its own 25 s
         waitingOpen = {
             if (!answered) {
@@ -141,7 +131,6 @@ class NostrInbox(
             if (closed) return
             if (ok && !answered) {
                 answered = true
-                pending = false
                 waitingOpen = null
                 return done(true)
             }
@@ -149,7 +138,6 @@ class NostrInbox(
             left--
             if (left == 0 && !answered) {
                 answered = true
-                pending = false
                 waitingOpen = null
                 done(false)
             }
@@ -248,7 +236,6 @@ class NostrInbox(
         sockets.forEach { it.close() }
         sockets.clear()
         live = 0
-        pending = false
         seen.clear()
         seenOrder.clear()
         secret.fill(0)

@@ -50,7 +50,7 @@ class DeliveryNostrTest {
 
     /**
      * A Nostr key that listens when told, behaving as [NostrInbox] does: open
-     * while its open waits on the relays, and a closed key's open never answered.
+     * only once a relay listens, and a closed key's open never answered.
      */
     inner class StubNostr(val onPayment: (String) -> Unit) : NostrAddress {
         val pubkey: ByteArray = NostrCrypto.publicKey(NostrCrypto.newKey())
@@ -58,7 +58,8 @@ class DeliveryNostrTest {
         var listening = false
         var closed = false
         override val nprofile: String? get() = if (closed) null else Bech32.nprofile(pubkey, NostrInbox.RELAYS.take(4))
-        override val isOpen: Boolean get() = !closed && (listening || opened != null)
+        // open only once a relay listens, as NostrInbox now is (FOXY-HIGH-21)
+        override val isOpen: Boolean get() = !closed && listening
 
         override fun open(done: (Boolean) -> Unit) {
             opened = done
@@ -83,6 +84,8 @@ class DeliveryNostrTest {
     }
 
     private val inboxes = mutableListOf<OpenInbox>()
+    /** What the bridge asked to run later (DeliveryEnvironment.after), in order. */
+    private val afters = mutableListOf<Pair<Long, () -> Unit>>()
     private val keys = mutableListOf<StubNostr>()
     private var autoListen = true
     private var answerOnClose = false
@@ -99,7 +102,7 @@ class DeliveryNostrTest {
         daemonGeneration = { generation },
         newInbox = { note, _: (String, InboxAnswer) -> Unit -> OpenInbox(note, inboxes.size).also { inboxes.add(it) } },
         post = { _, _, _, _, done -> done(OnionPost.Result.Failed(OnionPost.Failure.NoTor)) },
-        after = { _, _ -> },
+        after = { ms, r -> afters.add(ms to r) },
         newNostrInbox = { onPayment -> StubNostr(onPayment).also { keys.add(it) } },
         nostrSend = { payload, target, relays, done ->
             sends.add(payload to target)
@@ -181,18 +184,36 @@ class DeliveryNostrTest {
         assertEquals(keys[1].nprofile, opened("o2")["nostr"])
     }
 
+    /**
+     * FOXY-HIGH-21, REL-CONN-26: a second ask while the key waits on its relays waits for that open's answer. It never
+     * names a key no relay has taken yet (one every relay then refused is zeroed while its QR is up), and never makes a
+     * second key.
+     */
     @Test
-    fun aSecondAskWhileTheKeyWaitsOnItsRelaysNamesThatKeyAtOnce() {
+    fun aSecondAskWhileTheKeyWaitsOnItsRelaysWaitsForThatOpensAnswer() {
         autoListen = false
         send("""{"action":"inboxOpen","id":"o1"}""")
-        // the page's 25 s ran out before the relays answered, and it asks again: the waiting key is named at once, as on iOS
+        // the page's 25 s ran out before the relays answered, and it asks again
         send("""{"action":"inboxOpen","id":"o2"}""")
         assertEquals("no second key", 1, keys.size)
         assertFalse(keys[0].closed)
-        assertEquals(keys[0].nprofile, opened("o2")["nostr"])
-        assertTrue("the first still waits", replies().none { it.first == "o1" })
+        assertTrue("neither is answered before a relay listens", replies().none { it.first == "o1" || it.first == "o2" })
         keys[0].listen(true)
-        assertEquals("and the first is answered with the same key", keys[0].nprofile, opened("o1")["nostr"])
+        assertEquals("both answered with the one key", keys[0].nprofile, opened("o1")["nostr"])
+        assertEquals(keys[0].nprofile, opened("o2")["nostr"])
+    }
+
+    @Test
+    fun aKeyEveryRelayRefusedIsNamedToNoAskWaitingOnIt() {
+        autoListen = false
+        send("""{"action":"inboxOpen","id":"o1"}""")
+        send("""{"action":"inboxOpen","id":"o2"}""")
+        keys[0].listen(false)
+        assertTrue(keys[0].closed)
+        for (id in listOf("o1", "o2")) {
+            assertNull("$id: no dead key named", opened(id)["nostr"])
+            assertNotEquals(null, opened(id)["onion"])
+        }
     }
 
     /**
@@ -317,21 +338,49 @@ class DeliveryNostrTest {
         assertEquals("three sockets, one per relay, never torn down and remade", 3, relays.sockets.size)
         assertTrue(relays.sockets.none { it.closed })
         val nprofile = made[0].nprofile!!
-        assertEquals(nprofile, opened("r2")["nostr"])
-        assertEquals(nprofile, opened("r3")["nostr"])
+        assertTrue("none answered before a relay listens (FOXY-HIGH-21)", replies().none { it.first in setOf("r1", "r2", "r3") })
         relays.sockets[1].listener.opened()
-        assertEquals("the first ask answered too, with the same key", nprofile, opened("r1")["nostr"])
+        for (id in listOf("r1", "r2", "r3")) assertEquals("$id answered with the one key", nprofile, opened(id)["nostr"])
         assertEquals(3, relays.sockets.size)
     }
 
     // MARK: the key's end
 
+    /** REL-CONN-27: the key listens through the hold (a payer of another wallet publishes and walks away), then ends. */
     @Test
-    fun inboxCloseEndsTheKeyEvenWithAHold() {
+    fun inboxCloseKeepsTheKeyListeningForTheHoldThenEndsIt() {
         send("""{"action":"inboxOpen","id":"o1"}""")
         send("""{"action":"inboxClose","id":"c1","hold":30}""")
-        assertTrue("the key dies with the request it was made for", keys[0].closed)
         assertEquals(Triple("c1", "ok", null), reply("c1"))
+        assertFalse("still listening through the hold", keys[0].closed)
+        // a payment in the hold still reaches the page
+        keys[0].onPayment("{\"id\":\"late\"}")
+        assertEquals(listOf(listOf("{\"id\":\"late\"}", "")), paid())
+        // the hold's end: every later run the close asked for (the onion's too)
+        val hold = afters.filter { it.first == 30_000L }
+        assertTrue(hold.isNotEmpty())
+        hold.forEach { it.second() }
+        assertTrue("the key dies once the hold is over", keys[0].closed)
+    }
+
+    @Test
+    fun inboxCloseWithNoHoldEndsTheKeyAtOnce() {
+        send("""{"action":"inboxOpen","id":"o1"}""")
+        send("""{"action":"inboxClose","id":"c1"}""")
+        assertTrue(keys[0].closed)
+    }
+
+    @Test
+    fun theKeysKeptForTheirHoldAreBoundedAndEndWhenFoxyIsPutAway() {
+        repeat(DeliveryBridge.MOST_NOSTR_RETIRING + 2) { n ->
+            send("""{"action":"inboxOpen","id":"o$n"}""")
+            send("""{"action":"inboxClose","id":"c$n","hold":60}""")
+        }
+        val open = keys.filter { !it.closed }
+        assertEquals("at most MOST_NOSTR_RETIRING kept, the oldest ended first", DeliveryBridge.MOST_NOSTR_RETIRING, open.size)
+        assertEquals(keys.takeLast(DeliveryBridge.MOST_NOSTR_RETIRING), open)
+        bridge.letGo()
+        assertTrue("put away, every key ends", keys.all { it.closed })
     }
 
     @Test

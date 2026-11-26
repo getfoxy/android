@@ -136,6 +136,9 @@ class DeliveryBridge(
         /** The longest hold `inboxClose` honours, in seconds. */
         const val MOST_HOLD_S = 180.0
 
+        /** The most Nostr keys kept listening after their request closed (REL-CONN-27): each is up to four Tor sockets. */
+        const val MOST_NOSTR_RETIRING = 3
+
         /** `hold`, in seconds, within 0..180 (FoxyBridge+Delivery.swift `handleInboxClose`). */
         fun holdSeconds(hold: Any?): Double {
             val h = (hold as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: 0.0
@@ -166,6 +169,9 @@ class DeliveryBridge(
     /** Addresses the screen finished with that still answer, because a payment may be on its way. */
     private val retiring = mutableListOf<Inbox>()
 
+    /** Nostr keys of closed requests, still listening for their hold (REL-CONN-27); at most [MOST_NOSTR_RETIRING]. Main thread. */
+    private val retiringNostr = mutableListOf<NostrAddress>()
+
     /** Put away: no address is made until Foxy is back. */
     private var away = false
 
@@ -191,6 +197,7 @@ class DeliveryBridge(
     internal val spareInbox: Inbox? get() = spare
     internal val openInbox: Inbox? get() = inbox
     internal val retiringInboxes: List<Inbox> get() = retiring.toList()
+    internal val retiringNostrInboxes: List<NostrAddress> get() = retiringNostr.toList()
 
     // MARK: The warm spare
 
@@ -247,6 +254,8 @@ class DeliveryBridge(
         inbox = null
         nostr?.close()
         nostr = null
+        retiringNostr.forEach { it.close() }
+        retiringNostr.clear()
         if (!hadInbox) return
         /* The onion's answers go with its address. A tap's does not
          * (FoxyBridge+Delivery.swift `closeInboxForBackground`, `tapAnswerKeys`):
@@ -303,6 +312,13 @@ class DeliveryBridge(
         nostr?.let { open ->
             val nprofile = open.nprofile
             if (open.isOpen && nprofile != null) return done(nprofile)
+            /* still opening: this request waits for that open's answer, never names a key no relay has taken yet (a key
+             * every relay then refused is zeroed while its QR is up) and never closes it to start four more sockets
+             * (neon audit 2026-11-25, FOXY-HIGH-21, REL-CONN-26) */
+            nostrWaiting?.let { waiting ->
+                waiting.add(done)
+                return
+            }
         }
         nostr?.close()
         nostr = null
@@ -313,22 +329,31 @@ class DeliveryBridge(
             null
         } ?: return done(null)
         nostr = made
+        val waiting = mutableListOf(done)
+        nostrWaiting = waiting
+        fun answer(nprofile: String?) {
+            if (nostrWaiting === waiting) nostrWaiting = null
+            waiting.toList().also { waiting.clear() }.forEach { it(nprofile) }
+        }
         made.open { ok ->
             if (nostr !== made || away) {
                 made.close()
-                return@open done(null)
+                return@open answer(null)
             }
             val nprofile = made.nprofile
             if (!ok || nprofile == null) {
                 nostr = null
                 made.close()
                 Log.line("[foxy] nostr inbox: no relay would listen; the request goes without it")
-                return@open done(null)
+                return@open answer(null)
             }
             Log.line("[foxy] nostr inbox open, a key made for this request only")
-            done(nprofile)
+            answer(nprofile)
         }
     }
+
+    /** The answers waiting on the Nostr key's open, while [nostr] is still opening (FOXY-HIGH-21). Main thread. */
+    private var nostrWaiting: MutableList<(String?) -> Unit>? = null
 
     /**
      * A payment that came over Nostr. Nobody to answer: the payer published and
@@ -410,9 +435,21 @@ class DeliveryBridge(
             inbox?.close()
         }
         inbox = null
-        // the key dies with the request it was made for (NostrInbox)
-        nostr?.close()
+        /* The key dies with the request it was made for (NostrInbox), but not before the hold: a payer of another wallet
+         * publishes to it and walks away, and a key closed at once lost that payment (neon audit 2026-11-25, REL-CONN-27).
+         * At most MOST_NOSTR_RETIRING are kept, the oldest closed first. */
+        val key = nostr
         nostr = null
+        if (key != null && hold > 0 && key.isOpen) {
+            retiringNostr.add(key)
+            while (retiringNostr.size > MOST_NOSTR_RETIRING) retiringNostr.removeAt(0).close()
+            Log.line("[foxy] nostr inbox kept listening for ${hold.toInt()}s: a payment may be on its way")
+            env.after((hold * 1000).toLong()) {
+                if (retiringNostr.remove(key)) key.close()
+            }
+        } else {
+            key?.close()
+        }
         resolve(id, "ok", null)
         // the next receive should not wait for Tor to publish either
         warmSpare()
