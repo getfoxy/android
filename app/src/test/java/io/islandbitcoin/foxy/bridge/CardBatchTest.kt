@@ -93,4 +93,15 @@ class CardBatchTest {
         done(listOf(key + ok), null)
         assertNull("another card may be held now: nothing of the last is its", gate.seen.key)
     }
+
+    @Test
+    fun answersThatComeAfterASelectSentMeanwhileAreNotKept() {
+        many("m", "b010000000")
+        val done = link.held!!
+        // the page chose the applet again while the batch was on the card
+        bridge.handle("cardSend", "s2", mapOf("apdu" to "00a404000bf04341534855434152440100"))
+        done(listOf(key + ok), null)
+        assertNull("the rule reads nothing from before the choosing", gate.seen.key)
+        assertEquals(Triple("m", CardGate.hex(key + ok), null), replies.first { it.first == "m" })
+    }
 }

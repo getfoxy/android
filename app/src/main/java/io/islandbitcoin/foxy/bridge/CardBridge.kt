@@ -85,7 +85,11 @@ class CardBridge(
     /** Nothing chosen: a new session, a card looked for again, a session ended. */
     private fun unchoose() {
         selected = false
+        unchosen++
     }
+
+    /** One more each time the applet is not chosen any more ([unchoose]): a batch's answers after it are not the rule's to read. */
+    private var unchosen = 0
 
     /**
      * A command came back with no answer (the card left, LOST): the applet is not chosen any more, and what the card
@@ -303,10 +307,13 @@ class CardBridge(
      */
     private fun sendBatch(id: String, current: CardLink, apdus: List<ByteArray>, session: Int, mine: Int) {
         for (apdu in apdus) gate.refusal(apdu)?.let { why -> return resolve(id, null, why) }
+        val chosen = unchosen
         current.sendBatch(apdus, allows = { CardGate.allows(it, selected = true) }) { answers, why ->
+            // a SELECT the page sent while the batch was on the card has dropped what the rule kept: answers from before it are not read
+            val read = readable(current, mine) && unchosen == chosen
             for (i in answers.indices) {
                 gate.answered(apdus[i], answers[i], session)
-                if (readable(current, mine)) gate.saw(apdus[i], answers[i])
+                if (read) gate.saw(apdus[i], answers[i])
             }
             // the card left mid-batch: nothing chosen and nothing it said kept, as for one command (AND-H11)
             if (why != null && readable(current, mine)) lost()

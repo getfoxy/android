@@ -185,6 +185,14 @@ class CardSessionTest {
         assertTrue(bridge.cardSessionOpen)
     }
 
+    /** PERF-CARD-13: the page's card-tap door is up; the host hears it, and the page is answered "ok". */
+    @Test
+    fun cardTapReadyReachesTheHostAndIsOk() {
+        val id = ask("cardTapReady")
+        assertEquals("ok" to null, reply(id))
+        assertEquals(1, host.cardTapReadies)
+    }
+
     @Test
     fun theSheetEndingFirstIsSaidInTheLinksWords() {
         for (why in CardLinkError.entries - CardLinkError.INTERRUPTED) {

@@ -293,6 +293,13 @@ class FakeHost : PageHost {
 
     /** ENG-667: the card link each `cardBegin` is handed; null is a phone that cannot read a card. */
     var cardLinks: () -> io.islandbitcoin.foxy.flashcard.CardLink? = { null }
+
+    /** How often the page said its card-tap door is up (`cardTapReady`). */
+    var cardTapReadies = 0
+
+    override fun cardTapReady() {
+        cardTapReadies++
+    }
     var cardLinksMade = 0
 
     override fun cardLink(): io.islandbitcoin.foxy.flashcard.CardLink? {
