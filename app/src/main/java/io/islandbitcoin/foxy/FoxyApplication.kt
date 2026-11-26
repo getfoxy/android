@@ -40,7 +40,8 @@ class FoxyApplication : Application() {
         FieldLog.expectWords()
         words.start()
         Thread({
-            val noWords = FieldLog.useWords(words.get())
+            // whatever happens to the read, the log is told (no list): nothing waits on it for ever
+            val noWords = FieldLog.useWords(try { words.get() } catch (_: Throwable) { null })
             // never off in silence (review 2026-11-24, L1)
             noWords?.let { io.islandbitcoin.foxy.debug.Log.line(it) }
         }, "foxy-words-log").apply { isDaemon = true }.start()

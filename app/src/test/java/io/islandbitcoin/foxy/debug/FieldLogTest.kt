@@ -216,6 +216,31 @@ class FieldLogTest {
         }
     }
 
+    /**
+     * Review I1: the word list's read failed. The log does not wait five seconds a line from then on, and the lines held
+     * for the list are not kept without the phrase check: dropped, and said once.
+     */
+    @Test
+    fun aFailedWordListDropsTheHeldLinesAndStallsNothing() {
+        val words = TestSupport.wordlist
+        val was = FieldLog.wordSet
+        FieldLog.wordSet = emptySet()
+        try {
+            FieldLog.expectWords()
+            FieldLog.write("[foxy] seed typed: ${words.take(12).joinToString(" ")} ok")
+            assertEquals(FieldLog.NO_WORD_LIST, FieldLog.useWords(null))
+            val t0 = System.nanoTime()
+            FieldLog.write("[foxy] after the list failed")
+            val texts = FieldLog.lines().map { it.text }
+            assertTrue("a line waited for a list that had failed", (System.nanoTime() - t0) / 1_000_000 < 2_000)
+            assertFalse("a held line was kept without the phrase check", texts.any { it.contains(words[3]) })
+            assertTrue(texts.joinToString("\n"), texts.any { it.contains("1 early line(s) not kept") })
+            assertEquals("[foxy] after the list failed", texts.last())
+        } finally {
+            FieldLog.wordSet = was
+        }
+    }
+
     /** iOS 3ad0335e, 76f8f396, 1d76ae27: a recovery phrase never reaches a log, whatever the line calls it. */
     @Test
     fun aRecoveryPhraseIsTakenOutOfALine() {

@@ -23,6 +23,7 @@ class BundledWords(private val assets: AssetManager) {
     /** The pinned list, or null. Waits for the read; makes it here if it was never begun. */
     fun get(): List<String>? {
         read.run()                  // nothing when it has run or is running elsewhere
-        return read.get()
+        // a read that threw (an Error past the asset's own catch) is no list, never a thrown get
+        return try { read.get() } catch (_: Throwable) { null }
     }
 }

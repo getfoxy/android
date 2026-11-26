@@ -133,12 +133,31 @@ object FieldLog {
      */
     fun write(raw: String) {
         val at = clock()
-        try { saver.execute { take(raw, at) } } catch (_: java.util.concurrent.RejectedExecutionException) {}
+        // written while the word list is still on its way: held for it, and kept only if it comes
+        val held = wordsComing != null
+        try { saver.execute { take(raw, at, held) } } catch (_: java.util.concurrent.RejectedExecutionException) {}
     }
 
-    /** One line, on the log's thread: redacted first, and only the redacted text is kept. */
-    private fun take(raw: String, at: Long) {
-        wordsComing?.let { try { it.await(WORDS_WAIT_MS, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) {} }
+    /** Lines held for the word list that never came, not kept; said once, in the next line kept. */
+    private var droppedEarly = 0
+
+    /**
+     * One line, on the log's thread: redacted first, and only the redacted text is kept. A line held for the word list
+     * waits for it at most [WORDS_WAIT_MS], once: after a wait that ran out no later line waits (`wordsComing` let go).
+     * Fail-closed: a held line whose list never came (the read failed, or the wait ran out) is dropped, never kept
+     * without the phrase check.
+     */
+    private fun take(raw: String, at: Long, held: Boolean = false) {
+        wordsComing?.let {
+            val came = try { it.await(WORDS_WAIT_MS, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { false }
+            if (!came) wordsComing = null
+        }
+        if (held && wordSet.isEmpty()) { droppedEarly++; return }
+        if (droppedEarly > 0) {
+            val n = droppedEarly
+            droppedEarly = 0
+            take("[foxy] app: $n early line(s) not kept: the recovery-word list did not load, so they could not be checked for a recovery phrase", at)
+        }
         val text = redact(raw)
         val line = Line(at, text, isBad(text))
         synchronized(lock) {
@@ -395,6 +414,7 @@ object FieldLog {
         wordsComing?.countDown()
         wordsComing = null
         drain()
+        droppedEarly = 0
         synchronized(lock) {
             ring.clear()
             keep.clear()
