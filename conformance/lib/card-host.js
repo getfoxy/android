@@ -244,7 +244,21 @@ function cardAnswers(host) {
     return nonce ? [nonce, null] : [null, WORDS.lost];
   };
 
-  return { cardBegin, cardSend, cardSendMany, cardSay, cardAgain, cardEnd, cardTimes, cardAuthNonce };
+  /* cardOwnerNeedsProof (iOS cc1c88a7, review of b32/ios-native R2; Android: CardBridge.needsProof over CardOwner.needsProof): read
+   * only, {"needs":false} where the card proved this key in this tap, else whether the kept peg lacks its unit, mint, budget or
+   * switch (this model keeps none of them, so true); "bad request" for anything but 66 hex characters starting 02 or 03 */
+  const cardOwnerNeedsProof = (body) => {
+    const key = body && body.key;
+    if (typeof key !== 'string' || !/^0[23][0-9a-fA-F]{64}$/.test(key)) return [null, 'bad request'];
+    const g = host.cardGate;
+    const seen = (g && g.seen) || {};
+    if (seen.proved && seen.key === key.toLowerCase()) return ['{"needs":false}', null];
+    const peg = ((g && g.pegs) || []).find((x) => x.card === key.toLowerCase());
+    const full = peg && [peg.unit, peg.mint, peg.budget, peg.window].every((v) => v !== undefined && v !== null);
+    return [full ? '{"needs":false}' : '{"needs":true}', null];
+  };
+
+  return { cardBegin, cardSend, cardSendMany, cardSay, cardAgain, cardEnd, cardTimes, cardAuthNonce, cardOwnerNeedsProof };
 }
 
 module.exports = { cardAnswers, read, allows, chosen, MAJOR_THREE, line, bytes, INSTRUCTIONS, BATCH_MOST, APPLETS, CASHU_APPLET, CHECK_OUTCOMES, WORDS, NOT_A_COMMAND, NOT_FOXYS, SCANNING };

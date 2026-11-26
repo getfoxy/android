@@ -111,7 +111,7 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        assertEquals(67, p3.size)
+        assertEquals(68, p3.size)
         assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
@@ -232,6 +232,8 @@ class BridgeContractTest {
             "cardMailLook" to ""","asks":[]""",
             // iOS build 3: the phone's nonce for a card's proof (no card session here: refused), NAME CARD's keyboard
             "cardAuthNonce" to "",
+            // iOS cc1c88a7 (next pin): whether a withdrawal's read should prove the card's key (none kept here: yes)
+            "cardOwnerNeedsProof" to ""","key":"$POINT"""",
             "nameFieldStart" to ""","x":24,"y":200,"w":300,"h":40,"bx":16,"by":190,"bw":320,"bh":60,"max":24""", "nameFieldStop" to "",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)

@@ -1147,6 +1147,21 @@ object CardOwner {
      */
     fun adoptable(n: Long): Boolean = n in 1..MOST_FIGURE
 
+    /**
+     * Whether a read of `card` that asks no proof of its key (a withdrawal's) should ask it after all (iOS `needsProof`,
+     * review of b32/ios-native R2): true where the peg kept for it holds no unit, mint, budget or switch yet (a card set up
+     * before they were kept) and the card has not proved its key in this tap. Without a proof the phone believes none of the
+     * tap's own (`trusted`), so a lift or a put-back carrying them would be refused after the PIN; one AUTH keeps them for
+     * good (`recordAdopted`). Pegs that could not be read (`pegs` null) say yes: the proof costs a second, a refusal a dead
+     * end. Speed only: every rule still holds.
+     */
+    fun needsProof(card: ByteArray, seen: Seen, pegs: List<Peg>?): Boolean {
+        if (seen.proved && seen.key?.contentEquals(card) == true) return false
+        if (pegs == null) return true
+        val peg = pegs.firstOrNull { it.card.contentEquals(card) } ?: return true
+        return peg.unit == null || peg.mint == null || peg.budget == null || peg.window == null
+    }
+
     fun figuresAdopted(card: ByteArray, seen: Seen, pegs: List<Peg>, lifted: Boolean): Map<Figure, Long>? {
         // only from a card that proved its key in this tap (FOXY-HIGH-16): a device answering as the card is never the keeper's figures
         if (!seen.proved || !seen.owned || !seen.granted || lifted || seen.rateSigned || seen.key?.contentEquals(card) != true) return null

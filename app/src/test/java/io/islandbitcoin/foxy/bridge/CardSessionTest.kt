@@ -154,7 +154,8 @@ class CardSessionTest {
         }
         // Build 26 adds the batch, cardSendMany (CardSendManyTest), and b19/card-speed a test build's times, cardTimes
         // (CardTimesBridgeTest); this pinned ENG-667's five
-        assertEquals(setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce"), CardBridge.ACTIONS)
+        // (iOS cc1c88a7, ahead of the next pin: cardOwnerNeedsProof, read only)
+        assertEquals(setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce", "cardOwnerNeedsProof"), CardBridge.ACTIONS)
     }
 
     @Test

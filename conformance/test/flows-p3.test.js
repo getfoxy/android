@@ -65,11 +65,11 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
     await s.settle(800);
   });
   const p3 = CONTRACT.filter((e) => e.kind === 'action' && e.phase === 'P3').map((e) => e.name);
-  assert.equal(p3.length, 67);
+  assert.equal(p3.length, 68);
   // The page asks a card's owner key only inside a card session, which
   // opens with cardBegin: they are asked of a P3 host, as the page's card code asks them, by
   // the ENG-666 flows, and the session itself by the ENG-667 flows (both flows-card.test.js).
-  const inACardSession = ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove', 'cardOwnerC', 'cardSecretKeep', 'cardSecretRead', 'cardBegin', 'cardSend', 'cardSendMany', 'cardSay', 'cardAgain', 'cardEnd', 'cardTimes', 'cardAuthNonce'];
+  const inACardSession = ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove', 'cardOwnerC', 'cardSecretKeep', 'cardSecretRead', 'cardBegin', 'cardSend', 'cardSendMany', 'cardSay', 'cardAgain', 'cardEnd', 'cardTimes', 'cardAuthNonce', 'cardOwnerNeedsProof'];
   // And tap to pay's receiving side only over a link a payer has made, on a phone with
   // Bluetooth: asked of a P3 host by the ENG-670 flows (IN_A_TAP_LINK, flows-tap-ble.test.js).
   // And tap to pay's paying side only from a listen on a funded wallet, and over the link it makes:

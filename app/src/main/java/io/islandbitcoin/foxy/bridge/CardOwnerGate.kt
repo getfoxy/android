@@ -616,6 +616,10 @@ class CardOwnerGate(
     fun keptPegs(): List<CardOwner.Peg> = storedPegs() ?: emptyList()
 
     /** The pegs kept, or null where the list could not be read (CardPegs.stored). */
+    /** Whether a withdrawal's read of `card` should prove its key after all (CardOwner.needsProof): read only. */
+    @Synchronized
+    fun needsProof(card: ByteArray): Boolean = CardOwner.needsProof(card, seen, storedPegs())
+
     private fun storedPegs(): List<CardOwner.Peg>? = readList(CardKept.PEGS, { m -> m is Map<*, *> && pegOf(m) != null }) { (it as? Map<*, *>)?.let(::pegOf) }
 
     /** Whether the card's peg now holds `figures` over what it held: written, and read back (CardPegs.keep). */

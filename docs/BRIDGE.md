@@ -20,10 +20,11 @@ they drift. Every `file:line` cited is checked against the pinned commit by
 `core/web`; refs into `Foxy/` and `build/` when `FOXY_IOS_REF` names a clone,
 which CI fetches).
 
-**Counts:** 102 actions and 2 actionless messages the page
+**Counts:** 103 actions and 2 actionless messages the page
 posts (the native store's `storePut` among them, phase STORE); 41 pushes and reads native makes into the running page
-plus 13 scripts and globals it injects before the page runs (54 native → page items); 158
-contract entries in all. Every entry cites the pinned commit, the eight STORE entries included.
+plus 13 scripts and globals it injects before the page runs (54 native → page items); 159
+contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but one:
+`cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7 (`nextPin`, docs/NEXT-PIN.md).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -201,7 +202,7 @@ this table to it and to the iOS vectors):
 | `shakeStart` | arms a shake of the phone |
 | `shakeStop` | disarms a shake of the phone |
 
-Every other action is gated: 78 of the 102.
+Every other action is gated: 79 of the 103.
 
 ## 2. Ordering rules
 
@@ -1909,6 +1910,16 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Errors:** "the tag was lost"; "No random bytes for the card."
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:573`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:149`
 
+#### `cardOwnerNeedsProof` — P3
+
+- **Shape:** page → native, action: `{ action: "cardOwnerNeedsProof", id, key }`
+- **Payload:** `key`: string
+- **Called from:** `Web/foxy-wallet.js` (`'cardOwnerNeedsProof'`) at iOS cc1c88a7, the next pin
+- **Native:** Read only: whether a read of the card whose key the page gives (66 hex characters, 02 or 03; anything else is "bad request") that asks no proof of its key (a withdrawal's) should ask it after all: false where the card proved its key in this tap and it is this card's key; true where the phone's kept settings cannot be read, keep none for this card, or lack its unit, mint, budget or switch. Changes nothing; every rule of what the owner key signs still holds (iOS review of b32/ios-native R2). Android: CardBridge.needsProof, CardOwner.needsProof.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — json {needs: boolean}
+- **Errors:** "bad request"
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"cardOwnerNeedsProof"`), `Foxy/Bridge/FoxyBridge+Flashcard.swift` (`handleCardOwnerNeedsProof`) at iOS cc1c88a7, the next pin
+
 ### Ecash ID
 
 #### `cashuIdPublic` — P3
@@ -2399,6 +2410,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `__foxyStore` | native → page | global | STORE | `mode`: integer, `gen`: integer, `cap`: integer, `offered`: boolean, `stalled`: boolean, `report`: string[], `data`: array? | none | Foxy/WebStore/StoreStages.swift:257 |
 | `__foxyStoreStall` | native → page | global | STORE | `gen`: integer, `on`: boolean | none | Foxy/WebStore/StoreGate.swift:409 |
 | `cardAuthNonce` | page → native | action | P3 | — | "<32 lowercase hex>" | Foxy/Bridge/FoxyBridge.swift:573 |
+| `cardOwnerNeedsProof` | page → native | action | P3 | `key`: string | json {needs: boolean} | the next pin |
 | `nameFieldStart` | page → native | action | P3 | `x`: integer, `y`: integer, `w`: integer, `h`: integer, `bx`: integer, `by`: integer, `bw`: integer, `bh`: integer, `max`: integer | "ok" | Foxy/Bridge/FoxyBridge.swift:522 |
 | `nameFieldStop` | page → native | action | P3 | — | "" | Foxy/Bridge/FoxyBridge.swift:523 |
 | `_pasteAgain` | native → page | push | P3 | — | none | Foxy/Bridge/FoxyBridge.swift:57 |

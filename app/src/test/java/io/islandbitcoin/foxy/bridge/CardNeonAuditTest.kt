@@ -505,4 +505,55 @@ class CardNeonAuditTest {
         assertEquals("https://a.example", String(gate.keptPegs().single().mint!!))
         gate.sessionEnded()
     }
+
+    // MARK: iOS cc1c88a7 (review of b32/ios-native R2): cardOwnerNeedsProof
+
+    @Test
+    fun aWithdrawalsReadProvesTheKeyOnlyWhereNothingIsKeptForTheCard() {
+        val seen = CardOwner.Seen(owned = true, key = cardKey)
+        val old = CardOwner.Peg(cardKey, 1000, 200, 50, 9_700)
+        assertTrue("a peg kept before this build", CardOwner.needsProof(cardKey, seen, listOf(old)))
+        assertTrue("none kept", CardOwner.needsProof(cardKey, seen, emptyList()))
+        assertTrue("pegs that could not be read", CardOwner.needsProof(cardKey, seen, null))
+        assertTrue("a budget and switch with no record", CardOwner.needsProof(cardKey, seen, listOf(CardOwner.Peg(cardKey).settled(null, 7, 1))))
+        val full = old.settled(0 to "https://a.example".toByteArray(), 7, 1)
+        assertFalse("all kept: no second spent", CardOwner.needsProof(cardKey, seen, listOf(full)))
+        val proved = seen.copy().also { it.proved = true }
+        assertFalse("proved in this tap", CardOwner.needsProof(cardKey, proved, listOf(old)))
+        val other = NUT13.publicKey(ByteArray(31) + byteArrayOf(9))
+        assertTrue("another card's proof is not this one's", CardOwner.needsProof(other, proved, listOf(CardOwner.Peg(other))))
+    }
+
+    @Test
+    fun cardOwnerNeedsProofThroughTheBridgeIsReadOnly() {
+        // bad requests: no key, the wrong length, not 02 or 03
+        assertEquals(null to "bad request", reply(ask("cardOwnerNeedsProof")))
+        assertEquals(null to "bad request", reply(ask("cardOwnerNeedsProof", mapOf("key" to Bytes.hex(cardKey).dropLast(2)))))
+        assertEquals(null to "bad request", reply(ask("cardOwnerNeedsProof", mapOf("key" to "04" + Bytes.hex(cardKey).drop(2)))))
+        // nothing kept for the card, no session: yes
+        assertEquals("""{"needs":true}""" to null, reply(ask("cardOwnerNeedsProof", mapOf("key" to Bytes.hex(cardKey)))))
+        // a tap in which the card proves its key over the phone's nonce: no
+        val card = begin { apdu ->
+            when (apdu[1].toInt() and 0xff) {
+                0xA4 -> byteArrayOf(0x02, 0x03) + ok
+                0x10 -> cardKey + ok
+                0x15 -> {
+                    val mine = apdu.copyOfRange(5, 21)
+                    val theirs = ByteArray(16) { 0x5A }
+                    val tag = sha(CardOwner.AUTH_LABEL)
+                    theirs + Secp256k1.signSchnorr(sha(tag + tag + mine + theirs + cardKey), secret, ByteArray(32) { 3 }) + ok
+                }
+                else -> ok
+            }
+        }
+        val nonce = reply(ask("cardAuthNonce"))!!.first!!
+        assertEquals(160 + 4, send("b0150000" + "10" + nonce + "50")!!.first!!.length)
+        assertEquals("""{"needs":false}""" to null, reply(ask("cardOwnerNeedsProof", mapOf("key" to Bytes.hex(cardKey)))))
+        val other = Bytes.hex(NUT13.publicKey(ByteArray(31) + byteArrayOf(9)))
+        assertEquals("""{"needs":true}""" to null, reply(ask("cardOwnerNeedsProof", mapOf("key" to other))))
+        // and it sent nothing to the card
+        val before = card.sent.size
+        reply(ask("cardOwnerNeedsProof", mapOf("key" to Bytes.hex(cardKey))))
+        assertEquals(before, card.sent.size)
+    }
 }

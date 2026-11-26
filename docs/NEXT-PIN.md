@@ -26,6 +26,15 @@ Every native (Swift) change of build 3, `git log 69108290..b377babd -- Foxy/`, w
 already on Android, or found to have nothing to match; the table for each area is in the build-3 catch-up report.
 Nothing that moves money behaves differently from iOS build 3 except where the report says so.
 
+## Built ahead of the next pin: `cardOwnerNeedsProof` (iOS cc1c88a7)
+
+iOS b32/ios-native's review R2 added the read-only action `cardOwnerNeedsProof` {key} → {"needs": bool}: whether a withdrawal's
+read, which asks no AUTH, should prove the card's key after all (the phone keeps no unit, mint, budget or switch for the card yet,
+and it has not proved its key in this tap). Android serves it already (`CardBridge.needsProof`, `CardOwner.needsProof`, gated as
+iOS's StoreGate leaves it; 103 actions). contract.json lists it marked `nextPin` at cc1c88a7. At the re-pin that carries the
+page's side (21a `link.needsProof`, 08a `cardLook`): take `nextPin` off it, move its refs to the pin's lines, drop BRIDGE.md's sentence about it (its
+counts already say 103 actions, 79 gated), and run `node conformance/tools/contract-table.js --write`.
+
 ## The build-2.1 re-pin (kept)
 
 Android is pinned to iOS **build 2.1**, `b28/build2` at 69108290 (`core/PIN`, 2026-11-23; the repository named stays

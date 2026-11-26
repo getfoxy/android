@@ -4,6 +4,7 @@ import io.islandbitcoin.foxy.flashcard.CardGate
 import io.islandbitcoin.foxy.flashcard.CardLink
 import io.islandbitcoin.foxy.flashcard.CardLinkError
 import io.islandbitcoin.foxy.flashcard.CardTimes
+import io.islandbitcoin.foxy.keychain.CardOwner
 
 /**
  * A card that holds ecash, held to the phone: the session actions of
@@ -44,7 +45,7 @@ class CardBridge(
     private val timedBuild: Boolean = false,
 ) {
     companion object {
-        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce")
+        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce", "cardOwnerNeedsProof")
 
         /** `cardAuthNonce` where the platform gave no random bytes (FoxyBridge+Flashcard.swift `handleCardAuthNonce`). */
         const val NO_RANDOM = "No random bytes for the card."
@@ -121,6 +122,7 @@ class CardBridge(
             "cardEnd" -> end(id, body)
             "cardTimes" -> times(id)
             "cardAuthNonce" -> authNonce(id)
+            "cardOwnerNeedsProof" -> needsProof(id, body)
             else -> error("not a card action: $action")
         }
     }
@@ -331,6 +333,16 @@ class CardBridge(
      * once it gave its key (GET_KEY); refused with LOST otherwise. An AUTH over bytes the page chose still answers the
      * page, and proves nothing to the phone.
      */
+    /**
+     * {key} → {"needs": true|false}: whether a read of this card that asks no proof of its key should ask it after all
+     * (CardOwner.needsProof; iOS `handleCardOwnerNeedsProof`, review of b32/ios-native R2). Read only, from what the phone
+     * keeps for the card and what this tap proved; nothing is changed. The key: 66 hex characters, 02 or 03, else "bad request".
+     */
+    private fun needsProof(id: String, body: Map<String, Any?>) {
+        val key = CardOwner.key(body["key"]) ?: return resolve(id, null, "bad request")
+        host.post { resolve(id, if (gate.needsProof(key)) """{"needs":true}""" else """{"needs":false}""", null) }
+    }
+
     private fun authNonce(id: String) {
         host.post {
             if (link == null) return@post resolve(id, null, CardLinkError.LOST.words)
