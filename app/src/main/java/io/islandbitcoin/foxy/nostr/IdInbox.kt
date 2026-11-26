@@ -78,6 +78,10 @@ class IdInbox private constructor(
         @Volatile
         var opening: ((Runnable) -> Unit)? = null
 
+        /** How a wrap is opened on [opening]: [NostrEvent.unwrap]; a test's own where it needs one that throws. */
+        @Volatile
+        internal var unwrapping: (NostrEvent.Event, ByteArray) -> NostrEvent.Event? = { w, s -> NostrEvent.unwrap(w, s) }
+
         /** The most REQs an ID's inbox holds open at once at its one relay. */
         const val MOST_OPEN_ASKS = 16
 
@@ -1066,7 +1070,8 @@ class IdInbox private constructor(
          * inbox is still open, the key still held, and no relay's copy of the same wrap opened first. */
         val copy = secret.copyOf()
         off(Runnable {
-            val rumor = try { NostrEvent.unwrap(wrap, copy) } finally { Bytes.wipe(copy) }
+            /* anything it throws is a wrap that did not open: its relay is always released (review of b4/pay, R2-2) */
+            val rumor = try { unwrapping(wrap, copy) } catch (e: Throwable) { null } finally { Bytes.wipe(copy) }
             main(Runnable { finishOpening(rumor, wrap, key, named, relay) })
         })
     }
@@ -1074,7 +1079,9 @@ class IdInbox private constructor(
     private fun finishOpening(rumor: NostrEvent.Event?, wrap: NostrEvent.Event, key: String, named: String?, relay: Int) {
         val copies = beingOpened.remove(wrap.id) ?: ArrayList()
         if (!closed && rumor != null && secrets[key] != null && wrap.id !in seen) opened(rumor, wrap, named)
-        if (relay >= 0) release(relay)
+        /* The parked copies first, then this relay's next lines: released first, a relay streaming fakes with the id put
+         * its next fake in front of a real copy parked from another relay, and held that relay, its EOSE too, while it
+         * streamed (review of b4/pay, R2-1). */
         for (c in copies) {
             if (closed || wrap.id in seen) {
                 if (c.relay >= 0) release(c.relay)
@@ -1084,6 +1091,8 @@ class IdInbox private constructor(
                 if (c.relay >= 0 && c.relay !in relayHeld) release(c.relay)
             }
         }
+        // (a relay's own lines wait while it is held, so no copy parked here is from it)
+        if (relay >= 0) release(relay)
     }
 
     /** A wrap opened: remembered, and its payment handed on. Main thread. */

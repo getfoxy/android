@@ -20,6 +20,7 @@ class IdInboxOpeningTest {
     @After
     fun noOpeningThread() {
         IdInbox.opening = null
+        IdInbox.unwrapping = { w, k -> NostrEvent.unwrap(w, k) }
     }
 
     private fun relayMessage(event: NostrEvent.Event, sub: String) = "[\"EVENT\",\"$sub\"," + NostrEvent.json(event) + "]"
@@ -110,6 +111,75 @@ class IdInboxOpeningTest {
         assertTrue(events.toString(), paid >= 0)
         assertTrue("the REQ ends after its wrap: $events", events.indexOf("ended:$last") > paid)
         assertEquals(true, answer)
+        box.close()
+    }
+
+    /** Every relay's inbox: relay 1 a fake copy of the real wrap's id (its signature zeroed), relay 0 the real one and its EOSE. */
+    private fun everyRelayBox(q: ByteArray, got: (String) -> Unit): IdInbox {
+        val wanted = listOf(IdInbox.Wanted(CashuID.dropSecrets(q, listOf(20_400L)), 1000))
+        val box = IdInbox.make(wanted, "test every", pages = 8, everyRelay = true, onPayment = got,
+            connect = relays.connect, main = relays.main, after = relays.after)!!
+        box.open { }
+        relays.sockets.forEach { it.listener.opened() }
+        return box
+    }
+
+    /**
+     * Review of b4/pay, R2-1: a relay streaming fakes with the real wrap's id does not hold the real copy, parked from
+     * another relay, nor that relay's EOSE: the real one is handed on at the second opening, not after the fakes.
+     */
+    @Test
+    fun aStreamOfFakesWithTheIdDoesNotHoldTheRealCopy() {
+        IdInbox.opening = { waiting.add(it) }
+        val q = NostrCrypto.newKey()
+        val nostr = NostrCrypto.publicKey(q)
+        val got = mutableListOf<String>()
+        val box = everyRelayBox(q) { got.add(it) }
+        val sub = box.asks[0].subscription
+        val real = NostrEvent.giftWrapped("{\"real\":1}", CashuID.dropKey(nostr, 20_400, 0))
+        val fake = real.copy(sig = "00".repeat(64))
+        val honest = relays.sockets[0].listener
+        val attacker = relays.sockets[1].listener
+        attacker.text(relayMessage(fake, sub))
+        honest.text(relayMessage(real, sub))
+        honest.text("[\"EOSE\",\"$sub\"]")
+        repeat(50) { attacker.text(relayMessage(fake, sub)) }
+        var openings = 0
+        while (waiting.isNotEmpty() && got.isEmpty() && openings < 60) { openings++; waiting.removeAt(0).run() }
+        assertEquals(listOf("{\"real\":1}"), got)
+        assertEquals("the real copy is opened second", 2, openings)
+        // and the fakes after it are copies of an id that has opened: nothing more is opened for them
+        while (waiting.isNotEmpty() && openings < 60) { openings++; waiting.removeAt(0).run() }
+        assertEquals(2, openings)
+        box.close()
+    }
+
+    /** Review of b4/pay, R2-2: an opening that throws releases its relay, whose next lines are read, and its id's copies. */
+    @Test
+    fun anOpeningThatThrowsReleasesItsRelay() {
+        IdInbox.opening = { waiting.add(it) }
+        var throwing = true
+        IdInbox.unwrapping = { w, k -> if (throwing) throw IllegalStateException("boom") else NostrEvent.unwrap(w, k) }
+        val q = NostrCrypto.newKey()
+        val nostr = NostrCrypto.publicKey(q)
+        val got = mutableListOf<String>()
+        val box = everyRelayBox(q) { got.add(it) }
+        val sub = box.asks[0].subscription
+        val first = NostrEvent.giftWrapped("{\"first\":1}", CashuID.dropKey(nostr, 20_400, 1))
+        val second = NostrEvent.giftWrapped("{\"second\":1}", CashuID.dropKey(nostr, 20_400, 2))
+        val relay = relays.sockets[0].listener
+        relay.text(relayMessage(first, sub))
+        relay.text(relayMessage(second, sub))
+        assertEquals("the second waits for the first", 1, waiting.size)
+        waiting.removeAt(0).run()
+        throwing = false
+        assertEquals("the relay was released: its next wrap is being opened", 1, waiting.size)
+        waiting.removeAt(0).run()
+        assertEquals(listOf("{\"second\":1}"), got)
+        // the first's id is free again: a copy of it from another relay opens
+        relays.sockets[1].listener.text(relayMessage(first, sub))
+        while (waiting.isNotEmpty()) waiting.removeAt(0).run()
+        assertEquals(listOf("{\"second\":1}", "{\"first\":1}"), got)
         box.close()
     }
 
