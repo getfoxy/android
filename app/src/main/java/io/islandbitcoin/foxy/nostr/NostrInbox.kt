@@ -51,6 +51,12 @@ class NostrInbox(
     private val connect: RelayConnect = RouteSocket::start,
     /** Posts to the main thread. */
     private val main: (Runnable) -> Unit,
+    /**
+     * Runs on the main thread after `ms`: given, a relay that goes (its socket ended, or it closed the REQ) is asked
+     * again ([reconnectLater], NostrInbox.swift `reconnects`, neon audit REL-CONN-03); not given, it stays gone.
+     */
+    private val after: ((Long, () -> Unit) -> Unit)? = null,
+    private val random: java.util.Random = java.security.SecureRandom(),
     private val now: () -> Long = { NostrEvent.now() },
 ) : NostrAddress {
     companion object {
@@ -65,7 +71,29 @@ class NostrInbox(
 
         /** How many opened wraps are remembered, to take each once. */
         private const val MOST_SEEN = 128
+
+        /** The first wait's base before a relay is asked again, doubled each try (six at most), and the longest. */
+        const val RECONNECT_BASE_MS = 2_000L
+        const val RECONNECT_MOST_MS = 60_000L
+
+        /**
+         * The wait before asking a relay again after `tries` tries: at random up to [RECONNECT_BASE_MS] doubled each try, at
+         * least a second, at most [RECONNECT_MOST_MS] (full jitter: relays let go together are not asked again together).
+         */
+        fun reconnectWaitMs(tries: Int, random: java.util.Random, baseMs: Long = RECONNECT_BASE_MS, mostMs: Long = RECONNECT_MOST_MS): Long {
+            val cap = minOf(mostMs, baseMs shl minOf(maxOf(tries, 0), 6))
+            return maxOf(1_000L, (random.nextDouble() * cap).toLong())
+        }
     }
+
+    /** Each relay's socket now, by its place, and how often it was asked again in a row. */
+    private val current = HashMap<Int, RelaySocket>()
+    private val tries = HashMap<Int, Int>()
+    private val waiting = HashSet<Int>()
+
+    /** How many times a relay was asked again: a test reads it. */
+    var reconnected = 0
+        private set
 
     private val secret: ByteArray = NostrCrypto.newKey()
 
@@ -142,45 +170,90 @@ class NostrInbox(
                 done(false)
             }
         }
-        for ((place, relay) in urls.withIndex()) {
-            var up = false
-            val listener = object : RelayListener {
-                override fun opened() {
-                    main(Runnable {
-                        if (closed) return@Runnable
-                        up = true
-                        live++
-                        report(true)
-                    })
-                }
+        for ((place, relay) in urls.withIndex()) startRelay(place, relay, ask, ::report)
+    }
 
-                override fun text(message: String) {
-                    main(Runnable { took(message, place) })
-                }
+    /**
+     * One relay's socket, and the REQ on it. `report` hears whether it listened, for the open still waiting; a relay asked
+     * again reports to nobody. A socket that ends, listening or not, is asked again where this inbox reconnects.
+     */
+    private fun startRelay(place: Int, relay: String, ask: String, report: ((Boolean) -> Unit)?) {
+        var up = false
+        var socket: RelaySocket? = null
+        val listener = object : RelayListener {
+            override fun opened() {
+                main(Runnable {
+                    if (closed || current[place] !== socket) return@Runnable
+                    up = true
+                    live++
+                    report?.invoke(true)
+                })
+            }
 
-                override fun ended(why: String) {
-                    main(Runnable {
-                        if (closed) return@Runnable
-                        if (up) {
-                            // a socket that had been listening is simply done
-                            up = false
-                            live--
-                            Log.line("[foxy] nostr inbox: a relay stopped listening ($why)")
-                        } else {
-                            Log.line("[foxy] nostr inbox: a relay would not take the ask ($why)")
-                            report(false)
-                        }
-                    })
+            override fun text(message: String) {
+                main(Runnable { if (current[place] === socket) took(message, place) })
+            }
+
+            override fun ended(why: String) {
+                main(Runnable {
+                    if (closed || current[place] !== socket) return@Runnable
+                    if (up) {
+                        // a socket that had been listening is done; asked again where this inbox reconnects
+                        up = false
+                        live--
+                        Log.line("[foxy] nostr inbox: a relay stopped listening ($why)")
+                    } else {
+                        Log.line("[foxy] nostr inbox: a relay would not take the ask ($why)")
+                        report?.invoke(false)
+                    }
+                    current.remove(place)
+                    reconnectLater(place, relay, ask)
+                })
+            }
+        }
+        val made = connect(relay, MintCircuit.label(null), listener)
+        if (made == null) {
+            main(Runnable {
+                report?.invoke(false)
+                reconnectLater(place, relay, ask)
+            })
+            return
+        }
+        socket = made
+        current[place] = made
+        sockets.add(made)
+        // queued until the socket is up, then sent first
+        made.send(ask)
+        // a relay that closes the REQ is let go, its socket closed (and asked again): it was listening for nothing
+        closedBy[place] = {
+            if (current[place] === made) {
+                if (up) {
+                    up = false
+                    live--
                 }
+                current.remove(place)
+                made.close()
+                reconnectLater(place, relay, ask)
             }
-            val socket = connect(relay, MintCircuit.label(null), listener)
-            if (socket == null) {
-                main(Runnable { report(false) })
-                continue
-            }
-            sockets.add(socket)
-            // queued until the socket is up, then sent first
-            socket.send(ask)
+        }
+    }
+
+    /** What a relay's CLOSED for this inbox's REQ does, by its place. */
+    private val closedBy = HashMap<Int, () -> Unit>()
+
+    /** The relay at `place` asked again, a while on ([reconnectWaitMs]), on a circuit of its own. Main thread. */
+    private fun reconnectLater(place: Int, relay: String, ask: String) {
+        val later = after ?: return
+        if (closed || !waiting.add(place)) return
+        val n = tries[place] ?: 0
+        tries[place] = n + 1
+        val ms = reconnectWaitMs(n, random)
+        Log.line("[foxy] nostr inbox: a relay is asked again in ${ms / 1000}s")
+        later(ms) {
+            waiting.remove(place)
+            if (closed || current[place] != null) return@later
+            reconnected++
+            startRelay(place, relay, ask, null)
         }
     }
 
@@ -189,7 +262,8 @@ class NostrInbox(
 
     /**
      * One line from a relay. `["EVENT", <sub>, <event>]` is the only kind that
-     * carries anything; EOSE, NOTICE, CLOSED and the rest are ignored. An EVENT
+     * carries anything; a CLOSED for its REQ lets that relay go (and asks it again), an EOSE starts its waits again,
+     * NOTICE and the rest are ignored. An EVENT
      * line over the second's allowance from its relay is dropped ([EventCap]).
      * `relay`: the relay's place in `open`'s list. Main thread.
      */
@@ -204,6 +278,14 @@ class NostrInbox(
         } ?: return
         // an EVENT whose name was written escaped got past the cap, which reads the raw text: dropped (RT-X2)
         if (parts.firstOrNull() == "EVENT" && !EventCap.isEventLine(text)) return
+        // the relay ended the REQ's stored wraps: it is answering, and asked again from the first wait if it goes
+        if (parts.size >= 2 && parts[0] == "EOSE" && parts[1] == subscription && relay >= 0) tries[relay] = 0
+        // a CLOSED for the REQ: that relay is listening for nothing on it, and is let go (and asked again) (REL-CONN-03)
+        if (parts.size >= 2 && parts[0] == "CLOSED" && parts[1] == subscription && relay >= 0) {
+            Log.line("[foxy] nostr inbox: a relay closed the REQ (${parts.getOrNull(2) ?: ""}); let go")
+            closedBy[relay]?.invoke()
+            return
+        }
         if (parts.size < 3 || parts[0] != "EVENT" || parts[1] != subscription) return
         val wrap = NostrEvent.fromJson(parts[2]) ?: return
         /* Every relay sends the same wrap, and the payer sent it to them all: one
@@ -235,6 +317,8 @@ class NostrInbox(
         waitingOpen?.let { waitingOpen = null; main(Runnable { it() }) }
         sockets.forEach { it.close() }
         sockets.clear()
+        current.clear()
+        closedBy.clear()
         live = 0
         seen.clear()
         seenOrder.clear()

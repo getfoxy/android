@@ -580,6 +580,32 @@ class IdInbox private constructor(
         }
     }
 
+    /* Each relay of an every-relay look that reports its end (the ANY WALLET keys', the copies'), a clock: [RELAY_DEADLINE_MS]
+     * from its socket coming up, and again from each end or real wrap, and [RELAY_OVERALL_MS] in all, to end every REQ, or it is
+     * let go (settled, its cuts not counted). One relay that never ended held the look's end for ever (NostrInbox.swift
+     * `armManyDeadline`, neon audit REL-CONN-03). */
+    private val manyGen = HashMap<Int, Int>()
+
+    private fun armMany(place: Int) {
+        if (oneRelay || onEnded == null) return
+        val mine = (manyGen[place] ?: 0) + 1
+        manyGen[place] = mine
+        val began = upAt[place] ?: now()
+        val left = minOf(RELAY_DEADLINE_MS, RELAY_OVERALL_MS - (now() - began)).coerceAtLeast(0L)
+        after(left) {
+            main(Runnable {
+                if (closed || manyGen[place] != mine) return@Runnable
+                val socket = sockets[place] ?: return@Runnable
+                Log.line("[foxy] $label: a relay did not end its REQs in time; let go")
+                drop(socket, place)
+            })
+        }
+    }
+
+    private fun endMany(place: Int) {
+        manyGen[place] = (manyGen[place] ?: 0) + 1
+    }
+
     /** One relay: its socket, and every REQ on it (queued until the socket is up). `report` once, with whether it came up. */
     private fun start(url: String, place: Int, report: (Boolean) -> Unit) {
         var socket: RelaySocket? = null
@@ -601,6 +627,7 @@ class IdInbox private constructor(
                     upAt[place] = now()
                     realBytes.remove(place)
                     if (oneRelay && answer != null) armDeadline(place)
+                    armMany(place)
                     once(true)
                 })
             }
@@ -677,6 +704,7 @@ class IdInbox private constructor(
     private fun drop(socket: RelaySocket, place: Int) {
         socket.close()
         if (sockets[place] === socket) sockets.remove(place)
+        endMany(place)
         paging.keys.removeAll { it.first == place }
         if (!oneRelay) {
             settled.add(place)
@@ -881,6 +909,8 @@ class IdInbox private constructor(
                     }
                     armDeadline(relay)
                 }
+                // an every-relay look's relay that ends a REQ is answering: its clock starts again
+                if (!oneRelay && manyGen.containsKey(relay)) armMany(relay)
                 if (more) return
                 if (!finished.getOrPut(relay) { HashSet() }.add(index)) return
                 // this relay ended the REQ: nothing of it left to resume there
@@ -919,6 +949,7 @@ class IdInbox private constructor(
                     endedAll = true
                     endedPlaces.add(relay)
                     settled.add(relay)
+                    endMany(relay)
                     endedCheck()
                 }
                 return
@@ -926,7 +957,11 @@ class IdInbox private constructor(
             "CLOSED" -> {
                 // the answer to this inbox's own CLOSE, or a CLOSED for a REQ this relay was not sent: nothing refused
                 if (relay >= 0 && (closedByUs[relay]?.contains(sub) == true || index >= (sentAsks[relay] ?: asks.size))) return
-                if (relay >= 0) relayLost(relay)
+                /* An every-relay inbox's relay that closed a REQ is listening for nothing on it: let go (settled), as iOS. It kept
+                 * the socket, and the look never heard that relay's end (NostrInbox.swift, neon audit REL-CONN-03). */
+                if (relay >= 0) {
+                    if (oneRelay) relayLost(relay) else sockets[relay]?.let { Log.line("[foxy] $label: a relay closed a REQ; let go"); drop(it, relay) }
+                }
                 return
             }
             "EVENT" -> {}
@@ -950,6 +985,7 @@ class IdInbox private constructor(
         }
         if (overfilled(relay, index)) return
         if (oneRelay && relay >= 0 && answer != null && sockets[relay] != null && wrapShaped) armDeadline(relay)
+        if (!oneRelay && relay >= 0 && sockets[relay] != null && wrapShaped && manyGen.containsKey(relay)) armMany(relay)
         // counted for the page whether or not it opens: the relay's limit counts every wrap it sends
         if (relay >= 0 && pages > 1) {
             val p = paging.getOrPut(relay to index) { Paging() }

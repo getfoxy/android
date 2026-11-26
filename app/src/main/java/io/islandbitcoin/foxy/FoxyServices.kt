@@ -170,7 +170,8 @@ class FoxyServices(context: Context) {
         // a payment's answer has its own clock once it went (OnionPost.ANSWER_MS, REL-CONN-29)
         post = { url, body, circuit, timeoutMs, done -> OnionPost.send(url, body, circuit, timeoutMs, answerMs = OnionPost.ANSWER_MS, done = done) },
         after = after,
-        newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main) },
+        // it listens for as long as its code is out: a relay that goes is asked again (REL-CONN-03)
+        newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main, after = after) },
         nostrSend = { payload, target, relays, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, done) },
         relayApproved = { approvals.isApproved(it) },
         relays = RouteSocket::start,
