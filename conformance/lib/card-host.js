@@ -30,8 +30,13 @@ const INSTRUCTIONS = new Set([0x01, 0x10, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, 0x
   0x30, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x51, 0x53]);
 /* cardEnd's outcomes that end the sheet with the tick (CardGate.END_MARKS); every other is the "!" */
 const CHECK_OUTCOMES = new Set(['done', 'released']);
-/* cardSendMany (CardGate.batch): at most this many, every one a LOAD (30) or KEYSET_KEYS (38) with P1 = 1 */
+/* cardSendMany (CardGate.batch, PERF-CARD-08): at most this many, or BATCH_MOST_READS where every one only reads; each
+ * one of BATCH_INSTRUCTIONS, KEYSET_KEYS (38) only with P1 = 1 or 3 */
 const BATCH_MOST = 16;
+const BATCH_MOST_READS = 32;
+const BATCH_INSTRUCTIONS = new Set([0x01, 0x10, 0x16, 0x17, 0x19, 0x1a, 0x23, 0x26, 0x27, 0x30, 0x38]);
+const BATCH_READS = new Set([0x01, 0x10, 0x16, 0x17, 0x19, 0x1a]);
+const batchable = (b) => b && BATCH_INSTRUCTIONS.has(read(b)) && (read(b) !== 0x38 || b[2] === 0x01 || b[2] === 0x03);
 const LONGEST = 4 + 1 + 255 + 1;
 const SCANNING = 'Reading the card';
 const STAGES = new Set(['connected', 'say', 'end', 'lost']);
@@ -167,8 +172,9 @@ function cardAnswers(host) {
     const s = session;
     if (!s || !s.card || s.gone) return [null, WORDS.lost];
     const list = raw.filter((x) => typeof x === 'string').map(bytes);
-    if (!s.selected || !raw.length || raw.length > BATCH_MOST || list.length !== raw.length
-      || !list.every((b) => b && (read(b) === 0x30 || (read(b) === 0x38 && b[2] === 0x01)) && allows(b, s.selected))) return [null, NOT_FOXYS];
+    const most = list.length === raw.length && list.every((b) => b && BATCH_READS.has(read(b))) ? BATCH_MOST_READS : BATCH_MOST;
+    if (!s.selected || !raw.length || raw.length > most || list.length !== raw.length
+      || !list.every((b) => batchable(b) && allows(b, s.selected))) return [null, NOT_FOXYS];
     const answers = [];
     const next = (i) => {
       if (i >= list.length) return Promise.resolve([answers.join(','), null]);

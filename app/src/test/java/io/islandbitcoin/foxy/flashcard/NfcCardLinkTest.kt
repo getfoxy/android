@@ -324,6 +324,86 @@ class NfcCardLinkTest {
         assertEquals(listOf(null, CardLinkError.INTERRUPTED, null), found)
     }
 
+    // MARK: a batch (PERF-CARD-08)
+
+    private val ok = byteArrayOf(0x90.toByte(), 0x00)
+    private fun apdu(ins: Int, n: Int = 0) = byteArrayOf(0xB0.toByte(), ins.toByte(), 0, n.toByte(), 0)
+
+    @Test
+    fun aBatchIsOneTaskOnIoAndOnePostBack() {
+        var tasks = 0
+        val counted = NfcCardLink(radio, sheet, main, Executor { tasks++; it.run() }, closer = Executor { it.run() })
+        counted.begin("Tap") { found.add(it) }
+        main.drain()
+        val tag = FakeTag()
+        radio.hold(tag)
+        main.drain()
+        tasks = 0
+        var got: Pair<List<ByteArray>, CardLinkError?>? = null
+        counted.sendBatch((1..8).map { apdu(0x17, it) }, allows = { true }) { a, why -> got = a to why }
+        assertEquals("one task for the whole batch", 1, tasks)
+        assertEquals("one post back", 1, main.posted.size)
+        assertNull("nothing told before the main thread", got)
+        main.drain()
+        assertEquals(8, got!!.first.size)
+        assertNull(got!!.second)
+        assertEquals((1..8).map { CardGate.hex(apdu(0x17, it)) }, tag.heard)
+    }
+
+    @Test
+    fun aBatchStopsAtTheFirstAnswerThatIsNot9000AndAtACommandItMayNotSend() {
+        val tag = connected()
+        var n = 0
+        tag.answer = { if (n++ == 2) byteArrayOf(0x6A, 0x80.toByte()) else ok }
+        var got: Pair<List<ByteArray>, CardLinkError?>? = null
+        link.sendBatch((1..5).map { apdu(0x30, it) }, allows = { true }) { a, why -> got = a to why }
+        main.drain()
+        assertEquals(listOf("9000", "9000", "6a80"), got!!.first.map { CardGate.hex(it) })
+        assertNull(got!!.second)
+        assertEquals("nothing after the refusal reached the card", 3, tag.heard.size)
+        // each command is asked of the gate just before it goes: the one it refuses, and all after, never go
+        tag.heard.clear()
+        tag.answer = { ok }
+        link.sendBatch(listOf(apdu(0x17, 1), apdu(0x40), apdu(0x17, 2)), allows = { (it[1].toInt() and 0xff) != 0x40 }) { a, why -> got = a to why }
+        main.drain()
+        assertEquals(1, got!!.first.size)
+        assertEquals(listOf(CardGate.hex(apdu(0x17, 1))), tag.heard)
+    }
+
+    @Test
+    fun aCardLostMidBatchIsLetGoAndSaidLost() {
+        val tag = connected()
+        var n = 0
+        tag.answer = { if (n++ == 1) throw IOException("gone") else ok }
+        var got: Pair<List<ByteArray>, CardLinkError?>? = null
+        link.sendBatch((1..4).map { apdu(0x30, it) }, allows = { true }) { a, why -> got = a to why }
+        main.drain()
+        assertEquals(1, got!!.first.size)
+        assertEquals(CardLinkError.LOST, got!!.second)
+        assertTrue("let go", tag.closed)
+        assertEquals("lost: the tag was lost", progress.last())
+        // and a batch with no card is lost at once
+        var none: CardLinkError? = null
+        link.sendBatch(listOf(apdu(0x30)), allows = { true }) { _, why -> none = why }
+        assertEquals(CardLinkError.LOST, none)
+    }
+
+    @Test
+    fun aBatchSendsNothingMoreOnceTheCardIsLookedForAgain() {
+        val tag = connected()
+        var n = 0
+        // the page looks for the card again while the batch is on the card (on the phone, from the main thread meanwhile)
+        tag.answer = {
+            if (n++ == 1) link.again("Again") { found.add(it) }
+            ok
+        }
+        var got: Pair<List<ByteArray>, CardLinkError?>? = null
+        link.sendBatch((1..4).map { apdu(0x30, it) }, allows = { true }) { a, why -> got = a to why }
+        main.drain()
+        assertEquals("the command on the card when it moved was the last", 2, tag.heard.size)
+        assertEquals(CardLinkError.LOST, got!!.second)
+    }
+
     /** A card that stops answering mid-command: transceive blocks until the card is closed, as IsoDep's does. */
     private class StuckTag : CardTag {
         override val speaksCommands = true

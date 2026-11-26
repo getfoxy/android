@@ -112,6 +112,7 @@ class CardSendManyTest {
         assertTrue("cardSendMany" in CardBridge.ACTIONS)
         assertTrue("cardSendMany" in FoxyBridge.P3_ACTIONS)
         assertEquals(16, CardGate.BATCH_MOST)
+        assertEquals(32, CardGate.BATCH_MOST_READS)
     }
 
     @Test
@@ -157,10 +158,14 @@ class CardSendManyTest {
             emptyList<Any?>(),
             (1..17).map { load(it) },
             listOf(load(1), select),
-            listOf(load(1), "b010000000"),
             listOf(load(1), "b04000000431323334"),
             listOf(load(1), "b035000000"),
-            // KEYSET_KEYS goes in a batch only as P1 = 1, a part of a keyset's keys (Build 27)
+            // a signature, the owner's claim, a reset, the clock: each goes alone (PERF-CARD-08)
+            listOf(load(1), "b022000000"),
+            listOf(load(1), "b043000000"),
+            listOf(load(1), "b051000000"),
+            listOf(load(1), "b036000000"),
+            // KEYSET_KEYS goes in a batch only as P1 = 1 or 3 (Build 27, PERF-CARD-08)
             listOf(load(1), "b0380000020102"),
             listOf(load(1), "b0380200020102"),
             listOf(load(1), 5),
@@ -187,9 +192,11 @@ class CardSendManyTest {
         assertEquals(1, CardGate.batch(listOf(load(1)), selected = true)?.size)
         assertNull(CardGate.batch(emptyList(), selected = true))
         assertEquals("a LOAD with no data is still a LOAD", 2, CardGate.batch(listOf(load(1), "b0300000"), selected = true)?.size)
-        // Build 27: a keyset's keys taught, six to a command (KEYSET_KEYS P1 = 1), go in a batch too; no other P1 does
+        // Build 27: a keyset's keys taught, six to a command (KEYSET_KEYS P1 = 1), go in a batch too, and since PERF-CARD-08
+        // the key an opening of the change is bound to (P1 = 3); no other P1 does
         assertEquals(2, CardGate.batch(listOf("b0380100020102", "b038010003010203"), selected = true)?.size)
-        for (p1 in listOf("00", "02", "03", "ff")) assertNull(p1, CardGate.batch(listOf("b038${p1}00020102"), selected = true))
+        assertEquals(1, CardGate.batch(listOf("b0380300020102"), selected = true)?.size)
+        for (p1 in listOf("00", "02", "04", "ff")) assertNull(p1, CardGate.batch(listOf("b038${p1}00020102"), selected = true))
         assertEquals("9000,6a80,lost", CardGate.batchAnswer(listOf(byteArrayOf(0x90.toByte(), 0), byteArrayOf(0x6A, 0x80.toByte())), lost = true))
         assertEquals("", CardGate.batchAnswer(emptyList(), lost = false))
     }

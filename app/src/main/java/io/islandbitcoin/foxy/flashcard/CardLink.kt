@@ -47,6 +47,21 @@ interface CardLink {
     /** One command, and the card's answer with its two status bytes on the end; or why there is none. */
     fun send(apdu: ByteArray, done: (answer: ByteArray?, why: CardLinkError?) -> Unit)
 
+    /** Whether this link carries a batch itself ([sendBatch]); one that does not is sent a batch one command at a time. */
+    val batches: Boolean
+        get() = false
+
+    /**
+     * A batch ([CardGate.batch]) carried with no trip to the main thread between its commands (PERF-CARD-08): each
+     * asked of [allows] (called off the main thread: a pure check) just before it is sent, in order; stopped after the
+     * first answer that is not 9000, at a command [allows] refuses, where the card leaves, and where the card has been
+     * looked for again or the session has ended since the batch began. `done` once, on the main thread, with the answers
+     * in the order sent and why it was cut short (null when it was not). Only where [batches].
+     */
+    fun sendBatch(apdus: List<ByteArray>, allows: (ByteArray) -> Boolean, done: (answers: List<ByteArray>, why: CardLinkError?) -> Unit) {
+        throw UnsupportedOperationException("this link sends one command at a time")
+    }
+
     /** The sheet's line, changed. */
     fun say(text: String)
 

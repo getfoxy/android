@@ -159,6 +159,13 @@ class NfcCardLink(
     /** Reader mode turned off and on for cards that would not connect, since a card last connected or the look began. */
     private var cycles = 0
 
+    /**
+     * One more each time the card in hand is let go (looked for again, the session ended, the card lost): a batch on [io]
+     * reads it before each command and stops when it has moved, so nothing of a batch goes to a card found afterwards.
+     */
+    @Volatile
+    private var generation = 0
+
     /** This sheet's moments ([SheetClock]), a test build only. */
     private var clock = SheetClock(clockSource)
 
@@ -305,6 +312,79 @@ class NfcCardLink(
         }
     }
 
+    override val batches: Boolean get() = true
+
+    /**
+     * The whole batch in one task on [io], and one post back to the main thread when it ends (PERF-CARD-08): a hop to the
+     * main thread between commands, where the page is drawing, cost 5 to 15 ms each.
+     */
+    override fun sendBatch(apdus: List<ByteArray>, allows: (ByteArray) -> Boolean, done: (List<ByteArray>, CardLinkError?) -> Unit) {
+        val tag = card
+        if (tag == null || !open) return done(emptyList(), CardLinkError.LOST)
+        val list = apdus.map { it.copyOf() }
+        val mine = generation
+        val measure = timed
+        onIo(instead = { batchEnded(tag, list, emptyList(), DoubleArray(0), lost = true, cutShort = false, answeredAt = 0L, done) }) {
+            val answers = ArrayList<ByteArray>()
+            val took = DoubleArray(list.size)
+            var lost = false
+            var cutShort = false
+            var answeredAt = 0L
+            for ((i, apdu) in list.withIndex()) {
+                // the card looked for again, or the session ended, since the batch began: nothing more goes to it
+                if (generation != mine) {
+                    cutShort = true
+                    break
+                }
+                if (!allows(apdu)) break
+                val began = if (measure == null) 0L else System.nanoTime()
+                val answer = try {
+                    tag.transceive(apdu).takeIf { it.size >= 2 }
+                } catch (e: IOException) {
+                    null
+                } catch (e: RuntimeException) {
+                    null
+                }
+                if (measure != null) took[i] = (System.nanoTime() - began) / 1e9
+                if (answer == null) {
+                    lost = true
+                    break
+                }
+                if (clocked) answeredAt = clockSource()
+                answers.add(answer)
+                if (!CardGate.succeeded(answer)) break
+            }
+            main.post { batchEnded(tag, list, answers, took, lost, cutShort, answeredAt, done) }
+        }
+    }
+
+    private fun batchEnded(
+        tag: CardTag,
+        list: List<ByteArray>,
+        answers: List<ByteArray>,
+        took: DoubleArray,
+        lost: Boolean,
+        cutShort: Boolean,
+        answeredAt: Long,
+        done: (List<ByteArray>, CardLinkError?) -> Unit,
+    ) {
+        timed?.let { measure ->
+            for (i in answers.indices) measure(list[i], answers[i], took.getOrElse(i) { 0.0 })
+            if (lost && answers.size < list.size) measure(list[answers.size], null, took.getOrElse(answers.size) { 0.0 })
+        }
+        if (clocked && answeredAt > 0) clock.answered(answeredAt)
+        when {
+            lost -> {
+                if (card === tag) letCardGo()
+                onProgress?.invoke("lost", CardLinkError.LOST.words)
+                done(answers, CardLinkError.LOST)
+            }
+            // the page moved on (cardAgain, cardEnd) under the batch: what was not sent is lost to it, and it already knows why
+            cutShort -> done(answers, CardLinkError.LOST)
+            else -> done(answers, null)
+        }
+    }
+
     override fun say(text: String) {
         if (text.isEmpty()) return
         if (open) sheet.show(text)
@@ -365,6 +445,7 @@ class NfcCardLink(
     }
 
     private fun letCardGo() {
+        generation++
         val tag = card ?: return
         card = null
         release(tag)

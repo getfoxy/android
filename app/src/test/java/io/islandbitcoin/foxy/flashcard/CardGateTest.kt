@@ -412,4 +412,42 @@ class CardGateTest {
         // the page builds every command under the applet's class
         assertTrue(page.contains("return 'b0' + ins + cardByte(p1 || 0)"))
     }
+
+    /**
+     * PERF-CARD-08: a batch carries exactly these instructions, the same list as iOS's CardGate.swift: 01 10 16 17 19 1A
+     * 23 26 27 30, and 38 with P1 = 1 or 3. Every other instruction the gate knows goes alone. Sixteen in a batch, or
+     * thirty-two where every one only reads (01 10 16 17 19 1A).
+     */
+    @Test
+    fun aBatchCarriesExactlyTheListedInstructions() {
+        val batched = setOf(0x01, 0x10, 0x16, 0x17, 0x19, 0x1A, 0x23, 0x26, 0x27, 0x30, 0x38)
+        assertEquals(batched, CardGate.BATCH_INSTRUCTIONS)
+        assertEquals(setOf(0x01, 0x10, 0x16, 0x17, 0x19, 0x1A), CardGate.BATCH_READS)
+        for (ins in 0..0xff) {
+            val hex = "b0" + "%02x".format(ins) + "0100" + "00"
+            val ok = CardGate.batch(listOf(hex), selected = true) != null
+            assertEquals("instruction %02x".format(ins), ins in batched, ok)
+        }
+        for (never in listOf(0x11, 0x15, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x32, 0x33, 0x34, 0x51, 0x22, 0x24, 0x25, 0x1D, 0x36, 0x37, 0x53)) {
+            assertNull("%02x goes alone".format(never), CardGate.batch(listOf("b0" + "%02x".format(never) + "000000"), selected = true))
+        }
+        for (p1 in 0..0xff) {
+            val ok = CardGate.batch(listOf("b038" + "%02x".format(p1) + "00020102"), selected = true) != null
+            assertEquals("KEYSET_KEYS P1 %02x".format(p1), p1 == 1 || p1 == 3, ok)
+        }
+        assertNull("never the choosing", CardGate.batch(listOf("00a404000bf04341534855434152440100"), selected = true))
+        assertNull("never before the applet is chosen", CardGate.batch(listOf("b001000000"), selected = false))
+    }
+
+    @Test
+    fun aBatchOfReadsCarriesThirtyTwoAndAnyOtherSixteen() {
+        val reads = listOf("b001000000", "b010000000", "b016000000", "b017000000", "b019000000", "b01a000000")
+        assertEquals(32, CardGate.batch((0 until 32).map { reads[it % reads.size] }, selected = true)?.size)
+        assertNull(CardGate.batch((0 until 33).map { reads[it % reads.size] }, selected = true))
+        val load = "b030000000"
+        assertEquals(16, CardGate.batch(List(16) { load }, selected = true)?.size)
+        assertNull(CardGate.batch(List(17) { load }, selected = true))
+        assertNull("one load makes it a batch of sixteen", CardGate.batch(List(16) { "b017000000" } + load, selected = true))
+        assertEquals(16, CardGate.batch(List(15) { "b017000000" } + load, selected = true)?.size)
+    }
 }
