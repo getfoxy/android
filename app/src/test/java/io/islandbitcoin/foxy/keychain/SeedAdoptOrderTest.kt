@@ -676,13 +676,13 @@ class SeedAdoptOrderTest {
         oldSeedInUse()
         assertTrue(seedFile.delete())
         keychain = null // an ERASE cut off after its delete
-        assertEquals("{\"migrated\":true}", SeedActions.migrate(typedOther, Process(windowOpen = true).env).text)
+        assertEquals("{\"migrated\":true}", SeedActions.migrate(typedOther, Process(windowOpen = true).env) { true }.text)
         var m = Process()
         assertEquals("no record: the leftovers are not taken for the migrated words", 0L, reserveStart(m))
         assertEquals(0L, lockStart(m))
         oldSeedInUse()
         keychain = null
-        assertEquals("{\"migrated\":true}", SeedActions.migrate(typedOther, Process(windowOpen = true).env).text)
+        assertEquals("{\"migrated\":true}", SeedActions.migrate(typedOther, Process(windowOpen = true).env) { true }.text)
         assertTrue(savedSeedIs(typedOther))
         m = Process()
         assertEquals(0L, reserveStart(m))

@@ -25,12 +25,44 @@ class SeedMigrationWindow(private val flags: Flags) {
 
         fun open(closed: Boolean, hadPageStorage: Boolean): Boolean = !closed && hadPageStorage
 
-        /** Chromium keeps a page's localStorage under a folder named "Local Storage"; any non-empty file there counts. */
+        /**
+         * The page's localStorage held Foxy's own keys before this launch: a file under Chromium's "Local Storage"
+         * folder holding a `foxy.` or `flash.` key name (Chromium keeps a key as Latin-1 or UTF-16LE bytes, uncompressed
+         * in the log, and at least once whole in a table). An empty LevelDB is not enough (FOXY-HIGH-24): Chromium may
+         * make CURRENT, LOG and a MANIFEST for a WebView that never ran Foxy's page.
+         */
         fun pageStorageExists(webviewDir: File): Boolean {
             if (!webviewDir.isDirectory) return false
             return webviewDir.walkTopDown().any { f ->
-                f.isFile && f.length() > 0 && f.path.contains("Local Storage")
+                f.isFile && f.length() > 0 && f.path.contains("Local Storage") && holdsFoxyKey(f)
             }
+        }
+
+        /** The key prefixes of Foxy's page (OldStore.walletName reads `flash.` as `foxy.`), in both of Chromium's encodings. */
+        private val KEY_MARKS: List<ByteArray> = listOf("foxy.", "flash.").flatMap { k ->
+            listOf(k.toByteArray(Charsets.ISO_8859_1), k.toByteArray(Charsets.UTF_16LE))
+        }
+
+        /** The most of one file read: a page's localStorage is capped far below this. */
+        private const val MOST_READ = 64L * 1024 * 1024
+
+        fun holdsFoxyKey(file: File): Boolean {
+            val bytes = try {
+                ByteArray(minOf(file.length(), MOST_READ).toInt()).also { b ->
+                    java.io.DataInputStream(file.inputStream()).use { it.readFully(b) }
+                }
+            } catch (e: IOException) {
+                return false
+            }
+            return KEY_MARKS.any { indexOf(bytes, it) >= 0 }
+        }
+
+        private fun indexOf(hay: ByteArray, needle: ByteArray): Int {
+            outer@ for (i in 0..hay.size - needle.size) {
+                for (j in needle.indices) if (hay[i + j] != needle[j]) continue@outer
+                return i
+            }
+            return -1
         }
 
         fun step(open: Boolean, saved: Saved): Step = when (saved) {
@@ -65,7 +97,10 @@ class SeedMigrationWindow(private val flags: Flags) {
     private var noted = false
     private var hadPageStorage = false
 
-    /** Once per process, before the page first loads. */
+    /**
+     * Once per process, before any WebView is made (FoxyApplication.onCreate): a WebView may write its own storage
+     * files as it starts, which would then read as an old install's (FOXY-HIGH-24).
+     */
     fun noteLaunch(webviewDir: File) = synchronized(lock) {
         if (noted) return@synchronized
         noted = true

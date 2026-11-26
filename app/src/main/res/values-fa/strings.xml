@@ -60,6 +60,10 @@
     <string name="seed_delete_message">12 کلمه به همراه هر آنچه Foxy نگه می‌دارد از این گوشی حذف می‌شوند. فقط یک نسخه نوشته‌شده از آن‌ها می‌تواند پول را برگرداند.</string>
     <string name="seed_delete_confirm">حذف</string>
     <string name="seed_delete_reason">حذف عبارت بازیابی این کیف پول</string>
+    <string name="seed_migrate_title">عبارت بازیابی این کیف پول ذخیره شود؟</string>
+    <string name="seed_migrate_message">نسخه قدیمی‌تری از Foxy روی این گوشی کلمات این کیف پول را در برنامه نگه داشته بود. فقط در صورتی آن‌ها را ذخیره کنید که این کیف پول را خودتان ساخته‌اید. هر کس کلمات یک کیف پول را به شما داده باشد می‌تواند هر آنچه دریافت می‌کند بردارد.</string>
+    <string name="seed_migrate_confirm">ذخیره</string>
+    <string name="seed_migrate_reason">ذخیره عبارت بازیابی این کیف پول</string>
     <string name="seed_no_lock_replaced">این گوشی قفل صفحه ندارد، بنابراین پیش از جایگزینی عبارت بازیابی چیز دیگری پرسیده نمی‌شود.</string>
     <string name="seed_no_lock_deleted">این گوشی قفل صفحه ندارد، بنابراین پیش از حذف عبارت بازیابی چیز دیگری پرسیده نمی‌شود.</string>
     <string name="seed_no_lock_saved">این گوشی قفل صفحه ندارد، بنابراین پیش از ذخیره عبارت بازیابی چیز دیگری پرسیده نمی‌شود.</string>

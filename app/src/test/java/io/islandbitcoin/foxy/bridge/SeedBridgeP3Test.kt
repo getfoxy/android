@@ -228,6 +228,55 @@ class SeedBridgeP3Test {
         assertEquals(SeedVault.Answer.Found(TestSupport.TYPED_OTHER), vault.read())
     }
 
+    // MARK: seedMigrate (FOXY-HIGH-24)
+
+    /** The window open as on an old install: its page's storage held Foxy's own keys before this launch. */
+    private fun openWindow() {
+        val leveldb = java.io.File(dir, "app_webview/Default/Local Storage/leveldb").apply { mkdirs() }
+        java.io.File(leveldb, "000003.log").writeBytes(byteArrayOf(1) + "foxy.seed.v1".toByteArray())
+        window.noteLaunch(java.io.File(dir, "app_webview"))
+        assertTrue(window.isOpen)
+    }
+
+    @Test
+    fun savingThePagesOldWordsNeedsTheQuestionsYesAndThenTheDeviceOwner() {
+        openWindow()
+        host.promptAnswer = false
+        send("""{"action":"seedMigrate","id":"a","words":"${TestSupport.SAVED}"}""")
+        assertEquals(Triple("a", null, "Nothing was changed."), reply("a"))
+        assertEquals(SeedBridge.MIGRATE_TITLE, host.prompts.single().title)
+        assertEquals("Save", host.prompts.single().yes)
+        assertTrue(host.prompts.single().destructive)
+        assertTrue("no to the question: the owner is not asked", host.ownerReasons.isEmpty())
+        assertEquals(SeedVault.Answer.Absent, vault.read())
+        assertTrue("a no leaves the window open", window.isOpen)
+
+        host.promptAnswer = true
+        host.ownerApproves = false
+        send("""{"action":"seedMigrate","id":"b","words":"${TestSupport.SAVED}"}""")
+        assertEquals(Triple("b", null, "Nothing was changed."), reply("b"))
+        assertEquals(listOf(SeedBridge.MIGRATE_REASON), host.ownerReasons)
+        assertEquals(SeedVault.Answer.Absent, vault.read())
+
+        host.ownerApproves = true
+        send("""{"action":"seedMigrate","id":"c","words":"${TestSupport.SAVED}"}""")
+        assertEquals(mapOf("migrated" to true), json("c"))
+        assertEquals(SeedVault.Answer.Found(TestSupport.SAVED), vault.read())
+        assertFalse("answered: closed for good", window.isOpen)
+        assertEquals("the files count for the words saved", io.islandbitcoin.foxy.keychain.SeedTag.of(
+            io.islandbitcoin.foxy.keychain.NUT13.seed(TestSupport.SAVED)), env.counters.seedTag())
+    }
+
+    @Test
+    fun aMigrateThatOnlyComparesAsksNobody() {
+        assertNull(vault.write(TestSupport.SAVED))
+        openWindow()
+        send("""{"action":"seedMigrate","id":"a","words":"${TestSupport.SAVED}"}""")
+        assertEquals(mapOf("migrated" to false, "same" to true), json("a"))
+        assertTrue(host.prompts.isEmpty())
+        assertTrue(host.ownerReasons.isEmpty())
+    }
+
     @Test
     fun aQuestionLeftUnansweredIsANoAfter120s() {
         assertEquals(120_000L, SeedBridge.SEED_ANSWER_WAIT_MS)

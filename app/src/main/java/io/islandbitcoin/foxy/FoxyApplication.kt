@@ -9,6 +9,11 @@ import io.islandbitcoin.foxy.webstore.StoreLangLink
 
 /** Starts the field log, then the services the activity hands the page. */
 class FoxyApplication : Application() {
+    companion object {
+        /** The WebView's own folder in the app's data folder (Chromium's `app_webview`). */
+        const val WEBVIEW_DIR = "app_webview"
+    }
+
     lateinit var services: FoxyServices
         private set
 
@@ -37,6 +42,8 @@ class FoxyApplication : Application() {
         // never off in silence (review 2026-11-24, L1)
         noWords?.let { io.islandbitcoin.foxy.debug.Log.line(it) }
         services = FoxyServices(this)
+        // FOXY-HIGH-24: before any WebView is made, whose start could leave storage files that read as an old install's
+        services.migrationWindow.noteLaunch(java.io.File(dataDir, WEBVIEW_DIR))
         // the one notification channel, made with the process (P3)
         Notifier.createChannel(FoxyLang.localizedContext(this))
     }

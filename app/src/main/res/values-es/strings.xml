@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Se eliminan las doce palabras de este teléfono junto con todo lo demás que guarda Foxy. Solo una copia escrita puede recuperar tu dinero.</string>
     <string name="seed_delete_confirm">Eliminar</string>
     <string name="seed_delete_reason">Eliminar la semilla de esta billetera</string>
+    <string name="seed_migrate_title">¿Guardar la semilla de esta billetera?</string>
+    <string name="seed_migrate_message">Una versión anterior de Foxy en este teléfono guardaba estas palabras dentro de la app. Guárdalas solo si tú creaste esta billetera. Quien te haya dado las palabras de una billetera puede llevarse todo lo que reciba.</string>
+    <string name="seed_migrate_confirm">Guardar</string>
+    <string name="seed_migrate_reason">Guardar la semilla de esta billetera</string>
     <string name="seed_no_lock_replaced">Este teléfono no tiene bloqueo de pantalla, así que no se pedirá nada más antes de reemplazar la semilla.</string>
     <string name="seed_no_lock_deleted">Este teléfono no tiene bloqueo de pantalla, así que no se pedirá nada más antes de eliminar la semilla.</string>
     <string name="seed_no_lock_saved">Este teléfono no tiene bloqueo de pantalla, así que no se pedirá nada más antes de guardar la semilla.</string>

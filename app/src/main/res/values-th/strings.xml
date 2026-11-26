@@ -60,6 +60,10 @@
     <string name="seed_delete_message">12 คำจะถูกลบออกจากโทรศัพท์เครื่องนี้พร้อมข้อมูลทั้งหมดที่ Foxy เก็บไว้ มีเพียงสำเนาที่จดไว้เท่านั้นที่จะนำเงินกลับมาได้</string>
     <string name="seed_delete_confirm">ลบ</string>
     <string name="seed_delete_reason">ลบชุดคำกู้คืนของกระเป๋านี้</string>
+    <string name="seed_migrate_title">บันทึกชุดคำกู้คืนของกระเป๋านี้?</string>
+    <string name="seed_migrate_message">Foxy เวอร์ชันเก่าบน โทรศัพท์เครื่องนี้เก็บคำของกระเป๋านี้ไว้ในแอป บันทึกไว้เฉพาะเมื่อคุณสร้างกระเป๋านี้เอง ใครก็ตามที่ให้ชุดคำของกระเป๋ากับคุณสามารถนำเงินทุกบาทที่กระเป๋านี้ได้รับไปได้ทั้งหมด</string>
+    <string name="seed_migrate_confirm">บันทึก</string>
+    <string name="seed_migrate_reason">บันทึกชุดคำกู้คืนของกระเป๋านี้</string>
     <string name="seed_no_lock_replaced">โทรศัพท์เครื่องนี้ไม่มีการล็อกหน้าจอ จึงไม่มีการถามยืนยันเพิ่มเติมก่อนแทนที่ชุดคำกู้คืน</string>
     <string name="seed_no_lock_deleted">โทรศัพท์เครื่องนี้ไม่มีการล็อกหน้าจอ จึงไม่มีการถามยืนยันเพิ่มเติมก่อนลบชุดคำกู้คืน</string>
     <string name="seed_no_lock_saved">โทรศัพท์เครื่องนี้ไม่มีการล็อกหน้าจอ จึงไม่มีการถามยืนยันเพิ่มเติมก่อนบันทึกชุดคำกู้คืน</string>

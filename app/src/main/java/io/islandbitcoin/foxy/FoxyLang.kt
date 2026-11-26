@@ -225,6 +225,7 @@ object FoxyLang {
         SeedVault.GUARD_OFF_REASON -> string(R.string.seed_vault_guard_off_reason, reason)
         SeedBridge.REPLACE_REASON -> string(R.string.seed_replace_reason, reason)
         SeedBridge.DELETE_REASON -> string(R.string.seed_delete_reason, reason)
+        SeedBridge.MIGRATE_REASON -> string(R.string.seed_migrate_reason, reason)
         "Change a card's PIN" -> string(R.string.card_pin_reason, reason)
         "Give a card to another wallet" -> string(R.string.card_owner_reason, reason)
         "Move a card to another mint" -> string(R.string.card_move_reason, reason)

@@ -63,6 +63,10 @@
     <string name="seed_delete_message">The twelve words are removed from this phone, with everything else Foxy holds. Only a written copy of them can bring the money back.</string>
     <string name="seed_delete_confirm">Delete</string>
     <string name="seed_delete_reason">Delete this wallet\'s seed</string>
+    <string name="seed_migrate_title">Save this wallet\'s seed?</string>
+    <string name="seed_migrate_message">An older Foxy on this phone kept this wallet\'s words in the app. Save them only if you made this wallet yourself. Whoever gave you a wallet\'s words can take everything it receives.</string>
+    <string name="seed_migrate_confirm">Save</string>
+    <string name="seed_migrate_reason">Save this wallet\'s seed</string>
     <string name="seed_no_lock_replaced">This phone has no screen lock, so nothing else will be asked before the seed is replaced.</string>
     <string name="seed_no_lock_deleted">This phone has no screen lock, so nothing else will be asked before the seed is deleted.</string>
     <string name="seed_no_lock_saved">This phone has no screen lock, so nothing else will be asked before the seed is saved.</string>

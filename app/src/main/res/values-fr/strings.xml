@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Les douze mots sont supprimés de ce téléphone, ainsi que tout ce que Foxy contient. Seule une copie écrite peut permettre de récupérer votre argent.</string>
     <string name="seed_delete_confirm">Supprimer</string>
     <string name="seed_delete_reason">Supprimer la phrase secrète de ce portefeuille</string>
+    <string name="seed_migrate_title">Enregistrer la phrase secrète de ce portefeuille ?</string>
+    <string name="seed_migrate_message">Une ancienne version de Foxy sur ce téléphone conservait ces mots dans l\'app. Enregistrez-les uniquement si vous avez créé ce portefeuille vous-même. Quiconque vous a fourni ces mots peut prendre tout ce qu\'il reçoit.</string>
+    <string name="seed_migrate_confirm">Enregistrer</string>
+    <string name="seed_migrate_reason">Enregistrer la phrase secrète de ce portefeuille</string>
     <string name="seed_no_lock_replaced">Ce téléphone n\'a pas de verrouillage d\'écran : aucune autre confirmation ne sera demandée avant le remplacement de la phrase secrète.</string>
     <string name="seed_no_lock_deleted">Ce téléphone n\'a pas de verrouillage d\'écran : aucune autre confirmation ne sera demandée avant la suppression de la phrase secrète.</string>
     <string name="seed_no_lock_saved">Ce téléphone n\'a pas de verrouillage d\'écran : aucune autre confirmation ne sera demandée avant l\'enregistrement de la phrase secrète.</string>

@@ -60,6 +60,10 @@
     <string name="seed_delete_message">इस फ़ोन से बारह शब्द और Foxy का बाकी सारा डेटा हटा दिया जाएगा। केवल इनकी लिखी हुई प्रति ही आपके पैसे वापस ला सकती है।</string>
     <string name="seed_delete_confirm">डिलीट करें</string>
     <string name="seed_delete_reason">इस वॉलेट का सीड डिलीट करें</string>
+    <string name="seed_migrate_title">इस वॉलेट का सीड सेव करें?</string>
+    <string name="seed_migrate_message">इस फ़ोन पर Foxy के पुराने वर्ज़न ने इस वॉलेट के शब्द ऐप में रखे थे। इन्हें तभी सेव करें जब आपने यह वॉलेट खुद बनाया हो। जिसने भी आपको वॉलेट के शब्द दिए हैं, वह इसमें आने वाले सारे पैसे ले सकता है।</string>
+    <string name="seed_migrate_confirm">सेव करें</string>
+    <string name="seed_migrate_reason">इस वॉलेट का सीड सेव करें</string>
     <string name="seed_no_lock_replaced">इस फ़ोन में स्क्रीन लॉक नहीं है, इसलिए सीड बदलने से पहले और कुछ नहीं पूछा जाएगा।</string>
     <string name="seed_no_lock_deleted">इस फ़ोन में स्क्रीन लॉक नहीं है, इसलिए सीड डिलीट करने से पहले और कुछ नहीं पूछा जाएगा।</string>
     <string name="seed_no_lock_saved">इस फ़ोन में स्क्रीन लॉक नहीं है, इसलिए सीड सेव करने से पहले और कुछ नहीं पूछा जाएगा।</string>

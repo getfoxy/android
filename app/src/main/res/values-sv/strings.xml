@@ -60,6 +60,10 @@
     <string name="seed_delete_message">De tolv orden tas bort från den här telefonen tillsammans med allt annat som Foxy lagrar. Endast en nedskriven kopia kan få tillbaka pengarna.</string>
     <string name="seed_delete_confirm">Radera</string>
     <string name="seed_delete_reason">Radera den här plånbokens seed</string>
+    <string name="seed_migrate_title">Spara den här plånbokens seed?</string>
+    <string name="seed_migrate_message">En äldre version av Foxy på den här telefonen sparade plånbokens ord i appen. Spara dem bara om du själv skapade den här plånboken. Den som gav dig en plånboks ord kan ta allt som plånboken tar emot.</string>
+    <string name="seed_migrate_confirm">Spara</string>
+    <string name="seed_migrate_reason">Spara den här plånbokens seed</string>
     <string name="seed_no_lock_replaced">Den här telefonen har inget skärmlås, så inget mer begärs innan seeden ersätts.</string>
     <string name="seed_no_lock_deleted">Den här telefonen har inget skärmlås, så inget mer begärs innan seeden raderas.</string>
     <string name="seed_no_lock_saved">Den här telefonen har inget skärmlås, så inget mer begärs innan seeden sparas.</string>

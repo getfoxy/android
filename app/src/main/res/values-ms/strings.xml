@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Dua belas perkataan itu dialih keluar daripada telefon ini bersama semua data lain yang disimpan Foxy. Hanya salinan bertulis dapat memulihkan wang anda.</string>
     <string name="seed_delete_confirm">Padam</string>
     <string name="seed_delete_reason">Padam frasa benih dompet ini</string>
+    <string name="seed_migrate_title">Simpan frasa benih dompet ini?</string>
+    <string name="seed_migrate_message">Versi Foxy lebih lama pada telefon ini menyimpan perkataan dompet ini dalam aplikasi. Simpannya hanya jika anda sendiri mencipta dompet ini. Sesiapa yang memberi anda perkataan dompet boleh mengambil segala wang yang diterimanya.</string>
+    <string name="seed_migrate_confirm">Simpan</string>
+    <string name="seed_migrate_reason">Simpan frasa benih dompet ini</string>
     <string name="seed_no_lock_replaced">Telefon ini tiada kunci skrin, jadi tiada pengesahan lain akan diminta sebelum frasa benih digantikan.</string>
     <string name="seed_no_lock_deleted">Telefon ini tiada kunci skrin, jadi tiada pengesahan lain akan diminta sebelum frasa benih dipadamkan.</string>
     <string name="seed_no_lock_saved">Telefon ini tiada kunci skrin, jadi tiada pengesahan lain akan diminta sebelum frasa benih disimpan.</string>

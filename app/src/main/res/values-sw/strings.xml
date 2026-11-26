@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Maneno kumi na mawili yanaondolewa kwenye simu hii, pamoja na kila kitu kingine ambacho Foxy inashikilia. Ni nakala iliyoandikwa pekee ndiyo inaweza kurudisha pesa.</string>
     <string name="seed_delete_confirm">Futa</string>
     <string name="seed_delete_reason">Futa maneno ya urejeshaji ya pochi hii</string>
+    <string name="seed_migrate_title">Hifadhi maneno ya urejeshaji ya pochi hii?</string>
+    <string name="seed_migrate_message">Toleo la zamani la Foxy kwenye simu hii lilihifadhi maneno ya pochi hii ndani ya programu. Yahifadhi tu ikiwa uliunda pochi hii mwenyewe. Yeyote aliyekupa maneno ya pochi anaweza kuchukua kila kitu inachopokea.</string>
+    <string name="seed_migrate_confirm">Hifadhi</string>
+    <string name="seed_migrate_reason">Hifadhi maneno ya urejeshaji ya pochi hii</string>
     <string name="seed_no_lock_replaced">Simu hii haina kufuli ya skrini, hivyo hakuna kingine kitakachoulizwa kabla maneno ya urejeshaji hayajabadilishwa.</string>
     <string name="seed_no_lock_deleted">Simu hii haina kufuli ya skrini, hivyo hakuna kingine kitakachoulizwa kabla maneno ya urejeshaji hayajafutwa.</string>
     <string name="seed_no_lock_saved">Simu hii haina kufuli ya skrini, hivyo hakuna kingine kitakachoulizwa kabla maneno ya urejeshaji hayajahifadhiwa.</string>

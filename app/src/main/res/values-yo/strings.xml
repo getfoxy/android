@@ -60,6 +60,10 @@
     <string name="seed_delete_message">A ó yọ àwọn ọ̀rọ̀ méjìlá kúrò lórí fóònù yìí, pẹ̀lú gbogbo ohun mìíràn tí Foxy tọ́jú. Ẹ̀dà tí a kọ sílẹ̀ nìkan ló lè dá owó náà padà.</string>
     <string name="seed_delete_confirm">Pa Rẹ́</string>
     <string name="seed_delete_reason">Pa ọ̀rọ̀ ìgbàpadà àpò owó yìí rẹ́</string>
+    <string name="seed_migrate_title">Ṣé kí a fi ọ̀rọ̀ ìgbàpadà àpò owó yìí pamọ́?</string>
+    <string name="seed_migrate_message">Ẹ̀dà Foxy tẹ́lẹ̀ lórí fóònù yìí fi àwọn ọ̀rọ̀ àpò owó yìí pamọ́ sínú ààpù. Fi wọn pamọ́ nìkan tí ìwọ fúnra rẹ bá dá àpò owó yìí sílẹ̀. Ẹnikẹ́ni tí ó fún ọ ní àwọn ọ̀rọ̀ àpò owó kan lè gba gbogbo ohun tí ó bá gbà.</string>
+    <string name="seed_migrate_confirm">Fi Pamọ́</string>
+    <string name="seed_migrate_reason">Fi ọ̀rọ̀ ìgbàpadà àpò owó yìí pamọ́</string>
     <string name="seed_no_lock_replaced">Fóònù yìí kò ní ìtìpa ìbòjú, nítorí náà a kò ní béèrè ohun mìíràn kí a tó rọ́pò ọ̀rọ̀ ìgbàpadà.</string>
     <string name="seed_no_lock_deleted">Fóònù yìí kò ní ìtìpa ìbòjú, nítorí náà a kò ní béèrè ohun mìíràn kí a tó pa ọ̀rọ̀ ìgbàpadà rẹ́.</string>
     <string name="seed_no_lock_saved">Fóònù yìí kò ní ìtìpa ìbòjú, nítorí náà a kò ní béèrè ohun mìíràn kí a tó fi ọ̀rọ̀ ìgbàpadà pamọ́.</string>

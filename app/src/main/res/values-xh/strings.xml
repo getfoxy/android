@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Amagama ali-12 ayasuswa kule fowuni, kunye nayo yonke enye into egcinwe yi-Foxy. Ikopi yawo ebhalwe phantsi kuphela enokubuyisa imali.</string>
     <string name="seed_delete_confirm">Cima</string>
     <string name="seed_delete_reason">Cima imbewu yesi sipaji</string>
+    <string name="seed_migrate_title">Gcina imbewu yesi sipaji?</string>
+    <string name="seed_migrate_message">Inguqulelo endala ye-Foxy kule fowuni yayigcine amagama esi sipaji ngaphakathi kwi-app. Wagcine kuphela ukuba uzenzele wena esi sipaji. Nabani na okunike amagama esipaji angathatha konke esikufumanayo.</string>
+    <string name="seed_migrate_confirm">Gcina</string>
+    <string name="seed_migrate_reason">Gcina imbewu yesi sipaji</string>
     <string name="seed_no_lock_replaced">Le fowuni ayinaso isitshixo seskrini, ngoko akukho nto yimbi iya kucelwa phambi kokuba imbewu itshintshwe.</string>
     <string name="seed_no_lock_deleted">Le fowuni ayinaso isitshixo seskrini, ngoko akukho nto yimbi iya kucelwa phambi kokuba imbewu icinywe.</string>
     <string name="seed_no_lock_saved">Le fowuni ayinaso isitshixo seskrini, ngoko akukho nto yimbi iya kucelwa phambi kokuba imbewu igcinwe.</string>

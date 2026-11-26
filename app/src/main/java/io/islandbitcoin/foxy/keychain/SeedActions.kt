@@ -120,6 +120,8 @@ object SeedActions {
     }
 
     /** The steps of a seed change ([SeedEnvironment.step]), for the tests that cut one off at each (SeedAdoptOrderTest). */
+    /** seedMigrate's answer when its alert or the device owner said no: before the write, so the window stays open (iOS). */
+    const val MIGRATE_DECLINED = "Nothing was changed."
     const val STEP_SEED_CHECKED = "seedChecked"
     const val STEP_WRITTEN = "written"
     const val STEP_SET_ASIDE = "setAside"
@@ -345,11 +347,17 @@ object SeedActions {
     /**
      * seedMigrate {words}, checked → migrated, same or different. Only with no seed saved is anything written: files here
      * then are a seed's that is gone (an ERASE cut off after its delete), set aside before the write as seedCreate does,
-     * so the words written never count on from them; their own seed takes them back when it returns (round 2, L4). It
-     * writes no tag: the first use claims the files for those words.
+     * so the words written never count on from them; their own seed takes them back when it returns (round 2, L4).
+     *
+     * `confirmWrite` is asked before words are written, and only then: the alert and the device owner that seedAdopt
+     * asks (the bridge's; iOS SeedActions.migrate). Without it a script in the page, in the window and with no seed
+     * saved, could make words it knew the wallet's seed (FOXY-HIGH-24). A no is "Nothing was changed.", which leaves
+     * the window open. Written, the files are marked for the words and the seed's tag side is told, as seedCreate does.
      */
-    fun migrate(phrase: String, env: SeedEnvironment): SeedReply {
+    fun migrate(phrase: String, env: SeedEnvironment, confirmWrite: () -> Boolean): SeedReply {
+        var written: String? = null
         val outcome = decideMigration(phrase, env.migrationWindowOpen(), env.savedSeed()) { words ->
+            if (!confirmWrite()) return@decideMigration MIGRATE_DECLINED
             if (env.counters.holdsAnything()) {
                 try {
                     env.counters.moveAside()
@@ -357,7 +365,13 @@ object SeedActions {
                     return@decideMigration problem(e)
                 }
             }
-            env.write(words)
+            env.write(words).also { if (it == null) written = words }
+        }
+        written?.let { words ->
+            env.step(STEP_WRITTEN)
+            if (!markSeed(env, words)) Log.line("[foxy] seed migrate: saved; whose counters these are is written at the seed's first use")
+            env.step(STEP_MARKED)
+            changed(env, words)
         }
         if (outcome == SeedMigrationWindow.Outcome.Migrated) Log.line("[foxy] seed migrate: the page's old words are now the saved seed")
         if (SeedMigrationWindow.closes(outcome)) env.closeMigrationWindow("seedMigrate answered")

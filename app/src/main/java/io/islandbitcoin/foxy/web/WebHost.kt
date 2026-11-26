@@ -767,7 +767,8 @@ class WebHost(
     private fun loadOnce() {
         if (pageLoaded || !proxyReady || destroyed) return
         pageLoaded = true
-        services.migrationWindow.noteLaunch(java.io.File(activity.dataDir, "app_webview"))
+        // noted already at the process start (FoxyApplication), before any WebView; a no-op here, kept as a backstop
+        services.migrationWindow.noteLaunch(java.io.File(activity.dataDir, io.islandbitcoin.foxy.FoxyApplication.WEBVIEW_DIR))
         // the store asleep (this build: StoreHost.WAKES), or a page that does not ask: the page alone, on the WebView's store
         if (!StoreHost.wakes(BuildConfig.PAGE_ASKS_STORE)) {
             webView?.loadUrl(PAGE_URL)

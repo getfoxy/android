@@ -60,6 +60,10 @@
     <string name="seed_delete_message">12 từ sẽ bị xóa khỏi điện thoại này cùng mọi dữ liệu khác của Foxy. Chỉ bản ghi chép lại mới có thể lấy lại tiền của bạn.</string>
     <string name="seed_delete_confirm">Xóa</string>
     <string name="seed_delete_reason">Xóa hạt giống của ví này</string>
+    <string name="seed_migrate_title">Lưu hạt giống của ví này?</string>
+    <string name="seed_migrate_message">Phiên bản Foxy cũ trên điện thoại này đã lưu các từ của ví trong ứng dụng. Chỉ lưu lại nếu chính bạn tự tạo ví này. Bất kỳ ai đưa cho bạn các từ của một ví đều có thể lấy toàn bộ tiền mà ví đó nhận được.</string>
+    <string name="seed_migrate_confirm">Lưu</string>
+    <string name="seed_migrate_reason">Lưu hạt giống của ví này</string>
     <string name="seed_no_lock_replaced">Điện thoại này chưa đặt khóa màn hình, nên sẽ không hỏi thêm bước nào trước khi thay thế hạt giống.</string>
     <string name="seed_no_lock_deleted">Điện thoại này chưa đặt khóa màn hình, nên sẽ không hỏi thêm bước nào trước khi xóa hạt giống.</string>
     <string name="seed_no_lock_saved">Điện thoại này chưa đặt khóa màn hình, nên sẽ không hỏi thêm bước nào trước khi lưu hạt giống.</string>

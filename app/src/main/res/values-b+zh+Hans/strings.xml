@@ -60,6 +60,10 @@
     <string name="seed_delete_message">这 12 个助记词连同 Foxy 保存的所有内容都将从此手机移除。只有手写抄录的副本才能找回资金。</string>
     <string name="seed_delete_confirm">删除</string>
     <string name="seed_delete_reason">删除此钱包助记词</string>
+    <string name="seed_migrate_title">保存此钱包的助记词？</string>
+    <string name="seed_migrate_message">此手机上的旧版 Foxy 曾在应用内保存该钱包的助记词。仅当你自己创建了此钱包时才应保存。向你提供钱包助记词的人可以拿走该钱包收到的全部资金。</string>
+    <string name="seed_migrate_confirm">保存</string>
+    <string name="seed_migrate_reason">保存此钱包助记词</string>
     <string name="seed_no_lock_replaced">此手机未设置屏幕锁定，因此在替换助记词前不会要求其他验证。</string>
     <string name="seed_no_lock_deleted">此手机未设置屏幕锁定，因此在删除助记词前不会要求其他验证。</string>
     <string name="seed_no_lock_saved">此手机未设置屏幕锁定，因此在保存助记词前不会要求其他验证。</string>

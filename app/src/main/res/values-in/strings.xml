@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Dua belas kata itu akan dihapus dari ponsel ini bersama seluruh data lain di Foxy. Hanya salinan tertulis yang bisa mengembalikan uang Anda.</string>
     <string name="seed_delete_confirm">Hapus</string>
     <string name="seed_delete_reason">Hapus frasa benih dompet ini</string>
+    <string name="seed_migrate_title">Simpan frasa benih dompet ini?</string>
+    <string name="seed_migrate_message">Foxy versi lama di ponsel ini menyimpan kata-kata dompet ini di dalam aplikasi. Simpan hanya jika Anda sendiri yang membuat dompet ini. Siapa pun yang memberi Anda kata-kata dompet dapat mengambil semua dana yang masuk.</string>
+    <string name="seed_migrate_confirm">Simpan</string>
+    <string name="seed_migrate_reason">Simpan frasa benih dompet ini</string>
     <string name="seed_no_lock_replaced">Ponsel ini tidak memiliki kunci layar, jadi tidak ada konfirmasi tambahan sebelum frasa benih diganti.</string>
     <string name="seed_no_lock_deleted">Ponsel ini tidak memiliki kunci layar, jadi tidak ada konfirmasi tambahan sebelum frasa benih dihapus.</string>
     <string name="seed_no_lock_saved">Ponsel ini tidak memiliki kunci layar, jadi tidak ada konfirmasi tambahan sebelum frasa benih disimpan.</string>

@@ -60,6 +60,10 @@
     <string name="seed_delete_message">As doze palavras são removidas deste celular junto com tudo o que o Foxy guarda. Somente uma cópia anotada pode recuperar seu dinheiro.</string>
     <string name="seed_delete_confirm">Apagar</string>
     <string name="seed_delete_reason">Apagar a semente desta carteira</string>
+    <string name="seed_migrate_title">Salvar a semente desta carteira?</string>
+    <string name="seed_migrate_message">Uma versão anterior do Foxy neste celular guardava estas palavras no app. Salve-as apenas se você mesmo criou esta carteira. Quem lhe deu as palavras de uma carteira pode levar tudo o que ela receber.</string>
+    <string name="seed_migrate_confirm">Salvar</string>
+    <string name="seed_migrate_reason">Salvar a semente desta carteira</string>
     <string name="seed_no_lock_replaced">Este celular não tem bloqueio de tela, então nada mais será pedido antes de substituir a semente.</string>
     <string name="seed_no_lock_deleted">Este celular não tem bloqueio de tela, então nada mais será pedido antes de apagar a semente.</string>
     <string name="seed_no_lock_saved">Este celular não tem bloqueio de tela, então nada mais será pedido antes de salvar a semente.</string>

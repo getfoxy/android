@@ -60,6 +60,10 @@
     <string name="seed_delete_message">اس فون سے 12 الفاظ اور Foxy کا تمام ڈیٹا ہٹا دیا جائے گا۔ صرف ان کی لکھی ہوئی نقل ہی رقم واپس لا سکتی ہے۔</string>
     <string name="seed_delete_confirm">حذف کریں</string>
     <string name="seed_delete_reason">اس والیٹ کا ریکوری فریز حذف کریں</string>
+    <string name="seed_migrate_title">اس والیٹ کا ریکوری فریز محفوظ کریں؟</string>
+    <string name="seed_migrate_message">اس فون پر Foxy کے ایک پرانے ورژن نے اس والیٹ کے الفاظ ایپ میں رکھے تھے۔ انہیں صرف تب محفوظ کریں جب یہ والیٹ آپ نے خود بنایا ہو۔ جس نے بھی آپ کو والیٹ کے الفاظ دیے ہوں وہ اس میں آنے والی تمام رقم لے سکتا ہے۔</string>
+    <string name="seed_migrate_confirm">محفوظ کریں</string>
+    <string name="seed_migrate_reason">اس والیٹ کا ریکوری فریز محفوظ کریں</string>
     <string name="seed_no_lock_replaced">اس فون پر کوئی اسکرین لاک نہیں ہے، اس لیے ریکوری فریز تبدیل کرنے سے پہلے مزید کچھ نہیں پوچھا جائے گا۔</string>
     <string name="seed_no_lock_deleted">اس فون پر کوئی اسکرین لاک نہیں ہے، اس لیے ریکوری فریز حذف کرنے سے پہلے مزید کچھ نہیں پوچھا جائے گا۔</string>
     <string name="seed_no_lock_saved">اس فون پر کوئی اسکرین لاک نہیں ہے، اس لیے ریکوری فریز محفوظ کرنے سے پہلے مزید کچھ نہیں پوچھا جائے گا۔</string>

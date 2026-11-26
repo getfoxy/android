@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Le dodici parole vengono rimosse da questo telefono insieme a tutto ciò che Foxy contiene. Solo una copia scritta può recuperare i tuoi soldi.</string>
     <string name="seed_delete_confirm">Elimina</string>
     <string name="seed_delete_reason">Elimina il seed di questo portafoglio</string>
+    <string name="seed_migrate_title">Salvare il seed di questo portafoglio?</string>
+    <string name="seed_migrate_message">Una vecchia versione di Foxy su questo telefono conservava queste parole nell\'app. Salvale solo se hai creato tu questo portafoglio. Chiunque ti abbia dato le parole di un portafoglio può prendere tutto ciò che riceve.</string>
+    <string name="seed_migrate_confirm">Salva</string>
+    <string name="seed_migrate_reason">Salva il seed di questo portafoglio</string>
     <string name="seed_no_lock_replaced">Questo telefono non ha un blocco schermo, quindi non verrà chiesto altro prima di sostituire il seed.</string>
     <string name="seed_no_lock_deleted">Questo telefono non ha un blocco schermo, quindi non verrà chiesto altro prima di eliminare il seed.</string>
     <string name="seed_no_lock_saved">Questo telefono non ha un blocco schermo, quindi non verrà chiesto altro prima di salvare il seed.</string>

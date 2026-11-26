@@ -60,6 +60,10 @@
     <string name="seed_delete_message">ពាក្យទាំង 12 នឹងត្រូវដកចេញពីទូរស័ព្ទនេះ រួមជាមួយអ្វីៗផ្សេងទៀតដែល Foxy រក្សាទុក។ មានតែច្បាប់ចម្លងដែលសរសេរទុកប៉ុណ្ណោះដែលអាចយកប្រាក់ត្រឡប់វិញបាន។</string>
     <string name="seed_delete_confirm">លុប</string>
     <string name="seed_delete_reason">លុបឃ្លាស្ដារកាបូបនេះ</string>
+    <string name="seed_migrate_title">រក្សាទុកឃ្លាស្ដារកាបូបនេះទេ?</string>
+    <string name="seed_migrate_message">Foxy កំណែចាស់លើទូរស័ព្ទនេះបានរក្សាទុកពាក្យនៃកាបូបនេះក្នុងកម្មវិធី។ រក្សាទុកតែប្រសិនបើអ្នកបង្កើតកាបូបនេះដោយខ្លួនឯងប៉ុណ្ណោះ។ អ្នកណាដែលផ្ដល់ពាក្យកាបូបឱ្យអ្នកអាចយកប្រាក់ទាំងអស់ដែលកាបូបនេះទទួលបាន។</string>
+    <string name="seed_migrate_confirm">រក្សាទុក</string>
+    <string name="seed_migrate_reason">រក្សាទុកឃ្លាស្ដារកាបូបនេះ</string>
     <string name="seed_no_lock_replaced">ទូរស័ព្ទនេះមិនមានការចាក់សោអេក្រង់ទេ ដូច្នេះនឹងគ្មានការសួរបន្ថែមមុនពេលជំនួសឃ្លាស្ដារឡើយ។</string>
     <string name="seed_no_lock_deleted">ទូរស័ព្ទនេះមិនមានការចាក់សោអេក្រង់ទេ ដូច្នេះនឹងគ្មានការសួរបន្ថែមមុនពេលលុបឃ្លាស្ដារឡើយ។</string>
     <string name="seed_no_lock_saved">ទូរស័ព្ទនេះមិនមានការចាក់សោអេក្រង់ទេ ដូច្នេះនឹងគ្មានការសួរបន្ថែមមុនពេលរក្សាទុកឃ្លាស្ដារឡើយ។</string>

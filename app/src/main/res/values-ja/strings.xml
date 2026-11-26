@@ -60,6 +60,10 @@
     <string name="seed_delete_message">12個の単語とFoxy内のすべてのデータがこの端末から削除されます。資金を取り戻せるのは紙などに書き留めた控えだけです。</string>
     <string name="seed_delete_confirm">削除</string>
     <string name="seed_delete_reason">このウォレットのシードを削除</string>
+    <string name="seed_migrate_title">このウォレットのシードを保存しますか？</string>
+    <string name="seed_migrate_message">この端末の旧バージョンFoxyでは、このウォレットの単語がアプリ内に保管されていました。ご自身で作成したウォレットの場合のみ保存してください。誰かから渡された単語を使うと、その相手が受け取った資金をすべて奪うことができます。</string>
+    <string name="seed_migrate_confirm">保存</string>
+    <string name="seed_migrate_reason">このウォレットのシードを保存</string>
     <string name="seed_no_lock_replaced">この端末には画面ロックが設定されていないため、シード置換前に追加の確認は求められません。</string>
     <string name="seed_no_lock_deleted">この端末には画面ロックが設定されていないため、シード削除前に追加の確認は求められません。</string>
     <string name="seed_no_lock_saved">この端末には画面ロックが設定されていないため、シード保存前に追加の確認は求められません。</string>

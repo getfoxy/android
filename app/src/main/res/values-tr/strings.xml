@@ -60,6 +60,10 @@
     <string name="seed_delete_message">On iki kelime, Foxy\'nin tuttuğu diğer her şeyle birlikte bu telefondan silinir. Parayı yalnızca bunların yazılı bir kopyası geri getirebilir.</string>
     <string name="seed_delete_confirm">Sil</string>
     <string name="seed_delete_reason">Bu cüzdanın kurtarma ifadesini sil</string>
+    <string name="seed_migrate_title">Bu cüzdanın kurtarma ifadesi kaydedilsin mi?</string>
+    <string name="seed_migrate_message">Bu telefondaki eski bir Foxy sürümü bu cüzdanın kelimelerini uygulamada sakladı. Bunları yalnızca bu cüzdanı kendiniz oluşturduysanız kaydedin. Size cüzdan kelimelerini veren kişi, cüzdana gelen her şeyi alabilir.</string>
+    <string name="seed_migrate_confirm">Kaydet</string>
+    <string name="seed_migrate_reason">Bu cüzdanın kurtarma ifadesini kaydet</string>
     <string name="seed_no_lock_replaced">Bu telefonda ekran kilidi olmadığı için kurtarma ifadesi değiştirilmeden önce başka bir onay istenmeyecektir.</string>
     <string name="seed_no_lock_deleted">Bu telefonda ekran kilidi olmadığı için kurtarma ifadesi silinmeden önce başka bir onay istenmeyecektir.</string>
     <string name="seed_no_lock_saved">Bu telefonda ekran kilidi olmadığı için kurtarma ifadesi kaydedilmeden önce başka bir onay istenmeyecektir.</string>

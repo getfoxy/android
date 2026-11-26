@@ -370,7 +370,7 @@ class FoxyLangTest {
     fun allThirtyFiveStringResourcePacksMatchKeysPlaceholdersAndEscaping() {
         val enFile = File(res, "values/strings.xml")
         val en = parseStrings(enFile)
-        assertEquals("values/strings.xml has 158 keys", 158, en.size)
+        assertEquals("values/strings.xml has 162 keys", 162, en.size)
         assertEquals("The 12 recovery words are always in English.", en["seed_words_always_english"])
 
         val placeholder = Regex("""%(?:\d+\$)?[sd]|%%""")

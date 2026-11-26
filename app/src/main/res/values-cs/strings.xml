@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Těchto dvanáct slov bude z tohoto telefonu odstraněno spolu se vším ostatním, co Foxy uchovává. Peníze dokáže vrátit jedině jejich zapsaná kopie.</string>
     <string name="seed_delete_confirm">Smazat</string>
     <string name="seed_delete_reason">Smazat seed této peněženky</string>
+    <string name="seed_migrate_title">Uložit seed této peněženky?</string>
+    <string name="seed_migrate_message">Starší verze Foxy na tomto telefonu uchovávala slova této peněženky v aplikaci. Uložte si je jen v případě, že jste si tuto peněženku vytvořili sami. Kdokoli vám slova peněženky dal, může vzít vše, co na ni přijde.</string>
+    <string name="seed_migrate_confirm">Uložit</string>
+    <string name="seed_migrate_reason">Uložit seed této peněženky</string>
     <string name="seed_no_lock_replaced">Tento telefon nemá zámek obrazovky, takže před nahrazením seedu nebude vyžadováno nic dalšího.</string>
     <string name="seed_no_lock_deleted">Tento telefon nemá zámek obrazovky, takže před smazáním seedu nebude vyžadováno nic dalšího.</string>
     <string name="seed_no_lock_saved">Tento telefon nemá zámek obrazovky, takže před uložením seedu nebude vyžadováno nic dalšího.</string>

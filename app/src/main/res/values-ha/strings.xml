@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Za a cire kalmomi goma sha biyun daga wannan wayar, tare da duk sauran abin da Foxy ke riƙe da shi. Kwafin da aka rubuta kaɗai zai iya dawo da kuɗin.</string>
     <string name="seed_delete_confirm">Goge</string>
     <string name="seed_delete_reason">Goge kalmomin asalin wannan walat</string>
+    <string name="seed_migrate_title">Ajiye kalmomin asalin wannan walat?</string>
+    <string name="seed_migrate_message">Wata tsohuwar sigar Foxy a wannan wayar ta ajiye kalmomin wannan walat ɗin a cikin manhajar. Ajiye su ne kawai idan kai da kanka ka ƙirƙiri wannan walat ɗin. Duk wanda ya ba ka kalmomin walat zai iya ɗaukar duk abin da ya karɓa.</string>
+    <string name="seed_migrate_confirm">Ajiye</string>
+    <string name="seed_migrate_reason">Ajiye kalmomin asalin wannan walat</string>
     <string name="seed_no_lock_replaced">Wannan wayar ba ta da makullin allo, don haka ba za a sake tambayar komai ba kafin a maye gurbin kalmomin asali.</string>
     <string name="seed_no_lock_deleted">Wannan wayar ba ta da makullin allo, don haka ba za a sake tambayar komai ba kafin a goge kalmomin asali.</string>
     <string name="seed_no_lock_saved">Wannan wayar ba ta da makullin allo, don haka ba za a sake tambayar komai ba kafin a ajiye kalmomin asali.</string>

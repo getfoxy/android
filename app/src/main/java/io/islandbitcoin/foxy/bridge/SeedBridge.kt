@@ -118,8 +118,13 @@ class SeedBridge(
         const val DELETE_TITLE = "Delete this wallet's seed?"
         const val DELETE_MESSAGE = "The twelve words are removed from this phone, with everything else Foxy holds. Only a written copy of them can bring the money back."
 
+        /** seedMigrate's alert, before words an older Foxy kept in its page are saved where no seed is saved (iOS migrateSeedTitle). */
+        const val MIGRATE_TITLE = "Save this wallet's seed?"
+        const val MIGRATE_MESSAGE = "An older Foxy on this phone kept this wallet's words in the app. Save them only if you made this wallet yourself. Whoever gave you a wallet's words can take everything it receives."
+
         /** What Android says when it asks for the device owner after the alert's yes (M8). */
         const val REPLACE_REASON = "Replace this wallet's seed"
+        const val MIGRATE_REASON = "Save this wallet's seed"
         const val DELETE_REASON = "Delete this wallet's seed"
 
         /**
@@ -451,7 +456,21 @@ class SeedBridge(
                 }
                 if (!beginSeedChange(id)) return
                 executor.execute {
-                    val reply = guarded { SeedActions.migrate(phrase, environment()) }
+                    // FOXY-HIGH-24: a write asks first, as seedAdopt and iOS do; a compare asks nothing
+                    val reply = guarded {
+                        val env = environment()
+                        SeedActions.migrate(phrase, env) {
+                            val asked = Prompt(
+                                FoxyLang.string(R.string.seed_migrate_title, MIGRATE_TITLE),
+                                noPasscodeNote(FoxyLang.string(R.string.seed_migrate_message, MIGRATE_MESSAGE), "saved", env.passcodeSet()),
+                                FoxyLang.string(R.string.common_cancel, "Cancel"),
+                                FoxyLang.string(R.string.seed_migrate_confirm, "Save"),
+                                destructive = true,
+                            )
+                            // a yes in an alert is one tap from a lure: the device owner too, asked by Android
+                            confirmAndWait(asked) && (host?.deviceOwnerApproves(MIGRATE_REASON) ?: false)
+                        }
+                    }
                     endSeedChange(id, reply)
                 }
             }

@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Die twaalf woorde word van hierdie foon verwyder, saam met alles anders wat Foxy hou. Slegs \'n neergeskryfde kopie daarvan kan die geld terugbring.</string>
     <string name="seed_delete_confirm">Vee uit</string>
     <string name="seed_delete_reason">Vee hierdie beursie se saad uit</string>
+    <string name="seed_migrate_title">Stoor hierdie beursie se saad?</string>
+    <string name="seed_migrate_message">\'n Ouer Foxy op hierdie foon het hierdie beursie se woorde in die app gehou. Stoor dit slegs as jy self hierdie beursie gemaak het. Enigiemand wat vir jou \'n beursie se woorde gegee het, kan alles vat wat dit ontvang.</string>
+    <string name="seed_migrate_confirm">Stoor</string>
+    <string name="seed_migrate_reason">Stoor hierdie beursie se saad</string>
     <string name="seed_no_lock_replaced">Hierdie foon het geen skermslot nie, so niks anders sal gevra word voordat die saad vervang word nie.</string>
     <string name="seed_no_lock_deleted">Hierdie foon het geen skermslot nie, so niks anders sal gevra word voordat die saad uitgevee word nie.</string>
     <string name="seed_no_lock_saved">Hierdie foon het geen skermslot nie, so niks anders sal gevra word voordat die saad gestoor word nie.</string>

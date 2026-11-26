@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Aalisin ang labindalawang salita sa teleponong ito kasama ng lahat ng hawak ng Foxy. Nakasulat na kopya lamang nito ang makakabalik ng pera mo.</string>
     <string name="seed_delete_confirm">Burahin</string>
     <string name="seed_delete_reason">Burahin ang seed ng wallet na ito</string>
+    <string name="seed_migrate_title">I-save ang seed ng wallet na ito?</string>
+    <string name="seed_migrate_message">Itinago ng mas lumang Foxy sa teleponong ito ang mga salita ng wallet na ito sa app. I-save lang ang mga ito kung ikaw mismo ang gumawa ng wallet na ito. Sinumang nagbigay sa iyo ng mga salita ng wallet ay makukuha ang lahat ng matatanggap nito.</string>
+    <string name="seed_migrate_confirm">I-save</string>
+    <string name="seed_migrate_reason">I-save ang seed ng wallet na ito</string>
     <string name="seed_no_lock_replaced">Walang screen lock ang teleponong ito, kaya wala nang iba pang hihingin bago palitan ang seed.</string>
     <string name="seed_no_lock_deleted">Walang screen lock ang teleponong ito, kaya wala nang iba pang hihingin bago burahin ang seed.</string>
     <string name="seed_no_lock_saved">Walang screen lock ang teleponong ito, kaya wala nang iba pang hihingin bago i-save ang seed.</string>

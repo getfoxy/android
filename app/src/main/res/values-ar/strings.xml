@@ -60,6 +60,10 @@
     <string name="seed_delete_message">ستُزال الكلمات الـ 12 من هذا الهاتف مع كل ما يحتفظ به Foxy. فقط نسخة مكتوبة منها يمكنها استعادة الأموال.</string>
     <string name="seed_delete_confirm">حذف</string>
     <string name="seed_delete_reason">حذف عبارة استرداد هذه المحفظة</string>
+    <string name="seed_migrate_title">هل تريد حفظ عبارة استرداد هذه المحفظة؟</string>
+    <string name="seed_migrate_message">احتفظ إصدار أقدم من Foxy على هذا الهاتف بكلمات هذه المحفظة داخل التطبيق. احفظها فقط إذا كنت قد أنشأت هذه المحفظة بنفسك. من أعطاك كلمات محفظة يمكنه أخذ كل ما يصل إليها.</string>
+    <string name="seed_migrate_confirm">حفظ</string>
+    <string name="seed_migrate_reason">حفظ عبارة استرداد هذه المحفظة</string>
     <string name="seed_no_lock_replaced">لا يوجد قفل شاشة لهذا الهاتف، لذا لن يُطلب أي شيء آخر قبل استبدال عبارة الاسترداد.</string>
     <string name="seed_no_lock_deleted">لا يوجد قفل شاشة لهذا الهاتف، لذا لن يُطلب أي شيء آخر قبل حذف عبارة الاسترداد.</string>
     <string name="seed_no_lock_saved">لا يوجد قفل شاشة لهذا الهاتف، لذا لن يُطلب أي شيء آخر قبل حفظ عبارة الاسترداد.</string>

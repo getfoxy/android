@@ -60,6 +60,10 @@
     <string name="seed_delete_message">A na-ewepụ okwu iri na abụọ ndị ahụ n\'ekwentị a, tinyere ihe niile ọzọ Foxy ji. Naanị mbipụta edere ede nwere ike iweghachite ego ahụ.</string>
     <string name="seed_delete_confirm">Hichapụ</string>
     <string name="seed_delete_reason">Hichapụ ahịrịokwu mgbake akpa ego a</string>
+    <string name="seed_migrate_title">Chekwaa ahịrịokwu mgbake akpa ego a?</string>
+    <string name="seed_migrate_message">Ụdị Foxy ochie dị n\'ekwentị a debere okwu akpa ego a n\'ime ngwa ahụ. Chekwaa ha naanị ma ọ bụrụ na gị onwe gị mepụtara akpa ego a. Onye ọ bụla nyere gị okwu akpa ego nwere ike iwere ihe niile ọ na-anata.</string>
+    <string name="seed_migrate_confirm">Chekwaa</string>
+    <string name="seed_migrate_reason">Chekwaa ahịrịokwu mgbake akpa ego a</string>
     <string name="seed_no_lock_replaced">Ekwentị a enweghị mkpọchi ihuenyo, ya mere a gaghị ajụ ihe ọ bụla ọzọ tupu edochigharịa ahịrịokwu mgbake.</string>
     <string name="seed_no_lock_deleted">Ekwentị a enweghị mkpọchi ihuenyo, ya mere a gaghị ajụ ihe ọ bụla ọzọ tupu ehichapụ ahịrịokwu mgbake.</string>
     <string name="seed_no_lock_saved">Ekwentị a enweghị mkpọchi ihuenyo, ya mere a gaghị ajụ ihe ọ bụla ọzọ tupu echekwaa ahịrịokwu mgbake.</string>

@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Дванадцять слів буде видалено з цього телефону разом з усім іншим, що зберігає Foxy. Повернути кошти зможе лише їхня записана копія.</string>
     <string name="seed_delete_confirm">Видалити</string>
     <string name="seed_delete_reason">Видалити сід-фразу цього гаманця</string>
+    <string name="seed_migrate_title">Зберегти сід-фразу цього гаманця?</string>
+    <string name="seed_migrate_message">Старіша версія Foxy на цьому телефоні зберігала слова цього гаманця в застосунку. Зберігайте їх, лише якщо ви створили цей гаманець самі. Той, хто дав вам слова гаманця, зможе забрати все, що на нього надійде.</string>
+    <string name="seed_migrate_confirm">Зберегти</string>
+    <string name="seed_migrate_reason">Зберегти сід-фразу цього гаманця</string>
     <string name="seed_no_lock_replaced">На цьому телефоні немає блокування екрана, тому перед заміною сід-фрази нічого більше не запитають.</string>
     <string name="seed_no_lock_deleted">На цьому телефоні немає блокування екрана, тому перед видаленням сід-фрази нічого більше не запитають.</string>
     <string name="seed_no_lock_saved">На цьому телефоні немає блокування екрана, тому перед збереженням сід-фрази нічого більше не запитають.</string>

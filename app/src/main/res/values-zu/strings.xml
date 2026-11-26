@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Amagama ayi-12 ayakhishwa kule foni, kanye nakho konke okunye okuphethwe yi-Foxy. Ikhophi yawo ebhalwe phansi kuphela engabuyisa imali.</string>
     <string name="seed_delete_confirm">Susa</string>
     <string name="seed_delete_reason">Susa imbewu yalesi sikhwama</string>
+    <string name="seed_migrate_title">Londoloza imbewu yalesi sikhwama?</string>
+    <string name="seed_migrate_message">Inguqulo endala ye-Foxy kule foni yayigcine amagama alesi sikhwama ngaphakathi ku-app. Walondoloze kuphela uma wazenzela wena lesi sikhwama. Noma ubani okunikeze amagama esikhwama angathatha konke esikwamukelayo.</string>
+    <string name="seed_migrate_confirm">Londoloza</string>
+    <string name="seed_migrate_reason">Londoloza imbewu yalesi sikhwama</string>
     <string name="seed_no_lock_replaced">Le foni ayinawo ukhiye wesikrini, ngakho akukho okunye okuzocelwa ngaphambi kokuba imbewu ishintshwe.</string>
     <string name="seed_no_lock_deleted">Le foni ayinawo ukhiye wesikrini, ngakho akukho okunye okuzocelwa ngaphambi kokuba imbewu isuswe.</string>
     <string name="seed_no_lock_saved">Le foni ayinawo ukhiye wesikrini, ngakho akukho okunye okuzocelwa ngaphambi kokuba imbewu ilondolozwe.</string>

@@ -56,7 +56,11 @@ class SeedActionsTest {
         folder = TestSupport.tempDir("seed-actions")
         val v = StubVault()
         vault = v
-        env = SeedEnvironment(
+        env = makeEnv(v)
+    }
+
+    private fun makeEnv(v: StubVault, seedChanged: ((NUT13.Seed?) -> Unit)? = null): SeedEnvironment =
+        SeedEnvironment(
             savedSeed = { v.savedSeed() },
             seedPresent = { if (v.failRead) null else v.words != null },
             write = { words ->
@@ -81,8 +85,8 @@ class SeedActionsTest {
                 v.windowClosedBy.add(why)
             },
             flags = Flags(folder),
+            seedChanged = seedChanged,
         )
-    }
 
     @After
     fun tearDown() {
@@ -109,13 +113,13 @@ class SeedActionsTest {
         run(SeedActions.status(env))
         run(SeedActions.status(env, quiet = true))
         run(SeedActions.create(env))
-        run(SeedActions.migrate(TestSupport.SAVED, env))
-        run(SeedActions.migrate(TestSupport.TYPED_OTHER, env))
+        run(SeedActions.migrate(TestSupport.SAVED, env) { true })
+        run(SeedActions.migrate(TestSupport.TYPED_OTHER, env) { true })
         vault.failRead = true
         run(SeedActions.status(env))
         run(SeedActions.status(env, quiet = true))
         run(SeedActions.create(env))
-        run(SeedActions.migrate(TestSupport.SAVED, env))
+        run(SeedActions.migrate(TestSupport.SAVED, env) { true })
         run(SeedActions.counterReserve(range(v00, 0, 3), env))
         vault.failRead = false
         run(SeedActions.countersImport(mapOf(v00 to 5L, v01 to 2L), env))
@@ -146,7 +150,7 @@ class SeedActionsTest {
         run(SeedActions.cardOwnerSign(CardOwner.SignRequest(cardKeyBytes, CardOwner.Label.SET_LIMIT, nonceBytes, byteArrayOf(1, 2, 3)), env))
         vault.words = null
         vault.windowOpen = false
-        run(SeedActions.migrate(TestSupport.SAVED, env))
+        run(SeedActions.migrate(TestSupport.SAVED, env) { true })
         run(SeedActions.status(env))
         run(SeedActions.counterReserve(range(v00, 0, 1), env))
         run(SeedActions.cardOwnerKey(cardKeyBytes, env))
@@ -228,26 +232,60 @@ class SeedActionsTest {
     @Test
     fun migrateStillComparesWithTheWindowClosedAndNeverWrites() {
         vault.windowOpen = false
-        assertEquals("{\"migrated\":false,\"same\":true}", run(SeedActions.migrate(TestSupport.SAVED, env)).text)
-        assertEquals("{\"different\":true,\"migrated\":false}", run(SeedActions.migrate(TestSupport.TYPED_OTHER, env)).text)
+        assertEquals("{\"migrated\":false,\"same\":true}", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).text)
+        assertEquals("{\"different\":true,\"migrated\":false}", run(SeedActions.migrate(TestSupport.TYPED_OTHER, env) { true }).text)
         vault.words = null
-        assertEquals("no migration here", run(SeedActions.migrate(TestSupport.SAVED, env)).error)
+        assertEquals("no migration here", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).error)
         assertTrue(vault.writes.isEmpty())
         assertNull(vault.words)
         vault.failRead = true
-        assertEquals("the seed could not be read", run(SeedActions.migrate(TestSupport.SAVED, env)).error)
+        assertEquals("the seed could not be read", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).error)
     }
 
     @Test
     fun migrateWritesOnlyWithTheWindowOpenAndClosesItOnAnAnswer() {
         vault.words = null
         vault.failRead = true
-        assertEquals("the seed could not be read", run(SeedActions.migrate(TestSupport.SAVED, env)).error)
+        assertEquals("the seed could not be read", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).error)
         assertTrue("an error leaves it open for the words to come again", vault.windowOpen)
         vault.failRead = false
-        assertEquals("{\"migrated\":true}", run(SeedActions.migrate(TestSupport.SAVED, env)).text)
+        assertEquals("{\"migrated\":true}", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).text)
         assertEquals(listOf(TestSupport.SAVED), vault.writes)
         assertEquals(listOf("seedMigrate answered"), vault.windowClosedBy)
+    }
+
+    /** FOXY-HIGH-24: a write asks first (the alert and the device owner); a no writes nothing and leaves the window open. */
+    @Test
+    fun migrateAsksBeforeItWritesAndMarksTheSeedAfter() {
+        val told = ArrayList<String?>()
+        val env = makeEnv(vault) { seed -> told.add(seed?.let { SeedTag.of(it) }) }
+        vault.words = null
+        var asked = 0
+        assertEquals(SeedActions.MIGRATE_DECLINED, run(SeedActions.migrate(TestSupport.SAVED, env) { asked++; false }).error)
+        assertEquals(1, asked)
+        assertTrue("a no writes nothing", vault.writes.isEmpty())
+        assertNull(vault.words)
+        assertTrue("a no leaves the window open", vault.windowOpen)
+        assertTrue("nothing told of a seed that was not written", told.isEmpty())
+        assertNull(env.counters.seedTag())
+
+        assertEquals("{\"migrated\":true}", run(SeedActions.migrate(TestSupport.SAVED, env) { asked++; true }).text)
+        assertEquals(2, asked)
+        assertEquals(listOf(TestSupport.SAVED), vault.writes)
+        val tag = SeedTag.of(NUT13.seed(TestSupport.SAVED))
+        assertEquals("the files are marked for the words written", tag, env.counters.seedTag())
+        assertEquals("the seed's tag side is told, as for seedCreate", listOf(tag), told)
+    }
+
+    /** A compare asks nothing: only a write does. */
+    @Test
+    fun migrateAsksNothingWhenItOnlyCompares() {
+        for (words in listOf(TestSupport.SAVED, TestSupport.TYPED_OTHER)) {
+            run(SeedActions.migrate(words, env) { fail("a compare asked the person"); false })
+        }
+        vault.windowOpen = false
+        vault.words = null
+        assertEquals("no migration here", run(SeedActions.migrate(TestSupport.SAVED, env) { fail("a closed window asked"); false }).error)
     }
 
     @Test

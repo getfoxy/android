@@ -60,6 +60,10 @@
     <string name="seed_delete_message">Dwanaście słów zostanie usuniętych z tego telefonu wraz ze wszystkim innym, co przechowuje Foxy. Tylko ich zapisana kopia pozwoli odzyskać pieniądze.</string>
     <string name="seed_delete_confirm">Usuń</string>
     <string name="seed_delete_reason">Usuń frazę seed tego portfela</string>
+    <string name="seed_migrate_title">Zapisać frazę seed tego portfela?</string>
+    <string name="seed_migrate_message">Starsza wersja Foxy na tym telefonie przechowywała słowa tego portfela w aplikacji. Zapisz je tylko wtedy, gdy ten portfel utworzyłeś samodzielnie. Ktokolwiek podał Ci słowa portfela, może zabrać wszystko, co na niego wpłynie.</string>
+    <string name="seed_migrate_confirm">Zapisz</string>
+    <string name="seed_migrate_reason">Zapisz frazę seed tego portfela</string>
     <string name="seed_no_lock_replaced">Ten telefon nie ma blokady ekranu, więc przed zastąpieniem frazy seed nie pojawi się żadne dodatkowe potwierdzenie.</string>
     <string name="seed_no_lock_deleted">Ten telefon nie ma blokady ekranu, więc przed usunięciem frazy seed nie pojawi się żadne dodatkowe potwierdzenie.</string>
     <string name="seed_no_lock_saved">Ten telefon nie ma blokady ekranu, więc przed zapisaniem frazy seed nie pojawi się żadne dodatkowe potwierdzenie.</string>
