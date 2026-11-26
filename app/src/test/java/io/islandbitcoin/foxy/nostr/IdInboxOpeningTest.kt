@@ -5,6 +5,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -39,14 +40,15 @@ class IdInboxOpeningTest {
         val box = inbox(q) { got.add(it) }
         val sub = box.asks.last().subscription
         val wrap = NostrEvent.giftWrapped("{\"day\":1}", CashuID.dropKey(nostr, 20_400, 9))
-        // the same wrap from two relays before either is opened: both go to be opened, one is handed on
+        // the same wrap from two relays before either is opened: one opening, one hand-on (review of b4/pay, M1)
         box.took(relayMessage(wrap, sub))
         box.took(relayMessage(wrap, sub))
         assertEquals("nothing is opened where the line was read", emptyList<String>(), got)
-        assertEquals(2, waiting.size)
+        assertEquals("a copy is not opened beside the first", 1, waiting.size)
         waiting.toList().forEach { it.run() }
         waiting.clear()
         assertEquals(listOf("{\"day\":1}"), got)
+        assertEquals("the copy is dropped once the first opened", 0, waiting.size)
         // one that does not open is handed on as nothing
         box.took(relayMessage(NostrEvent.giftWrapped("{\"bare\":1}", nostr), sub))
         waiting.toList().forEach { it.run() }
@@ -57,6 +59,58 @@ class IdInboxOpeningTest {
         box.close()
         waiting.toList().forEach { it.run() }
         assertEquals(listOf("{\"day\":1}"), got)
+    }
+
+    /** M1: four hundred copies of one wrap from a relay queue one opening, not four hundred. */
+    @Test
+    fun copiesOfOneWrapQueueOneOpening() {
+        IdInbox.opening = { waiting.add(it) }
+        val q = NostrCrypto.newKey()
+        val nostr = NostrCrypto.publicKey(q)
+        val got = mutableListOf<String>()
+        val box = inbox(q) { got.add(it) }
+        var answer: Boolean? = null
+        box.open { answer = it }
+        relays.sockets[0].listener.opened()
+        val sub = box.asks.last().subscription
+        val line = relayMessage(NostrEvent.giftWrapped("{\"once\":1}", CashuID.dropKey(nostr, 20_400, 4)), sub)
+        repeat(400) { relays.sockets[0].listener.text(line) }
+        assertEquals(1, waiting.size)
+        while (waiting.isNotEmpty()) { val r = waiting.removeAt(0); r.run() }
+        assertEquals(listOf("{\"once\":1}"), got)
+        box.close()
+    }
+
+    /**
+     * H1: an EOSE behind a wrap still being opened waits for it. The Ecash ID's REQ is said ended (`onAskEnded`) only once
+     * the wrap before its EOSE has been handed on, and a one-relay open answers only then.
+     */
+    @Test
+    fun anEoseWaitsForTheWrapBeforeIt() {
+        IdInbox.opening = { waiting.add(it) }
+        val q = NostrCrypto.newKey()
+        val nostr = NostrCrypto.publicKey(q)
+        val events = mutableListOf<String>()
+        val box = inbox(q) { events.add("paid:$it") }
+        box.onAskEnded = { events.add("ended:$it") }
+        var answer: Boolean? = null
+        box.open { answer = it; events.add("answered") }
+        val relay = relays.sockets[0]
+        relay.listener.opened()
+        val last = box.asks.size - 1
+        for (i in 0 until last) relay.listener.text("[\"EOSE\",\"${box.asks[i].subscription}\"]")
+        val sub = box.asks[last].subscription
+        relay.listener.text(relayMessage(NostrEvent.giftWrapped("{\"day\":9}", CashuID.dropKey(nostr, 20_400, 9)), sub))
+        relay.listener.text("[\"EOSE\",\"$sub\"]")
+        assertNull("not answered while the wrap is opening", answer)
+        assertTrue(events.none { it == "ended:$last" })
+        waiting.toList().forEach { it.run() }
+        waiting.clear()
+        val paid = events.indexOf("paid:{\"day\":9}")
+        assertTrue(events.toString(), paid >= 0)
+        assertTrue("the REQ ends after its wrap: $events", events.indexOf("ended:$last") > paid)
+        assertEquals(true, answer)
+        box.close()
     }
 
     @Test

@@ -641,7 +641,7 @@ class IdInbox private constructor(
             }
 
             override fun text(message: String) {
-                main(Runnable { if (sockets[place] === socket) took(message, place) })
+                main(Runnable { if (sockets[place] === socket) line(message, place) })
             }
 
             override fun ended(why: String) {
@@ -1000,22 +1000,90 @@ class IdInbox private constructor(
         val named = wrap.tags.firstOrNull { it.size >= 2 && it[0] == "p" }?.get(1)?.lowercase()
         val key = named?.takeIf { secrets[it] != null } ?: secrets.keys.singleOrNull() ?: return
         val secret = secrets[key] ?: return
-        val off = opening
-        if (off != null) {
-            /* Opened on [opening], with a copy of the key's secret wiped there once used; then, on main, handed on only if
-             * the inbox is still open, the key still held, and no relay's copy of the same wrap opened first. */
-            val copy = secret.copyOf()
-            off(Runnable {
-                val rumor = try { NostrEvent.unwrap(wrap, copy) } finally { Bytes.wipe(copy) }
-                main(Runnable {
-                    if (closed || rumor == null || secrets[key] == null || wrap.id in seen) return@Runnable
-                    opened(rumor, wrap, named)
-                })
-            })
+        if (opening != null) {
+            startOpening(wrap, key, named, relay)
             return
         }
         val rumor = NostrEvent.unwrap(wrap, secret) ?: return
         opened(rumor, wrap, named)
+    }
+
+    /**
+     * A relay's lines in the order it sent them, while one of its wraps is being opened ([opening]): the next line, an EOSE
+     * or a CLOSED included, is read only once that wrap has been handed on (iOS `took`'s `then`, RT-X2c). Without this a
+     * card's look answered and closed at the EOSE before its wrap had opened, and the wrap was dropped (review of b4/pay,
+     * H1); an Ecash ID's day was said heard with its wrap still opening. Main thread.
+     */
+    private val relayHeld = HashSet<Int>()
+    private val relayWaiting = HashMap<Int, ArrayDeque<String>>()
+
+    /** One line from relay `relay`'s socket: read now, or after the wrap that relay is waiting on. Main thread. */
+    internal fun line(text: String, relay: Int) {
+        if (closed) return
+        if (relay in relayHeld) {
+            relayWaiting.getOrPut(relay) { ArrayDeque() }.addLast(text)
+            return
+        }
+        took(text, relay)
+    }
+
+    /** Relay `relay`'s wrap is handed on: its next lines are read, until another wrap holds it. Main thread. */
+    private fun release(relay: Int) {
+        relayHeld.remove(relay)
+        while (!closed && relay !in relayHeld) {
+            val next = relayWaiting[relay]?.removeFirstOrNull() ?: break
+            took(next, relay)
+        }
+        if (relayWaiting[relay]?.isEmpty() == true) relayWaiting.remove(relay)
+    }
+
+    /**
+     * Wrap ids being opened, with the copies of each from other relays that came meanwhile (review of b4/pay, M1): a copy
+     * is not opened beside the first. Once the first is handed on, a copy whose id has opened is dropped; one whose id did
+     * not open (a wrap that only claimed it) is opened in turn, so a relay sending a false copy first cannot make the
+     * genuine one drop.
+     */
+    private val beingOpened = HashMap<String, ArrayList<Parked>>()
+
+    private class Parked(val wrap: NostrEvent.Event, val key: String, val named: String?, val relay: Int)
+
+    /** A wrap to open on [opening], its relay held until it is handed on. Main thread. */
+    private fun startOpening(wrap: NostrEvent.Event, key: String, named: String?, relay: Int) {
+        val off = opening ?: return
+        if (relay >= 0) relayHeld.add(relay)
+        val copies = beingOpened[wrap.id]
+        if (copies != null) {
+            copies.add(Parked(wrap, key, named, relay))
+            return
+        }
+        beingOpened[wrap.id] = ArrayList()
+        val secret = secrets[key]
+        if (secret == null) {
+            finishOpening(null, wrap, key, named, relay)
+            return
+        }
+        /* Opened on [opening], with a copy of the key's secret wiped there once used; then, on main, handed on only if the
+         * inbox is still open, the key still held, and no relay's copy of the same wrap opened first. */
+        val copy = secret.copyOf()
+        off(Runnable {
+            val rumor = try { NostrEvent.unwrap(wrap, copy) } finally { Bytes.wipe(copy) }
+            main(Runnable { finishOpening(rumor, wrap, key, named, relay) })
+        })
+    }
+
+    private fun finishOpening(rumor: NostrEvent.Event?, wrap: NostrEvent.Event, key: String, named: String?, relay: Int) {
+        val copies = beingOpened.remove(wrap.id) ?: ArrayList()
+        if (!closed && rumor != null && secrets[key] != null && wrap.id !in seen) opened(rumor, wrap, named)
+        if (relay >= 0) release(relay)
+        for (c in copies) {
+            if (closed || wrap.id in seen) {
+                if (c.relay >= 0) release(c.relay)
+            } else {
+                if (c.relay >= 0) relayHeld.remove(c.relay)
+                startOpening(c.wrap, c.key, c.named, c.relay)
+                if (c.relay >= 0 && c.relay !in relayHeld) release(c.relay)
+            }
+        }
     }
 
     /** A wrap opened: remembered, and its payment handed on. Main thread. */
@@ -1047,6 +1115,9 @@ class IdInbox private constructor(
         onEnded = null
         onAskEnded = null
         onPaymentFrom = null
+        relayWaiting.clear()
+        relayHeld.clear()
+        beingOpened.clear()
         deadline++
         seen.clear()
         seenOrder.clear()

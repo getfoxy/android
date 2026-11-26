@@ -58,6 +58,34 @@ class CardMailBridgeTest {
         assertEquals("1 cut:0@1795000000,2@1795003600", CardMailBridge.answer(1, mapOf(2 to 1_795_003_600L, 0 to 1_795_000_000L)))
     }
 
+    /**
+     * Review of b4/pay, H1: with wraps opened off the main thread (the app's [io.islandbitcoin.foxy.nostr.IdInbox.opening]),
+     * the look's EOSE waits for the wrap before it, so the wrap is handed on before the look answers and closes.
+     */
+    @Test
+    fun aLookWithAnOpeningThreadHandsOnTheWrapBeforeItAnswers() {
+        val queued = ArrayList<Runnable>()
+        io.islandbitcoin.foxy.nostr.IdInbox.opening = { queued.add(it) }
+        try {
+            val secret = Bytes.fromHex(key)!!
+            mail.handle("cardMailLook", "a", mapOf("asks" to ask(req())))
+            val relay = relays.sockets.single()
+            relay.listener.opened()
+            val sub = (Json.parse(relay.sent.single()) as List<*>)[1] as String
+            val wrap = NostrEvent.giftWrapped("{\"box\":2}", NostrCrypto.publicKey(secret))
+            relay.listener.text("[\"EVENT\",\"$sub\"," + NostrEvent.json(wrap) + "]")
+            relay.listener.text("[\"EOSE\",\"$sub\"]")
+            assertTrue("no answer while the wrap is opening", answers.isEmpty())
+            assertTrue(host.evaluated.isEmpty())
+            queued.toList().forEach { it.run() }
+            assertTrue(host.evaluated.toString(), host.evaluated.single().contains("_cardMail(") && host.evaluated.single().contains("box"))
+            assertEquals(listOf(Triple("a", "1", null)), answers)
+            assertTrue("closed once answered", relay.closed)
+        } finally {
+            io.islandbitcoin.foxy.nostr.IdInbox.opening = null
+        }
+    }
+
     @Test
     fun aLookAnswersHowManyRelaysEndedAndHandsOnWhatCame() {
         val secret = Bytes.fromHex(key)!!
