@@ -5224,7 +5224,7 @@
     "behaviour": "Said once the page has registered FoxyWallet._cardTapped (bootWallet): a card tap that launched Foxy, or came while the page booted, is told now rather than at the native side's next ask, every 300 ms (PERF-CARD-13). It only moves the ask forward: the cover, the return from the background and the page's own lock hold it back exactly as before, and the asks stay as the fallback for a page that never says it. Android: CardBridge (\"ok\"), PageHost.cardTapReady, PageHooks.cardTapReady, CardTapDelivery.pageReady (one chain of asks at a time, FOXY-LOW-33). Built ahead of the page that sends it.",
     "pageRef": [],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:1@\"cardTapReady\""
+      "Foxy/Bridge/FoxyBridge.swift:572@\"cardTapReady\""
     ]
   },
   {
