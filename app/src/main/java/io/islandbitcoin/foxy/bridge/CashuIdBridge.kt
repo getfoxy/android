@@ -151,18 +151,45 @@ class CashuIdBridge(
          * dropped. With none, ID 0 from the oldest of `days`, as a page before there
          * were several IDs asked.
          */
-        fun listenIds(value: Any?, dayList: Any?, today: Int): List<CashuID.ListenID> {
+        fun listenIds(value: Any?, dayList: Any?, today: Int): List<CashuID.ListenID> = listenPick(value, dayList, today).first
+
+        /**
+         * The same, and whether an ID the page named was left out: a listen that asks fewer IDs than the page named is never
+         * its "1", which marks every one of them heard (FoxyBridge+CashuID.swift `cashuIdListenPick`, neon audit
+         * REL-CONN-33). An oldest day one past today, a page whose clock is a moment ahead across UTC midnight, is asked from
+         * today: it was dropped, and every ID but 0 with it.
+         */
+        fun listenPick(value: Any?, dayList: Any?, today: Int): Pair<List<CashuID.ListenID>, Boolean> {
             val out = ArrayList<CashuID.ListenID>()
+            var dropped = false
             for (item in value as? List<*> ?: emptyList<Any>()) {
-                val pair = item as? List<*> ?: continue
-                if (pair.size != 2) continue
-                val index = SeedBridge.exactInteger(pair[0]) ?: continue
-                val oldest = SeedBridge.exactInteger(pair[1]) ?: continue
-                if (index < 0 || index >= CashuID.INDEX_LIMIT || oldest > today || out.any { it.index == index }) continue
+                val pair = item as? List<*>
+                val index = pair?.takeIf { it.size == 2 }?.let { SeedBridge.exactInteger(it[0]) }
+                val named = pair?.takeIf { it.size == 2 }?.let { SeedBridge.exactInteger(it[1]) }
+                if (index == null || named == null || index < 0 || index >= CashuID.INDEX_LIMIT || named > today + 1L ||
+                    out.any { it.index == index }) {
+                    dropped = true
+                    continue
+                }
+                val oldest = minOf(named, today.toLong())
                 out.add(CashuID.ListenID(index, maxOf((today - (CashuID.WINDOW_DAYS - 1)).toLong(), oldest).toInt()))
             }
-            if (out.isNotEmpty()) return out
-            return listOf(CashuID.ListenID(0, days(dayList, today).min()))
+            if (out.isNotEmpty()) return out to dropped
+            return listOf(CashuID.ListenID(0, days(dayList, today).min())) to dropped
+        }
+
+        /**
+         * The day a listen is for: the page's (`today`), which it marks its IDs heard on, where it is within a day of this
+         * phone's clock; this phone's otherwise, and then the listen is no "1" (FoxyBridge+CashuID.swift `cashuIdToday`,
+         * REL-CONN-33). Each worked its own out, and a clock stepping back across UTC midnight between the two marked a
+         * day heard the phone had not asked.
+         */
+        fun listenToday(value: Any?, nowSeconds: Long): Pair<Int, Boolean> {
+            val mine = (nowSeconds / 86_400).toInt()
+            if (value == null) return mine to true // a page from before it sent one
+            val page = SeedBridge.exactInteger(value) ?: return mine to false
+            if (kotlin.math.abs(page - mine) > 1) return mine to false
+            return page.toInt() to true
         }
 
         /** For each REQ of a listen, the IDs it holds keys of; for each ID, how many REQs it is in. */
@@ -214,8 +241,12 @@ class CashuIdBridge(
 
     private fun inboxOpen(id: String, body: Map<String, Any?>) {
         closeDelivery()
-        val today = (now() / 86_400).toInt()
-        val plan = CashuID.listenAsks(listenIds(body["ids"], body["days"], today), today)
+        val (today, agreed) = listenToday(body["today"], now())
+        val (ids, dropped) = listenPick(body["ids"], body["days"], today)
+        // an ID the page named left out, or a day this phone's clock does not share: never the "1" that marks them all heard
+        val short = dropped || !agreed
+        if (short) Log.line("[foxy] ecash id inbox: the listen asks less than the page named; its answer will not mark them heard")
+        val plan = CashuID.listenAsks(ids, today)
         val any = anyIds(body["any"])
         // an ANY WALLET request is heard for a year; its payments reach back as far as a payment waits, rounded to the day
         val lastingSince = (today - 32) * 86_400L
@@ -233,7 +264,7 @@ class CashuIdBridge(
                 problem = "the seed could not be read"
                 null
             }
-            host.post { listen(id, read, problem, any, plan, today, mine) }
+            host.post { listen(id, read, problem, any, plan, today, mine, short) }
         }
     }
 
@@ -274,7 +305,8 @@ class CashuIdBridge(
     }
 
     /** The day's inbox, made and opened unless a close (or another open) came while the seed was read; then the ANY WALLET one, later. */
-    private fun listen(id: String, read: Read?, problem: String?, any: List<ByteArray>, plan: List<CashuID.ListenAsk>, today: Int, mine: Any) {
+    private fun listen(id: String, read: Read?, problem: String?, any: List<ByteArray>, plan: List<CashuID.ListenAsk>, today: Int, mine: Any,
+        short: Boolean = false) {
         if (read == null) return resolve(id, null, problem ?: "the seed could not be read")
         try {
             if (ticket !== mine) return resolve(id, "0", null)
@@ -333,7 +365,7 @@ class CashuIdBridge(
                 }
                 val waiting = answer
                 answer = null
-                waiting?.invoke(if (heardAll(ok, made.everyAskAsked, made.cutShort, made.relaysEnded, made.relaysWanted)) 1 else 0)
+                waiting?.invoke(if (!short && heardAll(ok, made.everyAskAsked, made.cutShort, made.relaysEnded, made.relaysWanted)) 1 else 0)
             }
             if (later == null) return
             /* Not in the same REQ, nor on the same circuit, nor at the same moment: an ANY WALLET key
@@ -383,6 +415,12 @@ class CashuIdBridge(
                         connect = connect, main = host::post, after = after) ?: return@post resolve(id, null, CANNOT_MAKE)
                     copies = made
                     copiesAnswer = { n -> resolve(id, n.toString(), null) }
+                    /* Its "1" is a relay listening, before any page is read: the page is told too when every relay has ended the
+                     * read or failed, and how many REQs were cut short, and reads again where one was (iOS
+                     * FoxyBridge+CashuID.swift, neon audit REL-CONN-56). */
+                    made.onEnded = {
+                        if (copies === made) host.evaluate(push("_cashuIdCopiesHeard", made.cutAsks.size.toString()))
+                    }
                     made.open { ok ->
                         if (copies !== made) return@open
                         if (!ok) {
