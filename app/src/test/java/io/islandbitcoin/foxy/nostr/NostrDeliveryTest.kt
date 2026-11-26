@@ -18,7 +18,15 @@ import org.junit.Test
 @Suppress("UNCHECKED_CAST")
 class NostrDeliveryTest {
     private val relays = FakeRelays()
-    private val delivery = NostrDelivery(relays.connect, relays.main, relays.after)
+    /** What the delivery counts as out, here rather than in Route's own count: a relay a test leaves unanswered never ends. */
+    private var out = 0
+    private val hold: () -> () -> Unit = {
+        out++
+        var once = false
+        val release: () -> Unit = { if (!once) { once = true; out-- } }
+        release
+    }
+    private val delivery = NostrDelivery(relays.connect, relays.main, relays.after, hold = hold)
     private val receiverSecret = NostrCrypto.newKey()
     private val receiver = NostrCrypto.publicKey(receiverSecret)
     private val payment = "{\"id\":\"74134073\",\"mint\":\"https://mint.test\",\"unit\":\"sat\",\"proofs\":[]}"
@@ -75,7 +83,6 @@ class NostrDeliveryTest {
     /** REL-CONN-28: two relays taking it is the answer; a dead third is not waited for, but stays counted out. */
     @Test
     fun twoRelaysTakingItAnswerWithoutTheDeadOne() {
-        val before = Route.out
         send(profile("wss://one.example", "wss://two.example", "wss://three.example"))
         val id = wrapId(relays.sockets[0])
         relays.sockets[0].listener.text("[\"OK\",\"$id\",true,\"\"]")
@@ -83,10 +90,10 @@ class NostrDeliveryTest {
         relays.sockets[1].listener.text("[\"OK\",\"$id\",true,\"\"]")
         val sent = result as NostrDelivery.Result.Sent
         assertEquals(listOf("wss://one.example", "wss://two.example"), sent.outcome.accepted)
-        assertEquals("the third relay is still being asked, and counted out", before + 1, Route.out)
+        assertEquals("the third relay is still being asked, and counted out", 1, out)
         relays.runTimers()
         assertEquals("answered once", sent, result)
-        assertEquals(before, Route.out)
+        assertEquals(0, out)
     }
 
     /** One relay taking it, the others silent: answered at the grace after it, not at their patience. */

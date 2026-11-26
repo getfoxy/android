@@ -33,6 +33,8 @@ class NostrDelivery(
     /** Runs on the main thread after `ms`. */
     private val after: (Long, () -> Unit) -> Unit,
     private val patienceMs: Long = PATIENCE_MS,
+    /** What counts the relays still being asked as out ([Route.hold]); a test's own counter in the tests. */
+    private val hold: () -> () -> Unit = Route::hold,
 ) {
     companion object {
         /**
@@ -165,7 +167,7 @@ class NostrDelivery(
         var graceArmed = false
         /* Every relay's publish is counted as out ([Route.hold]) until it answers or runs out of patience, after the
          * payment is answered too: Foxy put away waits a few seconds for it, as for any request out (REL-CONN-28). */
-        val release = Route.hold()
+        val release = hold()
         fun settle(graceOver: Boolean) {
             // main thread; taken or refused, the outcome says which (none accepted: refused)
             if (answered || verdict(accepted.size, urls.size - left, urls.size, graceOver) == null) return
