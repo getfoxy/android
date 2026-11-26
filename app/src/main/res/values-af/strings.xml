@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">Begin met \'n leë beursie?</string>
     <string name="store_stop_confirm_message">Die stoor wat nie gebruik kon word nie bly eenkant op hierdie foon. Foxy maak dan oop soos op \'n nuwe foon, en jy herstel jou geld met jou woorde.</string>
     <string name="store_stop_confirm_yes">Begin leeg</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

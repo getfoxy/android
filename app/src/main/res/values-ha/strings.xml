@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">Fara da walat marar komai?</string>
     <string name="store_stop_confirm_message">Ma\'ajiyar da ba a iya amfani da ita ba za ta tsaya a gefe a wannan wayar. Sannan Foxy zai buɗe kamar a sabuwar waya, kuma za ka dawo da kuɗinka da kalmominka.</string>
     <string name="store_stop_confirm_yes">Fara da fanko</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

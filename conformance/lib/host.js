@@ -112,7 +112,7 @@ function laterThan(phase, host) {
 
 function snapshot(s) {
   return { tor: s.tor, progress: s.tor === 'up' ? 100 : s.progress, everUp: s.everUp, unprotected: s.unprotected,
-    transport: 'direct', orbot: 'none', firstSetup: false, vpn: false, orbotKey: false, network: 'wifi' };
+    transport: 'direct', orbot: 'none', firstSetup: false, vpn: false, orbotKey: false, captive: false, network: 'wifi' };
 }
 
 /* Is a value plain JSON all the way down (what a string bridge can carry)? */

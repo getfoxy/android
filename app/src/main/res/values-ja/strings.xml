@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">空のウォレットで開始しますか？</string>
     <string name="store_stop_confirm_message">読み込めなかったデータは別領域にそのまま残されます。Foxyは新規端末と同様に開き、12個の単語で資金を復元できます。</string>
     <string name="store_stop_confirm_yes">新規で開始</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

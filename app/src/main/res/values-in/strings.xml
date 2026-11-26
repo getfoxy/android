@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">Mulai dengan dompet kosong?</string>
     <string name="store_stop_confirm_message">Penyimpanan yang tidak bisa dipakai tetap tersimpan terpisah di ponsel ini. Foxy lalu terbuka seperti di ponsel baru, dan Anda memulihkan uang dengan kata-kata Anda.</string>
     <string name="store_stop_confirm_yes">Mulai kosong</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">Começar com uma carteira vazia?</string>
     <string name="store_stop_confirm_message">Os dados que não puderam ser usados ficam guardados à parte neste celular. O Foxy abrirá como em um aparelho novo, e você restaura seu dinheiro com suas palavras.</string>
     <string name="store_stop_confirm_yes">Começar do zero</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

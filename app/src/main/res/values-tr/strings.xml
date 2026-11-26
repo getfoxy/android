@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">Boş bir cüzdanla başlansın mı?</string>
     <string name="store_stop_confirm_message">Kullanılamayan depo bu telefonda kenara ayrılır. Foxy ardından yeni bir telefondaki gibi açılır ve paranızı kelimelerinizle geri yüklersiniz.</string>
     <string name="store_stop_confirm_yes">Boş başla</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

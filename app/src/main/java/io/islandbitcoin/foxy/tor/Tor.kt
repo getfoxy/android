@@ -16,6 +16,7 @@ import android.os.SystemClock
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import io.islandbitcoin.foxy.BuildConfig
 import io.islandbitcoin.foxy.debug.Log
+import io.islandbitcoin.foxy.network.CaptiveHint
 import io.islandbitcoin.foxy.network.NetworkKind
 import io.islandbitcoin.foxy.network.OnionServices
 import io.islandbitcoin.foxy.network.Route
@@ -86,6 +87,8 @@ object Tor : TorRoute, OnionServices {
         Route.tor = this
         // any host answering through the route: Tor carries, so the second stage of torRebuild is off for this return
         Route.onHostAnswered = { main.post { machine?.hostAnswered() } }
+        // the Wi-Fi's sign-in flag changed without the kind of network changing: tell the page (the price pill's words)
+        CaptiveHint.onChange = { main.post { onChange?.invoke() } }
         NetworkKind.onChange = { kind ->
             main.post {
                 machine?.networkWent(kind != "none")
@@ -151,6 +154,7 @@ object Tor : TorRoute, OnionServices {
             firstSetup = m?.firstSetup ?: false,
             vpn = NetworkKind.vpn,
             network = NetworkKind.network,
+            captive = CaptiveHint.captive,
         )
     }
 

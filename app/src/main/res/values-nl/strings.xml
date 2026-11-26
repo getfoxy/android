@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">Starten met een lege wallet?</string>
     <string name="store_stop_confirm_message">De onbruikbare opslag blijft apart bewaard op deze telefoon. Foxy opent dan als op een nieuwe telefoon en je herstelt je geld met je woorden.</string>
     <string name="store_stop_confirm_yes">Leeg starten</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

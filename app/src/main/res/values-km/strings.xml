@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">ចាប់ផ្ដើមជាមួយកាបូបទទេទេ?</string>
     <string name="store_stop_confirm_message">ទិន្នន័យដែលមិនអាចប្រើបាននឹងរក្សាទុកដោយឡែកលើទូរស័ព្ទនេះ។ បន្ទាប់មក Foxy នឹងបើកដូចលើទូរស័ព្ទថ្មី ហើយអ្នកស្ដារប្រាក់ដោយពាក្យទាំង 12 របស់អ្នក។</string>
     <string name="store_stop_confirm_yes">ចាប់ផ្ដើមកាបូបទទេ</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

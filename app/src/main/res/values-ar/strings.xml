@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">هل تريد البدء بمحفظة فارغة؟</string>
     <string name="store_stop_confirm_message">يبقى المخزن الذي تعذر استخدامه جانباً على هذا الهاتف. سيفتح Foxy كأنه على هاتف جديد، ويمكنك استعادة أموالك بكلماتك.</string>
     <string name="store_stop_confirm_yes">البدء بمحفظة فارغة</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

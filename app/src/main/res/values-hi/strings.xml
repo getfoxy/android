@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">खाली वॉलेट से शुरू करें?</string>
     <string name="store_stop_confirm_message">जो डेटा इस्तेमाल नहीं हो सका वह इस फ़ोन पर अलग रखा रहेगा। फिर Foxy नए फ़ोन की तरह खुलेगा और आप अपने शब्दों से अपने पैसे रीस्टोर कर सकते हैं।</string>
     <string name="store_stop_confirm_yes">खाली शुरू करें</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>

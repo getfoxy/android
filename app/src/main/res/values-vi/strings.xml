@@ -185,6 +185,4 @@
     <string name="store_stop_confirm_title">Bắt đầu với ví trống?</string>
     <string name="store_stop_confirm_message">Kho dữ liệu không dùng được sẽ được giữ riêng trên điện thoại này. Sau đó Foxy mở ra như trên máy mới để bạn khôi phục tiền bằng 12 từ của mình.</string>
     <string name="store_stop_confirm_yes">Tạo ví trống</string>
-    <!-- TRANSLATE: captive_wifi_hint is the English text until this language is translated -->
-    <string name="captive_wifi_hint">This Wi-Fi may need you to sign in. Open your browser.</string>
 </resources>
