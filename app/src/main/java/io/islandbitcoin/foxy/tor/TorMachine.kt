@@ -34,6 +34,15 @@ interface TorControl {
     fun delOnion(serviceId: String) {}
 
     /**
+     * `DEL_ONION <id>`, and whether Tor answered it at all (an OK, or no such address): false for no answer, or no link,
+     * so the end is sent again (OnionLedger, REL-CONN-31). A control link that cannot tell sends it and answers true.
+     */
+    fun delOnionAnswered(serviceId: String, timeoutMs: Long = 10_000, done: (Boolean) -> Unit) {
+        delOnion(serviceId)
+        done(true)
+    }
+
+    /**
      * `SIGNAL <name>`: whether Tor answered 250 (TorService.swift `rebuild`, SIGNAL
      * NEWNYM, 4 s). A control link that cannot send one answers false.
      */
@@ -360,6 +369,13 @@ class TorMachine(
     fun controlReady(ctrl: TorControl) {
         control = ctrl
         noteLife()
+        // a new daemon's link: the last one's addresses went with it; the same daemon's: its ends not taken go now (REL-CONN-31)
+        if (onionsOfDaemon != daemonGeneration) {
+            onions.forget()
+            onionsOfDaemon = daemonGeneration
+        } else {
+            tidyOnions(ctrl)
+        }
         if (parked) {
             // put away before the link came up: Tor goes off the network now and
             // nothing is set up until Foxy comes back (Android keeps the process
@@ -969,18 +985,54 @@ class TorMachine(
         val ctrl = control
         if (!ready || ctrl == null || !TorOnion.isTarget(target)) return done(null)
         val gen = daemonGeneration
+        // ends that did not reach Tor before, sent now that the link is up (REL-CONN-31)
+        if (onions.pending.isNotEmpty()) tidyOnions(ctrl)
+        onions.addAsked()
         ctrl.addOnion(target) { id ->
             if (id == null) Log.line("[foxy] tor: no onion address")
             // made by a daemon that has since ended: the address went with it
             if (gen != daemonGeneration) return@addOnion done(null)
-            done(id?.takeIf { io.islandbitcoin.foxy.network.OnionAddress.isServiceId(it) })
+            val made = id?.takeIf { io.islandbitcoin.foxy.network.OnionAddress.isServiceId(it) }
+            onions.addAnswered(made)
+            done(made)
         }
     }
 
-    /** End an address [addOnion] made. Quietly nothing when Tor is gone, which takes the address with it. */
+    /** The addresses made by this daemon and not ended, and the ends Tor did not take ([OnionLedger], REL-CONN-31). */
+    val onions = OnionLedger()
+    private var onionsOfDaemon = 0
+
+    /**
+     * End an address [addOnion] made. An end that cannot reach Tor now (no control link, or no answer) is sent again on
+     * the next chance ([tidyOnions]): it was dropped, and a detached address stayed up for as long as that Tor ran (neon
+     * audit REL-CONN-31). One whose daemon has ended went with it.
+     */
     fun removeOnion(serviceId: String) {
         if (!io.islandbitcoin.foxy.network.OnionAddress.isServiceId(serviceId)) return
-        control?.delOnion(serviceId)
+        onions.ending(serviceId)
+        val ctrl = control ?: return onions.endNotTaken(serviceId)
+        sendDelOnion(ctrl, serviceId)
+    }
+
+    private fun sendDelOnion(ctrl: TorControl, serviceId: String) {
+        ctrl.delOnionAnswered(serviceId) { taken -> if (taken) onions.ended(serviceId) else onions.endNotTaken(serviceId) }
+    }
+
+    /**
+     * On a link that is up: every end waiting is sent, and Tor's own list of detached addresses is held up against the
+     * ones this app holds, any other ended (OnionLedger). Tor's list is not read while an address is being made.
+     */
+    private fun tidyOnions(ctrl: TorControl) {
+        if (onions.adding > 0) {
+            onions.toEnd(null).forEach { sendDelOnion(ctrl, it) }
+            return
+        }
+        ctrl.getInfo("onions/detached", 5_000) { answer ->
+            if (control !== ctrl) return@getInfo
+            val ends = onions.toEnd(answer?.let { OnionLedger.detachedIds(it) })
+            if (ends.isNotEmpty()) Log.line("[foxy] tor: ${ends.size} onion address(es) left up are ended")
+            ends.forEach { sendDelOnion(ctrl, it) }
+        }
     }
 
     // MARK: The phone's network
