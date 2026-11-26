@@ -442,6 +442,8 @@ class TapPayer(
     fun foreground(on: Boolean) {
         if (front == on) return
         front = on
+        // a payment handed over on the link waits for the return to decide (TapPayerLink.foreground, review of b4/radio M1)
+        link?.foreground(on)
         if (finished || linked) return
         if (!on) {
             tick?.cancel()

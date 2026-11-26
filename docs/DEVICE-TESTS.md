@@ -1539,3 +1539,8 @@ show the phones agree.
    the re-pin the time is the same as before, and the 300 ms asks are the fallback); Foxy's PIN lock still comes first
    when one is set, and the card's screen only after it. The same with Foxy left in the background (not force-stopped):
    the card's screen after FOXY IS LOCKED, never over it.
+9. **Away before the answer** (needs phone; M1 of the b4/radio review). Pay the iPhone by tap from the Pixel and, the
+   moment SENDING shows on the Pixel, press Home (or lock it) before the answer comes. Wait 40 s, then come back to Foxy.
+   **Pass:** the Pixel shows SENT within a few seconds of coming back (`no answer to the payment yet, and Foxy is away`
+   and then `asking the receiver to say it again` in the log), never NOT PAID, and nothing goes over the onion for it.
+   Repeat with two minutes away.
