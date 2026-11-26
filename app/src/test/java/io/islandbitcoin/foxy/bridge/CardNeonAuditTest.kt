@@ -22,6 +22,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.Executor
 
@@ -313,14 +314,16 @@ class CardNeonAuditTest {
     }
 
     /**
-     * Review of b32/android, R4: 312 calls of 64 reached 20,000 and refused every later request for good. Now a launch gives
-     * a burst of RESERVE_BURST, one more every RESERVE_REFILL_S seconds, and MOST_RESERVED_PER_LAUNCH at the most.
+     * Review of b32/android, R4: 312 calls of 64 reached 20,000 and refused every later request for good. Now a burst of
+     * RESERVE_BURST, one more every RESERVE_REFILL_S seconds, and MOST_RESERVED_PER_DAY in a UTC day, the day's count kept in
+     * the index file, so launching again starts nothing over (round 2).
      */
     @Test
     fun reservingOverAndOverIsHeldToAPaceAndCannotUseUpTheWalk() {
         val d = TestSupport.tempDir("p2pk-loop")
         try {
-            var t = 1_000_000L
+            val dayStart = 20_000L * 86_400
+            var t = dayStart
             val counters = CounterStore(d) { t }
             var calls = 0
             while (true) {
@@ -342,33 +345,44 @@ class CardNeonAuditTest {
             } catch (e: CounterStore.Failure.TooManyLockKeys) {}
             t += 1
             assertEquals(CounterStore.RESERVE_BURST.toLong(), counters.p2pkReserve(8))
-            // a clock run on as far as a script likes still stops at the launch's most
+            // ten launches in one day, each with a fresh burst and a clock run on as far as the day allows: the day's most
             var total = CounterStore.RESERVE_BURST + 8
-            while (true) {
-                t += 64 * CounterStore.RESERVE_REFILL_S
-                try {
-                    counters.p2pkReserve(64)
-                    total += 64
-                } catch (e: CounterStore.Failure.TooManyLockKeys) {
-                    break
+            repeat(10) {
+                val launch = CounterStore(d) { t }
+                while (true) {
+                    t += 64 * CounterStore.RESERVE_REFILL_S
+                    if (t >= dayStart + 86_400) fail("the day ran out first")
+                    try {
+                        launch.p2pkReserve(64)
+                        total += 64
+                    } catch (e: CounterStore.Failure.TooManyLockKeys) {
+                        break
+                    }
                 }
-                if (total > 20_000) fail("never held")
             }
-            assertTrue("one launch: $total", total <= CounterStore.MOST_RESERVED_PER_LAUNCH)
-            assertTrue("nowhere near the walk's end", counters.p2pkNext() < P2PK.LAST_SCANNED / 5)
-            // a clock set back refills nothing
-            t -= 1_000_000
+            assertTrue("one day, ten launches: $total", total <= CounterStore.MOST_RESERVED_PER_DAY)
+            assertEquals(total.toLong(), CounterStore(d) { t }.p2pkNext())
+            assertEquals("kept with the index, sealed with it", 20_000L to total, CounterStore.parseP2PKDay(File(d, CounterStore.P2PK_FILE_NAME).readBytes()))
+            // a clock set back a day carries the count, it does not start it over
+            t -= 86_400
             try {
-                counters.p2pkReserve(64)
-                fail("the launch's most")
+                CounterStore(d) { t }.p2pkReserve(64)
+                fail("the day's most, clock set back")
             } catch (e: CounterStore.Failure.TooManyLockKeys) {}
-            // a real restore is never held back: a scan, and a key found in use far on, moves next past it
-            counters.noteP2PKServed(P2PK.LAST_SCANNED)
-            assertTrue(counters.p2pkConfirm(15_000))
-            assertEquals(15_001L, counters.p2pkNext())
-            // and the next launch reserves again from there
-            val later = CounterStore(d) { t }
-            assertEquals(15_001L, later.p2pkReserve(8))
+            t += 86_400
+            // a real restore is never held back, and leaves the day's count as it was
+            val restoring = CounterStore(d) { t }
+            restoring.noteP2PKServed(P2PK.LAST_SCANNED)
+            assertTrue(restoring.p2pkConfirm(15_000))
+            assertEquals(15_001L, restoring.p2pkNext())
+            assertEquals(20_000L to total, CounterStore.parseP2PKDay(File(d, CounterStore.P2PK_FILE_NAME).readBytes()))
+            // the next day, the next launch reserves again from there
+            t = dayStart + 86_400
+            assertEquals(15_001L, CounterStore(d) { t }.p2pkReserve(8))
+            // a count that cannot be read is no count of 0 (it is that day full); an older file with none is a day not begun
+            assertNull(CounterStore.parseP2PKDay("""{"next":15009,"day":"x","dayReserved":3}""".toByteArray()))
+            assertNull(CounterStore.parseP2PKDay("""{"next":15009,"day":20000}""".toByteArray()))
+            assertEquals(0L to 0, CounterStore.parseP2PKDay("""{"next":15009}""".toByteArray()))
         } finally {
             d.deleteRecursively()
         }

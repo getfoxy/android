@@ -50,7 +50,7 @@ class CounterStore(
         class AlreadyImported : Failure("counters were already imported")
         /** A lock-key reservation past what a restore walks (P2PK.LAST_SCANNED): a key there is one the words never find again. */
         class PastLockKeys : Failure("past the lock keys a restore walks")
-        /** More lock keys asked for than this launch or this minute gives ([p2pkReserve]); a later ask may have them. */
+        /** More lock keys asked for than this day or this minute gives ([p2pkReserve]); a later ask may have them. */
         class TooManyLockKeys : Failure("too many lock keys asked for; try again later")
 
         override fun equals(other: Any?): Boolean = other != null && other::class == this::class
@@ -81,14 +81,16 @@ class CounterStore(
 
         /**
          * The pace lock keys are reserved at (review of b32/android, R4): at most [RESERVE_BURST] at once, one more every
-         * [RESERVE_REFILL_S] seconds after that, and at most [MOST_RESERVED_PER_LAUNCH] in one launch. The page keeps 8 in its
-         * pool, so a person never meets these; a script calling p2pkReserve(64) over and over needs many launches, not 312 calls,
-         * to reach [P2PK.LAST_SCANNED] and leave every later request refused. A restore walks with p2pkPubkeys and p2pkConfirm,
-         * which these never hold back.
+         * [RESERVE_REFILL_S] seconds after that, and at most [MOST_RESERVED_PER_DAY] in one UTC day. The day's count is kept
+         * in the index file itself ("day", "dayReserved"), fingerprinted in the seed record with the index, so launching Foxy
+         * again starts nothing over: a script needs ten days, not ten launches, to reach [P2PK.LAST_SCANNED]. The page keeps 8
+         * in its pool, so a person never meets these (a till's long shift: one key a request, 2,000 a day). A restore walks with
+         * p2pkPubkeys and p2pkConfirm, which these never hold back and which leave the day's count as it was.
          */
         const val RESERVE_BURST = 256
         const val RESERVE_REFILL_S = 10L
-        const val MOST_RESERVED_PER_LAUNCH = 2_000
+        const val MOST_RESERVED_PER_DAY = 2_000
+        private const val DAY_S = 86_400L
         /** Per slot, how far typed words were read when they were adopted ([raiseReach]; iOS b19/money 78f609a6). */
         const val REACH_FILE_NAME = "foxy-reach.json"
         /** Whose the counter, lock-key and reach files are (docs/SEED-ADOPT-ORDER.md). */
@@ -151,6 +153,22 @@ class CounterStore(
                 return null
             } as? Map<*, *> ?: return null
             return wholeNumber(obj["next"], P2PK.LARGEST_NEXT)
+        }
+
+        /**
+         * The day's reservations an index file holds: the UTC day (days since 1970) and how many were reserved in it. (0, 0) for a
+         * file written before they were kept; null for fields there that are not whole numbers (counted as a full day).
+         */
+        fun parseP2PKDay(data: ByteArray): Pair<Long, Int>? {
+            val obj = try {
+                Json.parse(String(data, Charsets.UTF_8))
+            } catch (e: Json.Malformed) {
+                return null
+            } as? Map<*, *> ?: return null
+            if (!obj.containsKey("day") && !obj.containsKey("dayReserved")) return 0L to 0
+            val day = wholeNumber(obj["day"], P2PK.LARGEST_NEXT) ?: return null
+            val used = wholeNumber(obj["dayReserved"], MOST_RESERVED_PER_DAY.toLong() * 2) ?: return null
+            return day to used.toInt()
         }
 
         /**
@@ -953,7 +971,7 @@ class CounterStore(
         if (count <= 0) return@synchronized start
         if (count > P2PK.MOST_RESERVED || !P2PK.indicesFit(start, count)) throw Failure.OutOfRange()
         if (start + count > P2PK.LAST_SCANNED) throw Failure.PastLockKeys()
-        // the pace (RESERVE_BURST, RESERVE_REFILL_S, MOST_RESERVED_PER_LAUNCH): refused before anything moves
+        // the pace (RESERVE_BURST, RESERVE_REFILL_S, MOST_RESERVED_PER_DAY): refused before anything moves
         val t = now()
         val at = reserveAt
         if (at == null) {
@@ -963,17 +981,31 @@ class CounterStore(
         }
         // a clock that went back refills nothing; one that moved on keeps the part of RESERVE_REFILL_S not yet earned
         reserveAt = if (at == null || t < at) t else at + ((t - at) / RESERVE_REFILL_S) * RESERVE_REFILL_S
-        if (reservedThisLaunch + count > MOST_RESERVED_PER_LAUNCH || reserveBucket < count) throw Failure.TooManyLockKeys()
-        saveP2PK(start + count)
+        // the day's count, from the file; a clock set back carries the later day's count into today rather than starting it
+        // over, and is never held to a day still to come
+        val today = t.floorDiv(DAY_S)
+        val (keptDay, keptUsed) = storedDay(today)
+        val used = if (keptDay >= today) keptUsed else 0
+        if (used + count > MOST_RESERVED_PER_DAY || reserveBucket < count) throw Failure.TooManyLockKeys()
+        saveP2PK(start + count, today to used + count)
         reserveBucket -= count
-        reservedThisLaunch += count
         start
     }
 
-    /** What [p2pkReserve] may still give: keys in the bucket, when it was last filled, and the launch's total (in memory: a launch's). */
+    /** What [p2pkReserve] may still give this minute: keys in the bucket and when it was last filled (in memory; the day's count is on disk). */
     private var reserveBucket = 0L
     private var reserveAt: Long? = null
-    private var reservedThisLaunch = 0
+
+    /** The day's count as the index file holds it; `today` full where it cannot be read ([parseP2PKDay]): today only. */
+    private fun storedDay(today: Long): Pair<Long, Int> {
+        if (!p2pkFile.exists()) return 0L to 0
+        val bytes = try {
+            p2pkFile.readBytes()
+        } catch (e: IOException) {
+            throw Failure.Unreadable()
+        }
+        return parseP2PKDay(bytes) ?: (today to MOST_RESERVED_PER_DAY)
+    }
 
     fun noteP2PKServed(end: Long) = synchronized(lock) { p2pkServedEnd = maxOf(p2pkServedEnd, end) }
 
@@ -1186,10 +1218,15 @@ class CounterStore(
         return parsed
     }
 
-    /** The record names the new index before it lands ([precedeRecordLocked]). */
-    private fun saveP2PK(next: Long) {
+    /**
+     * The record names the new index before it lands ([precedeRecordLocked]). `day`: the day's reservations to keep with it
+     * ([p2pkReserve]); null keeps what the file held, so a restore's p2pkConfirm leaves the day's count as it was.
+     */
+    private fun saveP2PK(next: Long, day: Pair<Long, Int>? = null) {
         try {
-            writeFile(p2pkFile, Json.write(mapOf("next" to next)).toByteArray(Charsets.UTF_8)) { fp -> precedeRecordLocked(P2PK_FILE_NAME, fp) }
+            val (d, used) = day ?: try { storedDay(now().floorDiv(DAY_S)) } catch (e: Failure) { 0L to 0 }
+            val body = if (d == 0L && used == 0) mapOf("next" to next) else mapOf("next" to next, "day" to d, "dayReserved" to used.toLong())
+            writeFile(p2pkFile, Json.write(body).toByteArray(Charsets.UTF_8)) { fp -> precedeRecordLocked(P2PK_FILE_NAME, fp) }
         } catch (e: IOException) {
             Log.line("[foxy] lock keys: the index was not saved; no lock key is handed out")
             throw Failure.Unwritable()
