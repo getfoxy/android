@@ -98,24 +98,37 @@ class NostrDelivery(
          * sent to with nothing asked, so it must not steer the phone into its own network: the names Route refuses for a
          * mint ([Route.hostProblem]: an IP literal in any form, localhost, a one-label or local-network name), a user or
          * password in the address, a `\` (RT-X1), and an .onion that is not a v3 address ([isOnionV3]). Letters, digits,
-         * dots and hyphens only. An onion relay is taken as it was before 2026-11-26 (keeper, "Yes allow them"): wss, as
-         * every relay, and only over Tor, the one way to it: [RouteSocket.start] refuses an .onion while Tor is not running,
-         * and checks the address again as it opens the socket, over Tor (NostrDelivery.swift `relayProblem`).
+         * dots and hyphens only, and the host as written must be the host the parser read: no bracket, percent sign or empty
+         * label, and a port, if any, of digits from 1 to 65535 (review of relay-open, round 2, LOW-2: both platforms answer
+         * alike). An onion relay is taken as it was before 2026-11-26 (keeper, "Yes allow them"): wss, as every relay, and
+         * only over Tor, the one way to it: [RouteSocket.start] refuses an .onion while Tor is not running, and checks the
+         * address again as it opens the socket, over Tor (NostrDelivery.swift `relayProblem`).
          */
         fun relayProblem(url: String): String? {
             val refuse = "That is not a relay Foxy will use."
+            if (!url.startsWith("wss://")) return refuse
             val authority = url.removePrefix("wss://").substringBefore('/').substringBefore('?').substringBefore('#')
-            if ('@' in authority || '\\' in url) return refuse
+            if ('@' in authority || '\\' in url || authority.any { it == '[' || it == ']' || it == '%' }) return refuse
             val host = DeliveryRules.relayHost(url) ?: return refuse
-            if (host.length > 253 || !host.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }) return refuse
+            if (host.length > 253 || ".." in host || !host.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }) {
+                return refuse
+            }
+            // the host and port as written, split at the last `:` (NostrDelivery.swift `writtenAuthority`)
+            val written = authority.substringBeforeLast(':').lowercase(Locale.ROOT)
+            val port = if (':' in authority) authority.substringAfterLast(':') else ""
+            if (port.isNotEmpty()) {
+                val number = if (port.all { it in '0'..'9' }) port.toIntOrNull() else null
+                if (number == null || number !in 1..65535) return refuse
+            }
             if (host.endsWith(".onion")) {
-                /* the host as written (not percent-decoded), a trailing dot aside: no empty label before the address, and the
-                 * same name the parser read (NostrDelivery.swift reads `host(percentEncoded: true)`) */
-                val written = authority.substringBefore(':').lowercase(Locale.ROOT).removeSuffix(".")
+                /* An onion exactly as written: no trailing dot either (round 2, LOW-1). Tor reads `….onion.` as an ordinary
+                 * name, so an exit would look the requester's onion up in DNS, and the payment would not arrive. */
                 if (!isOnionV3(written) || written != host) return refuse
                 // Route's other rules, as they will be read once Tor runs; RouteSocket.start refuses it while Tor does not
                 return if (RouteSocket.problem(url, torRunning = true) == null) null else refuse
             }
+            // any other name as written, one trailing dot (the root) aside
+            if (written.removeSuffix(".") != host) return refuse
             if (RouteSocket.problem(url, torRunning = false) != null) return refuse
             return null
         }
