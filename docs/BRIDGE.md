@@ -20,10 +20,11 @@ they drift. Every `file:line` cited is checked against the pinned commit by
 `core/web`; refs into `Foxy/` and `build/` when `FOXY_IOS_REF` names a clone,
 which CI fetches).
 
-**Counts:** 102 actions and 2 actionless messages the page
+**Counts:** 103 actions and 2 actionless messages the page
 posts (the native store's `storePut` among them, phase STORE); 41 pushes and reads native makes into the running page
-plus 13 scripts and globals it injects before the page runs (54 native → page items); 158
-contract entries in all. Every entry cites the pinned commit, the eight STORE entries included.
+plus 13 scripts and globals it injects before the page runs (54 native → page items); 159
+contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but `cardTapReady`
+(PERF-CARD-13), built ahead of the page that sends it (`nextPin`).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -1744,7 +1745,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cardAgain", id, text }`
 - **Payload:** `text`: string
 - **Called from:** `Web/foxy-wallet.js:60469`
-- **Native:** The card left part way: look for it again; the applet must be selected again. Android (ENG-667): reader mode is turned off and on again, so a card still in the field is found afresh (iOS: restartPolling), with a new 60 s wait; the sheet shows the page's line ("Hold the card here again" with none). No session: "the session was cancelled". iOS since Build 26: what the last card said (its key, limits and record) is forgotten, since the card found again may be another.
+- **Native:** The card left part way: look for it again; the applet must be selected again. Android (ENG-667): reader mode is turned off and on again, so a card still in the field is found afresh (iOS: restartPolling), with a new 60 s wait; the sheet shows the page's line ("Hold the card here again" with none). No session: "the session was cancelled". iOS since Build 26: what the last card said (its key, limits and record) is forgotten, since the card found again may be another. Android (REL-CONN-43): a cardBegin or cardAgain still waiting for its card when another cardAgain comes is answered "the session was interrupted" (CardLinkError.INTERRUPTED), and the session goes on.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
 - **Errors:** "<CardLinkError words>"
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:569`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:223-245`, `Foxy/Flashcard/CardLink.swift:135`
@@ -1908,6 +1909,15 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "<32 lowercase hex>"
 - **Errors:** "the tag was lost"; "No random bytes for the card."
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:573`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:149`
+
+#### `cardTapReady` — P3
+
+- **Shape:** page → native, action: `{ action: "cardTapReady", id }`
+- **Payload:** —
+- **Called from:** nothing in the page at the pinned commit
+- **Native:** Said once the page has registered FoxyWallet._cardTapped (bootWallet): a card tap that launched Foxy, or came while the page booted, is told now rather than at the native side's next ask, every 300 ms (PERF-CARD-13). It only moves the ask forward: the cover, the return from the background and the page's own lock hold it back exactly as before, and the asks stay as the fallback for a page that never says it. Android: CardBridge ("ok"), PageHost.cardTapReady, PageHooks.cardTapReady, CardTapDelivery.pageReady (one chain of asks at a time, FOXY-LOW-33). Built ahead of the page that sends it.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"cardTapReady"`) at iOS b4/radio, the next pin
 
 ### Ecash ID
 
@@ -2399,6 +2409,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `__foxyStore` | native → page | global | STORE | `mode`: integer, `gen`: integer, `cap`: integer, `offered`: boolean, `stalled`: boolean, `report`: string[], `data`: array? | none | Foxy/WebStore/StoreStages.swift:257 |
 | `__foxyStoreStall` | native → page | global | STORE | `gen`: integer, `on`: boolean | none | Foxy/WebStore/StoreGate.swift:409 |
 | `cardAuthNonce` | page → native | action | P3 | — | "<32 lowercase hex>" | Foxy/Bridge/FoxyBridge.swift:573 |
+| `cardTapReady` | page → native | action | P3 | — | "ok" | the next pin |
 | `nameFieldStart` | page → native | action | P3 | `x`: integer, `y`: integer, `w`: integer, `h`: integer, `bx`: integer, `by`: integer, `bw`: integer, `bh`: integer, `max`: integer | "ok" | Foxy/Bridge/FoxyBridge.swift:522 |
 | `nameFieldStop` | page → native | action | P3 | — | "" | Foxy/Bridge/FoxyBridge.swift:523 |
 | `_pasteAgain` | native → page | push | P3 | — | none | Foxy/Bridge/FoxyBridge.swift:57 |

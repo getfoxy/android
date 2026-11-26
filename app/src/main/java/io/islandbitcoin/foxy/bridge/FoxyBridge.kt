@@ -129,6 +129,9 @@ interface PageHost {
      */
     fun cardLink(): CardLink? = null
 
+    /** The page has put its card-tap door up (`cardTapReady`, PERF-CARD-13): a card tap waiting for it is told now. Main thread. */
+    fun cardTapReady() {}
+
     /**
      * The phone's Bluetooth for tap to pay (ENG-670), or null on a phone with
      * none Foxy can use, which answers every Bluetooth question `unsupported`

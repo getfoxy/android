@@ -44,7 +44,7 @@ class CardBridge(
     private val timedBuild: Boolean = false,
 ) {
     companion object {
-        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce")
+        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce", "cardTapReady")
 
         /** `cardAuthNonce` where the platform gave no random bytes (FoxyBridge+Flashcard.swift `handleCardAuthNonce`). */
         const val NO_RANDOM = "No random bytes for the card."
@@ -121,6 +121,7 @@ class CardBridge(
             "cardEnd" -> end(id, body)
             "cardTimes" -> times(id)
             "cardAuthNonce" -> authNonce(id)
+            "cardTapReady" -> tapReady(id)
             else -> error("not a card action: $action")
         }
     }
@@ -367,6 +368,18 @@ class CardBridge(
                 return@post resolve(id, null, NO_RANDOM)
             }
             resolve(id, CardGate.hex(nonce), null)
+        }
+    }
+
+    /**
+     * {}: the page has registered `FoxyWallet._cardTapped` (bootWallet), so a card tap that launched Foxy, or came while it
+     * booted, is told now rather than at the next 300 ms ask (PERF-CARD-13). It only moves the ask forward: whether the
+     * page acts on it, behind its lock screen or not, is the page's as before. Always "ok".
+     */
+    private fun tapReady(id: String) {
+        host.post {
+            host.cardTapReady()
+            resolve(id, "ok", null)
         }
     }
 
