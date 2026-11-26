@@ -262,6 +262,8 @@ android {
                 layout.buildDirectory.file("intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml")
                     .get().asFile.absolutePath)
             it.systemProperty("foxy.res", file("src/main/res").absolutePath)
+            // BundleLanguageTest: the bundle {} block's language split, as Gradle evaluated it (null when unset)
+            it.systemProperty("foxy.bundleLanguageSplit", bundle.language.enableSplit.toString())
             // ReleaseBuildTest: the version the builds must carry, from defaultConfig above, so a bump needs no test edit
             it.systemProperty("foxy.versionCode", defaultConfig.versionCode.toString())
             it.systemProperty("foxy.versionName", defaultConfig.versionName.toString())
@@ -291,6 +293,16 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    // FOXY-HIGH-28: FoxyLang picks the language in the app (createConfigurationContext), not
+    // from the phone's system languages, so every values-* pack must be on every phone. Play's
+    // default language split would install only the system languages, and a Foxy language that
+    // is not one of them would show its native dialogs in English. BundleLanguageTest holds it.
+    bundle {
+        language {
+            enableSplit = false
         }
     }
 }
