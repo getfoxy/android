@@ -167,7 +167,8 @@ class CardBridge(
             }
             made.begin(text.ifEmpty { BEGIN_LINE }) { why ->
                 if (why != null) {
-                    if (link === made) {
+                    // interrupted: a cardAgain took this wait's place, and the session goes on
+                    if (link === made && why != CardLinkError.INTERRUPTED) {
                         link = null
                         // no card: the session's yeses go with it
                         gate.sessionEnded()
@@ -312,7 +313,8 @@ class CardBridge(
             cardTimes.lookedAgain()
             current.again(text.ifEmpty { AGAIN_LINE }) { why ->
                 if (why != null) {
-                    if (link === current) {
+                    // interrupted: a later cardAgain took this wait's place, and the session goes on
+                    if (link === current && why != CardLinkError.INTERRUPTED) {
                         link = null
                         gate.sessionEnded()
                     }

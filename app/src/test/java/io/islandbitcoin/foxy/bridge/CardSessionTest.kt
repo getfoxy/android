@@ -187,12 +187,17 @@ class CardSessionTest {
 
     @Test
     fun theSheetEndingFirstIsSaidInTheLinksWords() {
-        for (why in CardLinkError.entries) {
+        for (why in CardLinkError.entries - CardLinkError.INTERRUPTED) {
             val id = ask("cardBegin", mapOf("text" to "Tap"))
             links.last().found!!(why)
             assertEquals(null to why.words, reply(id))
             assertFalse("a session that never found a card is not held", bridge.cardSessionOpen)
         }
+        // interrupted: a cardAgain took the wait's place (REL-CONN-43), and the session goes on
+        val id = ask("cardBegin", mapOf("text" to "Tap"))
+        links.last().found!!(CardLinkError.INTERRUPTED)
+        assertEquals(null to CardLinkError.INTERRUPTED.words, reply(id))
+        assertTrue("the session is still held", bridge.cardSessionOpen)
     }
 
     @Test

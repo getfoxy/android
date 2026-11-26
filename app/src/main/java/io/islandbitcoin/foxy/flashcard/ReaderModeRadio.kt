@@ -87,6 +87,8 @@ class ReaderModeRadio(
         }
     }
 
+    /** Set on the main thread, read on the binder thread reader mode calls back on. */
+    @Volatile
     private var looking: ((CardTag) -> Unit)? = null
 
     override fun available(): Boolean = reader?.isEnabled == true
@@ -120,6 +122,8 @@ class ReaderModeRadio(
     fun resumed() {
         val found = looking ?: return
         val nfc = reader ?: return
+        // NFC switched off while Foxy was away, or the activity finishing: reader mode would throw, or listen to nothing
+        if (!nfc.isEnabled || !usable()) return
         try {
             nfc.enable { tag -> looking?.invoke(IsoDepTag.of(tag)) }
         } catch (e: IllegalStateException) {

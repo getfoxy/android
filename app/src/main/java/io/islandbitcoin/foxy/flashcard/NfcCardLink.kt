@@ -95,6 +95,13 @@ interface CardMain {
  * refuses is not done, and a card is let go here instead (closing is safe on
  * any thread), never a RejectedExecutionException on the main thread.
  *
+ * A card let go is closed on [closer], never on [io]: a command the card has
+ * stopped answering holds [io] for up to IsoDep's own ten seconds, and a close
+ * queued behind it could not cut it short, so every later tap waited on it
+ * (REL-CONN-43). A card that would not connect is let go too, and reader mode
+ * is turned off and on again ([CYCLE_MS], at most [MOST_CYCLES] times running),
+ * so a card resting on the phone is found afresh without being lifted.
+ *
  * In a test build ([clocked]) each sheet writes one line as it goes, how long it took to show, how long the card was
  * held to the tick and how long the sheet took to go ([SheetClock], CardLink.swift at iOS 94ad8e11). A release build
  * measures nothing.
@@ -106,6 +113,8 @@ class NfcCardLink(
     private val io: Executor,
     private val clocked: Boolean = false,
     private val clockSource: () -> Long = System::nanoTime,
+    /** Where a card is closed: a small thread of its own each time, so a close never waits behind [io]. */
+    private val closer: Executor = Executor { Thread(it, "foxy-card-close").start() },
 ) : CardLink {
     companion object {
         /** How long the sheet waits for a card. */
@@ -127,6 +136,12 @@ class NfcCardLink(
          * ([CardSheetModel.FAIL_MS]).
          */
         const val KEPT_MS = 6_000L
+
+        /** How long reader mode stays off when it is turned off and on again after a card would not connect. */
+        const val CYCLE_MS = 150L
+
+        /** Reader mode is turned off and on at most this many times running for cards that would not connect. */
+        const val MOST_CYCLES = 2
     }
 
     override var onGone: (() -> Unit)? = null
@@ -140,6 +155,9 @@ class NfcCardLink(
 
     /** Which look this is: a card found by an earlier one, or after the session ended, is let go. */
     private var look = 0
+
+    /** Reader mode turned off and on for cards that would not connect, since a card last connected or the look began. */
+    private var cycles = 0
 
     /** This sheet's moments ([SheetClock]), a test build only. */
     private var clock = SheetClock(clockSource)
@@ -165,6 +183,8 @@ class NfcCardLink(
     override fun again(text: String, found: (CardLinkError?) -> Unit) {
         if (!open) return found(CardLinkError.CANCELLED)
         letCardGo()
+        // an older wait for a card is answered, never left hanging; the session goes on (REL-CONN-43)
+        tell(CardLinkError.INTERRUPTED)
         this.found = found
         sheet.show(text)
         Log.line("[card] sheet: looking for the card again")
@@ -176,18 +196,36 @@ class NfcCardLink(
 
     private fun looking() {
         val mine = ++look
+        cycles = 0
         stopWaiting?.invoke()
         stopWaiting = main.later(WAIT_MS) {
             if (mine == look && open && card == null) invalidate(CardLinkError.TIMED_OUT, "nobody held a card up")
         }
-        // the card felt: reader mode's callback, on the radio's thread, before the hop to the main thread
-        val started = radio.start { tag ->
-            val felt = if (clocked) clockSource() else 0L
-            main.post { tagFound(tag, mine, felt) }
-        }
+        val started = radio.start(listener(mine))
         if (!started) invalidate(CardLinkError.UNAVAILABLE, "reader mode would not start")
         // Android has no system sheet to slide up: Foxy's own is drawn already, and this is reader mode switched on
         else if (clocked) clock.becameShown()
+    }
+
+    /** Reader mode's callback for look [mine]: the card felt, on the radio's thread, before the hop to the main thread. */
+    private fun listener(mine: Int): (CardTag) -> Unit = { tag ->
+        val felt = if (clocked) clockSource() else 0L
+        main.post { tagFound(tag, mine, felt) }
+    }
+
+    /**
+     * A card would not connect: reader mode off, and on again [CYCLE_MS] later for the same look, so a card left resting
+     * on the phone is found afresh (a glitch in the connect leaves Android blind to it until it is lifted). At most
+     * [MOST_CYCLES] times running.
+     */
+    private fun cycleRadio(mine: Int) {
+        if (cycles >= MOST_CYCLES) return
+        cycles++
+        radio.stop()
+        main.later(CYCLE_MS) {
+            if (mine != look || !open || card != null) return@later
+            if (!radio.start(listener(mine))) invalidate(CardLinkError.UNAVAILABLE, "reader mode would not start again")
+        }
     }
 
     private fun tagFound(tag: CardTag, mine: Int, felt: Long = 0L) {
@@ -214,10 +252,13 @@ class NfcCardLink(
                 if (mine != look || !open || card != null) {
                     release(tag)
                 } else if (!connected) {
-                    // as iOS: a card that would not connect is left, and the sheet goes on looking
+                    // as iOS: a card that would not connect is left, and the sheet goes on looking; here with reader mode begun again
                     Log.line("[card] sheet: a card that would not connect; still looking")
+                    release(tag)
+                    cycleRadio(mine)
                 } else {
                     card = tag
+                    cycles = 0
                     if (clocked && felt > 0) clock.cardFelt(felt)
                     stopWaiting?.invoke()
                     stopWaiting = null
@@ -329,9 +370,18 @@ class NfcCardLink(
         release(tag)
     }
 
-    /** A card let go: closed on [io] behind any command still on it, or here when [io] is shut down. */
+    /**
+     * A card let go: closed at once on [closer], which cuts short a command still blocked on it on [io] (IsoDep's close
+     * ends its transceive); here when no thread can be had.
+     */
     private fun release(tag: CardTag) {
-        onIo(instead = { closeHere(tag) }) { closeHere(tag) }
+        try {
+            closer.execute { closeHere(tag) }
+        } catch (e: RejectedExecutionException) {
+            closeHere(tag)
+        } catch (e: OutOfMemoryError) {
+            closeHere(tag)
+        }
     }
 
     private fun closeHere(tag: CardTag) {

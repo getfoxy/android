@@ -50,6 +50,22 @@ class ReaderModeRadioTest {
     }
 
     @Test
+    fun comingBackWithNfcSwitchedOffOrTheActivityFinishingTurnsNothingOn() {
+        assertTrue(radio.start {})
+        assertEquals(1, reader.enables)
+        reader.isEnabled = false
+        radio.resumed()
+        assertEquals("NFC off: reader mode is not asked for", 1, reader.enables)
+        reader.isEnabled = true
+        usable = false
+        radio.resumed()
+        assertEquals("the activity finishing: nor here", 1, reader.enables)
+        usable = true
+        radio.resumed()
+        assertEquals("and back on once it can be", 2, reader.enables)
+    }
+
+    @Test
     fun aStopThatEndsALookTurnsReaderModeOffAndSaysSoOnce() {
         assertTrue(radio.start {})
         assertEquals(1, reader.enables)

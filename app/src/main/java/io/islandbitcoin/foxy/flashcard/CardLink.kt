@@ -75,4 +75,10 @@ enum class CardLinkError(val words: String) {
 
     /** The card left, or the session ended under it. */
     LOST("the tag was lost"),
+
+    /**
+     * A wait for a card that a newer one took the place of (a `cardAgain` while the last look still waited): the session
+     * goes on, and this answer only ends the older wait (CardLink.swift `.interrupted`).
+     */
+    INTERRUPTED("the session was interrupted"),
 }
