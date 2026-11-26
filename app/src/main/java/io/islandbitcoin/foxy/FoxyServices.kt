@@ -171,7 +171,6 @@ class FoxyServices(context: Context) {
         after = after,
         newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main) },
         nostrSend = { payload, target, relays, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, done) },
-        relayApproved = { approvals.isApproved(it) },
         relays = RouteSocket::start,
     )
 

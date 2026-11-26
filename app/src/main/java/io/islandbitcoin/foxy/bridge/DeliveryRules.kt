@@ -19,8 +19,8 @@ import java.util.Locale
  * Outside audit 2026-11-23 (iOS B3-H11, Android AND-H12): every field of what they carry is held to its shape and size,
  * counted in UTF-8 bytes and matched whole, and a Nostr body is one of the messages the page sends (a payer's pieces a till
  * passes on held to their sizes, not to Foxy's shape). An onion payment is made again from what a payment holds and nothing
- * else ([onionPaymentBody], iOS F9). The relay rule (only relays Foxy ships or the person allowed) is built and switched off
- * ([GATE_RELAYS]) until the keeper decides, as on iOS.
+ * else ([onionPaymentBody], iOS F9). The relays a request names are sent to with nothing asked (keeper, 2026-11-26), as on iOS:
+ * wss, public names, at most three Foxy does not ship, each over Tor on its own circuit (NostrDelivery.relays).
  *
  * JSON here is [Json.parse]'s: numbers are [Double], booleans [Boolean], and a JSON null is a key that is there with the value
  * null, which every rule refuses where iOS's NSNull is refused.
@@ -618,37 +618,6 @@ object DeliveryRules {
     }
 
     // MARK: relays
-
-    /**
-     * Whether a Nostr send is held to the relays Foxy ships or the person allowed ([relaysAllowed]). Off for build 3, the
-     * keeper's safe default (iOS review of b40/delivery-rules F4): every relay a request names is tried and nothing is asked,
-     * as in 2.1. The rule and its tests stay, to be switched on once the keeper decides.
-     */
-    const val GATE_RELAYS = false
-
-    /** Which relays a Nostr send goes to, and the relay to ask about first where none may be sent to yet. */
-    data class Relays(val send: List<String>, val ask: String?)
-
-    /** The relays a Nostr send goes to: every one the request names while [GATE_RELAYS] is off (none named: NostrDelivery's own), else [relaysAllowed]'s. */
-    fun relaysToTry(listed: List<String>, shipped: List<String>, isApproved: (String) -> Boolean): Relays =
-        if (GATE_RELAYS) relaysAllowed(listed, shipped, isApproved) else Relays(listed, null)
-
-    /**
-     * The request's relays that Foxy ships (`shipped`) or the person allowed (HostApprovals), with the others left out; when
-     * the request names none of those, `ask` is the first relay it names, to be asked about as a website is. A request that
-     * names no relay goes to Foxy's own (`shipped`, nothing asked); one that names only addresses that are not wss relays goes
-     * nowhere (both empty).
-     */
-    fun relaysAllowed(listed: List<String>, shipped: List<String>, isApproved: (String) -> Boolean): Relays {
-        if (listed.isEmpty()) return Relays(shipped, null)
-        val shippedHosts = shipped.mapNotNull { relayHost(it) }.toSet()
-        val known = listed.filter { relay ->
-            val host = relayHost(relay) ?: return@filter false
-            host in shippedHosts || isApproved(host)
-        }
-        if (known.isNotEmpty()) return Relays(known, null)
-        return Relays(emptyList(), listed.firstNotNullOfOrNull { relayHost(it) })
-    }
 
     /** A relay's host, lower case, for a wss address, else null. */
     fun relayHost(relay: String): String? {

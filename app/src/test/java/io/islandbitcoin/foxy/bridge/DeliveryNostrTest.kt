@@ -420,15 +420,17 @@ class DeliveryNostrTest {
 
     // MARK: nostrSend
 
-    /** Review 2026-11-24, L2: the relays go through DeliveryRules.relaysToTry, as on iOS; its gate is off, so every one named. */
+    /** Keeper 2026-11-26: every relay the request names is sent to, nothing asked; one naming only relays Foxy refuses sends nothing. */
     @Test
-    fun nostrSendsRelaysAreDeliveryRulesPick() {
-        assertFalse("the gate stays off for build 3", DeliveryRules.GATE_RELAYS)
+    fun nostrSendsRelaysAreTheRequestsWithNothingAsked() {
         val named = listOf("wss://relay.one.example", "wss://relay.two.example")
         val target = io.islandbitcoin.foxy.nostr.Bech32.nprofile(ByteArray(32) { 7 }, named)!!
         send("""{"action":"nostrSend","id":"r1","target":"$target","body":${Json.quote(MESSAGE)}}""")
-        assertEquals(listOf(DeliveryRules.relaysToTry(named, io.islandbitcoin.foxy.nostr.NostrDelivery.FALLBACK_RELAYS) { false }.send), relaysGiven)
         assertEquals(listOf(named), relaysGiven)
+        val lan = io.islandbitcoin.foxy.nostr.Bech32.nprofile(ByteArray(32) { 7 }, listOf("ws://relay.example.com", "wss://192.168.1.1"))!!
+        send("""{"action":"nostrSend","id":"r3","target":"$lan","body":${Json.quote(MESSAGE)}}""")
+        assertEquals("nothing handed on", 1, relaysGiven.size)
+        assertEquals(DeliveryBridge.NO_RELAY_ALLOWED, reply("r3").third)
         // an address that does not read names none; NostrDelivery refuses it as before
         send("""{"action":"nostrSend","id":"r2","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
         assertEquals(emptyList<String>(), relaysGiven.last())

@@ -376,10 +376,12 @@ class NostrCryptoTest {
 
     @Test
     fun theRelaysAPaymentGoesTo() {
-        // a request's own relays, at most five, wss only
+        // a request's own relays, at most five, wss only, at most three Foxy does not ship (RelayOpenTest)
         val listed = listOf("wss://relay.one", "ws://relay.two", "https://relay.three", "wss://relay.one",
-            "wss://a", "wss://b", "wss://c", "wss://d", "wss://e")
-        assertEquals(listOf("wss://relay.one", "wss://a", "wss://b", "wss://c", "wss://d"), NostrDelivery.relays(listed))
+            "wss://a", "wss://relay.damus.io", "wss://b.example", "wss://relay.primal.net", "wss://c.example",
+            "wss://relay.minibits.cash", "wss://d.example")
+        assertEquals(listOf("wss://relay.one", "wss://relay.damus.io", "wss://b.example", "wss://relay.primal.net", "wss://c.example"),
+            NostrDelivery.relays(listed))
         // none named: Foxy's fallbacks, which are where these wallets listen
         assertEquals(NostrDelivery.FALLBACK_RELAYS, NostrDelivery.relays(emptyList()))
         // and nothing that is not a URL Foundation would read

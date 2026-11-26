@@ -336,30 +336,6 @@ class DeliveryRulesTest {
         }
     }
 
-    /**
-     * The relays a Nostr send goes to: the request's relays Foxy ships or the person allowed (HostApprovals), the others left
-     * out; a request naming only relays of neither kind asks about its first, and one naming none goes to Foxy's own.
-     */
-    @Test
-    fun aRelayIsOneFoxyShipsOrOneThePersonAllowed() {
-        val shipped = listOf("wss://relay.damus.io", "wss://relay.primal.net", "wss://relay.minibits.cash")
-        val allowed: (String) -> Boolean = { it == "relay.allowed.example" }
-        val mixed = DeliveryRules.relaysAllowed(listOf("wss://relay.damus.io/", "wss://evil.example", "wss://relay.allowed.example"), shipped, allowed)
-        assertEquals("the one nobody allowed is left out", listOf("wss://relay.damus.io/", "wss://relay.allowed.example"), mixed.send)
-        assertNull(mixed.ask)
-        val strangers = DeliveryRules.relaysAllowed(listOf("wss://Evil.Example.", "wss://other.example"), shipped, allowed)
-        assertEquals(emptyList<String>(), strangers.send)
-        assertEquals("the first relay it names is asked about", "evil.example", strangers.ask)
-        val none = DeliveryRules.relaysAllowed(emptyList(), shipped, allowed)
-        assertEquals("no relay named: Foxy's own, nothing asked", shipped, none.send)
-        assertNull(none.ask)
-        val notRelays = DeliveryRules.relaysAllowed(listOf("https://relay.damus.io", "nope"), shipped, allowed)
-        assertEquals(emptyList<String>(), notRelays.send)
-        assertNull("nothing that is a relay: nothing to ask about, nothing sent", notRelays.ask)
-        assertEquals("a shipped relay in capitals is still one", listOf("wss://RELAY.PRIMAL.NET"),
-            DeliveryRules.relaysAllowed(listOf("wss://RELAY.PRIMAL.NET"), shipped) { false }.send)
-    }
-
     /** What the page really sent in the node suites (iOS tests/fixtures/delivery-bodies.json), every kind of body: none is refused. */
     @Test
     fun everyBodyThePageSentInTheSuitesIsSent() {
@@ -438,19 +414,6 @@ class DeliveryRulesTest {
         for (id in listOf("abc+/=", "order #1042 for Ana", "i".repeat(256), "~!@$%^&*()[]{}<>?,;'\"`|\\")) {
             assertNull(id, DeliveryRules.onionPaymentProblem(body(mapOf("proofs" to listOf(proof(0)), "id" to id))))
         }
-    }
-
-    /** F4: for build 3 relays are not gated (as 2.1): every relay the request names is tried, nothing asked. */
-    @Test
-    fun relaysAreNotGatedUntilTheKeeperTurnsItOn() {
-        assertFalse(DeliveryRules.GATE_RELAYS)
-        val shipped = listOf("wss://relay.damus.io")
-        val listed = listOf("wss://relay.cashu.me", "wss://nos.lol")
-        val pick = DeliveryRules.relaysToTry(listed, shipped) { false }
-        assertEquals("every listed relay is tried", listed, pick.send)
-        assertNull("and nothing is asked", pick.ask)
-        assertEquals("none named: NostrDelivery goes to Foxy's own, as before", emptyList<String>(),
-            DeliveryRules.relaysToTry(emptyList(), shipped) { false }.send)
     }
 
     /** F5: a mint's path may hold an `@`, as the wallet's own rule takes it (`mintUrlProblem`); a sign-in may not. */
@@ -585,8 +548,7 @@ class DeliveryRulesTest {
         assertEquals("evil.example", DeliveryRules.relayHost("wss://Evil.Example."))
         assertNull(DeliveryRules.relayHost("https://relay.damus.io"))
         assertNull(DeliveryRules.relayHost("wss://"))
-        val shipped = listOf("wss://relay.damus.io")
-        val sneaky = DeliveryRules.relaysAllowed(listOf("wss://evil.com\\@relay.damus.io/"), shipped) { false }
-        assertTrue("not taken for a shipped relay", sneaky.send.isEmpty())
+        assertTrue("no relay at all, so never taken for a shipped one",
+            io.islandbitcoin.foxy.nostr.NostrDelivery.relays(listOf("wss://evil.com\\@relay.damus.io/")).isEmpty())
     }
 }

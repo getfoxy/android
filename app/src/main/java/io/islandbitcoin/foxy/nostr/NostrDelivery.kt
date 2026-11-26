@@ -1,5 +1,6 @@
 package io.islandbitcoin.foxy.nostr
 
+import io.islandbitcoin.foxy.bridge.DeliveryRules
 import io.islandbitcoin.foxy.bridge.Json
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.network.MintCircuit
@@ -48,24 +49,61 @@ class NostrDelivery(
         const val PATIENCE_MS = 25_000L
 
         /**
+         * At most this many of a payment's relays may be ones Foxy does not ship ([FALLBACK_RELAYS]). A request is another
+         * wallet's, and each relay it names is sent to with nothing asked (keeper, 2026-11-26), so a request cannot make one
+         * payment open more than this many sockets to hosts of its choosing (NostrDelivery.swift `mostStrangers`).
+         */
+        const val MOST_STRANGERS = 3
+
+        /** The longest relay address a request may name, in UTF-8 bytes (NostrDelivery.swift `longestRelay`). */
+        const val LONGEST_RELAY = 256
+
+        /**
          * The relays to try: the request's own, then Foxy's fallbacks when it
-         * named none. Only wss with a host, each once, at most [MOST_RELAYS]
-         * (NostrDelivery.swift `relays`).
+         * named none. Only wss with a public name ([relayProblem]), no longer than
+         * [LONGEST_RELAY], each once, at most [MOST_RELAYS], and of those at most
+         * [MOST_STRANGERS] that Foxy does not ship (NostrDelivery.swift `relays`).
          */
         fun relays(listed: List<String>): List<String> {
             val names = listed.ifEmpty { FALLBACK_RELAYS }
+            val shipped = FALLBACK_RELAYS.mapNotNull { DeliveryRules.relayHost(it) }.toSet()
             val out = mutableListOf<String>()
+            var strangers = 0
             for (name in names) {
                 if (out.size >= MOST_RELAYS) break
                 val url = name.trim(' ', '\t')
                 // a URL as Foundation reads one: no space or control character, nothing outside ASCII
                 if (!url.startsWith("wss://") || !url.all { it.code in 0x21..0x7e }) continue
+                if (url.toByteArray(Charsets.UTF_8).size > LONGEST_RELAY) continue
                 val host = url.removePrefix("wss://").substringBefore('/').substringBefore('?').substringBefore('#')
                 if (host.isEmpty() || host.substringBefore(':').isEmpty()) continue
+                if (relayProblem(url) != null) continue
                 if (url in out) continue
+                if (DeliveryRules.relayHost(url) !in shipped) {
+                    if (strangers >= MOST_STRANGERS) continue
+                    strangers++
+                }
                 out.add(url)
             }
             return out
+        }
+
+        /**
+         * Why a relay a request names is not one Foxy will open a socket to, or null. A request is another wallet's and is
+         * sent to with nothing asked, so it must not steer the phone into its own network: the names Route refuses for a
+         * mint ([Route.hostProblem]: an IP literal in any form, localhost, a one-label or local-network name) and, here, an
+         * .onion too (read as if Tor were not running), a user or password in the address, or a `\` (RT-X1). Letters,
+         * digits, dots and hyphens only. [RouteSocket.start] checks the address again as it opens the socket, over Tor
+         * (NostrDelivery.swift `relayProblem`).
+         */
+        fun relayProblem(url: String): String? {
+            val refuse = "That is not a relay Foxy will use."
+            val authority = url.removePrefix("wss://").substringBefore('/').substringBefore('?').substringBefore('#')
+            if ('@' in authority || '\\' in url) return refuse
+            val host = DeliveryRules.relayHost(url) ?: return refuse
+            if (host.length > 253 || !host.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }) return refuse
+            if (RouteSocket.problem(url, torRunning = false) != null) return refuse
+            return null
         }
 
         /**
@@ -103,8 +141,8 @@ class NostrDelivery(
     }
 
     /**
-     * Wrap `payload` for the `nprofile` a payment request names and publish it to `listed` (the bridge's pick,
-     * DeliveryRules.relaysToTry; null: the ones the request names). Main thread.
+     * Wrap `payload` for the `nprofile` a payment request names and publish it to `listed` (the relays the request names, as
+     * [relays] keeps them; null: read from the nprofile here). Main thread.
      */
     fun send(payload: String, nprofile: String, listed: List<String>?, done: (Result) -> Unit) {
         val profile = Bech32.nprofile(nprofile) ?: return done(Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER)))
