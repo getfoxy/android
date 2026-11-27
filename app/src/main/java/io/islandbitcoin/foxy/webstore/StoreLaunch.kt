@@ -666,10 +666,22 @@ class StoreLaunch(
             val result = onOpen {
                 was?.close()
                 var why = ""
-                if (p.setAside) why = try { "set aside as " + NativeStore.setAside(folder).name } catch (e: Exception) { "COULD NOT BE SET ASIDE: ${e.message}" }
+                if (p.setAside) {
+                    /* A set-aside cut short leaves the file, or its log, under the live name, and a file opened there would be
+                     * that one, or a new one that replays the old log: nothing is made (iOS StoreLaunch "could not be set
+                     * aside; nothing was made", FOXY-MED-74). The next launch finishes the set-aside from its mark. */
+                    why = try { "set aside as " + NativeStore.setAside(folder).name } catch (e: Exception) {
+                        return@onOpen "COULD NOT BE SET ASIDE: ${e.message}" to null
+                    }
+                }
                 why to NativeStore.open(folder, opener) { true }
             }
             if (result.first.isNotEmpty()) log("the file before was " + result.first)
+            if (result.second == null) {
+                log("the store there could not be set aside; nothing was made")
+                closeForSession()
+                return Outcome.Stop(stopWords("cannotOpen"))
+            }
             val made = (result.second as? NativeStore.Opened.Good)?.store
             if (made == null) {
                 log("a new file could not be made; the page is not started without it")

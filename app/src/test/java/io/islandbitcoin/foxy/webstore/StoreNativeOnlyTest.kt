@@ -323,4 +323,34 @@ class StoreNativeOnlyTest {
         assertEquals(listOf("[{\"quote\":\"q\"}]"), OnchainCarry.withoutRanges(listOf("[{\"outputs\":[1],\"quote\":\"q\"}]")))
         assertEquals(OnchainCarry.given(listOf("[$a]")), OnchainCarry.given(listOf("[" + a.replace("\"issued\":0", "\"issued\":0,\"checked\":5") + "]")))
     }
+
+    /**
+     * FOXY-MED-74 (iOS StoreLaunch "could not be set aside; nothing was made"): a copy from a build before, set aside so the
+     * old store can be brought in, whose set-aside fails, makes nothing and stops with "cannot open"; the file is as it was.
+     */
+    @Test
+    fun aSetAsideThatFailsMakesNothing() {
+        val old = wallet()
+        launch(old)
+        current?.closeForSession()
+        current = null
+        StoreLaunch.settleOpens()
+        // a copy from a build before: reached 1, no hint beside it
+        FakeDisk.edit(NativeStore.file(folder)) { it.meta["reached"] = "1" }
+        File(folder, NativeStore.HINT_NAME).delete()
+        val l = StoreLaunch(folder, FakeDisk.OPENER, notes, link, true, StoreStages.BUILD, "test", nativeOnly = true)
+        l.log = { logs.add(it) }
+        current = l
+        l.begin()
+        StoreLaunch.settleOpens()
+        // the set-aside's mark cannot be written: something that is no file holds its name
+        val mark = File(folder, NativeStore.SETTING_ASIDE_NAME)
+        assertTrue(mark.mkdir())
+        val o = l.afterCheck(old)
+        assertTrue("stopped: $o", o is StoreLaunch.Outcome.Stop)
+        assertEquals(StoreLaunch.stopWords("cannotOpen"), (o as StoreLaunch.Outcome.Stop).words)
+        assertTrue(logs.any { it.contains("nothing was made") })
+        assertTrue(mark.delete())
+        assertEquals("the file is as it was", "1", file { it.meta("reached") })
+    }
 }
