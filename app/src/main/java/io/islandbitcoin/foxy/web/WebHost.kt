@@ -675,6 +675,9 @@ class WebHost(
         }
         services.vault.pageWillLoad()
         val view = QuietKeyboardWebView(activity)
+        // what the keyboard commits, composes or pastes into the page holds no recovery phrase (review of ab4/host, M4)
+        view.refuses = { PhraseInput.refuses(it, services.wordlist) }
+        view.clipboardText = { services.clipboard.read() }
         webView = view
         view.setBackgroundColor(activity.getColor(io.islandbitcoin.foxy.R.color.page))
         view.isHapticFeedbackEnabled = true
