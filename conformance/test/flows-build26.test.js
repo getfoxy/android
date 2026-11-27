@@ -150,8 +150,8 @@ test('the iOS table (Build 26): the keeper\'s yes before a card is held up, and 
     const card = makeCard({ window: s.window });
     s.host.state.card = card;
     const tap = (fn) => W.cardSession('Tap behind the phone.', fn);
-    await tap((link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
-    const added = await tap((link) => W.cardAdd(link, { sats: 1000, pin: '1234' }));
+    await tap((link) => W.cardSetUp(link, { anyCard: true, pin: '1234', recoverable: true }));
+    const added = await tap((link) => W.cardAdd(link, { anyCard: true, sats: 1000, pin: '1234' }));
     assert.equal(added.sats, 1000);
     assert.equal(card.balance(), 1000);
     assert.ok(s.host.asked.get('cardSendMany') > 0, 'the load went as batches');
@@ -419,8 +419,8 @@ test('P3 (Android, stage 3): the keeper\'s yes before the tap, and every owner\'
     const card = makeCard({ window: s.window });
     s.host.state.card = card;
     const tap = (fn) => W.cardSession('Tap behind the phone.', fn);
-    await tap((link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
-    const added = await tap((link) => W.cardAdd(link, { sats: 1000, pin: '1234' }));
+    await tap((link) => W.cardSetUp(link, { anyCard: true, pin: '1234', recoverable: true }));
+    const added = await tap((link) => W.cardAdd(link, { anyCard: true, sats: 1000, pin: '1234' }));
     assert.equal(added.sats, 1000);
     assert.equal(card.balance(), 1000);
     assert.ok(s.host.asked.get('cardSendMany') > 0, 'the load went as batches, on Android too');
@@ -435,14 +435,14 @@ test('P3 (Android, stage 3): the keeper\'s yes before the tap, and every owner\'
     const gate = s.host.cardGate;
     const declinedBefore = gate.declined.length;
     // CHANGE PIN with no yes asked first: the owner key does not sign, and the card keeps its PIN
-    const unasked = await tap((link) => W.cardChangePin(link, { newPin: '5678', pin: '1234' })).then(() => null, (e) => e);
+    const unasked = await tap((link) => W.cardChangePin(link, { anyCard: true, newPin: '5678', pin: '1234' })).then(() => null, (e) => e);
     assert.ok(unasked, 'a PIN change nobody said yes to does not go through');
     assert.ok(gate.declined.slice(declinedBefore).some((d) => d.startsWith('change-pin ')), 'declined by the rule, not by the card');
     // the yes, at the screen where it begins, then the tap
     assert.equal(await W.cardApprove({ label: 'change-pin', pin: '5678' }), true);
-    assert.equal(await tap((link) => W.cardChangePin(link, { newPin: '5678', pin: '1234' })), true);
+    assert.equal(await tap((link) => W.cardChangePin(link, { anyCard: true, newPin: '5678', pin: '1234' })), true);
     // used up: the same change again is not signed
-    const again = await tap((link) => W.cardChangePin(link, { newPin: '5678', pin: '5678' })).then(() => null, (e) => e);
+    const again = await tap((link) => W.cardChangePin(link, { anyCard: true, newPin: '5678', pin: '5678' })).then(() => null, (e) => e);
     assert.ok(again, 'a yes signs its command once');
     // a no in the dialog is the page's `declined`
     s.host.state.cardYes = false;
@@ -456,13 +456,13 @@ test('P3 (Android, stage 3): the keeper\'s yes before the tap, and every owner\'
     await tap((link) => W.cardSetLimit(link, { sats: 500, rateOk: true }));
     // WITHDRAW from the keeper's own card, which now has a limit to lift: with no yes, nothing comes off it
     const before = card.balance();
-    const noLift = await tap((link) => W.cardWithdraw(link, { pin: '5678' })).then(() => null, (e) => e);
+    const noLift = await tap((link) => W.cardWithdraw(link, { anyCard: true, pin: '5678' })).then(() => null, (e) => e);
     assert.ok(noLift, 'a withdrawal whose lift nobody said yes to does not go through');
     assert.ok(gate.declined.some((d) => /^set-limit 00000000/.test(d)), 'the lift was asked, and declined by the rule');
     assert.equal(card.balance(), before, 'and nothing came off the card');
     // with the one lift question asked first, it comes off
     assert.equal(await W.cardApprove({ label: 'set-limit', lift: true }), true);
-    await tap((link) => W.cardWithdraw(link, { pin: '5678' }));
+    await tap((link) => W.cardWithdraw(link, { anyCard: true, pin: '5678' }));
     assert.equal(card.balance(), 0, 'all of it off the card');
     assert.ok(s.host.asked.get('cardOwnerApprove') >= 3);
   });

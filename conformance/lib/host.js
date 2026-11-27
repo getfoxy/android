@@ -519,6 +519,16 @@ function makeHost(o) {
       return ['connected', null];
     },
     onionDrop: () => ['ok', null],
+    /* The phone's own NUT-17 socket for a mint quote (iOS PERF-APP-06; DeliveryBridge's MintQuoteBridge on Android): a mint's address
+     * and a quote it uses and a circuit's name are strings, Tor only, and the socket is "ok" once opened; `mintQuoteUnsubscribe` lets it
+     * go, "ok" whether or not one was open. What the socket hears is pushed by a flow as `_quotePushed` (host.sockets). */
+    mintQuoteSubscribe: (m) => {
+      if (typeof m.url !== 'string' || typeof m.quote !== 'string' || typeof m.circuit !== 'string') return NO("That is not a quote of a mint Foxy uses.");
+      if (state.tor !== 'up') return NO('Foxy is not connected to Tor.');
+      host.sockets.set(m.quote, m.url);
+      return ['ok', null];
+    },
+    mintQuoteUnsubscribe: (m) => { host.sockets.delete(String(m.quote)); return ['ok', null]; },
     /* As DeliveryBridge.nostrSend and NostrDelivery answer (ENG-677): a target, a body of at
      * most 32767 UTF-8 bytes, an nprofile that reads, and relays that are wss (each once, at
      * most five, the fallbacks when it names none); Tor only. Every relay takes the wrap, as
@@ -840,6 +850,8 @@ function makeHost(o) {
    * contract's push: refused, like `global`, when its phase is later than the host's. */
   let afterReplies = [];
   host.afterReply = (fn) => { afterReplies.push(fn); };
+  /* the mint quotes the phone holds a socket for: quote -> the mint's address (`mintQuoteSubscribe`) */
+  host.sockets = new Map();
   host.pushAs = (name, arg, ...more) => {
     const entry = BY_NAME.get(name);
     if (!entry || entry.kind !== 'push') { violate('unknown', 'native pushes ' + name + ', which is not a push in contract.json'); return undefined; }

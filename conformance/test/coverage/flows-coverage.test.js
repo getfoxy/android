@@ -30,9 +30,6 @@ const NOT_EXERCISED = {
   captured: 'nothing in the page at the pinned commit asks it: iOS 0b5044bc (CAP-M3) took the page\'s capture code out',
   nameFieldStart: 'NAME CARD\'s keyboard (iOS build 3): the page asks it only with window.webkit.messageHandlers.foxy and on the NAME CARD screen of a card set-up, which no flow reaches; NameFieldTest holds the Kotlin',
   nameFieldStop: 'as nameFieldStart; NameFieldTest',
-  cardOwnerNeedsProof: 'built ahead of the next pin (iOS cc1c88a7, `nextPin`): the pinned page does not ask it yet; CardNeonAuditTest holds the Kotlin, and the fake host answers it (lib/card-host.js)',
-  onionOpen: 'built ahead of the next pin (iOS a09bf299, `nextPin` d0deb8bb): the pinned page does not ask it yet; OnionOpenBridgeTest and OnionWarmTest hold the Kotlin, and the fake host answers it (lib/host.js)',
-  onionDrop: 'as onionOpen; OnionOpenBridgeTest',
 };
 
 test('coverage: every action in the contract was posted by a flow, or is accounted for', (t) => {

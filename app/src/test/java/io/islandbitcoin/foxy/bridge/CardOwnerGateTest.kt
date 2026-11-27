@@ -482,14 +482,15 @@ class CardOwnerGateTest {
                     }
                     // this phone's owner key for a card, as cardOwnerKey answered it (iOS 8e70e8d6, B3-H7: a claim is noted and pegged only for it)
                     "ownerKey" -> g.noteOwnerKey(Bytes.fromHex(step["card"] as String)!!, Bytes.fromHex(step["pub"] as String)!!)
+                    // the sixteen bytes the phone handed the page for the tap's AUTH (cardAuthNonce): the card's recorded proof is over them
+                    "nonce" -> g.seen.authNonce = Bytes.fromHex(step["nonce"] as String)!!
                     "begin" -> g.sessionBegan()
                     "again" -> g.again()
                     "end" -> g.sessionEnded()
                     "saw" -> {
                         val apdu = Bytes.fromHex(step["apdu"] as String)!!
                         g.saw(apdu, Bytes.fromHex(step["answer"] as String)!!)
-                        // the flows were recorded before the proof (FOXY-HIGH-16): the card proves its key after its GET_KEY, as the page asks
-                        if (apdu.size >= 2 && apdu[1] == 0x10.toByte()) g.proofOfARecordedFlow()
+                        // (iOS's recording since build 3 carries the card's own proof over the phone's nonce: the `nonce` step, then the AUTH)
                     }
                     "sign" -> {
                         val request = CardOwner.signRequest(body!!)

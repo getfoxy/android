@@ -61,8 +61,9 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
     await s.settle(800);
   });
   const p3 = CONTRACT.filter((e) => e.kind === 'action' && e.phase === 'P3').map((e) => e.name);
-  // 69 on android-b4 (cardOwnerNeedsProof and cardTapReady), less pasteStart and pasteStop (iOS 36b8a82b)
-  assert.equal(p3.length, 67);
+  // 71 at iOS build 4: 67 at build 3, with cardOwnerNeedsProof, cardTapReady, onionOpen, onionDrop, mintQuoteSubscribe and
+  // mintQuoteUnsubscribe, less pasteStart and pasteStop (iOS 36b8a82b)
+  assert.equal(p3.length, 71);
   // The page asks a card's owner key only inside a card session, which
   // opens with cardBegin: they are asked of a P3 host, as the page's card code asks them, by
   // the ENG-666 flows, and the session itself by the ENG-667 flows (both flows-card.test.js).
@@ -72,11 +73,13 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
   // And tap to pay's paying side only from a listen on a funded wallet, and over the link it makes:
   // asked of a P3 host by the ENG-671 flows (IN_A_PAY_LINK, flows-tap-pay.test.js).
   // A payment arriving and a payment sent need a second phone: asked by the flows *P3 two phones*
-  // (ENG-672, flows-onion.test.js; ENG-677, nostrSend, flows-nostr.test.js).
-  const betweenTwoPhones = ['inboxAnswer', 'onionPost', 'nostrSend'];
+  // (ENG-672, flows-onion.test.js, which also asks onionOpen and onionDrop; ENG-677, nostrSend, flows-nostr.test.js).
+  const betweenTwoPhones = ['inboxAnswer', 'onionPost', 'nostrSend', 'onionOpen', 'onionDrop'];
   // And Build 26's network doors only after a return whose askings went unanswered, and when a request names a website:
   // asked of a P3 host by the flows 'P3 (Android)' in flows-build26.test.js.
   const afterAReturnOrForAWebsite = ['torRebuild', 'httpsPost'];
+  // And instant pay's socket only for a receive screen's invoice at a mint that pushes quotes (NUT-17): asked by flows-instant.test.js
+  afterAReturnOrForAWebsite.push('mintQuoteSubscribe', 'mintQuoteUnsubscribe');
   // And a text saved outside Foxy only from the full store's list of unclaimed tokens (stage 3): asked of a P3 host by
   // the flow 'P3 (Android, stage 3): a text saved outside Foxy' in flows-build26.test.js.
   afterAReturnOrForAWebsite.push('exportText');
