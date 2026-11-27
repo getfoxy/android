@@ -31,8 +31,11 @@ import java.lang.ref.WeakReference
  * in the Intent: the words never pass through Android's system server.
  */
 abstract class SeedScreenActivity : ComponentActivity() {
-    private var answer: (() -> Unit)? = null
-    private var answered = false
+    private val one = OneAnswer()
+    /** It took its state and showed it: it owes the queue an answer ([OneAnswer]). */
+    private var shown = false
+    /** onDestroy is asking its close for the answer: the activity is going already, and is not finished again. */
+    private var destroying = false
     protected lateinit var root: LinearLayout
         private set
 
@@ -77,6 +80,7 @@ abstract class SeedScreenActivity : ComponentActivity() {
             override fun handleOnBackPressed() = backTapped()
         })
         build()
+        shown = true
         // felt as the screen opens (L8)
         root.performHapticFeedback(io.islandbitcoin.foxy.web.Haptics.constant("success"))
     }
@@ -94,8 +98,7 @@ abstract class SeedScreenActivity : ComponentActivity() {
 
     /** Takes the screen down, then answers once it is gone. Only the first call counts. */
     protected fun finish(answer: () -> Unit) {
-        if (this.answer != null || answered) return
-        this.answer = answer
+        if (!one.set(answer) || destroying) return
         currentFocus?.clearFocus()
         super.finish()
     }
@@ -103,10 +106,8 @@ abstract class SeedScreenActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         SeedScreenHost.gone(this)
-        if (!answered) {
-            answered = true
-            answer?.invoke()
-        }
+        // finished some other way than its own finish: its close gives the answer, so the queue never waits on it (FOXY-MED-93)
+        one.gone(if (shown) ({ destroying = true; close() }) else null)
     }
 
     /** A back button at the top, a scrolling column under it, and `bottom` pinned below it. */
