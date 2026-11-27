@@ -20,12 +20,13 @@ they drift. Every `file:line` cited is checked against the pinned commit by
 `core/web`; refs into `Foxy/` and `build/` when `FOXY_IOS_REF` names a clone,
 which CI fetches).
 
-**Counts:** 104 actions and 2 actionless messages the page
+**Counts:** 106 actions and 2 actionless messages the page
 posts (the native store's `storePut` among them, phase STORE); 41 pushes and reads native makes into the running page
-plus 13 scripts and globals it injects before the page runs (54 native → page items); 160
-contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but two:
-`cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7, and `cardTapReady` (PERF-CARD-13), built
-ahead of the page that sends it (both `nextPin`, docs/NEXT-PIN.md).
+plus 13 scripts and globals it injects before the page runs (54 native → page items); 162
+contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but four:
+`cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7, `cardTapReady` (PERF-CARD-13), built
+ahead of the page that sends it, and `onionOpen` and `onionDrop`, the way to a request's onion opened ahead of its
+payment, cite iOS a09bf299 (all four `nextPin`, docs/NEXT-PIN.md).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -1488,13 +1489,32 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 
 #### `onionPost` — P3
 
-- **Shape:** page → native, action: `{ action: "onionPost", id, url, body, timeout }`
-- **Payload:** `url`: string, `body`: string, `timeout`: number
+- **Shape:** page → native, action: `{ action: "onionPost", id, url, body, timeout, warm }`
+- **Payload:** `url`: string, `body`: string, `timeout`: number, `warm`: string?
 - **Called from:** `Web/foxy-wallet.js:14203`
-- **Native:** POST a payment to another phone's onion: http:// v3 .onion only, no user/query/fragment, through Tor SOCKS, never the open connection; body <=256 kB, answer cut at 64 kB. timeout in ms, clamped to 3..120 s. Android (ENG-672): DeliveryBridge.onionPost and network/OnionPost.kt: the URL is read by hand (http only as written, a v3 onion host, no user, query or fragment, the path as encoded and printable ASCII, a port that fits), SOCKS5 through Socks5SocketFactory with the circuit label as the login and the onion by name (ATYP 3), then iOS's request byte for byte (POST <path> HTTP/1.1, Host, Content-Type: application/json, Content-Length, Connection: close) and one answer read to the close, cut at 64 kB. Tor only: refused with Route's refusal when Tor is not up, even with CONTINUE WITHOUT TOR on, and (Android) while Route's door is shut as Foxy is put away. Since build 2.1 (iOS ecc4d0c3, NET-H2): no dialog, but the body is one payment and nothing else: a JSON object whose proofs is a list of 1 to 500 proofs, each with a string id, secret and C; anything else is "That is not a payment Foxy will send." (DeliveryRules.onionPaymentProblem; Android bridge/DeliveryRules.kt). Build 3 (iOS b8fa6955, 7b3da8a4, d86041bf): the body is checked field by field and the payment rebuilt from its proofs and keys before it is posted; nothing else the page put in it goes.
+- **Native:** POST a payment to another phone's onion: http:// v3 .onion only, no user/query/fragment, through Tor SOCKS, never the open connection; body <=256 kB, answer cut at 64 kB. timeout in ms, clamped to 3..120 s. Android (ENG-672): DeliveryBridge.onionPost and network/OnionPost.kt: the URL is read by hand (http only as written, a v3 onion host, no user, query or fragment, the path as encoded and printable ASCII, a port that fits), SOCKS5 through Socks5SocketFactory with the circuit label as the login and the onion by name (ATYP 3), then iOS's request byte for byte (POST <path> HTTP/1.1, Host, Content-Type: application/json, Content-Length, Connection: close) and one answer read to the close, cut at 64 kB. Tor only: refused with Route's refusal when Tor is not up, even with CONTINUE WITHOUT TOR on, and (Android) while Route's door is shut as Foxy is put away. Since build 2.1 (iOS ecc4d0c3, NET-H2): no dialog, but the body is one payment and nothing else: a JSON object whose proofs is a list of 1 to 500 proofs, each with a string id, secret and C; anything else is "That is not a payment Foxy will send." (DeliveryRules.onionPaymentProblem; Android bridge/DeliveryRules.kt). Build 3 (iOS b8fa6955, 7b3da8a4, d86041bf): the body is checked field by field and the payment rebuilt from its proofs and keys before it is posted; nothing else the page put in it goes. Built ahead of the next pin (iOS a09bf299): `warm`, the name of the way to this onion opened ahead (`onionOpen`), handed to the payment once (DeliveryBridge.onionPost, OnionPost.send's warm): the payment goes on it where it is still connecting or was connected at most 0.5 s ago (OnionPost.WARM_FRESH_MS, review F1), else on a new stream under its circuit name, and every timeout and failure means what it did; a name nothing holds is a payment as before.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "<HTTP status>\n<body>"
 - **Errors:** "That is not an onion address."; "That payment is too large to send."; "That is not a payment Foxy will send."; "Foxy is not connected to Tor."; "Their phone could not be reached over Tor."; "Tor refused the connection."; "Their phone did not answer in time."; "The connection to their phone broke."
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:536`, `Foxy/Bridge/FoxyBridge+Delivery.swift:327-365`, `Foxy/Network/OnionPost.swift:18-58`, `Foxy/Network/OnionPost.swift:61-74`, `Foxy/Network/OnionPost.swift:221-257`, `Foxy/Bridge/DeliveryRules.swift:30`
+
+#### `onionOpen` — P3
+
+- **Shape:** page → native, action: `{ action: "onionOpen", id, url, warm }`
+- **Payload:** `url`: string, `warm`: string
+- **Called from:** nothing in the page at the pinned commit
+- **Native:** The connection to a request's onion opened ahead of its payment (when its pay screen offers PAY, and at PAY): Tor's SOCKS CONNECT alone, the same address checks as onionPost (http://, a v3 .onion, no user, query or fragment; an address of at most 512 characters), nothing sent on it, on a fresh circuit of its own; a name (`warm`) of 8 to 64 lower-case hex characters the page picks, else "That way has no name."; two at most open, the oldest let go for a third, one opened again under its name letting the first go; each let go after 90 s with no payment, and all of them as Foxy leaves the foreground; handed to onionPost by that name once. Answers "connected" once Tor has reached their phone, or why not (Tor's failure in onionPost's words); the payment goes either way. Tor only, as onionPost. Android: DeliveryBridge.onionOpen, network/OnionPost.kt open and Warm (SOCKS5 through Socks5SocketFactory, a read on the idle connection hears their side let it go, as their inbox does after 5 s with no request); also refused with Route's refusal while Foxy is put away (Route's door, and DeliveryBridge's away). Gated by the store, as iOS's StoreGate.swift leaves it. Built ahead of the page that sends it.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — "connected"
+- **Errors:** "That is not an onion address."; "That way has no name."; "Foxy is not connected to Tor."; "Their phone could not be reached over Tor."; "Their phone's address cannot be reached over Tor."; "Their phone could not be reached over Tor (the connection broke before the payment went)."; "Tor refused the connection."; "Their phone did not answer in time."; "The connection to their phone broke."
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"onionOpen"`), `Foxy/Bridge/FoxyBridge+Delivery.swift` (`handleOnionOpen`), `Foxy/Network/OnionPost.swift` (`static func open`), `Foxy/Network/OnionPost.swift` (`warmFresh`), `Foxy/Bridge/FoxyBridge+Delivery.swift` (`dropWarmOnions()`) at iOS a09bf299, the next pin
+
+#### `onionDrop` — P3
+
+- **Shape:** page → native, action: `{ action: "onionDrop", id, warm }`
+- **Payload:** `warm`: string
+- **Called from:** nothing in the page at the pinned commit
+- **Native:** Ends a connection onionOpen made, by its name, with nothing sent: the payment failed or was stopped before it was made. "ok" whether or not a way was open under that name. Android: DeliveryBridge.onionDrop, OnionPost.Warm.drop. Built ahead of the page that sends it.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"onionDrop"`), `Foxy/Bridge/FoxyBridge+Delivery.swift` (`handleOnionDrop`) at iOS a09bf299, the next pin
 
 #### `_requestPaid` — P3
 
@@ -2330,7 +2350,9 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `inboxOpen` | page → native | action | P3 | — | json {onion: string?, nostr: string?} | Foxy/Bridge/FoxyBridge.swift:533 |
 | `inboxClose` | page → native | action | P3 | `hold`: number | "ok" | Foxy/Bridge/FoxyBridge.swift:534 |
 | `inboxAnswer` | page → native | action | P3 | `answer`: string, `status`: integer, `text`: string | "ok" | Foxy/Bridge/FoxyBridge.swift:535 |
-| `onionPost` | page → native | action | P3 | `url`: string, `body`: string, `timeout`: number | "<HTTP status>\n<body>" | Foxy/Bridge/FoxyBridge.swift:536 |
+| `onionPost` | page → native | action | P3 | `url`: string, `body`: string, `timeout`: number, `warm`: string? | "<HTTP status>\n<body>" | Foxy/Bridge/FoxyBridge.swift:536 |
+| `onionOpen` | page → native | action | P3 | `url`: string, `warm`: string | "connected" | the next pin |
+| `onionDrop` | page → native | action | P3 | `warm`: string | "ok" | the next pin |
 | `nostrSend` | page → native | action | P3 | `target`: string, `body`: string | text (how many relays had accepted it when native answered, as a decimal string (iOS answers at the first)) | Foxy/Bridge/FoxyBridge.swift:538 |
 | `tapReceiveStart` | page → native | action | P3 | `payload`: string, `early`: boolean | "ok" | Foxy/Bridge/FoxyBridge.swift:552 |
 | `tapReceiveStop` | page → native | action | P3 | — | "ok" | Foxy/Bridge/FoxyBridge.swift:553 |

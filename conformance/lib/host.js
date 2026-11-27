@@ -508,6 +508,19 @@ function makeHost(o) {
       if (!opts.onionPeer) return NO('Their phone could not be reached over Tor.');
       return opts.onionPeer.deliver(m.url, m.body).then((text) => [text, null]);
     },
+    /* The way to a request's onion opened ahead of its payment (iOS a09bf299, built ahead of the next pin;
+     * DeliveryBridge.onionOpen, OnionPost.open): an address of at most 512 characters, a name of 8 to 64 lower-case hex
+     * characters, an onion address as onionPost takes one, Tor only; "connected" where a peer is there to reach. Nothing
+     * of the payment goes, and the peer is told nothing. `onionDrop` lets one go, "ok" whatever it names. */
+    onionOpen: (m) => {
+      if (typeof m.url !== 'string' || m.url.length > 512) return NO('That is not an onion address.');
+      if (typeof m.warm !== 'string' || !/^[0-9a-f]{8,64}$/.test(m.warm)) return NO('That way has no name.');
+      if (!/^http:\/\/[a-z2-7]{55}d\.onion(\/[!-~]*)?$/.test(m.url)) return NO('That is not an onion address.');
+      if (state.tor !== 'up') return NO('Foxy is not connected to Tor.');
+      if (!opts.onionPeer) return NO('Their phone could not be reached over Tor.');
+      return ['connected', null];
+    },
+    onionDrop: () => ['ok', null],
     /* As DeliveryBridge.nostrSend and NostrDelivery answer (ENG-677): a target, a body of at
      * most 32767 UTF-8 bytes, an nprofile that reads, and relays that are wss (each once, at
      * most five, the fallbacks when it names none); Tor only. Every relay takes the wrap, as

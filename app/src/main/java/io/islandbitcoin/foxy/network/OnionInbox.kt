@@ -195,6 +195,9 @@ interface Inbox {
 
     /** End the address and the listener. Payments being redeemed finish; their payers do not hear back. */
     fun close()
+
+    /** How long ago its address was made, and whether Tor has said it is published, in a few words for the log. */
+    val publishedWords: String get() = "published or not, not known"
 }
 
 /**
@@ -297,7 +300,34 @@ class OnionInbox(
         private val timers: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "foxy-onion-inbox-timer").apply { isDaemon = true }
         }
+
+        /** The inboxes with an address, by it (lower case), for Tor's word that one is published ([published]). */
+        private val held = ConcurrentHashMap<String, java.lang.ref.WeakReference<OnionInbox>>()
+
+        /**
+         * Tor's word that the descriptor of one of this phone's own addresses reached a directory (HS_DESC UPLOADED): from
+         * then a payer's Tor can find it; before, a payer's CONNECT walks every directory for some nine seconds and is told
+         * 0xF0 (OnionInbox.swift `published`, measured 2026-11-26). First word only. Any thread.
+         */
+        fun published(serviceId: String) {
+            val inbox = held[serviceId.lowercase(java.util.Locale.ROOT)]?.get() ?: return
+            if (inbox.closed.get() || inbox.publishedAt != null) return
+            inbox.publishedAt = System.nanoTime() / 1_000_000
+            Log.line("[foxy] onion inbox published — ${inbox.note}, ${inbox.publishedWords}")
+        }
     }
+
+    /** When Tor gave the address, and when Tor first said its descriptor reached a directory (milliseconds, monotonic). */
+    @Volatile private var madeAt: Long? = null
+    @Volatile private var publishedAt: Long? = null
+
+    override val publishedWords: String
+        get() {
+            val made = madeAt ?: return "no address yet"
+            val age = System.nanoTime() / 1_000_000 - made
+            val published = publishedAt ?: return "not published yet, made $age ms ago"
+            return "published ${published - made} ms after it was made, $age ms ago"
+        }
 
     /** "/" and 128 random bits in hex: the secret a caller needs to be heard at all. */
     val path: String = "/" + MintCircuit.label(null)
@@ -400,6 +430,9 @@ class OnionInbox(
                         false
                     } else {
                         serviceId = id
+                        madeAt = System.nanoTime() / 1_000_000
+                        held.entries.removeIf { it.value.get() == null }
+                        held[id.lowercase(java.util.Locale.ROOT)] = java.lang.ref.WeakReference(this)
                         true
                     }
                 }
@@ -434,7 +467,10 @@ class OnionInbox(
             if (!closed.compareAndSet(false, true)) return
             id = serviceId
         }
-        if (id != null) services.remove(id)
+        if (id != null) {
+            services.remove(id)
+            held.remove(id.lowercase(java.util.Locale.ROOT))
+        }
         server?.let { closeQuietly(it) }
         server = null
         connections.forEach { closeQuietly(it) }

@@ -157,4 +157,43 @@ class TorReturnTest {
         assertEquals(listOf<String?>(problem), answers)
         assertEquals(null, waited)
     }
+
+    // MARK: An onion delivery's own events (iOS a09bf299, FoxyTests/OnionWordsTests.swift)
+
+    private val address = "a".repeat(55) + "d"
+
+    @Test
+    fun onlyAnUploadedDescriptorSaysAnAddressIsPublished() {
+        assertEquals(address, TorReturn.onionUploaded("HS_DESC UPLOADED ${address.uppercase()} UNKNOWN \$AB~relay"))
+        assertEquals(null, TorReturn.onionUploaded("HS_DESC UPLOAD $address UNKNOWN \$AB~relay"))
+        assertEquals(null, TorReturn.onionUploaded("HS_DESC RECEIVED $address NO_AUTH \$AB~relay"))
+        assertEquals(null, TorReturn.onionUploaded("CIRC 1 BUILT PURPOSE=GENERAL"))
+    }
+
+    @Test
+    fun aPayersDescriptorStepsAreSaidWithTheirTimeAndNoAddress() {
+        val asked = TorReturn.onionDescriptorWords("HS_DESC REQUESTED $address NO_AUTH \$AB~relay", 6)
+        assertEquals("+6 ms their address's descriptor asked of a directory", asked)
+        assertEquals("+1060 ms their address's descriptor came", TorReturn.onionDescriptorWords("HS_DESC RECEIVED $address NO_AUTH \$AB~relay", 1060))
+        val none = TorReturn.onionDescriptorWords("HS_DESC FAILED $address NO_AUTH \$AB~relay REASON=NOT_FOUND", 1267)
+        assertEquals("+1267 ms a directory did not have their descriptor (not_found); Tor asks another", none)
+        for (line in listOfNotNull(asked, none)) {
+            assertFalse(line, line.contains(address) || line.contains("relay") || line.contains("failed"))
+        }
+        assertEquals(null, TorReturn.onionDescriptorWords("HS_DESC UPLOADED $address UNKNOWN \$AB~relay", 1))
+    }
+
+    @Test
+    fun onionCircuitsAreSaidAndOthersAreNot() {
+        val intro = TorReturn.parse("CIRC 24 BUILT \$A~a,\$B~b,\$C~c,\$D~d PURPOSE=HS_CLIENT_INTRO HS_STATE=HSCI_CONNECTING")!!
+        assertEquals("+1435 ms the introduction circuit built", TorReturn.onionCircuitWords(intro, 1435))
+        assertTrue(TorReturn.isOnionCircuit(intro))
+        val rend = TorReturn.parse("CIRC 625 FAILED \$A~a PURPOSE=HS_SERVICE_REND HS_STATE=HSSR_CONNECTING REASON=TIMEOUT")!!
+        assertEquals("this phone's rendezvous circuit for a payer not built (timeout)", TorReturn.onionCircuitWords(rend, null))
+        val general = TorReturn.parse("CIRC 7 BUILT \$A~a,\$B~b,\$C~c PURPOSE=GENERAL")!!
+        assertEquals(null, TorReturn.onionCircuitWords(general, 3))
+        assertFalse(TorReturn.isOnionCircuit(general))
+        val extended = TorReturn.parse("CIRC 24 EXTENDED \$A~a PURPOSE=HS_CLIENT_INTRO")!!
+        assertEquals(null, TorReturn.onionCircuitWords(extended, 3))
+    }
 }

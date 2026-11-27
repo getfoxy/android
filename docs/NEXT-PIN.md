@@ -35,6 +35,19 @@ iOS's StoreGate leaves it; 103 actions). contract.json lists it marked `nextPin`
 page's side (21a `link.needsProof`, 08a `cardLook`): take `nextPin` off it, move its refs to the pin's lines, drop BRIDGE.md's sentence about it (its
 counts already say 103 actions, 79 gated), and run `node conformance/tools/contract-table.js --write`.
 
+## Built ahead of the next pin: `onionOpen` and `onionDrop` (iOS a09bf299)
+
+iOS b4/creq-speed opens the way to a scanned request's onion when its pay screen offers PAY, and again at PAY, so the payment
+finds Tor's rendezvous with the receiver's phone made: `onionOpen` {url, warm} → "connected" (Tor's CONNECT alone, nothing
+sent), `onionDrop` {warm} → "ok", and `onionPost` takes the name as `warm` (the payment goes on that connection while it is
+still connecting or was connected at most 0.5 s ago, else on a new stream under its circuit name). Android serves all three
+already (`DeliveryBridge.onionOpen`, `onionDrop`, `OnionPost.open` and `Warm`; both gated as iOS's StoreGate leaves them;
+106 actions, 82 gated), and the fake host answers them (lib/host.js). contract.json lists the two marked `nextPin` at
+a09bf299, and `onionPost`'s schema has `warm` (optional). At the re-pin that carries the page's side (07-request-delivery.js
+`onionWarm`, `onionEarly`, `onionCool`; ONION_EARLY_AT_SCREEN on): take `nextPin` off both, give them the page's lines, move
+their refs to the pin's lines, take them off NOT_EXERCISED in flows-coverage once a flow posts them, drop BRIDGE.md's
+sentence about them, and run `node conformance/tools/contract-table.js --write`.
+
 ## The build-2.1 re-pin (kept)
 
 Android is pinned to iOS **build 2.1**, `b28/build2` at 69108290 (`core/PIN`, 2026-11-23; the repository named stays

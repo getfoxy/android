@@ -177,6 +177,11 @@ class FoxyServices(context: Context) {
         newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main, after = after) },
         nostrSend = { payload, target, relays, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, done) },
         relays = RouteSocket::start,
+        // the way to a request's onion opened ahead of its payment (onionOpen), and the payment handed to it (onionPost's warm)
+        open = { url, circuit, opened -> OnionPost.open(url, circuit) { f -> main(Runnable { opened(f) }) } },
+        postOn = { url, body, circuit, timeoutMs, warm, done ->
+            OnionPost.send(url, body, circuit, timeoutMs, answerMs = OnionPost.ANSWER_MS, warm = warm as? OnionPost.Warm, done = done)
+        },
     )
 
     /**
