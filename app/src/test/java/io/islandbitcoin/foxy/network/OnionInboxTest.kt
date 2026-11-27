@@ -106,6 +106,34 @@ class OnionInboxTest {
 
     // MARK: The address
 
+    /**
+     * An inbox says when Tor published its address, by Tor's own word (HS_DESC UPLOADED, OnionInbox.swift `published`,
+     * iOS a09bf299), where "already published" was said of any spare Tor had given an address: not published until that
+     * word comes for its own address, in either case, the first word only, and nothing once it is closed.
+     */
+    @Test
+    fun anInboxIsPublishedOnlyByTorsWordForItsOwnAddress() {
+        val box = inbox()
+        assertEquals("no address yet", box.publishedWords)
+        assertTrue(open(box) != null)
+        assertTrue(box.publishedWords, box.publishedWords.startsWith("not published yet, made "))
+        OnionInbox.published("b".repeat(55) + "d")
+        assertTrue("another address's word is not this one's", box.publishedWords.startsWith("not published yet"))
+        OnionInbox.published(FakeOnionServices.ID.uppercase())
+        val said = box.publishedWords
+        assertTrue(said, Regex("^published \\d+ ms after it was made, \\d+ ms ago$").matches(said))
+        Thread.sleep(20)
+        OnionInbox.published(FakeOnionServices.ID)
+        assertEquals("the first word only", said.substringBefore(" after"), box.publishedWords.substringBefore(" after"))
+        // closed: its address is no longer heard of
+        box.close()
+        val again = inbox()
+        assertTrue(open(again) != null)
+        box.close()
+        OnionInbox.published(FakeOnionServices.ID)
+        assertTrue("the new inbox under the same id hears it", again.publishedWords.startsWith("published "))
+    }
+
     @Test
     fun anInboxListensOnLoopbackAndAsksTorForAnAddressForwardingToIt() {
         val inbox = inbox()

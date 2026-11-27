@@ -21,7 +21,9 @@ object TapRules {
     const val UNSUPPORTED = "unsupported"
 
     private val invoiceShape = Regex("^ln[a-z0-9]+1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+$")
-    private val requestShape = Regex("^creq[A-Za-z0-9_=+/-]{16,}$")
+    /* creqA as Foxy hands over, or creqB (NUT-26) in one case or the other, as a still code reads back; only these
+     * spellings, as the page's unwrap and classify take (TapProtocol.swift `isRequest`, iOS a09bf299, review R1) */
+    private val requestShape = Regex("^(?:creq[AB]|CREQB1|creqb1)[A-Za-z0-9_=+/-]{15,}$")
 
     private fun bytes(s: String) = s.toByteArray(Charsets.UTF_8).size
 

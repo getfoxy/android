@@ -111,7 +111,8 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        assertEquals(69, p3.size) // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3
+        // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3
+        assertEquals(71, p3.size)
         assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
@@ -136,7 +137,12 @@ class BridgeContractTest {
         assertTrue("the card session is P3 (ENG-667)", p3.containsAll(setOf("cardBegin", "cardSend", "cardSay", "cardAgain", "cardEnd")))
         assertTrue("the onion inbox and post are P3 (ENG-672)", p3.containsAll(setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost")))
         assertTrue("nostrSend is P3 (ENG-677)", "nostrSend" in p3)
-        assertEquals("the delivery bridge's are exactly the onion's and Nostr's", DeliveryBridge.ACTIONS, setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "nostrSend"))
+        assertTrue("the way opened ahead of a payment is P3 (iOS a09bf299)", p3.containsAll(setOf("onionOpen", "onionDrop")))
+        assertEquals(
+            "the delivery bridge's are exactly the onion's and Nostr's",
+            DeliveryBridge.ACTIONS,
+            setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "onionOpen", "onionDrop", "nostrSend"),
+        )
         assertEquals(
             setOf("captured", "seedProtection", "tapPayStart", "pasteStart", "pasteStop", "torRebuild", "httpsPost") + BUILD_26_BUILT_STAGE_3 +
                 FOXY_ID + BUILD_26_LATER + D7A0_LATER + "orbotRefresh" + "orbotAccess" + "cardMailLook",
@@ -230,6 +236,9 @@ class BridgeContractTest {
             "cardSecretKeep" to ""","key":"$POINT","refundKey":"","c":"${"11".repeat(32)}"""", "cardSecretRead" to ""","key":"$POINT"""",
             // b18/delivery: a card's boxes, a look with no REQ (the page asks it only with Drop Off on)
             "cardMailLook" to ""","asks":[]""",
+            // iOS a09bf299: the way ahead of a payment, on a host with no Tor (nothing wired): Route's refusal; let go: "ok"
+            "onionOpen" to ""","url":"http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd.onion/0123456789abcdef0123456789abcdef","warm":"00112233"""",
+            "onionDrop" to ""","warm":"00112233"""",
             // iOS build 3: the phone's nonce for a card's proof (no card session here: refused), NAME CARD's keyboard
             "cardAuthNonce" to "",
             // iOS cc1c88a7 (next pin): whether a withdrawal's read should prove the card's key (none kept here: yes)
@@ -257,6 +266,7 @@ class BridgeContractTest {
             "cashuIdSign" to ""","pieces":[]""", "cashuIdSignUnblinded" to ""","secrets":"x"""", "cashuIdInboxOpen" to ""","ids":"x","any":5""",
             "cashuIdCopiesOpen" to ""","since":true""",
             "cardMailLook" to ""","asks":[{"secrets":["${"11".repeat(32)}"],"since":0}]""",
+            "onionOpen" to ""","url":"http://x.onion/","warm":"ZZ"""", "onionDrop" to ""","warm":5""",
         )
         for (round in listOf(bodies, wrong)) {
             for ((name, extra) in round) {

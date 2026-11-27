@@ -45,6 +45,9 @@ class FieldLogTest {
             "key $nsec" to "key <nostr key, ${nsec.length} chars, not logged>",
             "secret $hex end" to "secret <hex, 64 chars, not logged> end",
             "CASHUA" + "x".repeat(25) to "<cashu token, 31 chars, not logged>",
+            // a NUT-26 request in either case, as a still code reads it back (iOS a09bf299, NetDiaryTests, review F2)
+            "CREQB1" + "QYQQWAR".repeat(4) to "<payment request, 34 chars, not logged>",
+            "creqb1" + "qyqqwar".repeat(4) to "<payment request, 34 chars, not logged>",
         )
         for ((raw, want) in cases) assertEquals(raw, want, FieldLog.redact(raw))
         // what makes a report answerable stays

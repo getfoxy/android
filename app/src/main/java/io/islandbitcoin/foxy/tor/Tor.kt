@@ -18,6 +18,8 @@ import io.islandbitcoin.foxy.BuildConfig
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.network.CaptiveHint
 import io.islandbitcoin.foxy.network.NetworkKind
+import io.islandbitcoin.foxy.network.OnionInbox
+import io.islandbitcoin.foxy.network.OnionPost
 import io.islandbitcoin.foxy.network.OnionServices
 import io.islandbitcoin.foxy.network.Route
 import io.islandbitcoin.foxy.network.RouteHttp
@@ -150,6 +152,36 @@ object Tor : TorRoute, OnionServices {
     /** `DEL_ONION` ([TorMachine.removeOnion]). Any thread. */
     override fun remove(serviceId: String) {
         main.post { machine?.removeOnion(serviceId) }
+    }
+
+    /**
+     * An onion descriptor's event (HS_DESC; TorService.swift `onionEvent`). This phone's own address uploaded tells its
+     * inbox ([OnionInbox.published]); a payer's asking for one is said, in a Debug build only, while an onion payment is
+     * being reached ([OnionPost.reachingSince]), with the milliseconds since that began: where an onion delivery's seconds
+     * go (2026-11-26). Never the address, the directory or the relays, and in calm words. Main thread.
+     */
+    internal fun onionEvent(line: String) {
+        TorReturn.onionUploaded(line)?.let { address ->
+            OnionInbox.published(address)
+            return
+        }
+        if (!BuildConfig.DEBUG) return
+        val since = OnionPost.reachingSince ?: return
+        val words = TorReturn.onionDescriptorWords(line, OnionPost.now() - since) ?: return
+        Log.line("[foxy] tor onion: $words")
+    }
+
+    /**
+     * An onion circuit's step ([TorReturn.onionCircuitWords]): a payer's while an onion payment is being reached, this
+     * phone's own rendezvous for a payer whenever it comes. Debug builds only, as [onionEvent] (TorService.swift `onionCircuit`).
+     */
+    internal fun onionCircuit(e: TorReturn.Event) {
+        if (!BuildConfig.DEBUG || !TorReturn.isOnionCircuit(e)) return
+        val own = e.purpose == "HS_SERVICE_REND"
+        val since = OnionPost.reachingSince
+        if (!own && since == null) return
+        val ms = if (own) null else since?.let { OnionPost.now() - it }
+        TorReturn.onionCircuitWords(e, ms)?.let { Log.line("[foxy] tor onion: $it") }
     }
 
     /** What the page is told ([Snapshot]), as Tor and the network are now. */
@@ -311,7 +343,14 @@ object Tor : TorRoute, OnionServices {
                     when (keyword) {
                         "STATUS_CLIENT" -> main.post { if (gen == generation) machine()?.statusEvent(data) }
                         // relay connections and circuits, for direct's patience and the stuck clock (REL-CONN-21)
-                        "CIRC", "ORCONN" -> main.post { if (gen == generation) machine()?.circuitEvent("$keyword $data") }
+                        "CIRC", "ORCONN" -> main.post {
+                            if (gen != generation) return@post
+                            machine()?.circuitEvent("$keyword $data")
+                            // an onion circuit's step, for the onion delivery's diary (TorService.swift `onionCircuit`)
+                            if (keyword == "CIRC") TorReturn.parse("$keyword $data")?.let { onionCircuit(it) }
+                        }
+                        // an onion's descriptor, made, asked for or found: its own few lines, never the circuit diary's
+                        "HS_DESC" -> main.post { if (gen == generation) onionEvent("$keyword $data") }
                     }
                 })
                 machine()?.controlReady(JtorctlControl(link, MainScheduler(main), wedged = { c -> if (gen == generation) machine()?.controlWedged(c) }))
@@ -429,11 +468,14 @@ internal class JtorctlControl(
         call(10_000, Unit, {}) { link.delOnion(serviceId) }
     }
 
-    /* jtorctl writes `SETEVENTS STATUS_CLIENT CIRC ORCONN` and throws on anything but 250, which answers false.
-     * STATUS_CLIENT is kept: tor-android's own listener and the machine read it (REL-CONN-21). */
+    /* jtorctl writes `SETEVENTS STATUS_CLIENT CIRC ORCONN HS_DESC` and throws on anything but 250, which answers false.
+     * STATUS_CLIENT is kept: tor-android's own listener and the machine read it (REL-CONN-21). HS_DESC: an onion's
+     * descriptor uploaded, asked for or found (TorService.swift `watchCircuits`, build 4), which tells an inbox its address
+     * is published. Android asks these on every control link (TorMachine `controlReady`), so no link goes without them,
+     * which is what iOS's `watchOnions` adds for a first launch's link. */
     override fun watchCircuits(timeoutMs: Long, done: (Boolean) -> Unit) {
         call(timeoutMs, false, done) {
-            link.setEvents(listOf("STATUS_CLIENT", "CIRC", "ORCONN"))
+            link.setEvents(listOf("STATUS_CLIENT", "CIRC", "ORCONN", "HS_DESC"))
             true
         }
     }

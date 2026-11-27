@@ -237,7 +237,7 @@ object TorReturn {
     // MARK: Tor's circuit and relay-connection events (REL-CONN-21)
 
     /** One CIRC or ORCONN event, as the machine reads it: never a relay's name, fingerprint or address (TorReturn.swift `Event`). */
-    data class Event(val kind: Kind, val id: String, val status: String, val hops: Int, val reason: String) {
+    data class Event(val kind: Kind, val id: String, val status: String, val hops: Int, val reason: String, val purpose: String = "") {
         enum class Kind { CIRCUIT, RELAY_LINK }
     }
 
@@ -249,12 +249,58 @@ object TorReturn {
         return when (words[0]) {
             "CIRC" -> {
                 val hops = if (words.size >= 4 && !words[3].contains('=')) words[3].split(',').size else 0
-                Event(Event.Kind.CIRCUIT, words[1], words[2], hops, value("REASON"))
+                Event(Event.Kind.CIRCUIT, words[1], words[2], hops, value("REASON"), value("PURPOSE"))
             }
             "ORCONN" -> Event(Event.Kind.RELAY_LINK, value("ID"), words[2], 0, value("REASON"))
             else -> null
         }
     }
+
+    // MARK: An onion delivery's own events
+
+    /** The address of one of this phone's own onion services whose descriptor reached a directory: Tor's "HS_DESC UPLOADED <address> …", lower case. Null for any other line. */
+    fun onionUploaded(line: String): String? {
+        val w = line.split(' ')
+        if (w.size < 3 || w[0] != "HS_DESC" || w[1] != "UPLOADED" || w[2].isEmpty()) return null
+        return w[2].lowercase(java.util.Locale.ROOT)
+    }
+
+    /**
+     * A payer's descriptor event (HS_DESC REQUESTED, RECEIVED, FAILED) in a few calm words, with the milliseconds since the
+     * delivery began reaching their phone: never the address, the directory or the relays (FieldLog's troubles read "failed"
+     * as trouble, and a directory without a descriptor is Tor's routine). Null for anything else (TorReturn.swift).
+     */
+    fun onionDescriptorWords(line: String, ms: Long): String? {
+        val w = line.split(' ')
+        if (w.size < 3 || w[0] != "HS_DESC") return null
+        val reason = w.firstOrNull { it.startsWith("REASON=") }?.let { " (" + it.removePrefix("REASON=").lowercase(java.util.Locale.ROOT) + ")" } ?: ""
+        return when (w[1]) {
+            "REQUESTED" -> "+$ms ms their address's descriptor asked of a directory"
+            "RECEIVED" -> "+$ms ms their address's descriptor came"
+            "FAILED" -> "+$ms ms a directory did not have their descriptor$reason; Tor asks another"
+            else -> null
+        }
+    }
+
+    /**
+     * An onion circuit's step in the same words: a payer's to a directory, its introduction and its rendezvous, and this
+     * phone's own rendezvous for a payer (`ms` null: said with no clock). Built and not built only (TorReturn.swift).
+     */
+    fun onionCircuitWords(e: Event, ms: Long?): String? {
+        if (e.kind != Event.Kind.CIRCUIT || (e.status != "BUILT" && e.status != "FAILED")) return null
+        val what = when (e.purpose) {
+            "HS_CLIENT_HSDIR" -> "a circuit to a directory"
+            "HS_CLIENT_INTRO" -> "the introduction circuit"
+            "HS_CLIENT_REND" -> "the rendezvous circuit"
+            "HS_SERVICE_REND" -> "this phone's rendezvous circuit for a payer"
+            else -> return null
+        }
+        val why = if (e.reason.isEmpty()) "" else " (${e.reason.lowercase(java.util.Locale.ROOT)})"
+        return (ms?.let { "+$it ms " } ?: "") + what + if (e.status == "BUILT") " built" else " not built$why"
+    }
+
+    /** Whether an event is an onion circuit's step ([onionCircuitWords] reads it): a payer's, or this phone's rendezvous for one. */
+    fun isOnionCircuit(e: Event): Boolean = e.kind == Event.Kind.CIRCUIT && (e.purpose.startsWith("HS_CLIENT") || e.purpose == "HS_SERVICE_REND")
 
     /** A relay connection that opened, or a circuit that reached another relay: the set-up is getting somewhere. A failure is not. */
     fun isProgress(e: Event): Boolean = when (e.kind) {
