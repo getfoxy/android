@@ -20,14 +20,17 @@ they drift. Every `file:line` cited is checked against the pinned commit by
 `core/web`; refs into `Foxy/` and `build/` when `FOXY_IOS_REF` names a clone,
 which CI fetches).
 
-**Counts:** 108 actions and 2 actionless messages the page
-posts (the native store's `storePut` among them, phase STORE); 42 pushes and reads native makes into the running page
-plus 13 scripts and globals it injects before the page runs (55 native → page items); 165
-contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but seven:
-`cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7, `cardTapReady` (PERF-CARD-13), built
-ahead of the page that sends it, `onionOpen` and `onionDrop`, the way to a request's onion opened ahead of its
-payment (iOS a09bf299), and instant pay's `mintQuoteSubscribe`, `mintQuoteUnsubscribe` and `_quotePushed`, which
-cite iOS d0deb8bb, the final build 4 (all `nextPin`, docs/NEXT-PIN.md).
+**Counts:** 106 actions and 2 actionless messages the page
+posts (the native store's `storePut` among them, phase STORE); 40 pushes and reads native makes into the running page
+plus 13 scripts and globals it injects before the page runs (53 native → page items); 161
+contract entries in all. `pasteStart` and `pasteStop` (with the pushes `_pasted` and `_pasteAgain`) are gone ahead of the
+next pin: iOS 36b8a82b took its paste control away and the pinned page still posts them for a PASTE button on screen,
+answered "Unknown action" (`conformance/lib/gone-at-next-pin.js`, docs/NEXT-PIN.md). Every entry cites the pinned commit,
+the eight STORE entries included, but eight: `cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7,
+`cardTapReady` (PERF-CARD-13), built ahead of the page that sends it, and `onionOpen` and `onionDrop` (the way to a
+request's onion opened ahead of its payment, iOS a09bf299), instant pay's `mintQuoteSubscribe`, `mintQuoteUnsubscribe`
+and `_quotePushed`, and `clipboard`, whose guard is iOS 36b8a82b and 0ca5c88d, which cite iOS d0deb8bb, the final
+build 4 (all `nextPin`, docs/NEXT-PIN.md).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -197,15 +200,13 @@ this table to it and to the iOS vectors):
 | `p2pkPubkeys` | reads public lock keys |
 | `previewStart` | shows the camera inside the page |
 | `previewStop` | takes the camera away |
-| `pasteStart` | lays the system paste button over the page's |
-| `pasteStop` | takes the paste button away |
 | `nameFieldStart` | lays NAME CARD's field of the phone's own over the page's |
 | `nameFieldStop` | takes NAME CARD's field away |
 | `awake` | keeps the screen lit |
 | `shakeStart` | arms a shake of the phone |
 | `shakeStop` | disarms a shake of the phone |
 
-Every other action is gated: 79 of the 103.
+Every other action is gated: 80 of the 102.
 
 ## 2. Ordering rules
 
@@ -233,11 +234,10 @@ Every other action is gated: 79 of the 103.
 - **P2 answers.** The P2 host (ENG-648) serves the 18 P1 actions and the seven
   P2 ones (`privacy`, `torRetry`, `unprotected`, `mintRequest`, `price`,
   `candles`, `hostsKnown`) and answers the `p1` stub of every P3 and LATER
-  action that has one: `captured`; `seedProtection`, `tapPayStart`,
-  `pasteStart` and `pasteStop`, stubbed in P2 because a host that connects
+  action that has one: `captured`; `seedProtection` and `tapPayStart`,
+  stubbed in P2 because a host that connects
   reaches the wallet's screens, which ask them with no one acting (the home
-  screen asks the protection, a funded one listens for a tap, a PASTE button on
-  screen asks for the native control, without waiting on the answer); and
+  screen asks the protection, a funded one listens for a tap); and
   `orbotRefresh` and `orbotAccess`, which are LATER on Android (ANDROID-MAPPING
   decision 3, Orbot is `none`), `torRebuild` and `httpsPost` (P3 since the
   Build 26 catch-up), and the seventeen Build 26 actions that are LATER
@@ -246,8 +246,8 @@ Every other action is gated: 79 of the 103.
   (`conformance/test/flows-p1-p2.test.js`) goes from connecting to up, mints and
   melts, and fails on any later action with no stub.
 - **P3 answers.** The P3 host (ENG-649) serves the P1, P2 and P3 actions,
-  each P3 action by its real handler (the five with a `p1` stub, `captured`,
-  `seedProtection`, `pasteStart`, `pasteStop` and, since ENG-671,
+  each P3 action by its real handler (the three with a `p1` stub, `captured`,
+  `seedProtection` and, since ENG-671,
   `tapPayStart`, never by the stub), and answers the `p1` stub of every LATER
   action (`orbotRefresh`, `orbotAccess`, and Build 26's seventeen still LATER). The flow *P3: a host
   serving P1, P2 and P3 actions …* (`conformance/test/flows-p3.test.js`) asks
@@ -611,7 +611,7 @@ Every other action is gated: 79 of the 103.
   for an absence under a second, otherwise when the page says `covered` (4 s
   backstop).
 - **The page's process dies** (`FoxyWebView.swift:1879-1920`): forget the
-  unlock, drop native state held for the page (camera, paste control, seed in
+  unlock, drop native state held for the page (camera, a held clipboard ask, seed in
   memory, seed screens, tap), reload. Android: `onRenderProcessGone` returns true
   and recreates the WebView.
 
@@ -1251,37 +1251,16 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 
 ### Clipboard, paste and share
 
-#### `pasteStart` — P3
-
-- **Shape:** page → native, action: `{ action: "pasteStart", id, x, y, w, h }`
-- **Payload:** `x`: integer, `y`: integer, `w`: integer, `h`: integer
-- **Called from:** `Web/foxy-wallet.js:62156`
-- **Native:** iOS: a near-invisible UIPasteControl over the page's PASTE button (paste with no system prompt). Rect must be >30x20, <=90% width, <=50% height, inside the view, below its top third. The pasted text (never a seed phrase) is pushed with _pasted. Since Build 26 the control goes only over one of the page's own paste buttons, asked of the page in a script world its own scripts cannot touch (PasteAffordance); anywhere else is "That is not a place a paste button goes.", and a control already at that place that is no longer over a paste button is taken down.
-- **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
-- **Errors:** "Nothing to attach the button to."; "That is not a place a paste button goes."
-- **In P1:** the error "Nothing to attach the button to.". No native paste control before P3 (BRIDGE.md §4 item 4 decides it there): the page's own PASTE button stays. The page posts this without waiting on the answer, whenever a PASTE button is on screen, which a host that connects (P2) shows.
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:519`, `Foxy/Bridge/FoxyBridge.swift:1461-1571`, `Foxy/Bridge/FoxyBridge.swift:1504`, `Foxy/Bridge/PasteHost.swift:412`
-
-#### `pasteStop` — P3
-
-- **Shape:** page → native, action: `{ action: "pasteStop", id }`
-- **Payload:** —
-- **Called from:** `Web/foxy-wallet.js:62171`
-- **Native:** Removes the paste control (kept a moment longer, not taking touches, while a paste prompt is up).
-- **Reply:** FoxyWallet._scanResult(id, text, error) — ""
-- **In P1:** ``. Nothing to take down before P3; posted without waiting on the answer, as pasteStart is.
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:520`, `Foxy/Bridge/FoxyBridge.swift:1208-1243`
-
 #### `clipboard` — P3
 
 - **Shape:** page → native, action: `{ action: "clipboard", id }`
 - **Payload:** —
-- **Called from:** `Web/foxy-wallet.js:62057`
-- **Native:** Reads the clipboard, text only; a seed phrase reads as empty (SeedPasteboard.forPage).
+- **Called from:** `Web/foxy-wallet.js` (`action: 'clipboard'`) at iOS d0deb8bb, the next pin
+- **Native:** Reads the clipboard, text only; a seed phrase, or text shaped like one written down (SeedPhraseShape: ten list words within any forty, in columns, under labels, mistyped), reads as empty (SeedPasteboard.forPage). Every PASTE reads through it since the paste control went (iOS 36b8a82b, where iOS asks Allow Paste each time; Android asks nothing). Read only with Foxy in front and nothing of Foxy's over the page, one at a time, and answered empty for 2 s after an empty read; an ask made while Foxy is not yet in front again (the biometric prompt going) waits for it, 3 s at most, and is asked again (ClipboardAsk, iOS 0ca5c88d). Android: in front is the activity started with its window focused, the one time Android 10+ hands an app the clipboard.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — text (the clipboard text, "" when empty or when it is a seed phrase)
   The text is the clipboard text, "" when empty or when it is a seed phrase.
-- **Timing:** Page gives up after 4 s with "".
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:471`, `Foxy/Bridge/FoxyBridge.swift:923-925`, `Foxy/Bridge/FoxyBridge.swift:1880-1891`
+- **Timing:** Page gives up after 60 s with "" (CLIPBOARD_WAIT_MS at iOS d0deb8bb, long enough for iOS's Allow Paste); a held ask is answered within 3 s.
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"clipboard"`), `Foxy/Bridge/FoxyBridge.swift` (`handleClipboard`), `Foxy/Bridge/FoxyBridge.swift` (`readClipboard`), `Foxy/Keychain/PagePasteGuard.swift` (`static func onAsk`), `Foxy/Keychain/PagePasteGuard.swift` (`static func onFront`), `Foxy/Bridge/SeedPasteboard.swift` (`SeedPhraseShape.looksLikeOne`) at iOS d0deb8bb, the next pin
 
 #### `copy` — P3
 
@@ -1314,22 +1293,6 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **In P1:** the error "Nothing to show the sheet on.". What a host without file export answers (P1/P2, or a phone without the door): the answer iOS gives with nothing to show the sheet on, so the page keeps the tokens on screen.
 - **Timing:** The page waits ten minutes for the person to choose.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:529`, `Foxy/Bridge/FoxyBridge.swift:1249-1251`, `Foxy/Bridge/FoxyBridge.swift:1825-1871`, `Foxy/Bridge/TextExport.swift:20-43`, `Foxy/Bridge/TextExport.swift:39-43`, `Foxy/Bridge/TextExport.swift:47-55`
-
-#### `_pasted` — P3
-
-- **Shape:** native → page, push: `window.FoxyWallet._pasted(text)`
-- **Payload:** `text`: string
-- **Called from:** `Web/foxy-wallet.js:62185`
-- **Native:** Text pasted through the paste control; a seed phrase arrives as "".
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:1559`
-
-#### `_pasteAgain` — P3
-
-- **Shape:** native → page, push: `window.FoxyWallet._pasteAgain()`
-- **Payload:** —
-- **Called from:** `Web/foxy-wallet.js:62179`
-- **Native:** Foxy is in front again after the paste control was refused for not being so: the page asks again, measuring afresh (REVIEW-b4-paste F1). Android never refuses its paste button for being away, so it never pushes this.
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:57`
 
 ### Scanner
 
@@ -2254,7 +2217,10 @@ Found while writing this, and not decided here:
    `clipboard`), or lays a native button over the rect as iOS does. The
    rectangle checks must be kept either way. **Decided (ENG-649):** a native
    button over the rect, which reads the clipboard only in its tap and pushes
-   `_pasted`.
+   `_pasted`. **Gone (iOS 36b8a82b, build 4):** iOS took its control away and
+   every PASTE reads through `clipboard`; Android's button, `pasteStart`,
+   `pasteStop`, `_pasted` and `_pasteAgain` went with it (`bridge/ClipboardAsk.kt`
+   guards the read, `web/PagePasteGuard.kt` closes the WebView's own ways in).
 5. **`captured` and `_captured` / `_screenshot`.** Android cannot report
    mirroring the way `sceneCaptureState` does; `FLAG_SECURE` blocks capture
    instead, and Android 14's `Activity.ScreenCaptureCallback` reports
@@ -2366,9 +2332,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `scan` | page → native | action | P3 | `prompt`: string | text (the decoded text) | Foxy/Bridge/FoxyBridge.swift:461 |
 | `previewStart` | page → native | action | P3 | `x`: integer, `y`: integer, `w`: integer, `h`: integer | "ok" | Foxy/Bridge/FoxyBridge.swift:517 |
 | `previewStop` | page → native | action | P3 | — | "" | Foxy/Bridge/FoxyBridge.swift:518 |
-| `pasteStart` | page → native | action | P3 | `x`: integer, `y`: integer, `w`: integer, `h`: integer | "ok" | Foxy/Bridge/FoxyBridge.swift:519 |
-| `pasteStop` | page → native | action | P3 | — | "" | Foxy/Bridge/FoxyBridge.swift:520 |
-| `clipboard` | page → native | action | P3 | — | text (the clipboard text, "" when empty or when it is a seed phrase) | Foxy/Bridge/FoxyBridge.swift:471 |
+| `clipboard` | page → native | action | P3 | — | text (the clipboard text, "" when empty or when it is a seed phrase) | the next pin |
 | `copy` | page → native | action | P3 | `text`: string, `sensitive`: boolean | "ok" | Foxy/Bridge/FoxyBridge.swift:472 |
 | `share` | page → native | action | P3 | `text`: string | "ok" / "cancelled" | Foxy/Bridge/FoxyBridge.swift:527 |
 | `exportText` | page → native | action | P3 | `text`: string, `label`: string | "saved" / "cancelled" | Foxy/Bridge/FoxyBridge.swift:529 |
@@ -2432,7 +2396,6 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `_screenshot` | native → page | push | P3 | — | none | Foxy/Bridge/FoxyBridge.swift:206-208 |
 | `_previewRefused` | native → page | push | P3 | `why`: string | none | Foxy/Bridge/FoxyBridge.swift:1405 |
 | `_liveScan` | native → page | push | P3 | `text`: string | none | Foxy/Bridge/FoxyBridge.swift:1433 |
-| `_pasted` | native → page | push | P3 | `text`: string | none | Foxy/Bridge/FoxyBridge.swift:1559 |
 | `_putAway` | native → page | push | P1 | `on`: boolean | none | Foxy/FoxyWebView.swift:1625 |
 | `_tidying` | native → page | read | P1 | — | none | Foxy/FoxyWebView.swift:1591 |
 | `_resumed` | native → page | push | P1 | `away`: integer | none | Foxy/FoxyWebView.swift:1698 |
@@ -2481,7 +2444,6 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `cardOwnerNeedsProof` | page → native | action | P3 | `key`: string | json {needs: boolean} | the next pin |
 | `nameFieldStart` | page → native | action | P3 | `x`: integer, `y`: integer, `w`: integer, `h`: integer, `bx`: integer, `by`: integer, `bw`: integer, `bh`: integer, `max`: integer | "ok" | Foxy/Bridge/FoxyBridge.swift:522 |
 | `nameFieldStop` | page → native | action | P3 | — | "" | Foxy/Bridge/FoxyBridge.swift:523 |
-| `_pasteAgain` | native → page | push | P3 | — | none | Foxy/Bridge/FoxyBridge.swift:57 |
 | `_nameAgain` | native → page | push | P3 | — | none | Foxy/Bridge/FoxyBridge.swift:60 |
 | `_nameTyped` | native → page | push | P3 | `text`: string | none | Foxy/Bridge/FoxyBridge.swift:1640 |
 | `_nameDone` | native → page | push | P3 | — | none | Foxy/Bridge/FoxyBridge.swift:1642 |

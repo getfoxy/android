@@ -370,7 +370,8 @@ class FoxyLangTest {
     fun allThirtyFiveStringResourcePacksMatchKeysPlaceholdersAndEscaping() {
         val enFile = File(res, "values/strings.xml")
         val en = parseStrings(enFile)
-        assertEquals("values/strings.xml has 162 keys", 162, en.size)
+        // 162 less the paste button's (iOS 36b8a82b), and nine card sheet lines of iOS build 4 (3a68270b)
+        assertEquals("values/strings.xml has 170 keys", 170, en.size)
         assertEquals("The 12 recovery words are always in English.", en["seed_words_always_english"])
 
         val placeholder = Regex("""%(?:\d+\$)?[sd]|%%""")
@@ -396,6 +397,7 @@ class FoxyLangTest {
             "card_owner_message" to arrayOf<Any>("abcd ef01 2345 6789 abcd ef01"),
             "card_move_message" to arrayOf<Any>("bitcoin", "mint.example.com"),
             "card_give_up_message" to arrayOf<Any>(2),
+            "card_sheet_hold_to_pay" to arrayOf<Any>("\$ 5.00"),
         )
 
         for (code in FoxyLang.SUPPORTED_CODES) {

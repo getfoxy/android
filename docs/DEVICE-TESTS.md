@@ -92,7 +92,7 @@ adb shell am instrument -w -r io.islandbitcoin.getfoxy.test/androidx.test.runner
 | `DeviceExitTest` | the opt-out leg of the device exit, below, on a real mint: runs only with `-e foxyExit true`, and then only under the money rules above (refused, before anything is launched, without `-e realMoney yes` or with an invoice above `-e maxSats`) | S11 |
 | `DeviceExitRefusalTest` | `DeviceExitTest`'s money rules read from instrumentation arguments: no money without `realMoney yes`, no invoice above `maxSats`. Launches nothing, contacts nothing; `RealMoneyTest` has the rules in full on the JVM. ENG-662; compiled, not yet run on a phone | ENG-662 |
 | `QrDecodeTest` | the scanner's decode path without the camera: a cashu token and a lightning invoice drawn as QR codes (straight, at an angle in a larger frame, upside down) read back through zxing-cpp, the APK's own native decoder; every frame of the iOS animated-QR fixture read back and gathered into its token | P3 |
-| `ClipboardSensitiveTest` | a sensitive copy carries `IS_SENSITIVE` and Foxy's label and is cleared once its 120 s are up (an injected clock), a plain one is not; the paste button reads the clipboard only in its tap | S23 |
+| `ClipboardSensitiveTest` | a sensitive copy carries `IS_SENSITIVE` and Foxy's label and is cleared once its 120 s are up (an injected clock), a plain one is not; the clipboard is read only when the page asks (`clipboard`), with Foxy's window focused | S23 |
 | `SeedScreenStopTest` | SHOW WORDS is `FLAG_SECURE`; HOME with it open finishes it, answered as closed; a screen closed before it opened is answered and shows nothing | S19, S20 |
 | `CameraUnbindTest` | the live pane binds the camera, and the activity stopping unbinds it at once; a second stop does nothing (grants CAMERA) | S25 |
 | `SeedProtectTest` | the `device` key needs the person for every use (API 30+; on API 28-29 it refuses at `Cipher.init` outside the 10 s after a confirmation) and survives a new fingerprint; a move to `device` the person does not approve leaves the `none` seed readable and the protection unchanged. Needs a screen lock | S3, S5 |
@@ -1432,6 +1432,23 @@ screen, a receive amount and its Lightning invoice (a quote from the default
 mint, never paid), the tap to pay card, the send screen (camera refused, so its
 pane is empty), the Tor sheet, the Flashcard screen and the mint notice. No
 money moved and no seed word was on screen.
+
+## Build 4: PASTE through the phone, and the card sheet's languages (needs phone)
+
+iOS 36b8a82b and 0ca5c88d; Android's see-through paste button is gone and every PASTE reads through `clipboard`
+(`ClipboardAsk`, `PagePasteGuard`). Android asks nothing before a read: there is no Allow Paste.
+
+1. Copy a token in another app, open Foxy, tap home's PASTE: the token arrives. On Android 12 and later the system shows
+   its own "Foxy pasted from your clipboard" note; Foxy shows nothing of its own.
+2. Set a PIN with the biometric on. Put Foxy away, come back, pass the biometric and tap PASTE the moment the prompt goes:
+   the token arrives on that first tap (the ask waits for the window's focus, 3 s at most). The log says
+   `clipboard: waiting for Foxy to be in front`, then `clipboard: Foxy is in front, the read goes ahead`.
+3. Pull the notification shade down over Foxy and, within three seconds, let it go: nothing is read while it is down.
+   Cancel the biometric instead: PASTE under the PIN pad reads nothing (`not read`).
+4. Copy twelve words in two numbered columns (or ten of them, or their four-letter prefixes) and tap PASTE: "Nothing on
+   the clipboard.". Long-press NAME CARD's field and Paste the same: the field stays empty. A note or a token pastes.
+5. Set the phone to Spanish (then Arabic): pay with a card; the sheet says the page's steps in that language, "Hold to
+   pay" with the amount (in Arabic the amount keeps its own direction).
 
 ## Runs
 

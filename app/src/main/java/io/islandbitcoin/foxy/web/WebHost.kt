@@ -193,10 +193,8 @@ class WebHost(
     private var pageLoaded = false
     private var pageFinished = false
 
-    /** The camera pane and the paste button over the page (P3); made with the WebView. */
+    /** The camera pane over the page (P3); made with the WebView. */
     var live: LivePreview? = null
-        private set
-    var paste: PasteButton? = null
         private set
 
     /** The share sheet is up: a second share is refused until Foxy is in front again. */
@@ -225,6 +223,9 @@ class WebHost(
     private var shakeOn: (() -> Unit)? = null
     private var shaking: SensorEventListener? = null
     private var inFront = true
+
+    /** Whether the activity's window has the input focus (MainActivity.onWindowFocusChanged): the clipboard's own rule. */
+    private var focused = false
 
     /**
      * The native store, made with the first page that asks for it and kept
@@ -344,19 +345,18 @@ class WebHost(
         live?.stop()
     }
 
-    override fun pasteShow(rect: PlatformRules.Rect, onPaste: (String) -> Unit): Boolean {
-        val button = paste ?: return false
-        if (!usable()) return false
-        val px = pixels(rect)
-        button.show(px[0], px[1], px[2], px[3], onPaste)
-        return true
-    }
-
-    override fun pasteStop() {
-        paste?.remove()
-    }
-
     override fun clipboardText(): String = services.clipboard.read()
+
+    override fun hasFocus(): Boolean = focused
+
+    override fun nativeScreenUp(): Boolean =
+        sharing || exporting || SeedScreenHost.shown != null || ScannerActivity.waiting
+
+    /** The window took or lost the input focus (MainActivity): a clipboard ask held for it is read once it has it. */
+    fun focusChanged(has: Boolean) {
+        focused = has
+        if (has) bridge?.windowFocused()
+    }
 
     override fun copy(text: String, sensitive: Boolean) = services.clipboard.copy(text, sensitive)
 
@@ -563,6 +563,7 @@ class WebHost(
         } else {
             turning?.disable()
             bridge?.tapAway()
+            bridge?.clipboardAway()
         }
     }
 
@@ -617,7 +618,7 @@ class WebHost(
         bridge?.cardPutAway()
     }
 
-    /** PutAway: no camera, paste button or seed screen is left for a page put away (FoxyWebView.swift:999-1132). */
+    /** PutAway: no camera or seed screen is left for a page put away (FoxyWebView.swift:999-1132). */
     override fun letGo() {
         bridge?.letGo()
         // nor a native question: every one answered no and taken down, so none is found over FOXY IS LOCKED (iOS a7cf8426, LOCK-H2)
@@ -680,7 +681,6 @@ class WebHost(
         container.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         configure(view)
         live = LivePreview(activity, container, view)
-        paste = PasteButton(activity, container, view, services.clipboard)
 
         val b = FoxyBridge(this, services::environment, services.seedExecutor, BuildConfig.DEBUG,
             services.net { ms, r -> main.postDelayed(r, ms) },
@@ -691,6 +691,8 @@ class WebHost(
             // a card's secrets c, sealed beside nothing else (CardSecrets)
             cardSecretStore = services::cardSecretStore)
         bridge = b
+        // a page made again while Foxy has the focus: in front since it was last away
+        if (focused) b.windowFocused()
         // a page made again keeps the store's gate (the store outlives the WebView), and a stopped session's refusal
         b.store = storeLink
         b.storeShut = storeShut
@@ -710,6 +712,9 @@ class WebHost(
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.shim, ALLOWED_ORIGINS)
         // every frame, whatever its origin: a blank iframe must not get WebRTC back
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.noWebRTC, setOf("*"))
+        // and no clipboard read of the WebView's own, and no phrase pasted or dropped into the page's fields, in any frame,
+        // before any of the page's own script runs: every PASTE reads through `clipboard` and the seed filter (iOS 36b8a82b)
+        WebViewCompat.addDocumentStartJavaScript(view, PagePasteGuard.script(services.wordlist), setOf("*"))
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.noCallout, ALLOWED_ORIGINS)
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.clock24(DateFormat.is24HourFormat(activity)), ALLOWED_ORIGINS)
         if (BuildConfig.DEBUG) {
@@ -873,7 +878,7 @@ class WebHost(
     fun destroy() {
         // a page made again after its process ended keeps the store's session; any other destroy ends it
         val keepStore = recreating
-        // no camera pane, paste button, seed screen, tap receiver or card session of the page's is left over what comes next (I7)
+        // no camera pane, seed screen, tap receiver or card session of the page's is left over what comes next (I7)
         bridge?.pageGone()
         // nor a question of the page's: Android takes its dialog's window with the activity and never says dismissed, which left
         // the queue's `current` set and every later question waiting behind it (audit 2026-11-23, AND-H3)
@@ -890,8 +895,6 @@ class WebHost(
         cardIo = null
         live?.destroy()
         live = null
-        paste?.remove()
-        paste = null
         destroyed = true
         Tor.onChange = null
         Tor.moneyOut = { false }

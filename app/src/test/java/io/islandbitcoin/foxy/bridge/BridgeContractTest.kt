@@ -27,7 +27,7 @@ import java.util.concurrent.Executor
  * eight since the Ecash ID job) and the `p1` stubs of the LATER
  * actions are all there (Build 26's `torRebuild` and `httpsPost` P3 since the
  * catch-up's network stage; its other new doors each answered by its stub until
- * it is built), and no P3 action is answered by its stub (four have
+ * it is built), and no P3 action is answered by its stub (`captured` and `seedProtection` have
  * one: the real handler wins); each LATER stub answers the contract's text or
  * error byte for byte; every P3 answer is one the contract lists; with no Tor,
  * each P2 action answers as its stub said P1 would; a LATER action with no stub
@@ -111,8 +111,9 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3; instant pay's mintQuoteSubscribe and mintQuoteUnsubscribe
-        assertEquals(73, p3.size)
+        // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3;
+        // instant pay's mintQuoteSubscribe and mintQuoteUnsubscribe; less pasteStart and pasteStop (iOS 36b8a82b)
+        assertEquals(71, p3.size)
         assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
@@ -144,7 +145,7 @@ class BridgeContractTest {
             setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "onionOpen", "onionDrop", "nostrSend"),
         )
         assertEquals(
-            setOf("captured", "seedProtection", "tapPayStart", "pasteStart", "pasteStop", "torRebuild", "httpsPost") + BUILD_26_BUILT_STAGE_3 +
+            setOf("captured", "seedProtection", "tapPayStart", "torRebuild", "httpsPost") + BUILD_26_BUILT_STAGE_3 +
                 FOXY_ID + BUILD_26_LATER + D7A0_LATER + "orbotRefresh" + "orbotAccess" + "cardMailLook",
             stubs,
         )
@@ -171,15 +172,10 @@ class BridgeContractTest {
         env.passcodeSet = { false }
         send("""{"action":"captured","id":"c"}""")
         send("""{"action":"seedProtection","id":"s"}""")
-        send("""{"action":"pasteStart","id":"p","x":20,"y":600,"w":300,"h":60}""")
-        send("""{"action":"pasteStop","id":"q"}""")
         val got = replies().associateBy { it.first }
         assertEquals(Triple("c", "yes", null), got["c"])
         assertEquals(mapOf("mode" to "none", "passcode" to false), Json.parse(got.getValue("s").second!!))
-        assertEquals(Triple("p", "ok", null), got["p"])
-        assertEquals(Triple("q", "", null), got["q"])
-        assertEquals("pasteStop reached the real door", 1, host.pasteStops)
-        for (name in setOf("captured", "seedProtection", "pasteStart", "pasteStop")) {
+        for (name in setOf("captured", "seedProtection")) {
             assertTrue("$name has a stub in the generated table", name in ContractStubs.p1.keys)
         }
     }
@@ -195,7 +191,6 @@ class BridgeContractTest {
         val bodies = mapOf(
             "captured" to "", "scan" to ""","prompt":"Scan an ecash token"""",
             "previewStart" to ""","x":20,"y":400,"w":300,"h":200""", "previewStop" to "",
-            "pasteStart" to ""","x":20,"y":600,"w":300,"h":60""", "pasteStop" to "",
             "clipboard" to "", "copy" to ""","text":"cashuBx","sensitive":true""", "share" to ""","text":"cashuBx"""",
             "notify" to ""","kind":"received"""", "biometric" to ""","reason":"Unlock Foxy","passcode":true""",
             "openSettings" to "", "openCompany" to ""","which":"strike"""",
@@ -253,7 +248,7 @@ class BridgeContractTest {
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
         // and each again with what the page should not send, which must still be a listed answer
         val wrong = mapOf(
-            "previewStart" to ""","x":0,"y":0,"w":1,"h":1""", "pasteStart" to ""","x":0,"y":0,"w":1,"h":1""",
+            "previewStart" to ""","x":0,"y":0,"w":1,"h":1""",
             "copy" to ""","text":""""", "share" to ""","text":""""", "notify" to ""","kind":"lure"""",
             "openCompany" to ""","which":"evil"""", "seedProtect" to ""","mode":"faceid"""", "seedAdopt" to "",
             "seedCandidateForget" to "", "tapReceiveStart" to ""","payload":"not an offer"""",

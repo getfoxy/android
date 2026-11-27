@@ -6,21 +6,19 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.islandbitcoin.foxy.bridge.ClipboardFilter
-import io.islandbitcoin.foxy.bridge.PlatformRules
+import io.islandbitcoin.foxy.bridge.FoxyBridge
 import io.islandbitcoin.foxy.web.Clipboard
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * S23 on the phone: a sensitive copy carries IS_SENSITIVE and Foxy's label; it
  * is cleared once its 120 s are up (an injected clock) and only while it is
- * still Foxy's; and the paste button reads the clipboard in its tap and never
- * before (ENG-649 decision 2). Android 10+ lets an app see the clipboard only
+ * still Foxy's; and the clipboard is read only when the page asks (`clipboard`,
+ * every PASTE), never before. Android 10+ lets an app see the clipboard only
  * with focus, so Foxy is in front throughout.
  */
 @RunWith(AndroidJUnit4::class)
@@ -72,34 +70,30 @@ class ClipboardSensitiveTest {
         }
     }
 
+    /**
+     * Every PASTE reads through the bridge's `clipboard` (iOS 36b8a82b: the native paste button is gone): nothing reads the
+     * clipboard until the page asks, and the ask reads it once, with Foxy's window holding the focus (ClipboardAsk).
+     */
     @Test
-    fun thePasteButtonReadsTheClipboardOnlyInItsTap() {
+    fun theClipboardIsReadOnlyWhenThePageAsksWithFoxyFocused() {
         Phone.assumeUnlocked()
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             assertTrue(Page.until(s, Page.STARTED, 90_000))
             val services = (context.applicationContext as FoxyApplication).services
-            val pasted = AtomicInteger(0)
             var before = 0
             instrumentation.runOnMainSync { services.clipboard.copy("cashuBpaste", sensitive = false) }
             s.onActivity { a ->
                 before = services.clipboard.reads
-                val host = a.host!!
-                assertTrue(host.pasteShow(PlatformRules.Rect(20.0, 600.0, 300.0, 60.0)) { text ->
-                    assertEquals("cashuBpaste", text)
-                    pasted.incrementAndGet()
-                })
-                assertEquals("placing the button reads nothing", before, services.clipboard.reads)
-                assertTrue(host.paste!!.showing)
+                assertTrue("Foxy's window has the focus", a.hasWindowFocus())
+                assertTrue("and the host knows it", a.host!!.hasFocus())
             }
             SystemClock.sleep(500)
             s.onActivity { a ->
-                assertEquals("nor does the page, or time passing", before, services.clipboard.reads)
-                assertTrue(a.host!!.paste!!.button!!.performClick())
-                assertEquals(before + 1, services.clipboard.reads)
-                assertEquals(1, pasted.get())
-                a.host!!.pasteStop()
-                assertFalse(a.host!!.paste!!.showing)
+                assertEquals("nothing reads it before the page asks, nor time passing", before, services.clipboard.reads)
+                a.host!!.bridge!!.onMessage("""{"action":"clipboard","id":"t1"}""", true, FoxyBridge.ORIGIN)
             }
+            SystemClock.sleep(500)
+            s.onActivity { assertEquals("the ask read it once", before + 1, services.clipboard.reads) }
             instrumentation.runOnMainSync { services.clipboard.clear() }
         }
     }

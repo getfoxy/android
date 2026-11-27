@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Pindai token ecash</string>
     <string name="scan_prompt_mint">Pindai alamat mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Tempel</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Di ponsel ini · bukan halaman web</string>
     <string name="seed_back">Kembali</string>
@@ -74,7 +71,7 @@
     <string name="seed_vault_guard_off_reason">Lepas kunci layar dari dompet Anda</string>
 
     <!-- biometric prompt reasons -->
-    <string name="bio_unlock_foxy">Buka kunci Foxy</string>
+    <string name="bio_unlock_foxy">Buka Kunci Foxy</string>
     <string name="bio_leave_pos">Keluar dari mode POS</string>
     <string name="bio_open_till">Untuk membuka kasir</string>
     <string name="bio_close_till">Untuk menutup kasir</string>
@@ -152,7 +149,7 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Siap Memindai</string>
     <string name="card_sheet_begin">Tempelkan kartu ke bagian belakang ponsel</string>
-    <string name="card_sheet_tap_behind">Tempelkan di belakang ponsel.</string>
+    <string name="card_sheet_tap_behind">Tempel di belakang ponsel.</string>
     <string name="card_sheet_again">Tempelkan kartu di sini lagi</string>
     <string name="card_sheet_one_card">Tempelkan satu kartu ke bagian belakang ponsel</string>
     <string name="card_sheet_reading">Membaca kartu</string>
@@ -163,11 +160,20 @@
     <string name="card_sheet_pin_needed">Masukkan PIN kartu di layar.</string>
     <string name="card_sheet_limit_reached">Batas tercapai. Masukkan PIN di layar.</string>
     <string name="card_sheet_wrong_pin">PIN salah. Coba lagi di layar.</string>
-    <string name="card_sheet_tap_again">Tempelkan kartu lagi.</string>
+    <string name="card_sheet_tap_again">Tempel kartu lagi.</string>
     <string name="card_sheet_payment_failed">Pembayaran tidak berhasil.</string>
     <string name="card_sheet_taken_away">Kartu dijauhkan terlalu cepat.</string>
     <string name="card_sheet_failed">Tidak berhasil</string>
     <string name="card_sheet_cancelled">Dibatalkan</string>
+    <string name="card_sheet_asking_mint">Menanyakan ke mint</string>
+    <string name="card_sheet_keep_holding">Terus tahan.</string>
+    <string name="card_sheet_putting_change">Mengembalikan kembalian ke kartu</string>
+    <string name="card_sheet_hold_rest">Tahan untuk sisanya.</string>
+    <string name="card_sheet_hold_finish">Tahan untuk menyelesaikan pembayaran</string>
+    <string name="card_sheet_hold_to_pay">Tahan untuk membayar %1$s</string>
+    <string name="card_sheet_put_back_signatures">Tempel untuk mengembalikan tanda tangan.</string>
+    <string name="card_sheet_not_tapped">Kartu tidak ditempel.</string>
+    <string name="card_sheet_nothing_changed">Tidak ada yang diubah di kartu.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Versi Foxy lain pernah digunakan di ponsel ini setelah versi ini, dan uang yang diterimanya berada di penyimpanan terpisah.\n\nKeduanya dibiarkan persis seperti semula. Tidak ada yang dikirim. Jangan hapus apa pun; minta bantuan sebelum melanjutkan.</string>

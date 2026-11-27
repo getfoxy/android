@@ -18,10 +18,7 @@
     <string name="scan_live_progress">A LER\nMantenha a câmara sobre o código</string>
     <string name="scan_live_unread">Não foi possível ler esse código.\nMantenha a câmara sobre ele para tentar novamente.</string>
     <string name="scan_prompt_token">Leia um token ecash</string>
-    <string name="scan_prompt_mint">Leia o endereço do mint</string>
-
-    <!-- the paste button -->
-    <string name="paste">Colar</string>
+    <string name="scan_prompt_mint">Ler o endereço do mint</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Neste telemóvel · fora da página web</string>
@@ -74,7 +71,7 @@
     <string name="seed_vault_guard_off_reason">Remover o bloqueio de ecrã da sua carteira</string>
 
     <!-- biometric prompt reasons -->
-    <string name="bio_unlock_foxy">Desbloquear Foxy</string>
+    <string name="bio_unlock_foxy">Desbloquear o Foxy</string>
     <string name="bio_leave_pos">Sair do modo POS</string>
     <string name="bio_open_till">Para abrir a caixa</string>
     <string name="bio_close_till">Para fechar a caixa</string>
@@ -152,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Pronto para ler</string>
     <string name="card_sheet_begin">Aproxime o cartão da parte traseira do telemóvel</string>
-    <string name="card_sheet_tap_behind">Encoste atrás do telemóvel.</string>
+    <string name="card_sheet_tap_behind">Aproxime por trás do telemóvel.</string>
     <string name="card_sheet_again">Aproxime novamente o cartão aqui</string>
     <string name="card_sheet_one_card">Aproxime apenas um cartão da parte traseira do telemóvel</string>
     <string name="card_sheet_reading">A ler o cartão</string>
     <string name="card_sheet_put_away">O Foxy passou para segundo plano</string>
     <string name="card_sheet_see_screen">Veja o ecrã.</string>
-    <string name="card_sheet_done_see_screen">Concluído. Veja o ecrã.</string>
+    <string name="card_sheet_done_see_screen">Feito. Veja o ecrã.</string>
     <string name="card_sheet_done">Concluído</string>
     <string name="card_sheet_pin_needed">Introduza o PIN do cartão no ecrã.</string>
     <string name="card_sheet_limit_reached">Limite atingido. Introduza o PIN no ecrã.</string>
-    <string name="card_sheet_wrong_pin">PIN incorreto. Tente novamente no ecrã.</string>
-    <string name="card_sheet_tap_again">Aproxime o cartão novamente.</string>
-    <string name="card_sheet_payment_failed">O pagamento não avançou.</string>
+    <string name="card_sheet_wrong_pin">PIN errado. Tente de novo no ecrã.</string>
+    <string name="card_sheet_tap_again">Aproxime o cartão de novo.</string>
+    <string name="card_sheet_payment_failed">O pagamento não foi concluído.</string>
     <string name="card_sheet_taken_away">Cartão afastado demasiado cedo.</string>
     <string name="card_sheet_failed">Isso não funcionou</string>
     <string name="card_sheet_cancelled">Cancelado</string>
+    <string name="card_sheet_asking_mint">A consultar o mint</string>
+    <string name="card_sheet_keep_holding">Continue a manter.</string>
+    <string name="card_sheet_putting_change">A repor o troco no cartão</string>
+    <string name="card_sheet_hold_rest">Mantenha para o resto.</string>
+    <string name="card_sheet_hold_finish">Mantenha para concluir o pagamento</string>
+    <string name="card_sheet_hold_to_pay">Mantenha para pagar %1$s</string>
+    <string name="card_sheet_put_back_signatures">Aproxime para repor assinaturas.</string>
+    <string name="card_sheet_not_tapped">O cartão não foi aproximado.</string>
+    <string name="card_sheet_nothing_changed">Nada foi alterado no cartão.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Outra versão do Foxy utilizou este telemóvel depois desta, e o dinheiro que recebeu está num armazenamento separado.\n\nAmbos mantêm-se exatamente como estão. Nada foi enviado. Não apague nada; peça ajuda antes de prosseguir.</string>

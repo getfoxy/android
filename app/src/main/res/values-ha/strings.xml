@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Skena token ɗin ecash</string>
     <string name="scan_prompt_mint">Skena adireshin mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Manna</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">A kan wannan wayar · ba a shafin yanar gizo ba</string>
     <string name="seed_back">Baya</string>
@@ -152,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">A shirye don skena</string>
     <string name="card_sheet_begin">Riƙe katin a bayan wayar</string>
-    <string name="card_sheet_tap_behind">Taɓa bayan wayar.</string>
+    <string name="card_sheet_tap_behind">Taɓa bayan waya.</string>
     <string name="card_sheet_again">Sake riƙe katin a nan</string>
     <string name="card_sheet_one_card">Riƙe kati ɗaya a bayan wayar</string>
-    <string name="card_sheet_reading">Ana karanta katin</string>
+    <string name="card_sheet_reading">Ana karanta kati</string>
     <string name="card_sheet_put_away">An mayar da Foxy baya</string>
     <string name="card_sheet_see_screen">Duba allon.</string>
     <string name="card_sheet_done_see_screen">An gama. Duba allon.</string>
     <string name="card_sheet_done">An gama</string>
-    <string name="card_sheet_pin_needed">Shigar da PIN na katin a kan allo.</string>
+    <string name="card_sheet_pin_needed">Shigar da PIN ɗin kati a kan allo.</string>
     <string name="card_sheet_limit_reached">An kai iyaka. Shigar da PIN a kan allo.</string>
-    <string name="card_sheet_wrong_pin">PIN ba daidai ba. Sake gwadawa a kan allo.</string>
+    <string name="card_sheet_wrong_pin">PIN ba daidai ba ne. Sake gwadawa a kan allo.</string>
     <string name="card_sheet_tap_again">Sake taɓa katin.</string>
     <string name="card_sheet_payment_failed">Biya bai wuce ba.</string>
     <string name="card_sheet_taken_away">An ɗauke katin da wuri sosai.</string>
     <string name="card_sheet_failed">Hakan bai yi aiki ba</string>
     <string name="card_sheet_cancelled">An soke</string>
+    <string name="card_sheet_asking_mint">Ana tambayar mint</string>
+    <string name="card_sheet_keep_holding">Ci gaba da riƙewa.</string>
+    <string name="card_sheet_putting_change">Ana mayar da canji kan kati</string>
+    <string name="card_sheet_hold_rest">Riƙe don sauran.</string>
+    <string name="card_sheet_hold_finish">Riƙe don kammala biya</string>
+    <string name="card_sheet_hold_to_pay">Riƙe don biya %1$s</string>
+    <string name="card_sheet_put_back_signatures">Taɓa don mayar da sa hannu.</string>
+    <string name="card_sheet_not_tapped">Ba a taɓa katin ba.</string>
+    <string name="card_sheet_nothing_changed">Ba a canja komai a kan kati ba.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Wata sigar Foxy ta yi amfani da wannan wayar bayan wannan, kuma kuɗin da ta karɓa yana cikin ma\'ajiya daban.\n\nAn bar duka biyun yadda suke daidai. Ba a tura komai ba. Kar ka goge komai; nemi taimako kafin ka ci gaba.</string>

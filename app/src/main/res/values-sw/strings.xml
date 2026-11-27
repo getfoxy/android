@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Changanua tokeni ya ecash</string>
     <string name="scan_prompt_mint">Changanua anwani ya mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Bandika</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Kwenye simu hii · si ukurasa wa wavuti</string>
     <string name="seed_back">Nyuma</string>
@@ -84,7 +81,7 @@
     <string name="bio_add_this_mint">Kuongeza mint hii</string>
     <string name="bio_use_this_mint">Kutumia mint hii</string>
     <string name="bio_keep_new_mint">Kuihifadhi kwenye mint mpya</string>
-    <string name="bio_set_pin">Kuweka PIN</string>
+    <string name="bio_set_pin">Ili kuweka PIN</string>
     <string name="bio_change_pin">Kubadili PIN yako</string>
     <string name="bio_ecash_ids">Kuona Ecash ID zako</string>
 
@@ -157,17 +154,26 @@
     <string name="card_sheet_one_card">Shika kadi moja sehemu ya nyuma ya simu</string>
     <string name="card_sheet_reading">Inasoma kadi</string>
     <string name="card_sheet_put_away">Foxy imewekwa nyuma</string>
-    <string name="card_sheet_see_screen">Tazama skrini.</string>
-    <string name="card_sheet_done_see_screen">Tayari. Tazama skrini.</string>
+    <string name="card_sheet_see_screen">Angalia skrini.</string>
+    <string name="card_sheet_done_see_screen">Tayari. Angalia skrini.</string>
     <string name="card_sheet_done">Tayari</string>
     <string name="card_sheet_pin_needed">Weka PIN ya kadi kwenye skrini.</string>
     <string name="card_sheet_limit_reached">Kikomo kimefikiwa. Weka PIN kwenye skrini.</string>
     <string name="card_sheet_wrong_pin">PIN si sahihi. Jaribu tena kwenye skrini.</string>
     <string name="card_sheet_tap_again">Gusa kadi tena.</string>
-    <string name="card_sheet_payment_failed">Malipo hayakufanikiwa.</string>
+    <string name="card_sheet_payment_failed">Malipo hayakupita.</string>
     <string name="card_sheet_taken_away">Kadi imeondolewa haraka mno.</string>
     <string name="card_sheet_failed">Hiyo haikufanikiwa</string>
     <string name="card_sheet_cancelled">Imeghairiwa</string>
+    <string name="card_sheet_asking_mint">Inauliza mint</string>
+    <string name="card_sheet_keep_holding">Endelea kushikilia.</string>
+    <string name="card_sheet_putting_change">Inarudisha chenji kwenye kadi</string>
+    <string name="card_sheet_hold_rest">Shikilia kwa iliyobaki.</string>
+    <string name="card_sheet_hold_finish">Shikilia ili kumaliza kulipa</string>
+    <string name="card_sheet_hold_to_pay">Shikilia kulipa %1$s</string>
+    <string name="card_sheet_put_back_signatures">Gusa ili kurudisha sahihi.</string>
+    <string name="card_sheet_not_tapped">Kadi haikuguswa.</string>
+    <string name="card_sheet_nothing_changed">Hakuna kilichobadilishwa kwenye kadi.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Toleo jingine la Foxy lilitumia simu hii baada ya hili, na pesa iliyopokea iko kwenye hifadhi tofauti.\n\nZote mbili zimetunzwa vilevile zilivyo. Hakuna kilichotumwa. Usifute chochote; omba msaada kabla ya kuendelea.</string>

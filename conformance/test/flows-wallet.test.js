@@ -34,8 +34,6 @@ test('screens: everything a screen asks native for, through the wallet', async (
     pane.getBoundingClientRect = () => ({ left: 20, top: 400, width: 300, height: 200 });
     assert.equal(W.startPreview(pane, () => {}), true);
     W.stopPreview();
-    assert.equal(W.startPasteButton(pane, () => {}), true);
-    W.stopPasteButton();
     await W.openSettings();
     await W.openCompany('strike');
     await W.fieldLog(true);
@@ -183,7 +181,7 @@ test('native pushes: each one the contract lists, delivered with a contract-shap
     await s.until(() => W.connected === true && typeof W._putAway === 'function', 30000, 'connected');
     const pushes = {
       _privacy: { tor: 'up', progress: 100, everUp: true, unprotected: false, transport: 'direct', orbot: 'none', firstSetup: false, vpn: false, orbotKey: false, network: 'wifi' },
-      _previewRefused: 'That pane is too small for a camera (1x1).', _liveScan: 'cashuBx', _pasted: '',
+      _previewRefused: 'That pane is too small for a camera (1x1).', _liveScan: 'cashuBx',
       _resumed: 0, _tapQuote: '{}', _tapChange: 'cashuBx', _tapTerms: '{}', _turned: false, _tapChangeKeptLate: undefined,
       _tap: { side: 'pay', stage: 'searching' }, _card: { stage: 'lost', text: 'The card was taken away.' },
     };

@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Отсканируйте токен ecash</string>
     <string name="scan_prompt_mint">Отсканируйте адрес минта</string>
 
-    <!-- the paste button -->
-    <string name="paste">Вставить</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">На этом телефоне · не на веб-странице</string>
     <string name="seed_back">Назад</string>
@@ -152,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Готово к сканированию</string>
     <string name="card_sheet_begin">Приложите карту к задней панели телефона</string>
-    <string name="card_sheet_tap_behind">Приложите к задней панели телефона.</string>
+    <string name="card_sheet_tap_behind">Приложите к задней стороне телефона.</string>
     <string name="card_sheet_again">Приложите карту сюда ещё раз</string>
     <string name="card_sheet_one_card">Приложите одну карту к задней панели телефона</string>
     <string name="card_sheet_reading">Чтение карты</string>
     <string name="card_sheet_put_away">Foxy перешёл в фоновый режим</string>
-    <string name="card_sheet_see_screen">Посмотрите на экран.</string>
-    <string name="card_sheet_done_see_screen">Готово. Посмотрите на экран.</string>
+    <string name="card_sheet_see_screen">Смотрите на экран.</string>
+    <string name="card_sheet_done_see_screen">Готово. Смотрите на экран.</string>
     <string name="card_sheet_done">Готово</string>
     <string name="card_sheet_pin_needed">Введите PIN карты на экране.</string>
-    <string name="card_sheet_limit_reached">Лимит исчерпан. Введите PIN на экране.</string>
-    <string name="card_sheet_wrong_pin">Неверный PIN. Попробуйте ещё раз на экране.</string>
-    <string name="card_sheet_tap_again">Приложите карту ещё раз.</string>
+    <string name="card_sheet_limit_reached">Лимит достигнут. Введите PIN на экране.</string>
+    <string name="card_sheet_wrong_pin">Неверный PIN. Повторите на экране.</string>
+    <string name="card_sheet_tap_again">Приложите карту снова.</string>
     <string name="card_sheet_payment_failed">Платёж не прошёл.</string>
     <string name="card_sheet_taken_away">Карту убрали слишком рано.</string>
     <string name="card_sheet_failed">Не сработало</string>
     <string name="card_sheet_cancelled">Отменено</string>
+    <string name="card_sheet_asking_mint">Запрос у минта</string>
+    <string name="card_sheet_keep_holding">Продолжайте держать.</string>
+    <string name="card_sheet_putting_change">Возврат сдачи на карту</string>
+    <string name="card_sheet_hold_rest">Держите до конца.</string>
+    <string name="card_sheet_hold_finish">Держите, чтобы завершить оплату</string>
+    <string name="card_sheet_hold_to_pay">Держите, чтобы заплатить %1$s</string>
+    <string name="card_sheet_put_back_signatures">Приложите, чтобы вернуть подписи.</string>
+    <string name="card_sheet_not_tapped">Карта не приложена.</string>
+    <string name="card_sheet_nothing_changed">На карте ничего не изменено.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">После этой версии на этом телефоне использовалась другая версия Foxy, и полученные ею средства находятся в отдельном хранилище.\n\nОба сохранены без изменений. Ничего не отправлено. Ничего не удаляйте; обратитесь за помощью, прежде чем продолжать.</string>
