@@ -59,6 +59,30 @@ class PhraseInputTest {
         assertFalse(PhraseInput.refuses("Bring the budget sheet and the plan", null))
     }
 
+    /**
+     * Delta review of ab4/host, D1: InputConnectionWrapper hands the newer calls straight to its target, past the two
+     * overrides, so every call of InputConnection that carries text from the keyboard is Guarded's own: the TextAttribute
+     * forms of commitText and setComposingText (API 33), replaceText (API 34), commitCompletion, and a handwriting gesture
+     * (API 34, an InsertGesture's text). Read by reflection: the JVM cannot build the wrapper, but it can list its methods.
+     */
+    @Test
+    fun everyCallThatCarriesTextFromTheKeyboardIsChecked() {
+        val own = PhraseInput.Guarded::class.java.declaredMethods.map { m -> m.name + m.parameterTypes.joinToString(",", "(", ")") { it.simpleName } }.toSet()
+        val carrying = android.view.inputmethod.InputConnection::class.java.methods
+            .filter { m -> m.parameterTypes.any { it == CharSequence::class.java } }
+            .map { m -> m.name + m.parameterTypes.joinToString(",", "(", ")") { it.simpleName } }.toSet()
+        assertEquals(
+            setOf("commitText(CharSequence,int)", "commitText(CharSequence,int,TextAttribute)",
+                "setComposingText(CharSequence,int)", "setComposingText(CharSequence,int,TextAttribute)",
+                "replaceText(int,int,CharSequence,int,TextAttribute)"),
+            carrying,
+        )
+        for (call in carrying) assertTrue("Guarded checks $call", call in own)
+        assertTrue("commitCompletion", "commitCompletion(CompletionInfo)" in own)
+        assertTrue("a handwriting gesture", "performHandwritingGesture(HandwritingGesture,Executor,IntConsumer)" in own)
+        assertTrue("the keyboard's Paste key", "performContextMenuAction(int)" in own)
+    }
+
     @Test
     fun thePagesWebViewWrapsItsInputConnection() {
         val view = File("src/main/java/io/islandbitcoin/foxy/web/QuietKeyboardWebView.kt").readText()

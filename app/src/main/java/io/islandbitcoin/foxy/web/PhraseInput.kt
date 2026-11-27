@@ -1,7 +1,15 @@
 package io.islandbitcoin.foxy.web
 
+import android.os.Build
+import android.view.inputmethod.CompletionInfo
+import android.view.inputmethod.HandwritingGesture
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.InsertGesture
+import android.view.inputmethod.TextAttribute
+import androidx.annotation.RequiresApi
+import java.util.concurrent.Executor
+import java.util.function.IntConsumer
 import io.islandbitcoin.foxy.bridge.ClipboardFilter
 import io.islandbitcoin.foxy.bridge.SeedPhraseShape
 import io.islandbitcoin.foxy.debug.Log
@@ -57,6 +65,10 @@ object PhraseInput {
     /**
      * The WebView's own input connection, with what the keyboard commits, composes or pastes checked first ([entered]).
      * `clipboardText` reads the clipboard for the keyboard's Paste key.
+     *
+     * Every call that carries text from the keyboard is overridden here: InputConnectionWrapper hands each newer form
+     * straight to its target, past the older overrides, and the accessibility keyboard commits only with the
+     * TextAttribute form (delta review of ab4/host, D1).
      */
     class Guarded(
         target: InputConnection,
@@ -68,6 +80,36 @@ object PhraseInput {
 
         override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean =
             super.setComposingText(entered(text, refuses), newCursorPosition)
+
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+        override fun commitText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?): Boolean =
+            super.commitText(entered(text, refuses) ?: "", newCursorPosition, textAttribute)
+
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+        override fun setComposingText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?): Boolean =
+            super.setComposingText(entered(text, refuses) ?: "", newCursorPosition, textAttribute)
+
+        @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?): Boolean =
+            super.replaceText(start, end, entered(text, refuses) ?: "", newCursorPosition, textAttribute)
+
+        /** A completion the keyboard picks puts its text in: one holding a phrase puts in nothing. */
+        override fun commitCompletion(text: CompletionInfo?): Boolean {
+            val words = text?.text
+            if (words != null && entered(words, refuses)?.isEmpty() == true && words.isNotEmpty()) return true
+            return super.commitCompletion(text)
+        }
+
+        /** A handwriting gesture that inserts text (an InsertGesture): one holding a phrase is answered as failed. */
+        @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        override fun performHandwritingGesture(gesture: HandwritingGesture, executor: Executor?, consumer: IntConsumer?) {
+            val words = (gesture as? InsertGesture)?.textToInsert
+            if (words != null && words.isNotEmpty() && entered(words, refuses)?.isEmpty() == true) {
+                if (executor != null && consumer != null) executor.execute { consumer.accept(InputConnection.HANDWRITING_GESTURE_RESULT_FAILED) }
+                return
+            }
+            super.performHandwritingGesture(gesture, executor, consumer)
+        }
 
         /** The keyboard's Paste key: a clipboard holding a phrase pastes nothing. */
         override fun performContextMenuAction(id: Int): Boolean {
