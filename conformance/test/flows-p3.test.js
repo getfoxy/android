@@ -61,7 +61,8 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
     await s.settle(800);
   });
   const p3 = CONTRACT.filter((e) => e.kind === 'action' && e.phase === 'P3').map((e) => e.name);
-  assert.equal(p3.length, 68);
+  // 69 on android-b4 (cardOwnerNeedsProof and cardTapReady), less pasteStart and pasteStop (iOS 36b8a82b)
+  assert.equal(p3.length, 67);
   // The page asks a card's owner key only inside a card session, which
   // opens with cardBegin: they are asked of a P3 host, as the page's card code asks them, by
   // the ENG-666 flows, and the session itself by the ENG-667 flows (both flows-card.test.js).
