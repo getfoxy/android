@@ -6,6 +6,7 @@ import io.islandbitcoin.foxy.keychain.SeedVault
 import io.islandbitcoin.foxy.network.Route
 import io.islandbitcoin.foxy.tor.FakeScheduler
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,6 +55,20 @@ class PutAwayLeavingTest {
     private val page = FakePage()
     private var confirming = false
     private val away = PutAway({ page }, vault, parkTor = { parks++ }, torBack = { backs.add(it) }, sched = sched, ownPrompt = { confirming })
+
+    /**
+     * Route's count of what is out is the process's, and this class's leave rule reads it ([Route.leaving]: anything out
+     * makes a put-away wait). A test class run before this one that left something counted out (a Nostr publish on
+     * Route.hold whose relays it never answered) made these fail in the full suite only, never alone: said here, by name.
+     */
+    @Before
+    fun nothingIsLeftOutFromAnEarlierTest() {
+        assertEquals(
+            "Route.out is ${Route.out} before this test: an earlier test class left a request or a Nostr publish counted out " +
+                "(Route.hold or Route.start never answered); give that test its own count, as NostrDeliveryTest does",
+            0, Route.out,
+        )
+    }
 
     @After
     fun clean() {

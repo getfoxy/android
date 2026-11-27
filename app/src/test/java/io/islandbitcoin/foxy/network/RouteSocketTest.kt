@@ -100,6 +100,31 @@ class RouteSocketTest {
         assertEquals(0, socks.connections.get())
     }
 
+    /**
+     * relay-open's rules and build 4's put-away together in RouteSocket.start (iOS e2866ee8, Route.startSocket as build 4
+     * shapes it): an onion relay, which relay-open lets in while Tor runs, is still refused while Foxy is being put away,
+     * with nothing reaching Tor; once the door is open it goes over Tor by name on the circuit's own login.
+     */
+    @Test
+    fun anOnionRelayRelayOpenTakesIsRefusedWhileFoxyIsPutAwayAndGoesOverTorOtherwise() {
+        val onion = "wss://" + "a".repeat(55) + "d.onion/"
+        assertNull(RouteSocket.problem(onion))
+        Route.shutDoor()
+        assertNull(RouteSocket.start(onion, "0123456789abcdef", nobody))
+        assertNull(RouteSocket.start("wss://relay.unknown-wallet.example", "0123456789abcdef", nobody))
+        assertEquals("nothing reached Tor while the door was shut", 0, socks.connections.get())
+        Route.openDoor()
+        val socket = RouteSocket.start(onion, "0123456789abcdef0123456789abcdef", Heard())
+        assertNotNull(socket)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (socks.handshakes.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        val hs = socks.handshakes.single()
+        assertEquals("the onion's name goes to Tor (ATYP 3)", 3, hs.atyp)
+        assertEquals("a".repeat(55) + "d.onion", hs.host)
+        assertEquals("the circuit label is the login", "0123456789abcdef0123456789abcdef", hs.user)
+        socket!!.close()
+    }
+
     @Test
     fun noSocketWhileTheDoorIsShut() {
         Route.shutDoor()
