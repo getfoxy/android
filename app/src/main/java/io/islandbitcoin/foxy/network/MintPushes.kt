@@ -39,7 +39,7 @@ typealias MintPushOpener = (url: String, circuit: String, listener: RelayListene
  * still armed, for a test).
  */
 class MintPushes(
-    private val opener: MintPushOpener = { url, circuit, listener -> overTor(url, circuit, listener) },
+    private val opener: MintPushOpener = { url, circuit, listener -> MintPushes.overTor(url, circuit, listener) },
     private val allowed: () -> Boolean = { MintPush.ENABLED },
     private val queue: Queue = Queue.own(),
     private val longestMs: Long = MintPush.LONGEST_MS,
@@ -67,7 +67,7 @@ class MintPushes(
         override fun post(work: () -> Unit) = runner.execute { guarded(work) }
 
         override fun later(ms: Long, work: () -> Unit): () -> Unit {
-            val f = runner.schedule({ guarded(work) }, ms, TimeUnit.MILLISECONDS)
+            val f = runner.schedule(Runnable { guarded(work) }, ms, TimeUnit.MILLISECONDS)
             return { f.cancel(false) }
         }
 

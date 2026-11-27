@@ -26,7 +26,7 @@ plus 13 scripts and globals it injects before the page runs (55 native → page 
 contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but five:
 `cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7, `cardTapReady` (PERF-CARD-13), built
 ahead of the page that sends it, and instant pay's `mintQuoteSubscribe`, `mintQuoteUnsubscribe` and
-`_quotePushed`, which cite iOS 439258b6 (all `nextPin`, docs/NEXT-PIN.md).
+`_quotePushed`, which cite iOS d0deb8bb (all `nextPin`, docs/NEXT-PIN.md).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -966,7 +966,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
 - **Errors:** "Foxy does not open a mint's socket yet."; "Foxy is not connected to Tor."; "That is not a quote of a mint Foxy uses."; "The mint's socket could not be opened."
 - **Timing:** The page waits 15 s (bridgeAsk, 15000) and lets the subscribe go on a refusal or no answer (pushStop). Android answers as soon as the socket is dialled, on the sockets' own thread.
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"mintQuoteSubscribe"`), `Foxy/Bridge/FoxyBridge+MintPush.swift` (`handleMintQuoteSubscribe`), `Foxy/Network/MintPush.swift` (`enum MintPush`), `Foxy/Network/MintPushes.swift` (`func open`), `Foxy/Network/MintPushes.swift` (`func read`), `Foxy/Bridge/FoxyBridge.swift` (`MintPushes.shared.endAllSilently()`), `Foxy/FoxyWebView.swift` (`MintPushes.shared.endAll()`) at iOS 439258b6, the next pin
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"mintQuoteSubscribe"`), `Foxy/Bridge/FoxyBridge+MintPush.swift` (`handleMintQuoteSubscribe`), `Foxy/Network/MintPush.swift` (`enum MintPush`), `Foxy/Network/MintPushes.swift` (`func open`), `Foxy/Network/MintPushes.swift` (`func read`), `Foxy/Bridge/FoxyBridge.swift` (`MintPushes.shared.endAllSilently()`), `Foxy/FoxyWebView.swift` (`MintPushes.shared.endAll()`) at iOS d0deb8bb, the next pin
 
 #### `mintQuoteUnsubscribe` — P3
 
@@ -975,7 +975,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Called from:** nothing in the page at the pinned commit
 - **Native:** Closes that mint's socket for the quote, told nothing (every socket for the quote when no mint is named, or the url is not one a socket is made for), if one is open; nothing else. Always "ok", the switch off included. Android: MintPushBridge, MintPushes.close.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"mintQuoteUnsubscribe"`), `Foxy/Bridge/FoxyBridge+MintPush.swift` (`handleMintQuoteUnsubscribe`), `Foxy/Network/MintPushes.swift` (`func close`) at iOS 439258b6, the next pin
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"mintQuoteUnsubscribe"`), `Foxy/Bridge/FoxyBridge+MintPush.swift` (`handleMintQuoteUnsubscribe`), `Foxy/Network/MintPushes.swift` (`func close`) at iOS d0deb8bb, the next pin
 
 #### `_quotePushed` — P3
 
@@ -983,7 +983,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Payload:** `quote`: string, `state`: string, `mint`: string
 - **Called from:** native
 - **Native:** What a mint's quote socket (mintQuoteSubscribe) said: UNPAID, PAID or ISSUED for that quote, each once, or CLOSED when the socket ended for any reason but the page's own unsubscribe, a new socket for the same mint and quote, or the page gone. `mint` is the url the page subscribed with. The page hands it to that quote's watch, for that mint only, which asks the mint now over mintRequest on a PAID or ISSUED; nothing is claimed on it. Android: MintPushBridge, through the one evaluate path.
-- **iOS:** `Foxy/Bridge/FoxyBridge+MintPush.swift` (`_quotePushed`) at iOS 439258b6, the next pin
+- **iOS:** `Foxy/Bridge/FoxyBridge+MintPush.swift` (`_quotePushed`) at iOS d0deb8bb, the next pin
 
 #### `price` — P2
 

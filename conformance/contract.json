@@ -640,7 +640,7 @@
     "name": "mintQuoteSubscribe",
     "domain": "network",
     "phase": "P3",
-    "nextPin": "439258b6b556e990b98e0ec6b40bf8470d90a637",
+    "nextPin": "d0deb8bb71c1da1993e9caa545788082c65a609b",
     "payloadSchema": {
       "fields": {
         "action": "string",
@@ -682,7 +682,7 @@
     "name": "mintQuoteUnsubscribe",
     "domain": "network",
     "phase": "P3",
-    "nextPin": "439258b6b556e990b98e0ec6b40bf8470d90a637",
+    "nextPin": "d0deb8bb71c1da1993e9caa545788082c65a609b",
     "payloadSchema": {
       "fields": {
         "action": "string",
@@ -725,7 +725,7 @@
     "name": "_quotePushed",
     "domain": "network",
     "phase": "P3",
-    "nextPin": "439258b6b556e990b98e0ec6b40bf8470d90a637",
+    "nextPin": "d0deb8bb71c1da1993e9caa545788082c65a609b",
     "target": "window.FoxyWallet && window.FoxyWallet._quotePushed(quote, state, mint)",
     "behaviour": "What a mint's quote socket (mintQuoteSubscribe) said: UNPAID, PAID or ISSUED for that quote, each once, or CLOSED when the socket ended for any reason but the page's own unsubscribe, a new socket for the same mint and quote, or the page gone. `mint` is the url the page subscribed with. The page hands it to that quote's watch, for that mint only, which asks the mint now over mintRequest on a PAID or ISSUED; nothing is claimed on it. Android: MintPushBridge, through the one evaluate path.",
     "pageRef": [],

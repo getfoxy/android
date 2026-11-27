@@ -156,15 +156,16 @@ object RouteSocket {
      * answer that names an extension anyway is read as naming none (OkHttp then
      * refuses a compressed frame). `secure` is wss, where the count sits on the
      * plain side of TLS; a ws URL (only the wire tests, [problem] refuses it)
-     * counts on the socket itself.
+     * counts on the socket itself. `largest` is the limit the count holds a
+     * frame and a message to: a relay's 1 MiB, a mint quote socket's 16 KB.
      */
     internal fun capped(client: OkHttpClient, secure: Boolean, largest: Int = LARGEST_MESSAGE): OkHttpClient {
         val b = client.newBuilder().addInterceptor(NoCompression)
         if (secure) {
             val trust = client.x509TrustManager ?: throw IllegalStateException("no trust manager")
-            b.sslSocketFactory(CappedTls(client.sslSocketFactory), trust)
+            b.sslSocketFactory(CappedTls(client.sslSocketFactory).also { it.largest = largest }, trust)
         } else {
-            b.socketFactory(CappedPlain(client.socketFactory))
+            b.socketFactory(CappedPlain(client.socketFactory).also { it.largest = largest })
         }
         return b.build()
     }
@@ -339,6 +340,9 @@ internal class FrameCap(input: InputStream, private val limit: Int = RouteSocket
 
 /** wss: the platform's TLS sockets, each read through a [FrameCap] on the plain side. */
 private class CappedTls(private val inner: SSLSocketFactory) : SSLSocketFactory() {
+    /** The longest frame or message its sockets' counts let through ([FrameCap]). */
+    var largest = RouteSocket.LARGEST_MESSAGE
+
     override fun getDefaultCipherSuites(): Array<String> = inner.defaultCipherSuites
 
     override fun getSupportedCipherSuites(): Array<String> = inner.supportedCipherSuites
@@ -355,7 +359,7 @@ private class CappedTls(private val inner: SSLSocketFactory) : SSLSocketFactory(
         } catch (_: IllegalArgumentException) {
             // not a name a server can be asked for by (an address): none named
         }
-        return CappedTlsSocket(tls)
+        return CappedTlsSocket(tls).also { it.largest = largest }
     }
 
     override fun createSocket(host: String, port: Int): Socket = throw IOException("not used")
@@ -369,7 +373,9 @@ private class CappedTls(private val inner: SSLSocketFactory) : SSLSocketFactory(
 
 /** One relay's TLS socket, everything handed to the platform's but what is read, which goes through a [FrameCap]. */
 private class CappedTlsSocket(private val tls: SSLSocket) : SSLSocket() {
-    private val capped: InputStream by lazy { FrameCap(tls.inputStream) }
+    /** Set as it is made, before OkHttp reads a byte. */
+    var largest = RouteSocket.LARGEST_MESSAGE
+    private val capped: InputStream by lazy { FrameCap(tls.inputStream, largest) }
 
     override fun getInputStream(): InputStream = capped
 
@@ -476,7 +482,9 @@ private class CappedTlsSocket(private val tls: SSLSocket) : SSLSocket() {
 
 /** ws (the wire tests only): the circuit's own sockets, each read through a [FrameCap]. */
 private class CappedPlain(private val inner: SocketFactory) : SocketFactory() {
-    override fun createSocket(): Socket = CappedPlainSocket(inner.createSocket())
+    var largest = RouteSocket.LARGEST_MESSAGE
+
+    override fun createSocket(): Socket = CappedPlainSocket(inner.createSocket()).also { it.largest = largest }
 
     override fun createSocket(host: String, port: Int): Socket = throw IOException("not used")
 
@@ -488,7 +496,8 @@ private class CappedPlain(private val inner: SocketFactory) : SocketFactory() {
 }
 
 private class CappedPlainSocket(private val s: Socket) : Socket() {
-    private val capped: InputStream by lazy { FrameCap(s.getInputStream()) }
+    var largest = RouteSocket.LARGEST_MESSAGE
+    private val capped: InputStream by lazy { FrameCap(s.getInputStream(), largest) }
 
     override fun connect(endpoint: SocketAddress) = s.connect(endpoint)
 

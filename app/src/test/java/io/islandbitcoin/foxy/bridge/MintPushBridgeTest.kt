@@ -237,9 +237,11 @@ class MintPushBridgeTest {
     fun thePageGoneOrLoadedAgainEndsEverySocketSilently() {
         subscribe("a")
         subscribe("b", quote = "q2")
+        assertEquals("two sockets open", 2, wires.count { !it.ended })
         bridge.pageGone()
         assertTrue(wires.all { it.ended })
         subscribe("c", quote = "q3")
+        assertEquals(3, wires.size)
         bridge.pageStarted()
         assertTrue(wires.all { it.ended })
         assertTrue("told nothing", pushed().isEmpty())
@@ -309,17 +311,18 @@ class MintPushBridgeTest {
             "opens and dies" to { w, i -> if (i == 0) w?.die() },
             "garbage" to { w, _ -> w?.say("not json {{{"); w?.say("""{"jsonrpc":"2.0","method":"subscribe","params":5}""") },
             "an oversized frame" to { w, _ -> w?.say(big) },
-            "another quote's notice" to { w, _ -> w?.say(w.note("q2", "PAID")) },
+            "another quote's notice" to { w, _ -> w?.let { it.say(it.note("q2", "PAID")) } },
             "the mint has no NUT-17 (it refuses the subscribe)" to { w, _ -> w?.say("""{"jsonrpc":"2.0","error":{"code":-32601,"message":"unknown kind"},"id":0}""") },
             "the mint has no NUT-17 (no socket there)" to { w, i -> if (i == 0) w?.die() },
-            "a flood" to { w, _ -> repeat(10) { w?.say(w.note("q1", "UNPAID")) } },
-            "a PAID before the mint says it" to { w, i -> if (i == 0) w?.say(w.note("q1", "PAID")) },
-            "a forged ISSUED" to { w, i -> if (i == 1) w?.say(w.note("q1", "ISSUED")) },
+            "a flood" to { w, _ -> w?.let { s -> repeat(10) { s.say(s.note("q1", "UNPAID")) } } },
+            "a PAID before the mint says it" to { w, i -> if (i == 0) w?.let { it.say(it.note("q1", "PAID")) } },
+            "a forged ISSUED" to { w, i -> if (i == 1) w?.let { it.say(it.note("q1", "ISSUED")) } },
             "put away and back" to { _, i -> if (i == 0) bridge.letGo() },
         )
         for ((name, event) in scenarios) {
             dial = if (name == "never opens") { _, _, _ -> null } else { u, c, l -> MintPushesTest.Wire(u, c, l) }
             val got = watch(name, event)
+            if (name != "never opens") assertEquals("$name: a socket was opened beside the polls", 1, wires.size)
             assertEquals("$name: the polls are the polls with no socket", baseline, got)
             assertEquals("$name: the phone asked the mint nothing of its own", 3, sent.size)
             // what reached the page beyond the polls' answers: the subscribe's answer and the quote's own words, nothing else

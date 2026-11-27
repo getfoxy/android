@@ -82,7 +82,10 @@ class MintPushesTest {
         }
 
         val subId: String?
-            get() = ((Json.parse(sent.firstOrNull() ?: return null) as? Map<*, *>)?.get("params") as? Map<*, *>)?.get("subId") as? String
+            get() {
+                val first = sent.firstOrNull() ?: return null
+                return ((Json.parse(first) as? Map<*, *>)?.get("params") as? Map<*, *>)?.get("subId") as? String
+            }
 
         fun note(quote: String, state: String) =
             """{"jsonrpc":"2.0","method":"subscribe","params":{"subId":"${subId ?: ""}","payload":{"quote":"$quote","state":"$state"}}}"""

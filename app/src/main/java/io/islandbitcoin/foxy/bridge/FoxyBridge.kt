@@ -246,7 +246,7 @@ class FoxyBridge(
         val P3_ACTIONS: Set<String> =
             SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + CardBridge.ACTIONS + TapBridge.ACTIONS +
                 DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS + SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS +
-                CardSecrets.ACTIONS + CardMailBridge.ACTIONS
+                CardSecrets.ACTIONS + CardMailBridge.ACTIONS + MintPushBridge.ACTIONS
 
         /** Main frame, asset origin, nothing else (FoxyBridge.swift `answers`). */
         fun answers(isMainFrame: Boolean, origin: String?): Boolean = isMainFrame && origin == ORIGIN
@@ -274,6 +274,8 @@ class FoxyBridge(
         SeedBridge(seedEnvironment, seedExecutor, ::resolve, host, clock, cardGate, cardOwnerExecutor)
     }
     private val net = NetBridge(netEnvironment, host, ::resolve)
+    /** A mint quote's NUT-17 sockets (instant pay, FoxyBridge+MintPush.swift). */
+    private val mintPush = MintPushBridge(netEnvironment, host, ::resolve)
     private val platform = PlatformBridge(host, ::resolve, seedEnvironment, seedExecutor, clock)
     /** The answers the page owes for payments it was handed, the onion's and the tap's (FoxyBridge.swift `inboxAnswers`). */
     private val inboxAnswers = InboxAnswers(host, ::resolve)
@@ -342,6 +344,8 @@ class FoxyBridge(
         ids.close()
         // and a card's box being looked in; the page looks again at the card's next read (`cardMailLook`)
         cardMail.close()
+        // and every mint's quote socket, each told CLOSED: the watch polls on, and may try one again once Foxy is back
+        mintPush.putAway()
     }
 
     /**
@@ -374,6 +378,8 @@ class FoxyBridge(
         inboxAnswers.clear()
         // and nothing it had held at the store's door is run or answered
         store?.pageGone()
+        // and no mint's quote socket for a page that is gone (instant pay): the next page's watches open their own
+        mintPush.pageGone()
     }
 
     /**
@@ -386,6 +392,8 @@ class FoxyBridge(
         cardGate.pageStarted()
         // and a reload is a page that has not been given the route yet
         net.pageStarted()
+        // and a page loaded again holds no quote socket of the page before (iOS's reloadFromFile reaches pageGone)
+        mintPush.pageGone()
     }
 
     /** Foxy's page left the screen (the activity stopped): nothing is advertised while it is away (ENG-670). Main thread. */
@@ -482,6 +490,10 @@ class FoxyBridge(
         // a Cashu Card's boxes (FoxyBridge+CardMail.swift)
         for (action in CardMailBridge.ACTIONS) {
             put(action) { id, body -> cardMail.handle(action, id, body) }
+        }
+        // a mint quote's NUT-17 socket, instant pay (FoxyBridge+MintPush.swift)
+        for (action in MintPushBridge.ACTIONS) {
+            put(action) { id, body -> mintPush.handle(action, id, body) }
         }
         // the later phase's actions the page asks first, answered as the contract's p1 stubs say
         for ((action, stub) in ContractStubs.p1) {
