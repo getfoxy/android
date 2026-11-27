@@ -248,27 +248,110 @@ object FoxyLang {
         else -> text
     }
 
+    /**
+     * The card sheet's fixed lines (native's own and the page's, `cardBegin`/`cardSay`/`cardEnd`), each with its string.
+     * iOS translates every line its table has (FoxyLang.swift `t`); iOS build 4 (3a68270b) added the page's tap steps
+     * ("Keep holding.", "Asking the mint", …), and Android shows the same ones.
+     */
+    private val CARD_SHEET_LINES: Map<String, Int> by lazy {
+        mapOf(
+            CardSheetModel.TITLE to R.string.card_sheet_title,
+            CardBridge.BEGIN_LINE to R.string.card_sheet_begin,
+            "Tap behind the phone." to R.string.card_sheet_tap_behind,
+            CardBridge.AGAIN_LINE to R.string.card_sheet_again,
+            NfcCardLink.ONE_CARD to R.string.card_sheet_one_card,
+            CardGate.SCANNING to R.string.card_sheet_reading,
+            NfcCardLink.PUT_AWAY to R.string.card_sheet_put_away,
+            "See the screen." to R.string.card_sheet_see_screen,
+            "Done. See the screen." to R.string.card_sheet_done_see_screen,
+            "Done" to R.string.card_sheet_done,
+            "Enter the card's PIN on the screen." to R.string.card_sheet_pin_needed,
+            "Limit reached. Enter the PIN on the screen." to R.string.card_sheet_limit_reached,
+            "Wrong PIN. Try again on the screen." to R.string.card_sheet_wrong_pin,
+            "Tap the card again." to R.string.card_sheet_tap_again,
+            "Payment did not go through." to R.string.card_sheet_payment_failed,
+            "Card taken away too soon." to R.string.card_sheet_taken_away,
+            "That did not work" to R.string.card_sheet_failed,
+            "Cancelled" to R.string.card_sheet_cancelled,
+            // the page's tap steps (FC_STEPS) and its asks for the card again (iOS 3a68270b)
+            "Asking the mint" to R.string.card_sheet_asking_mint,
+            "Keep holding." to R.string.card_sheet_keep_holding,
+            "Putting change back on the card" to R.string.card_sheet_putting_change,
+            "Hold for the rest." to R.string.card_sheet_hold_rest,
+            "Hold to finish paying" to R.string.card_sheet_hold_finish,
+            "Tap to put back signatures." to R.string.card_sheet_put_back_signatures,
+            "The card was not tapped." to R.string.card_sheet_not_tapped,
+            "Nothing was changed on the card." to R.string.card_sheet_nothing_changed,
+        )
+    }
+
+    /** The page's joined lines on the card sheet (iOS `pat.g.<English>`), the English template with its values as {0}. */
+    private val CARD_SHEET_PATTERNS: List<Pair<String, Int>> by lazy {
+        listOf("Hold to pay {0}" to R.string.card_sheet_hold_to_pay)
+    }
+
+    /** A card sheet line's string and the values it carries, or null for a line Foxy has no translation of (shown as it is). */
+    fun cardSheetLine(text: String): Pair<Int, List<String>>? {
+        val key = normalizeKey(text)
+        CARD_SHEET_LINES[key]?.let { return it to emptyList() }
+        for ((template, res) in CARD_SHEET_PATTERNS) {
+            capture(key, templatePieces(template))?.let { return res to it }
+        }
+        return null
+    }
+
     /** Localizes fixed NFC card sheet lines at the [io.islandbitcoin.foxy.flashcard.CardSheetView] boundary. */
-    fun localizeCardSheet(context: Context, text: String): String = when (normalizeKey(text)) {
-        CardSheetModel.TITLE -> string(context, R.string.card_sheet_title)
-        CardBridge.BEGIN_LINE -> string(context, R.string.card_sheet_begin)
-        "Tap behind the phone." -> string(context, R.string.card_sheet_tap_behind)
-        CardBridge.AGAIN_LINE -> string(context, R.string.card_sheet_again)
-        NfcCardLink.ONE_CARD -> string(context, R.string.card_sheet_one_card)
-        CardGate.SCANNING -> string(context, R.string.card_sheet_reading)
-        NfcCardLink.PUT_AWAY -> string(context, R.string.card_sheet_put_away)
-        "See the screen." -> string(context, R.string.card_sheet_see_screen)
-        "Done. See the screen." -> string(context, R.string.card_sheet_done_see_screen)
-        "Done" -> string(context, R.string.card_sheet_done)
-        "Enter the card's PIN on the screen." -> string(context, R.string.card_sheet_pin_needed)
-        "Limit reached. Enter the PIN on the screen." -> string(context, R.string.card_sheet_limit_reached)
-        "Wrong PIN. Try again on the screen." -> string(context, R.string.card_sheet_wrong_pin)
-        "Tap the card again." -> string(context, R.string.card_sheet_tap_again)
-        "Payment did not go through." -> string(context, R.string.card_sheet_payment_failed)
-        "Card taken away too soon." -> string(context, R.string.card_sheet_taken_away)
-        "That did not work" -> string(context, R.string.card_sheet_failed)
-        "Cancelled" -> string(context, R.string.card_sheet_cancelled)
-        else -> text
+    fun localizeCardSheet(context: Context, text: String): String {
+        val (res, values) = cardSheetLine(text) ?: return text
+        if (values.isEmpty()) return string(context, res)
+        return string(context, res, *isolated(values, isRtl).toTypedArray())
+    }
+
+    /** Each value isolated in a right-to-left language, so an amount keeps its own direction (iOS `matchGenerated`). */
+    fun isolated(values: List<String>, rtl: Boolean): List<String> = if (rtl) values.map { "\u2068$it\u2069" } else values
+
+    /** "Hold to pay {0}" -> ["Hold to pay ", ""]: the words between the values, one more than there are values (iOS `templatePieces`). */
+    fun templatePieces(template: String): List<String> {
+        val pieces = ArrayList<String>()
+        val cur = StringBuilder()
+        var i = 0
+        while (i < template.length) {
+            if (template[i] == '{') {
+                var j = i + 1
+                while (j < template.length && template[j].isDigit()) j++
+                if (j > i + 1 && j < template.length && template[j] == '}') {
+                    pieces.add(cur.toString())
+                    cur.setLength(0)
+                    i = j + 1
+                    continue
+                }
+            }
+            cur.append(template[i])
+            i++
+        }
+        pieces.add(cur.toString())
+        return pieces
+    }
+
+    /** The values of `s` read against a template's pieces, or null when it does not fit; each value at least one character (iOS `capture`). */
+    fun capture(s: String, pieces: List<String>): List<String>? {
+        if (pieces.size < 2) return null
+        val first = pieces.first()
+        val last = pieces.last()
+        if (!s.startsWith(first) || !s.endsWith(last) || s.length <= first.length + last.length) return null
+        val end = s.length - last.length
+        var at = first.length
+        val values = ArrayList<String>()
+        for (piece in pieces.subList(1, pieces.size - 1)) {
+            if (piece.isEmpty() || at >= end) return null
+            val r = s.indexOf(piece, at + 1)
+            if (r < 0 || r + piece.length > end) return null
+            values.add(s.substring(at, r))
+            at = r + piece.length
+        }
+        if (at >= end) return null
+        values.add(s.substring(at, end))
+        return values
     }
 
     /** Localizes fixed native store stop-screen copy at the [StoreStopView] boundary. */

@@ -18,7 +18,7 @@
     <string name="scan_live_progress">スキャン中\nカメラをコードに向けたままにしてください</string>
     <string name="scan_live_unread">コードを読み取れませんでした。\nカメラを向けたまま再試行してください。</string>
     <string name="scan_prompt_token">ecashトークンをスキャン</string>
-    <string name="scan_prompt_mint">Mintアドレスをスキャン</string>
+    <string name="scan_prompt_mint">Mintのアドレスをスキャン</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">この端末本体 · Webページ外</string>
@@ -71,7 +71,7 @@
     <string name="seed_vault_guard_off_reason">ウォレットの画面ロックを解除</string>
 
     <!-- biometric prompt reasons -->
-    <string name="bio_unlock_foxy">Foxyのロック解除</string>
+    <string name="bio_unlock_foxy">Foxyのロックを解除</string>
     <string name="bio_leave_pos">POSモードを終了</string>
     <string name="bio_open_till">レジを開くため</string>
     <string name="bio_close_till">レジを終了するため</string>
@@ -81,7 +81,7 @@
     <string name="bio_add_this_mint">このMintを追加するため</string>
     <string name="bio_use_this_mint">このMintを使用するため</string>
     <string name="bio_keep_new_mint">新しいMintで保管するため</string>
-    <string name="bio_set_pin">PINを設定するため</string>
+    <string name="bio_set_pin">PINを設定するには</string>
     <string name="bio_change_pin">PINを変更するため</string>
     <string name="bio_ecash_ids">Ecash ID一覧を表示するため</string>
 
@@ -149,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">スキャン準備完了</string>
     <string name="card_sheet_begin">カードを端末の背面にかざしてください</string>
-    <string name="card_sheet_tap_behind">端末の背面にかざしてください。</string>
+    <string name="card_sheet_tap_behind">スマートフォンの背面にかざしてください。</string>
     <string name="card_sheet_again">もう一度ここへカードをかざしてください</string>
     <string name="card_sheet_one_card">カードを1枚だけ端末の背面にかざしてください</string>
     <string name="card_sheet_reading">カードを読み取り中</string>
     <string name="card_sheet_put_away">Foxyがバックグラウンドに移行しました</string>
-    <string name="card_sheet_see_screen">画面を確認してください。</string>
-    <string name="card_sheet_done_see_screen">完了。画面を確認してください。</string>
+    <string name="card_sheet_see_screen">画面をご覧ください。</string>
+    <string name="card_sheet_done_see_screen">完了しました。画面をご覧ください。</string>
     <string name="card_sheet_done">完了</string>
-    <string name="card_sheet_pin_needed">画面でカードのPINを入力してください。</string>
+    <string name="card_sheet_pin_needed">カードのPINを画面で入力してください。</string>
     <string name="card_sheet_limit_reached">上限に達しました。画面でPINを入力してください。</string>
-    <string name="card_sheet_wrong_pin">PINが違います。画面でもう一度入力してください。</string>
-    <string name="card_sheet_tap_again">もう一度カードをかざしてください。</string>
-    <string name="card_sheet_payment_failed">支払いを完了できませんでした。</string>
+    <string name="card_sheet_wrong_pin">PINが違います。画面でもう一度お試しください。</string>
+    <string name="card_sheet_tap_again">もう一度カードをタップしてください。</string>
+    <string name="card_sheet_payment_failed">支払いが完了しませんでした。</string>
     <string name="card_sheet_taken_away">カードを離すのが早すぎました。</string>
     <string name="card_sheet_failed">うまくいきませんでした</string>
     <string name="card_sheet_cancelled">キャンセルしました</string>
+    <string name="card_sheet_asking_mint">Mintに問い合わせ中</string>
+    <string name="card_sheet_keep_holding">そのまま長押ししてください。</string>
+    <string name="card_sheet_putting_change">おつりをカードに戻しています</string>
+    <string name="card_sheet_hold_rest">残りは長押ししてください。</string>
+    <string name="card_sheet_hold_finish">長押しして支払いを完了</string>
+    <string name="card_sheet_hold_to_pay">長押しして%1$sを支払う</string>
+    <string name="card_sheet_put_back_signatures">タップして署名を戻します。</string>
+    <string name="card_sheet_not_tapped">カードはタップされませんでした。</string>
+    <string name="card_sheet_nothing_changed">カードには何も変更していません。</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">このバージョンの後に別バージョンのFoxyがこの端末で使用され、受け取った資金は別の保存データにあります。\n\nどちらもそのまま残されています。何も送信されていません。何も消去せず、続行する前にサポートにお問い合わせください。</string>

@@ -18,7 +18,7 @@
     <string name="scan_live_progress">SCAN EN COURS\nGardez la caméra sur le code</string>
     <string name="scan_live_unread">Impossible de lire ce code.\nGardez la caméra dessus pour réessayer.</string>
     <string name="scan_prompt_token">Scannez un jeton ecash</string>
-    <string name="scan_prompt_mint">Scannez l\'adresse du mint</string>
+    <string name="scan_prompt_mint">Scanner l\'adresse du mint</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Sur ce téléphone · hors de la page web</string>
@@ -149,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Prêt à scanner</string>
     <string name="card_sheet_begin">Approchez la carte de l\'arrière du téléphone</string>
-    <string name="card_sheet_tap_behind">Approchez-la à l\'arrière du téléphone.</string>
+    <string name="card_sheet_tap_behind">Touchez l\'arrière du téléphone.</string>
     <string name="card_sheet_again">Approchez de nouveau la carte ici</string>
     <string name="card_sheet_one_card">Approchez une seule carte de l\'arrière du téléphone</string>
     <string name="card_sheet_reading">Lecture de la carte</string>
     <string name="card_sheet_put_away">Foxy a été mis en arrière-plan</string>
-    <string name="card_sheet_see_screen">Regardez l\'écran.</string>
-    <string name="card_sheet_done_see_screen">Terminé. Regardez l\'écran.</string>
+    <string name="card_sheet_see_screen">Voyez l\'écran.</string>
+    <string name="card_sheet_done_see_screen">Terminé. Voyez l\'écran.</string>
     <string name="card_sheet_done">Terminé</string>
-    <string name="card_sheet_pin_needed">Entrez le PIN de la carte sur l\'écran.</string>
-    <string name="card_sheet_limit_reached">Plafond atteint. Entrez le PIN sur l\'écran.</string>
-    <string name="card_sheet_wrong_pin">PIN incorrect. Réessayez sur l\'écran.</string>
-    <string name="card_sheet_tap_again">Approchez la carte à nouveau.</string>
+    <string name="card_sheet_pin_needed">Saisissez le PIN de la carte à l\'écran.</string>
+    <string name="card_sheet_limit_reached">Plafond atteint. Saisissez le PIN à l\'écran.</string>
+    <string name="card_sheet_wrong_pin">Mauvais PIN. Réessayez à l\'écran.</string>
+    <string name="card_sheet_tap_again">Approchez à nouveau la carte.</string>
     <string name="card_sheet_payment_failed">Le paiement n\'a pas abouti.</string>
     <string name="card_sheet_taken_away">Carte retirée trop tôt.</string>
     <string name="card_sheet_failed">Cela n\'a pas fonctionné</string>
     <string name="card_sheet_cancelled">Annulé</string>
+    <string name="card_sheet_asking_mint">Interrogation du mint</string>
+    <string name="card_sheet_keep_holding">Continuez de maintenir.</string>
+    <string name="card_sheet_putting_change">Remise de la monnaie sur la carte</string>
+    <string name="card_sheet_hold_rest">Maintenez pour le reste.</string>
+    <string name="card_sheet_hold_finish">Maintenez pour finir de payer</string>
+    <string name="card_sheet_hold_to_pay">Maintenez pour payer %1$s</string>
+    <string name="card_sheet_put_back_signatures">Touchez pour remettre les signatures.</string>
+    <string name="card_sheet_not_tapped">La carte n\'a pas été approchée.</string>
+    <string name="card_sheet_nothing_changed">Rien n\'a été modifié sur la carte.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Une autre version de Foxy a utilisé ce téléphone après celle-ci, et l\'argent reçu se trouve dans un stockage séparé.\n\nLes deux sont conservés exactement en l\'état. Rien n\'a été envoyé. N\'effacez rien ; demandez de l\'aide avant de continuer.</string>

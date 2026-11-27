@@ -149,7 +149,7 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Sedia untuk Mengimbas</string>
     <string name="card_sheet_begin">Sentuhkan kad ke bahagian belakang telefon</string>
-    <string name="card_sheet_tap_behind">Sentuhkan di belakang telefon.</string>
+    <string name="card_sheet_tap_behind">Sentuh di belakang telefon.</string>
     <string name="card_sheet_again">Sentuhkan kad di sini semula</string>
     <string name="card_sheet_one_card">Sentuhkan satu kad ke bahagian belakang telefon</string>
     <string name="card_sheet_reading">Membaca kad</string>
@@ -160,11 +160,20 @@
     <string name="card_sheet_pin_needed">Masukkan PIN kad pada skrin.</string>
     <string name="card_sheet_limit_reached">Had dicapai. Masukkan PIN pada skrin.</string>
     <string name="card_sheet_wrong_pin">PIN salah. Cuba lagi pada skrin.</string>
-    <string name="card_sheet_tap_again">Sentuhkan kad semula.</string>
-    <string name="card_sheet_payment_failed">Bayaran tidak berjaya diteruskan.</string>
+    <string name="card_sheet_tap_again">Sentuh kad sekali lagi.</string>
+    <string name="card_sheet_payment_failed">Bayaran tidak berjaya.</string>
     <string name="card_sheet_taken_away">Kad dialihkan terlalu awal.</string>
     <string name="card_sheet_failed">Itu tidak berjaya</string>
     <string name="card_sheet_cancelled">Dibatalkan</string>
+    <string name="card_sheet_asking_mint">Menanya mint</string>
+    <string name="card_sheet_keep_holding">Terus tahan.</string>
+    <string name="card_sheet_putting_change">Meletakkan wang baki semula pada kad</string>
+    <string name="card_sheet_hold_rest">Tahan untuk selebihnya.</string>
+    <string name="card_sheet_hold_finish">Tahan untuk selesai membayar</string>
+    <string name="card_sheet_hold_to_pay">Tahan untuk membayar %1$s</string>
+    <string name="card_sheet_put_back_signatures">Sentuh untuk meletakkan semula tandatangan.</string>
+    <string name="card_sheet_not_tapped">Kad tidak disentuh.</string>
+    <string name="card_sheet_nothing_changed">Tiada apa-apa diubah pada kad.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Versi Foxy lain telah menggunakan telefon ini selepas versi ini, dan wang yang diterimanya berada dalam storan berasingan.\n\nKedua-duanya dikekalkan tepat seperti sedia ada. Tiada apa yang dihantar. Jangan padam apa-apa; minta bantuan sebelum meneruskan.</string>

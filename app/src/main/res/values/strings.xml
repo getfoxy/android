@@ -168,6 +168,15 @@
     <string name="card_sheet_taken_away">Card taken away too soon.</string>
     <string name="card_sheet_failed">That did not work</string>
     <string name="card_sheet_cancelled">Cancelled</string>
+    <string name="card_sheet_asking_mint">Asking the mint</string>
+    <string name="card_sheet_keep_holding">Keep holding.</string>
+    <string name="card_sheet_putting_change">Putting change back on the card</string>
+    <string name="card_sheet_hold_rest">Hold for the rest.</string>
+    <string name="card_sheet_hold_finish">Hold to finish paying</string>
+    <string name="card_sheet_hold_to_pay">Hold to pay %1$s</string>
+    <string name="card_sheet_put_back_signatures">Tap to put back signatures.</string>
+    <string name="card_sheet_not_tapped">The card was not tapped.</string>
+    <string name="card_sheet_nothing_changed">Nothing was changed on the card.</string>
 
     <!-- native store stop screen (StoreLaunch.kt, StoreStop.kt, StoreStopView.kt) -->
     <string name="store_stop_two_wallets">Another version of Foxy used this phone after this one, and the money it took is in a separate store.\n\nBoth are kept exactly as they are. Nothing was sent. Do not erase anything; ask for help before going on.</string>

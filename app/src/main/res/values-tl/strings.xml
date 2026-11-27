@@ -18,7 +18,7 @@
     <string name="scan_live_progress">NAG-I-SCAN\nPanatilihing nakatutok ang camera sa code</string>
     <string name="scan_live_unread">Hindi mabasa ang code na iyon.\nPanatilihing nakatutok ang camera para subukan muli.</string>
     <string name="scan_prompt_token">Mag-scan ng ecash token</string>
-    <string name="scan_prompt_mint">I-scan ang address ng mint</string>
+    <string name="scan_prompt_mint">I-scan ang mint address</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Sa teleponong ito · hindi sa web page</string>
@@ -149,7 +149,7 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Handa nang Mag-scan</string>
     <string name="card_sheet_begin">Idikit ang card sa likod ng telepono</string>
-    <string name="card_sheet_tap_behind">Idikit sa likod ng telepono.</string>
+    <string name="card_sheet_tap_behind">I-tap sa likod ng phone.</string>
     <string name="card_sheet_again">Idikit muli ang card dito</string>
     <string name="card_sheet_one_card">Idikit ang isang card sa likod ng telepono</string>
     <string name="card_sheet_reading">Binabasa ang card</string>
@@ -159,12 +159,21 @@
     <string name="card_sheet_done">Tapos na</string>
     <string name="card_sheet_pin_needed">Ilagay ang PIN ng card sa screen.</string>
     <string name="card_sheet_limit_reached">Naabot ang limit. Ilagay ang PIN sa screen.</string>
-    <string name="card_sheet_wrong_pin">Maling PIN. Subukan muli sa screen.</string>
-    <string name="card_sheet_tap_again">Idikit muli ang card.</string>
+    <string name="card_sheet_wrong_pin">Maling PIN. Subukan ulit sa screen.</string>
+    <string name="card_sheet_tap_again">I-tap ulit ang card.</string>
     <string name="card_sheet_payment_failed">Hindi natuloy ang bayad.</string>
     <string name="card_sheet_taken_away">Masyadong maagang inalis ang card.</string>
     <string name="card_sheet_failed">Hindi gumana iyon</string>
     <string name="card_sheet_cancelled">Kinansela</string>
+    <string name="card_sheet_asking_mint">Tinatanong ang mint</string>
+    <string name="card_sheet_keep_holding">Ituloy ang paghawak.</string>
+    <string name="card_sheet_putting_change">Ibinabalik ang sukli sa card</string>
+    <string name="card_sheet_hold_rest">Hawakan para sa natitira.</string>
+    <string name="card_sheet_hold_finish">Hawakan para tapusin ang pagbabayad</string>
+    <string name="card_sheet_hold_to_pay">Hawakan para bayaran ang %1$s</string>
+    <string name="card_sheet_put_back_signatures">I-tap para ibalik ang mga signature.</string>
+    <string name="card_sheet_not_tapped">Hindi na-tap ang card.</string>
+    <string name="card_sheet_nothing_changed">Walang nabago sa card.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">May ibang bersyon ng Foxy na gumamit sa teleponong ito pagkatapos ng bersyong ito, at nasa hiwalay na storage ang perang tinanggap nito.\n\nParehong pinanatili nang walang binago. Walang naipadala. Huwag magbura ng kahit ano; humingi ng tulong bago magpatuloy.</string>

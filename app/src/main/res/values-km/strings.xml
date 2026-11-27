@@ -81,7 +81,7 @@
     <string name="bio_add_this_mint">ដើម្បីបន្ថែម Mint នេះ</string>
     <string name="bio_use_this_mint">ដើម្បីប្រើ Mint នេះ</string>
     <string name="bio_keep_new_mint">ដើម្បីរក្សាទុកនៅ Mint ថ្មី</string>
-    <string name="bio_set_pin">ដើម្បីកំណត់លេខ PIN</string>
+    <string name="bio_set_pin">ដើម្បីកំណត់ PIN</string>
     <string name="bio_change_pin">ដើម្បីប្ដូរលេខ PIN</string>
     <string name="bio_ecash_ids">ដើម្បីមើល Ecash ID របស់អ្នក</string>
 
@@ -149,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">រួចរាល់សម្រាប់ស្កេន</string>
     <string name="card_sheet_begin">ដាក់កាតនៅផ្នែកខាងក្រោយនៃទូរស័ព្ទ</string>
-    <string name="card_sheet_tap_behind">ប៉ះកាតនៅខាងក្រោយទូរស័ព្ទ។</string>
+    <string name="card_sheet_tap_behind">ប៉ះនៅខាងក្រោយទូរស័ព្ទ។</string>
     <string name="card_sheet_again">ដាក់កាតនៅទីនេះម្ដងទៀត</string>
     <string name="card_sheet_one_card">ដាក់កាតតែមួយសន្លឹកនៅផ្នែកខាងក្រោយនៃទូរស័ព្ទ</string>
     <string name="card_sheet_reading">កំពុងអានកាត</string>
     <string name="card_sheet_put_away">Foxy ត្រូវបានប្តូរទៅផ្ទៃខាងក្រោយ</string>
-    <string name="card_sheet_see_screen">មើលអេក្រង់។</string>
-    <string name="card_sheet_done_see_screen">រួចរាល់។ មើលអេក្រង់។</string>
+    <string name="card_sheet_see_screen">សូមមើលអេក្រង់។</string>
+    <string name="card_sheet_done_see_screen">រួចរាល់។ សូមមើលអេក្រង់។</string>
     <string name="card_sheet_done">រួចរាល់</string>
     <string name="card_sheet_pin_needed">បញ្ចូលលេខ PIN របស់កាតលើអេក្រង់។</string>
-    <string name="card_sheet_limit_reached">ដល់កម្រិតកំណត់ហើយ។ បញ្ចូលលេខ PIN លើអេក្រង់។</string>
-    <string name="card_sheet_wrong_pin">លេខ PIN មិនត្រឹមត្រូវ។ សាកល្បងម្ដងទៀតលើអេក្រង់។</string>
+    <string name="card_sheet_limit_reached">ដល់កម្រិតកំណត់ហើយ។ សូមបញ្ចូល PIN លើអេក្រង់។</string>
+    <string name="card_sheet_wrong_pin">PIN ខុស។ សូមសាកល្បងម្ដងទៀតលើអេក្រង់។</string>
     <string name="card_sheet_tap_again">ប៉ះកាតម្ដងទៀត។</string>
-    <string name="card_sheet_payment_failed">ការទូទាត់មិនបានសម្រេចទេ។</string>
+    <string name="card_sheet_payment_failed">ការទូទាត់មិនបានឆ្លងកាត់ទេ។</string>
     <string name="card_sheet_taken_away">បានដកកាតចេញលឿនពេក។</string>
     <string name="card_sheet_failed">មិនបានជោគជ័យទេ</string>
     <string name="card_sheet_cancelled">បានបោះបង់</string>
+    <string name="card_sheet_asking_mint">កំពុងសួរ Mint</string>
+    <string name="card_sheet_keep_holding">សូមបន្តកាន់។</string>
+    <string name="card_sheet_putting_change">កំពុងដាក់ប្រាក់អាប់ត្រឡប់លើកាត</string>
+    <string name="card_sheet_hold_rest">សូមកាន់សម្រាប់ផ្នែកដែលនៅសល់។</string>
+    <string name="card_sheet_hold_finish">សូមកាន់ដើម្បីបង់ឱ្យចប់</string>
+    <string name="card_sheet_hold_to_pay">កាន់ដើម្បីបង់ %1$s</string>
+    <string name="card_sheet_put_back_signatures">ប៉ះដើម្បីដាក់ហត្ថលេខាត្រឡប់វិញ។</string>
+    <string name="card_sheet_not_tapped">កាតមិនត្រូវបានប៉ះទេ។</string>
+    <string name="card_sheet_nothing_changed">គ្មានអ្វីត្រូវបានប្ដូរលើកាតទេ។</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Foxy កំណែផ្សេងទៀតបានប្រើទូរស័ព្ទនេះបន្ទាប់ពីកំណែនេះ ហើយប្រាក់ដែលវាបានទទួលស្ថិតក្នុងទិន្នន័យរក្សាទុកដាច់ដោយឡែក។\n\nទាំងពីរត្រូវបានរក្សាទុកដូចដើមទាំងស្រុង។ គ្មានអ្វីត្រូវបានផ្ញើទេ។ សូមកុំលុបអ្វីទាំងអស់ ហើយសុំជំនួយមុនពេលបន្ត។</string>

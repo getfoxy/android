@@ -81,7 +81,7 @@
     <string name="bio_add_this_mint">برای افزودن این مینت</string>
     <string name="bio_use_this_mint">برای استفاده از این مینت</string>
     <string name="bio_keep_new_mint">برای نگهداری آن در مینت جدید</string>
-    <string name="bio_set_pin">برای تنظیم رمز PIN</string>
+    <string name="bio_set_pin">برای تنظیم PIN</string>
     <string name="bio_change_pin">برای تغییر رمز PIN</string>
     <string name="bio_ecash_ids">برای دیدن شناسه‌های Ecash ID خود</string>
 
@@ -149,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">آماده اسکن</string>
     <string name="card_sheet_begin">کارت را پشت گوشی نگه دارید</string>
-    <string name="card_sheet_tap_behind">کارت را پشت گوشی بزنید.</string>
+    <string name="card_sheet_tap_behind">پشت گوشی نزدیک کنید.</string>
     <string name="card_sheet_again">کارت را دوباره اینجا نگه دارید</string>
     <string name="card_sheet_one_card">یک کارت را پشت گوشی نگه دارید</string>
     <string name="card_sheet_reading">در حال خواندن کارت</string>
     <string name="card_sheet_put_away">Foxy به پس‌زمینه رفت</string>
-    <string name="card_sheet_see_screen">به صفحه نگاه کنید.</string>
-    <string name="card_sheet_done_see_screen">انجام شد. به صفحه نگاه کنید.</string>
+    <string name="card_sheet_see_screen">صفحه را ببینید.</string>
+    <string name="card_sheet_done_see_screen">انجام شد. صفحه را ببینید.</string>
     <string name="card_sheet_done">انجام شد</string>
     <string name="card_sheet_pin_needed">رمز PIN کارت را روی صفحه وارد کنید.</string>
-    <string name="card_sheet_limit_reached">به سقف رسید. رمز PIN را روی صفحه وارد کنید.</string>
-    <string name="card_sheet_wrong_pin">رمز PIN اشتباه است. روی صفحه دوباره تلاش کنید.</string>
+    <string name="card_sheet_limit_reached">به محدودیت رسید. PIN را روی صفحه وارد کنید.</string>
+    <string name="card_sheet_wrong_pin">PIN اشتباه. دوباره روی صفحه تلاش کنید.</string>
     <string name="card_sheet_tap_again">کارت را دوباره نزدیک کنید.</string>
     <string name="card_sheet_payment_failed">پرداخت انجام نشد.</string>
     <string name="card_sheet_taken_away">کارت خیلی زود دور شد.</string>
     <string name="card_sheet_failed">انجام نشد</string>
     <string name="card_sheet_cancelled">لغو شد</string>
+    <string name="card_sheet_asking_mint">در حال پرسیدن از مینت</string>
+    <string name="card_sheet_keep_holding">نگه دارید.</string>
+    <string name="card_sheet_putting_change">در حال برگرداندن باقی‌مانده روی کارت</string>
+    <string name="card_sheet_hold_rest">برای بقیه نگه دارید.</string>
+    <string name="card_sheet_hold_finish">برای تمام کردن پرداخت نگه دارید</string>
+    <string name="card_sheet_hold_to_pay">برای پرداخت %1$s نگه دارید</string>
+    <string name="card_sheet_put_back_signatures">برای برگرداندن امضاها بزنید.</string>
+    <string name="card_sheet_not_tapped">کارت نزدیک نشد.</string>
+    <string name="card_sheet_nothing_changed">چیزی روی کارت تغییر نکرد.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">نسخه دیگری از Foxy پس از این نسخه روی این گوشی استفاده شده و پولی که دریافت کرده در مخزنی جداگانه است.\n\nهر دو دقیقاً همان‌طور که هستند حفظ شده‌اند. چیزی ارسال نشد. چیزی را پاک نکنید؛ پیش از ادامه کمک بخواهید.</string>

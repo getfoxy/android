@@ -18,7 +18,7 @@
     <string name="scan_live_progress">TARANIYOR\nKamerayı kodun üzerinde tutun</string>
     <string name="scan_live_unread">Bu kod okunamadı.\nTekrar denemek için kamerayı üzerinde tutun.</string>
     <string name="scan_prompt_token">ecash token tarayın</string>
-    <string name="scan_prompt_mint">Mint adresini tarayın</string>
+    <string name="scan_prompt_mint">Mint adresini tara</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Bu telefonda · web sayfasında değil</string>
@@ -71,7 +71,7 @@
     <string name="seed_vault_guard_off_reason">Cüzdanınızdan ekran kilidini kaldırın</string>
 
     <!-- biometric prompt reasons -->
-    <string name="bio_unlock_foxy">Foxy kilidini aç</string>
+    <string name="bio_unlock_foxy">Foxy\'nin Kilidini Aç</string>
     <string name="bio_leave_pos">POS modundan çık</string>
     <string name="bio_open_till">Kasayı açmak için</string>
     <string name="bio_close_till">Kasayı kapatmak için</string>
@@ -81,7 +81,7 @@
     <string name="bio_add_this_mint">Bu mint\'i eklemek için</string>
     <string name="bio_use_this_mint">Bu mint\'i kullanmak için</string>
     <string name="bio_keep_new_mint">Yeni bir mint\'te tutmak için</string>
-    <string name="bio_set_pin">PIN belirlemek için</string>
+    <string name="bio_set_pin">PIN ayarlamak için</string>
     <string name="bio_change_pin">PIN\'inizi değiştirmek için</string>
     <string name="bio_ecash_ids">Ecash ID\'lerinizi görmek için</string>
 
@@ -149,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Taramaya Hazır</string>
     <string name="card_sheet_begin">Kartı telefonun arka kısmına yaklaştırın</string>
-    <string name="card_sheet_tap_behind">Telefonun arkasına yaklaştırın.</string>
+    <string name="card_sheet_tap_behind">Telefonun arkasına dokunun.</string>
     <string name="card_sheet_again">Kartı tekrar buraya yaklaştırın</string>
     <string name="card_sheet_one_card">Telefonun arka kısmına tek bir kart yaklaştırın</string>
     <string name="card_sheet_reading">Kart okunuyor</string>
     <string name="card_sheet_put_away">Foxy arka plana alındı</string>
     <string name="card_sheet_see_screen">Ekrana bakın.</string>
-    <string name="card_sheet_done_see_screen">Bitti. Ekrana bakın.</string>
+    <string name="card_sheet_done_see_screen">Tamam. Ekrana bakın.</string>
     <string name="card_sheet_done">Bitti</string>
-    <string name="card_sheet_pin_needed">Kartın PIN kodunu ekranda girin.</string>
-    <string name="card_sheet_limit_reached">Limite ulaşıldı. PIN kodunu ekranda girin.</string>
+    <string name="card_sheet_pin_needed">Kartın PIN\'ini ekranda girin.</string>
+    <string name="card_sheet_limit_reached">Limite ulaşıldı. PIN\'i ekranda girin.</string>
     <string name="card_sheet_wrong_pin">Yanlış PIN. Ekranda tekrar deneyin.</string>
-    <string name="card_sheet_tap_again">Kartı tekrar yaklaştırın.</string>
+    <string name="card_sheet_tap_again">Karta tekrar dokunun.</string>
     <string name="card_sheet_payment_failed">Ödeme gerçekleşmedi.</string>
     <string name="card_sheet_taken_away">Kart çok erken uzaklaştırıldı.</string>
     <string name="card_sheet_failed">İşe yaramadı</string>
     <string name="card_sheet_cancelled">İptal edildi</string>
+    <string name="card_sheet_asking_mint">Mint\'e soruluyor</string>
+    <string name="card_sheet_keep_holding">Basılı tutmaya devam edin.</string>
+    <string name="card_sheet_putting_change">Para üstü karta geri konuluyor</string>
+    <string name="card_sheet_hold_rest">Kalanı için basılı tutun.</string>
+    <string name="card_sheet_hold_finish">Ödemeyi bitirmek için basılı tutun</string>
+    <string name="card_sheet_hold_to_pay">%1$s ödemek için basılı tutun</string>
+    <string name="card_sheet_put_back_signatures">İmzaları geri koymak için dokunun.</string>
+    <string name="card_sheet_not_tapped">Karta dokunulmadı.</string>
+    <string name="card_sheet_nothing_changed">Kartta hiçbir şey değiştirilmedi.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Bu sürümden sonra başka bir Foxy sürümü bu telefonu kullandı ve aldığı para ayrı bir depoda bulunuyor.\n\nHer ikisi de olduğu gibi korunur. Hiçbir şey gönderilmedi. Hiçbir şeyi silmeyin; devam etmeden önce yardım isteyin.</string>

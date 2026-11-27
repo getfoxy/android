@@ -81,7 +81,7 @@
     <string name="bio_add_this_mint">이 Mint 추가를 위해</string>
     <string name="bio_use_this_mint">이 Mint 사용을 위해</string>
     <string name="bio_keep_new_mint">새 Mint에 보관하기 위해</string>
-    <string name="bio_set_pin">PIN 설정을 위해</string>
+    <string name="bio_set_pin">PIN을 설정하려면</string>
     <string name="bio_change_pin">PIN 변경을 위해</string>
     <string name="bio_ecash_ids">Ecash ID 목록을 보기 위해</string>
 
@@ -149,7 +149,7 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">스캔 준비 완료</string>
     <string name="card_sheet_begin">카드를 휴대폰 뒷면에 대세요</string>
-    <string name="card_sheet_tap_behind">휴대폰 뒷면에 태그하세요.</string>
+    <string name="card_sheet_tap_behind">휴대폰 뒤쪽에 태그하세요.</string>
     <string name="card_sheet_again">카드를 여기에 다시 대세요</string>
     <string name="card_sheet_one_card">카드 한 장만 휴대폰 뒷면에 대세요</string>
     <string name="card_sheet_reading">카드 읽는 중</string>
@@ -157,14 +157,23 @@
     <string name="card_sheet_see_screen">화면을 확인하세요.</string>
     <string name="card_sheet_done_see_screen">완료. 화면을 확인하세요.</string>
     <string name="card_sheet_done">완료</string>
-    <string name="card_sheet_pin_needed">화면에서 카드의 PIN을 입력하세요.</string>
+    <string name="card_sheet_pin_needed">화면에서 카드 PIN을 입력하세요.</string>
     <string name="card_sheet_limit_reached">한도에 도달했습니다. 화면에서 PIN을 입력하세요.</string>
-    <string name="card_sheet_wrong_pin">PIN이 올바르지 않습니다. 화면에서 다시 시도하세요.</string>
+    <string name="card_sheet_wrong_pin">PIN이 틀렸습니다. 화면에서 다시 시도하세요.</string>
     <string name="card_sheet_tap_again">카드를 다시 태그하세요.</string>
     <string name="card_sheet_payment_failed">결제가 완료되지 않았습니다.</string>
     <string name="card_sheet_taken_away">카드를 너무 빨리 떼었습니다.</string>
     <string name="card_sheet_failed">처리에 실패했습니다</string>
     <string name="card_sheet_cancelled">취소됨</string>
+    <string name="card_sheet_asking_mint">Mint에 묻는 중</string>
+    <string name="card_sheet_keep_holding">계속 대고 계세요.</string>
+    <string name="card_sheet_putting_change">거스름돈을 카드에 되돌리는 중</string>
+    <string name="card_sheet_hold_rest">나머지는 계속 대고 계세요.</string>
+    <string name="card_sheet_hold_finish">결제를 마치려면 계속 대고 계세요</string>
+    <string name="card_sheet_hold_to_pay">%1$s 결제하려면 계속 대고 계세요</string>
+    <string name="card_sheet_put_back_signatures">태그하여 서명을 되돌리세요.</string>
+    <string name="card_sheet_not_tapped">카드를 태그하지 않았습니다.</string>
+    <string name="card_sheet_nothing_changed">카드에서 바뀐 것이 없습니다.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">이 버전 이후에 다른 버전의 Foxy가 이 휴대폰을 사용했으며, 받은 자금은 별도의 저장소에 있습니다.\n\n두 저장소 모두 그대로 유지됩니다. 전송된 내용은 없습니다. 아무것도 삭제하지 말고 계속하기 전에 도움을 요청하세요.</string>

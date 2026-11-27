@@ -18,7 +18,7 @@
     <string name="scan_live_progress">Ń SÍKÁÀNÌ\nJẹ́ kí kámẹ́rà wà lórí kóòdù náà</string>
     <string name="scan_live_unread">Kò ṣeé ka kóòdù yẹn.\nJẹ́ kí kámẹ́rà dúró lórí rẹ̀ láti tún gbìyànjú.</string>
     <string name="scan_prompt_token">Síkáànì tókìnì ecash kan</string>
-    <string name="scan_prompt_mint">Síkáànì àdírẹ́ẹ̀sì mint náà</string>
+    <string name="scan_prompt_mint">Ṣàyẹ̀wò àdírẹ́sì mint</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Lórí fóònù yìí · kì í ṣe ojú-ìwé wẹ́ẹ̀bù</string>
@@ -81,7 +81,7 @@
     <string name="bio_add_this_mint">Láti fi mint yìí kún</string>
     <string name="bio_use_this_mint">Láti lo mint yìí</string>
     <string name="bio_keep_new_mint">Láti tọ́jú rẹ̀ ní mint tuntun</string>
-    <string name="bio_set_pin">Láti ṣètò PIN kan</string>
+    <string name="bio_set_pin">Láti ṣètò PIN</string>
     <string name="bio_change_pin">Láti yí PIN rẹ padà</string>
     <string name="bio_ecash_ids">Láti wo àwọn Ecash ID rẹ</string>
 
@@ -152,19 +152,28 @@
     <string name="card_sheet_tap_behind">Fi kàn ẹ̀yìn fóònù.</string>
     <string name="card_sheet_again">Tún gbé káàdì náà mọ́ ibí</string>
     <string name="card_sheet_one_card">Gbé káàdì kan mọ́ ẹ̀yìn fóònù</string>
-    <string name="card_sheet_reading">Ń ka káàdì náà</string>
+    <string name="card_sheet_reading">Ń ka káàdì</string>
     <string name="card_sheet_put_away">A ti fi Foxy sí ẹ̀yìn</string>
-    <string name="card_sheet_see_screen">Wo ìbòjú náà.</string>
-    <string name="card_sheet_done_see_screen">Parí. Wo ìbòjú náà.</string>
+    <string name="card_sheet_see_screen">Wo ojú ìwé.</string>
+    <string name="card_sheet_done_see_screen">Ó parí. Wo ojú ìwé.</string>
     <string name="card_sheet_done">Parí</string>
-    <string name="card_sheet_pin_needed">Tẹ PIN káàdì náà lórí ìbòjú.</string>
-    <string name="card_sheet_limit_reached">Ààlà ti pé. Tẹ PIN lórí ìbòjú.</string>
-    <string name="card_sheet_wrong_pin">PIN kò tọ́. Tún gbìyànjú lórí ìbòjú.</string>
-    <string name="card_sheet_tap_again">Tún fi káàdì náà kàn án.</string>
+    <string name="card_sheet_pin_needed">Tẹ PIN káàdì náà lórí ojú ìwé.</string>
+    <string name="card_sheet_limit_reached">A dé ààlà. Tẹ PIN lórí ojú ìwé.</string>
+    <string name="card_sheet_wrong_pin">PIN àṣìṣe. Gbìyànjú lẹ́ẹ̀kan sí i lórí ojú ìwé.</string>
+    <string name="card_sheet_tap_again">Fi kàn káàdì náà lẹ́ẹ̀kan sí i.</string>
     <string name="card_sheet_payment_failed">Ìsanwó kò lọ.</string>
     <string name="card_sheet_taken_away">O gbé káàdì kúrò ní kánkán jù.</string>
     <string name="card_sheet_failed">Ìyẹn kò ṣiṣẹ́</string>
     <string name="card_sheet_cancelled">A ti fagilé</string>
+    <string name="card_sheet_asking_mint">À ń béèrè lọ́wọ́ mint</string>
+    <string name="card_sheet_keep_holding">Tẹ̀síwájú láti dì mú.</string>
+    <string name="card_sheet_putting_change">Ń fi ṣẹ́ńjì padà sórí káàdì</string>
+    <string name="card_sheet_hold_rest">Dì mú fún ìyókù.</string>
+    <string name="card_sheet_hold_finish">Dì mú láti parí sísanwó</string>
+    <string name="card_sheet_hold_to_pay">Dì mú láti san %1$s</string>
+    <string name="card_sheet_put_back_signatures">Fi kàn láti dá àwọn ìfọwọ́sí padà.</string>
+    <string name="card_sheet_not_tapped">A kò fi kàn káàdì náà.</string>
+    <string name="card_sheet_nothing_changed">A kò yí nǹkan padà lórí káàdì náà.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Ẹ̀dà Foxy mìíràn lo fóònù yìí lẹ́yìn èyí, owó tí ó gbà sì wà nínú ibi ìpamọ́ ọ̀tọ̀.\n\nA pa méjèèjì mọ́ ní bí wọ́n ṣe wà gan-an. A kò fi ohunkóhun ránṣẹ́. Má pa ohunkóhun rẹ́; béèrè fún ìrànlọ́wọ́ kí o tó tẹ̀síwájú.</string>

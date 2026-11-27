@@ -149,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Pronto per la scansione</string>
     <string name="card_sheet_begin">Avvicina la carta al retro del telefono</string>
-    <string name="card_sheet_tap_behind">Avvicina dietro il telefono.</string>
+    <string name="card_sheet_tap_behind">Tocca dietro il telefono.</string>
     <string name="card_sheet_again">Avvicina di nuovo la carta qui</string>
     <string name="card_sheet_one_card">Avvicina una sola carta al retro del telefono</string>
     <string name="card_sheet_reading">Lettura della carta</string>
     <string name="card_sheet_put_away">Foxy è stato messo in background</string>
     <string name="card_sheet_see_screen">Guarda lo schermo.</string>
-    <string name="card_sheet_done_see_screen">Fine. Guarda lo schermo.</string>
+    <string name="card_sheet_done_see_screen">Fatto. Guarda lo schermo.</string>
     <string name="card_sheet_done">Fine</string>
     <string name="card_sheet_pin_needed">Inserisci il PIN della carta sullo schermo.</string>
     <string name="card_sheet_limit_reached">Limite raggiunto. Inserisci il PIN sullo schermo.</string>
-    <string name="card_sheet_wrong_pin">PIN errato. Riprova sullo schermo.</string>
-    <string name="card_sheet_tap_again">Avvicina di nuovo la carta.</string>
+    <string name="card_sheet_wrong_pin">PIN sbagliato. Riprova sullo schermo.</string>
+    <string name="card_sheet_tap_again">Tocca di nuovo la carta.</string>
     <string name="card_sheet_payment_failed">Il pagamento non è andato a buon fine.</string>
     <string name="card_sheet_taken_away">Carta allontanata troppo presto.</string>
     <string name="card_sheet_failed">Non ha funzionato</string>
     <string name="card_sheet_cancelled">Annullato</string>
+    <string name="card_sheet_asking_mint">Interpello il mint</string>
+    <string name="card_sheet_keep_holding">Continua a tenere premuto.</string>
+    <string name="card_sheet_putting_change">Rimetto il resto sulla carta</string>
+    <string name="card_sheet_hold_rest">Tieni premuto per il resto.</string>
+    <string name="card_sheet_hold_finish">Tieni premuto per finire di pagare</string>
+    <string name="card_sheet_hold_to_pay">Tieni premuto per pagare %1$s</string>
+    <string name="card_sheet_put_back_signatures">Tocca per rimettere le firme.</string>
+    <string name="card_sheet_not_tapped">La carta non è stata toccata.</string>
+    <string name="card_sheet_nothing_changed">Non è stato cambiato nulla sulla carta.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Un\'altra versione di Foxy ha usato questo telefono dopo questa, e il denaro ricevuto si trova in un archivio separato.\n\nEntrambi restano esattamente così come sono. Nulla è stato inviato. Non cancellare nulla; chiedi aiuto prima di continuare.</string>

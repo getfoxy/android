@@ -152,19 +152,28 @@
     <string name="card_sheet_tap_behind">Przyłóż z tyłu telefonu.</string>
     <string name="card_sheet_again">Przyłóż kartę ponownie tutaj</string>
     <string name="card_sheet_one_card">Przyłóż jedną kartę do tylnej części telefonu</string>
-    <string name="card_sheet_reading">Odczytywanie karty</string>
+    <string name="card_sheet_reading">Odczyt karty</string>
     <string name="card_sheet_put_away">Foxy przeszedł w tło</string>
-    <string name="card_sheet_see_screen">Spójrz na ekran.</string>
-    <string name="card_sheet_done_see_screen">Gotowe. Spójrz na ekran.</string>
+    <string name="card_sheet_see_screen">Zobacz ekran.</string>
+    <string name="card_sheet_done_see_screen">Gotowe. Zobacz ekran.</string>
     <string name="card_sheet_done">Gotowe</string>
     <string name="card_sheet_pin_needed">Wpisz PIN karty na ekranie.</string>
-    <string name="card_sheet_limit_reached">Osiągnięto limit. Wpisz PIN na ekranie.</string>
+    <string name="card_sheet_limit_reached">Limit osiągnięty. Wpisz PIN na ekranie.</string>
     <string name="card_sheet_wrong_pin">Błędny PIN. Spróbuj ponownie na ekranie.</string>
     <string name="card_sheet_tap_again">Przyłóż kartę ponownie.</string>
-    <string name="card_sheet_payment_failed">Płatność nie powiodła się.</string>
+    <string name="card_sheet_payment_failed">Płatność nie przeszła.</string>
     <string name="card_sheet_taken_away">Karta odsunięta zbyt wcześnie.</string>
     <string name="card_sheet_failed">To nie zadziałało</string>
     <string name="card_sheet_cancelled">Anulowano</string>
+    <string name="card_sheet_asking_mint">Pytanie mintu</string>
+    <string name="card_sheet_keep_holding">Trzymaj dalej.</string>
+    <string name="card_sheet_putting_change">Zwracanie reszty na kartę</string>
+    <string name="card_sheet_hold_rest">Przytrzymaj, aby dokończyć.</string>
+    <string name="card_sheet_hold_finish">Przytrzymaj, aby dokończyć płatność</string>
+    <string name="card_sheet_hold_to_pay">Przytrzymaj, aby zapłacić %1$s</string>
+    <string name="card_sheet_put_back_signatures">Dotknij, aby zwrócić podpisy.</string>
+    <string name="card_sheet_not_tapped">Nie dotknięto kartą.</string>
+    <string name="card_sheet_nothing_changed">Nic nie zmieniono na karcie.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Inna wersja Foxy używała tego telefonu po tej wersji, a otrzymane przez nią środki znajdują się w osobnym magazynie danych.\n\nOba pozostają dokładnie takie, jakie są. Nic nie zostało wysłane. Niczego nie usuwaj; poproś o pomoc, zanim przejdziesz dalej.</string>

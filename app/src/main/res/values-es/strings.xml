@@ -81,7 +81,7 @@
     <string name="bio_add_this_mint">Para agregar este mint</string>
     <string name="bio_use_this_mint">Para usar este mint</string>
     <string name="bio_keep_new_mint">Para guardarlo en un nuevo mint</string>
-    <string name="bio_set_pin">Para configurar un PIN</string>
+    <string name="bio_set_pin">Para poner un PIN</string>
     <string name="bio_change_pin">Para cambiar tu PIN</string>
     <string name="bio_ecash_ids">Para ver tus Ecash IDs</string>
 
@@ -149,7 +149,7 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Listo para escanear</string>
     <string name="card_sheet_begin">Acerca la tarjeta a la parte trasera del teléfono</string>
-    <string name="card_sheet_tap_behind">Acerca la tarjeta detrás del teléfono.</string>
+    <string name="card_sheet_tap_behind">Toca detrás del teléfono.</string>
     <string name="card_sheet_again">Vuelve a acercar la tarjeta aquí</string>
     <string name="card_sheet_one_card">Acerca una sola tarjeta a la parte trasera del teléfono</string>
     <string name="card_sheet_reading">Leyendo la tarjeta</string>
@@ -165,6 +165,15 @@
     <string name="card_sheet_taken_away">Retiraste la tarjeta demasiado pronto.</string>
     <string name="card_sheet_failed">Eso no funcionó</string>
     <string name="card_sheet_cancelled">Cancelado</string>
+    <string name="card_sheet_asking_mint">Preguntando al mint</string>
+    <string name="card_sheet_keep_holding">Sigue manteniendo.</string>
+    <string name="card_sheet_putting_change">Devolviendo el cambio a la tarjeta</string>
+    <string name="card_sheet_hold_rest">Mantén para el resto.</string>
+    <string name="card_sheet_hold_finish">Mantén para terminar de pagar</string>
+    <string name="card_sheet_hold_to_pay">Mantén para pagar %1$s</string>
+    <string name="card_sheet_put_back_signatures">Toca para devolver las firmas.</string>
+    <string name="card_sheet_not_tapped">No se acercó la tarjeta.</string>
+    <string name="card_sheet_nothing_changed">No se cambió nada en la tarjeta.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Otra versión de Foxy usó este teléfono después de esta, y el dinero que recibió está en un almacén separado.\n\nAmbos se conservan exactamente igual. No se envió nada. No borres nada; pide ayuda antes de continuar.</string>

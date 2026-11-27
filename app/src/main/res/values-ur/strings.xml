@@ -18,7 +18,7 @@
     <string name="scan_live_progress">اسکین ہو رہا ہے\nکیمرہ کوڈ پر رکھیں</string>
     <string name="scan_live_unread">یہ کوڈ پڑھا نہیں جا سکا۔\nدوبارہ کوشش کے لیے کیمرہ اس پر رکھیں۔</string>
     <string name="scan_prompt_token">ecash ٹوکن اسکین کریں</string>
-    <string name="scan_prompt_mint">مینٹ کا پتہ اسکین کریں</string>
+    <string name="scan_prompt_mint">مینٹ ایڈریس اسکین کریں</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">اس فون پر · ویب صفحے پر نہیں</string>
@@ -155,16 +155,25 @@
     <string name="card_sheet_reading">کارڈ پڑھا جا رہا ہے</string>
     <string name="card_sheet_put_away">Foxy بیک گراؤنڈ میں چلا گیا</string>
     <string name="card_sheet_see_screen">اسکرین دیکھیں۔</string>
-    <string name="card_sheet_done_see_screen">مکمل۔ اسکرین دیکھیں۔</string>
+    <string name="card_sheet_done_see_screen">ہو گیا۔ اسکرین دیکھیں۔</string>
     <string name="card_sheet_done">مکمل</string>
     <string name="card_sheet_pin_needed">اسکرین پر کارڈ کا PIN درج کریں۔</string>
     <string name="card_sheet_limit_reached">حد پوری ہو گئی۔ اسکرین پر PIN درج کریں۔</string>
     <string name="card_sheet_wrong_pin">غلط PIN۔ اسکرین پر دوبارہ کوشش کریں۔</string>
     <string name="card_sheet_tap_again">کارڈ دوبارہ ٹیپ کریں۔</string>
-    <string name="card_sheet_payment_failed">ادائیگی مکمل نہیں ہو سکی۔</string>
+    <string name="card_sheet_payment_failed">ادائیگی نہیں ہوئی۔</string>
     <string name="card_sheet_taken_away">کارڈ بہت جلدی ہٹا لیا گیا۔</string>
     <string name="card_sheet_failed">یہ کامیاب نہیں ہوا</string>
     <string name="card_sheet_cancelled">منسوخ کر دیا گیا</string>
+    <string name="card_sheet_asking_mint">مینٹ سے پوچھا جا رہا ہے</string>
+    <string name="card_sheet_keep_holding">تھامے رکھیں۔</string>
+    <string name="card_sheet_putting_change">بقایا کارڈ پر واپس ڈالا جا رہا ہے</string>
+    <string name="card_sheet_hold_rest">باقی کے لیے تھامے رکھیں۔</string>
+    <string name="card_sheet_hold_finish">ادائیگی مکمل کرنے کے لیے تھامے رکھیں</string>
+    <string name="card_sheet_hold_to_pay">%1$s ادا کرنے کے لیے تھامیں</string>
+    <string name="card_sheet_put_back_signatures">دستخط واپس ڈالنے کے لیے ٹیپ کریں۔</string>
+    <string name="card_sheet_not_tapped">کارڈ ٹیپ نہیں ہوا۔</string>
+    <string name="card_sheet_nothing_changed">کارڈ پر کچھ تبدیل نہیں ہوا۔</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">اس ورژن کے بعد Foxy کے ایک اور ورژن نے یہ فون استعمال کیا، اور جو رقم اس نے لی وہ ایک الگ اسٹور میں ہے۔\n\nدونوں کو بالکل ویسا ہی محفوظ رکھا گیا ہے۔ کچھ نہیں بھیجا گیا۔ کچھ بھی نہ مٹائیں؛ آگے بڑھنے سے پہلے مدد مانگیں۔</string>

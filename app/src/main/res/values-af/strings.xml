@@ -154,17 +154,26 @@
     <string name="card_sheet_one_card">Hou een kaart teen die agterkant van die foon</string>
     <string name="card_sheet_reading">Lees die kaart</string>
     <string name="card_sheet_put_away">Foxy is weggesit</string>
-    <string name="card_sheet_see_screen">Kyk op die skerm.</string>
-    <string name="card_sheet_done_see_screen">Klaar. Kyk op die skerm.</string>
+    <string name="card_sheet_see_screen">Kyk na die skerm.</string>
+    <string name="card_sheet_done_see_screen">Klaar. Kyk na die skerm.</string>
     <string name="card_sheet_done">Klaar</string>
-    <string name="card_sheet_pin_needed">Voer die kaart se PIN op die skerm in.</string>
-    <string name="card_sheet_limit_reached">Limiet bereik. Voer die PIN op die skerm in.</string>
+    <string name="card_sheet_pin_needed">Tik die kaart se PIN op die skerm in.</string>
+    <string name="card_sheet_limit_reached">Limiet bereik. Tik die PIN op die skerm in.</string>
     <string name="card_sheet_wrong_pin">Verkeerde PIN. Probeer weer op die skerm.</string>
     <string name="card_sheet_tap_again">Tik die kaart weer.</string>
     <string name="card_sheet_payment_failed">Betaling het nie deurgegaan nie.</string>
     <string name="card_sheet_taken_away">Kaart te gou weggeneem.</string>
     <string name="card_sheet_failed">Dit het nie gewerk nie</string>
     <string name="card_sheet_cancelled">Gekanselleer</string>
+    <string name="card_sheet_asking_mint">Vra die mint</string>
+    <string name="card_sheet_keep_holding">Hou aan hou.</string>
+    <string name="card_sheet_putting_change">Sit kleingeld terug op die kaart</string>
+    <string name="card_sheet_hold_rest">Hou vir die res.</string>
+    <string name="card_sheet_hold_finish">Hou om klaar te betaal</string>
+    <string name="card_sheet_hold_to_pay">Hou om %1$s te betaal</string>
+    <string name="card_sheet_put_back_signatures">Tik om handtekeninge terug te sit.</string>
+    <string name="card_sheet_not_tapped">Die kaart is nie getik nie.</string>
+    <string name="card_sheet_nothing_changed">Niks is op die kaart verander nie.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">\'n Ander weergawe van Foxy het hierdie foon ná hierdie een gebruik, en die geld wat dit geneem het is in \'n aparte stoor.\n\nAlbei word presies gehou soos hulle is. Niks is gestuur nie. Moenie iets uitvee nie; vra vir hulp voordat jy voortgaan.</string>

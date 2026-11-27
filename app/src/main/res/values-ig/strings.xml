@@ -71,7 +71,7 @@
     <string name="seed_vault_guard_off_reason">Wepụ mkpọchi ihuenyo gị n\'akpa ego gị</string>
 
     <!-- biometric prompt reasons -->
-    <string name="bio_unlock_foxy">Kpọghee Foxy</string>
+    <string name="bio_unlock_foxy">Meghee Foxy</string>
     <string name="bio_leave_pos">Pụọ n\'ọnọdụ POS</string>
     <string name="bio_open_till">Iji meghee igbe ego</string>
     <string name="bio_close_till">Iji mechie igbe ego</string>
@@ -81,7 +81,7 @@
     <string name="bio_add_this_mint">Iji tinye mint a</string>
     <string name="bio_use_this_mint">Iji jiri mint a</string>
     <string name="bio_keep_new_mint">Iji debe ya na mint ọhụrụ</string>
-    <string name="bio_set_pin">Iji tọọ PIN</string>
+    <string name="bio_set_pin">Ka isetịpụ PIN</string>
     <string name="bio_change_pin">Iji gbanwee PIN gị</string>
     <string name="bio_ecash_ids">Iji hụ Ecash IDs gị</string>
 
@@ -155,16 +155,25 @@
     <string name="card_sheet_reading">Na-agụ kaadị</string>
     <string name="card_sheet_put_away">Ewepụrụ Foxy n\'ihu</string>
     <string name="card_sheet_see_screen">Lee ihuenyo.</string>
-    <string name="card_sheet_done_see_screen">Emechaala. Lee ihuenyo.</string>
+    <string name="card_sheet_done_see_screen">Emechala. Lee ihuenyo.</string>
     <string name="card_sheet_done">Emechaala</string>
-    <string name="card_sheet_pin_needed">Tinye PIN nke kaadị n\'ihuenyo.</string>
-    <string name="card_sheet_limit_reached">Erula oke. Tinye PIN n\'ihuenyo.</string>
-    <string name="card_sheet_wrong_pin">PIN ezighị ezi. Nwaa ọzọ n\'ihuenyo.</string>
-    <string name="card_sheet_tap_again">Metụ kaadị ahụ ọzọ.</string>
-    <string name="card_sheet_payment_failed">Ịkwụ ụgwọ agaghị nke ọma.</string>
+    <string name="card_sheet_pin_needed">Tinye PIN kaadị na ihuenyo.</string>
+    <string name="card_sheet_limit_reached">Ruru oke. Tinye PIN na ihuenyo.</string>
+    <string name="card_sheet_wrong_pin">PIN ezighi ezi. Nwaa ọzọ na ihuenyo.</string>
+    <string name="card_sheet_tap_again">Metụ kaadị ọzọ.</string>
+    <string name="card_sheet_payment_failed">Ịkwụ ụgwọ agaghị.</string>
     <string name="card_sheet_taken_away">Ewepụrụ kaadị ngwa ngwa.</string>
     <string name="card_sheet_failed">Nke ahụ arụghị ọrụ</string>
     <string name="card_sheet_cancelled">Akagbuola</string>
+    <string name="card_sheet_asking_mint">Na-ajụ mint</string>
+    <string name="card_sheet_keep_holding">Na-aga n\'ihu na-ejide.</string>
+    <string name="card_sheet_putting_change">Na-etinyeghachi ego fọdụrụ na kaadị</string>
+    <string name="card_sheet_hold_rest">Jide maka ndị fọdụrụ.</string>
+    <string name="card_sheet_hold_finish">Jide ka ịkwụ ụgwọ mezue</string>
+    <string name="card_sheet_hold_to_pay">Jide ka ịkwụ %1$s</string>
+    <string name="card_sheet_put_back_signatures">Metụ ka itinyeghachi nkwado.</string>
+    <string name="card_sheet_not_tapped">E metụghị kaadị.</string>
+    <string name="card_sheet_nothing_changed">E gbanwebeghị ihe ọ bụla na kaadị.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Ụdị Foxy ọzọ jiri ekwentị a mgbe nke a gasịrị, ego ọ natara dịkwa n\'ebe nchekwa dị iche.\n\nA na-edebe ha abụọ kpọmkwem dị ka ha dị. Ezigaghị ihe ọ bụla. Ehichapụla ihe ọ bụla; rịọ maka enyemaka tupu ị gaa n\'ihu.</string>
