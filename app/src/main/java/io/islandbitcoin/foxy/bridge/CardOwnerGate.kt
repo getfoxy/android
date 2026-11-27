@@ -415,6 +415,9 @@ class CardOwnerGate(
                 // "no owner" and "an owner" never both held (CardOwner.seenAfterInfo, iOS cf8ab472)
                 seen = CardOwner.seenAfterInfo(seen, body)
                 // the figures it said, kept as the keeper's where none are kept yet (CardOwner.figuresAdopted, AND-H10)
+                /* and its record, budget and switch where the card proved its key (CardOwner.recordAdopted, FOXY-HIGH-16): here too,
+                 * since this answer is where "an owner" is first known when a tap reads GET_CARD before GET_INFO. iOS d0deb8bb adopts
+                 * only at the AUTH and GET_CARD, so in that order it keeps no record at all (CardOwnerGateTest.RECORD_KEPT_AT_INFO) */
                 seen.key?.let { adoptFigures(it); adoptRecord(it) }
                 // the rate the card said to its owner in this tap, which a rate written with nobody asked is held near
                 CardOwner.rateSeen(body, seen.granted)?.let { rate ->
@@ -467,6 +470,9 @@ class CardOwnerGate(
                         if (value.size in CardOwner.LIMIT_SIZES && !keepPeg(key, CardOwner.figures(value))) {
                             Log.line("[foxy] card: the holder's numbers could not be pegged on the phone")
                         }
+                        /* with the budget and switch they carry, this phone's own write (iOS 27a2b536, FOXY-HIGH-16): kept from the
+                         * set-up, a later read's answer does not set them (recordAdopted fills only what is not kept) */
+                        settlePeg(key, null, CardOwner.budgetOf(value), CardOwner.windowOf(value))
                         // and the rate written with them, the rate agreed at its set-up (CardOwner.rateAgreed)
                         val rate = CardOwner.rateOf(value)
                         if (rate != null && rate > 0) {

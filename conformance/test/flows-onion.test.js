@@ -95,6 +95,16 @@ test('P3 two phones: a payment request paid over the onion, payer to receiver (E
       const posts = p.host.answered.filter((a) => a[0] === 'onionPost');
       assert.deepEqual(posts, [['onionPost', '200\n{"ok":true}', null]], 'the payer heard the receiver\'s 200');
       assert.ok(p.host.posted.some((m) => m.action === 'onionPost' && m.url === onion), 'posted to the receiver\'s onion');
+      // iOS build 4 (a09bf299): the way to the receiver's onion opened when PAY was pressed, and the payment goes on it by its name
+      const opened = p.host.posted.find((m) => m.action === 'onionOpen');
+      assert.ok(opened && opened.url === onion && /^[0-9a-f]{8,64}$/.test(opened.warm), 'the way to the receiver\'s onion was opened ahead: ' + JSON.stringify(opened));
+      assert.equal(p.host.posted.find((m) => m.action === 'onionPost').warm, opened.warm, 'and the payment went on it');
+      // S4 (the pay screen of a request it can pay opens the way too), and a screen that goes without paying lets it go, nothing sent
+      const early = p.W.onionEarly(req, 60000);
+      assert.match(String(early), /^[0-9a-f]{8,64}$/, 'the pay screen opened the way ahead');
+      await p.until(() => p.host.asked.get('onionOpen') >= 2, 20000, 'the way asked for again');
+      p.W.onionCool('the pay screen was left', early);
+      await p.until(() => p.host.posted.some((m) => m.action === 'onionDrop' && m.warm === early), 20000, 'the way let go');
     });
     await r.until(() => r.host.inboxAnswers.length > 0, 20000, 'the receiver to answer');
     assert.deepEqual(r.host.inboxAnswers, [[200, '{"ok":true}']], 'the receiver took it and said so');

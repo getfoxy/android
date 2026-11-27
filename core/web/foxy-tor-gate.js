@@ -1106,9 +1106,15 @@
    *   then home.
    *
    * Before this it simply vanished at whatever the creep had reached, usually
-   * about 85%, which read as giving up rather than finishing. */
-  var SEAL_MS = 500;                   // 100%, eye shut
-  var DONE_MS = 600;                   // the closed circuit, held
+   * about 85%, which read as giving up rather than finishing.
+   *
+   * Shorter since build 4 (PERF-APP-07): 500 + 600 + 350 ms, nearly a second and
+   * a half, was held after Tor and the mint were through on every launch that
+   * showed this screen. 150 + 50 + 250 ms still shows the 100 and the closed
+   * circuit, and the route is never opened any sooner by it: the gate comes
+   * down only once Tor says it is up. */
+  var SEAL_MS = 150;                   // 100%, eye shut
+  var DONE_MS = 50;                    // the closed circuit, held
   var sealing = null;
 
   /* Every launch ends here, whether or not the connecting screen was ever
@@ -1163,7 +1169,7 @@
    * the home screen behind it. What it used to end on — a full iceberg-blue
    * screen saying so — is a banner at the foot of the home screen now: the same words, permanently, where they can be checked rather
    * than seen once and gone. */
-  var FADE_MS = 350;
+  var FADE_MS = 250;
 
   function seal() {
     if (nodes && nodes.circuit.done) nodes.circuit.done.style.opacity = '1';

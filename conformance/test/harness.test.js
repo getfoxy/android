@@ -684,6 +684,8 @@ test('the owner key\'s rule: the page\'s own taps replayed through the fake host
       if (step.step === 'approve') { assert.ok(CardOwner.approval(step.body), where + ': a yes the phone would ask'); g.approve(step.body); }
       // this phone's owner key for a card, as cardOwnerKey answered it (iOS 8e70e8d6, B3-H7: a claim is noted and pegged only for it)
       else if (step.step === 'ownerKey') g.ownerKey(step.card, step.pub);
+      // the sixteen bytes the phone handed the page for the tap's AUTH (cardAuthNonce): the card's recorded proof is over them
+      else if (step.step === 'nonce') g.seen.authNonce = step.nonce;
       else if (step.step === 'begin') g.begin();
       else if (step.step === 'again') g.again();
       else if (step.step === 'end') g.end();

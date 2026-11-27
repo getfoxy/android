@@ -93,10 +93,10 @@ for (const version of ['2.3', '3.0', '3.1']) test('P3 (ENG-667): a card of ' + v
     s.host.state.card = card;
     const tap = (fn) => W.cardSession('Tap behind the phone.', fn);
     // set up: an owner (this phone's key for it), a PIN, the record of this mint
-    await tap((link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
+    await tap((link) => W.cardSetUp(link, { anyCard: true, pin: '1234', recoverable: true }));
     assert.ok(s.host.asked.get('cardOwnerKey') > 0 && s.host.asked.get('cardOwnerSign') > 0, 'set up under the owner\'s key, from this phone\'s words');
     // money onto it, and read back
-    const added = await tap((link) => W.cardAdd(link, { sats: 1000, pin: '1234' }));
+    const added = await tap((link) => W.cardAdd(link, { anyCard: true, sats: 1000, pin: '1234' }));
     assert.equal(added.sats, 1000);
     assert.equal(card.balance(), 1000, 'the card holds what was put on it');
     // the line on the sheet changed as the card screens change it (`link.say`, cardSession's own)
@@ -108,7 +108,7 @@ for (const version of ['2.3', '3.0', '3.1']) test('P3 (ENG-667): a card of ' + v
     assert.deepEqual(s.host.mintWhileHeld, [], 'the mint asked with a card held: ' + s.host.mintWhileHeld.join(' '));
     // a payment from it, taken by this phone at the mint; `hold` is the page's one exception, the card kept in the field
     // while the mint is asked (a renewal writes to it next, a move reads it last): its swap alone
-    const paid = await tap((link) => W.cardPay(link, { sats: 300, pin: '1234', hold: true }));
+    const paid = await tap((link) => W.cardPay(link, { anyCard: true, sats: 300, pin: '1234', hold: true }));
     assert.equal(paid.sats, 300);
     assert.equal(card.balance(), 700, 'what left the card is what was paid');
     assert.deepEqual(s.host.mintWhileHeld, ['/v1/swap'], 'only the held payment\'s swap: ' + s.host.mintWhileHeld.join(' '));
@@ -158,7 +158,7 @@ test('P3 (ENG-667): the card that leaves part way is looked for again by the sam
     await fundedWallet(s, 1000);
     const card = makeCard({ window: s.window });
     s.host.state.card = card;
-    await W.cardSession('Tap behind the phone.', (link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
+    await W.cardSession('Tap behind the phone.', (link) => W.cardSetUp(link, { anyCard: true, pin: '1234', recoverable: true }));
     // the page's own retry: its fn fails with the card gone, `opts.again` gives the line, and the sheet looks again
     let tries = 0;
     const read = await W.cardSession('Tap behind the phone.', (link) => {

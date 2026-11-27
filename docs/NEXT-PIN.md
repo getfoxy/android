@@ -1,4 +1,58 @@
-# The build-3 re-pin (done) and what the next one needs
+# The build-4 re-pin (done) and what the next one needs
+
+Android is pinned to iOS **build 4**, `build3/trunk` at **d0deb8bb** (`core/PIN`; the repository named stays getfoxy/iOS).
+**d0deb8bb is not yet on github.com/getfoxy/iOS** (the keeper has not pushed build 4 there), so CI's fetch of the pin fails
+until that push: nothing here can be checked by CI before it. Everything below was run against a local clone read with
+`git show` only. If iOS moves again before TestFlight, repeat the steps below for the new commit.
+
+## The build-4 re-pin
+
+Repeatable steps (the second re-pin is the same list):
+
+1. `FOXY_IOS_REPO=<ios clone> sh tools/sync-core.sh <commit>` then `sh tools/verify-core.sh` (regenerates `core/web`, `core/PIN`,
+   `core/SHA256SUMS`; the page hash is printed).
+2. Contract refs: every `file:line@token` in `conformance/contract.json` moved from the commit it was written at to the new one by
+   `git diff -U0` line mapping (per ref: find the commit whose line carries the token, map through the diff; where the hunk covers
+   the line, take the nearest line with the token; check by hand any that moved more than a few hundred lines). Take every
+   `nextPin` off, give entries built ahead their page lines, add or remove entries the new page needs (compare
+   `bridgeAsk(` calls, pushes and `docs/THREAT-MODEL.md` §1 at the commit with the contract and `FoxyBridge.swift`'s handlers), then
+   `node conformance/tools/contract-table.js --write` and fix BRIDGE.md's counts paragraph by the numbers
+   `contract.test.js` checks. Check with `cd conformance && FOXY_IOS_REF=<ios clone> node --test test/contract.test.js`.
+3. Fixtures: `git -C <ios> show <commit>:tests/fixtures/<name>` over the Android copies of the files that differ
+   (`card-gate-flows.json`, `flashcard-counts-23.json`; `native-store.json` is Android's own shape: only its `free` list is compared);
+   run `tools/money-vectors/generate.sh <ios>`, `tools/tap-vectors/generate.sh <ios>`, `tools/seed-order-vectors/generate.sh <ios>`
+   (each compiles a Swift script with swiftc; never xcodebuild). Update `app/src/test/resources/fixtures/README.md`.
+4. The fake host's models (`conformance/lib`): `card-gate.js` is iOS's `tests/harness.js` `cardGate` three-way merged
+   (`git merge-file` of iOS's function at the old pin, Android's file, iOS's function at the new pin; Android's own lines are the wrapper,
+   `signed`, the move-to-end of `setUp`, sixteen moves and lifts, `selected`, `pageGone`, `loadAllows`, and BIP-340 over Buffers), and
+   `flashcard-card.js` the same from iOS's model. Replay `card-gate-flows.json` through it (`harness.test.js`), and the Kotlin
+   (`CardOwnerGateTest`, whose step list must name every step the recording has: `nonce` came at this pin).
+5. Flows: `cd conformance && FOXY_IOS_REF=<ios clone> npm test` (all flow files, then the coverage check). The new page asks for a named
+   card's PIN (`cardPinUnbound`): the flows say `anyCard: true`.
+6. Gradle through the lock: `:app:testDebugUnitTest` in full, then `:app:lintDebug :app:assembleDebug`.
+
+What this pin found and did:
+
+- Page: 66 files, hash `368a4475…03d440f757` (at 7df1ac05 it was `80725c39…`; the page is now split in many files and 35 more of them
+  are language files).
+- Contract: 162 entries, 106 actions (the 102 of build 3 plus `cardOwnerNeedsProof`, `cardTapReady`, `onionOpen`, `onionDrop`,
+  `mintQuoteSubscribe`, `mintQuoteUnsubscribe`, less `pasteStart` and `pasteStop`) and 2 messages, 54 native-to-page items (a new
+  push `_cashuIdCopiesHeard` was in the page and not in the contract). All eight entries built ahead are `done at d0deb8bb`: no
+  `nextPin` is left, and `conformance/lib/gone-at-next-pin.js` is gone with its two uses. `cashuIdInboxOpen` carries the page's
+  `today` (Android's `CashuIdBridge` already reads it). `cardTapReady` has a p1 stub (the page now sends it).
+- Flows that now post what was built ahead: `onionOpen` and `onionDrop` (flows-onion: PAY opens the way, the pay screen's own
+  `onionEarly` opens it and `onionCool` lets it go), `mintQuoteSubscribe`, `mintQuoteUnsubscribe` and `_quotePushed`
+  (the new flows-instant.test.js, over a fake mint that says it pushes quotes: NUT-17), `clipboard` and `cardOwnerNeedsProof`
+  (already posted), `cardTapReady` (flows-p3). They are off the coverage file's NOT_EXERCISED list.
+- The home screen of build 4 stays on the RECEIVED screen after a funding and lets its tap listen go there; DONE brings home back and
+  it listens again. The tap flows press DONE (`toFundedHome`) and allow the listen's one "Stopped." and one saying of an unavailable
+  radio for each listen.
+
+## Not done: nothing is left waiting for the next pin
+
+The page of the build-4 commits after d0deb8bb (iOS has two page-side changes still to come) is the next re-pin.
+
+## The build-3 re-pin (kept)
 
 Android is pinned to iOS **build 3**, `b30/final` at 7df1ac05 (`core/PIN`, 2026-11-24, the final build 3; first taken at b377babd, whose
 native code is the same: since it, the page's store-doors list frees `_onNameAgain` and `_onPasteAgain`, and the rest is tests; the repository named stays
@@ -25,45 +79,6 @@ getfoxy/iOS). The steps were run on `android-b3`, which carries `android-b3-fixe
 Every native (Swift) change of build 3, `git log 69108290..b377babd -- Foxy/`, was read and either ported, found
 already on Android, or found to have nothing to match; the table for each area is in the build-3 catch-up report.
 Nothing that moves money behaves differently from iOS build 3 except where the report says so.
-
-## Built ahead of the next pin: `cardOwnerNeedsProof` (iOS cc1c88a7)
-
-iOS b32/ios-native's review R2 added the read-only action `cardOwnerNeedsProof` {key} → {"needs": bool}: whether a withdrawal's
-read, which asks no AUTH, should prove the card's key after all (the phone keeps no unit, mint, budget or switch for the card yet,
-and it has not proved its key in this tap). Android serves it already (`CardBridge.needsProof`, `CardOwner.needsProof`, gated as
-iOS's StoreGate leaves it; 103 actions). contract.json lists it marked `nextPin` at cc1c88a7. At the re-pin that carries the
-page's side (21a `link.needsProof`, 08a `cardLook`): take `nextPin` off it, move its refs to the pin's lines, drop BRIDGE.md's sentence about it (its
-counts already say 103 actions, 79 gated), and run `node conformance/tools/contract-table.js --write`.
-
-## Built ahead of the next pin: `onionOpen` and `onionDrop` (iOS a09bf299)
-
-iOS b4/creq-speed opens the way to a scanned request's onion when its pay screen offers PAY, and again at PAY, so the payment
-finds Tor's rendezvous with the receiver's phone made: `onionOpen` {url, warm} → "connected" (Tor's CONNECT alone, nothing
-sent), `onionDrop` {warm} → "ok", and `onionPost` takes the name as `warm` (the payment goes on that connection while it is
-still connecting or was connected at most 0.5 s ago, else on a new stream under its circuit name). Android serves all three
-already (`DeliveryBridge.onionOpen`, `onionDrop`, `OnionPost.open` and `Warm`; both gated as iOS's StoreGate leaves them;
-106 actions, 82 gated), and the fake host answers them (lib/host.js). contract.json lists the two marked `nextPin` at
-d0deb8bb (build 4's final commit; their lines are the same as at a09bf299), and `onionPost`'s schema has `warm` (optional). At the re-pin that carries the page's side (07-request-delivery.js
-`onionWarm`, `onionEarly`, `onionCool`; ONION_EARLY_AT_SCREEN on): take `nextPin` off both, give them the page's lines, move
-their refs to the pin's lines, take them off NOT_EXERCISED in flows-coverage once a flow posts them, drop BRIDGE.md's
-sentence about them, and run `node conformance/tools/contract-table.js --write`.
-
-## Gone ahead of the next pin: `pasteStart` and `pasteStop` (iOS 36b8a82b, 0ca5c88d)
-
-iOS build 4 took its near-invisible paste control away: every PASTE reads through `clipboard`, where iOS asks Allow Paste
-each time. Android's see-through paste button went with it (`web/PasteButton.kt`, `PlatformRules.pasteAllowed`), and so
-did `pasteStart`, `pasteStop` and the pushes `_pasted` and `_pasteAgain` (102 actions, 80 of them gated; both were free
-at the store's door, so `StoreGate.FREE`, the two store fixtures and BRIDGE.md's free table lose them, as iOS's
-`tests/fixtures/native-store.json` does at 3a68270b). The pinned page still posts them for a PASTE button laid out on
-screen and is answered "Unknown action"; its own PASTE button reads through `clipboard` as before.
-`conformance/lib/gone-at-next-pin.js` names the two, and the two checks that hold the contract to the pinned page
-(contract.test.js "the page asks for nothing the contract does not list", store-page.test.js "the page frees what the
-gate frees") pass over them. At the re-pin: empty that list (or remove the file and its two uses).
-
-The read itself follows iOS: `bridge/ClipboardAsk.kt` (in front, nothing of Foxy's over the page, quiet after an empty
-read, an ask held for the window's focus 3 s at most), `bridge/SeedPhraseShape.kt` (a phrase written down loosely), and
-`web/PagePasteGuard.kt` (iOS's document-start script, every frame). The `clipboard` entry cites iOS d0deb8bb (the next
-pin, where FoxyBridge.swift's guard and the page's 60 s wait are) and is marked `nextPin`: take the field off at the re-pin.
 
 ## The build-2.1 re-pin (kept)
 

@@ -145,7 +145,7 @@ class BridgeContractTest {
             setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "onionOpen", "onionDrop", "nostrSend"),
         )
         assertEquals(
-            setOf("captured", "seedProtection", "tapPayStart", "torRebuild", "httpsPost") + BUILD_26_BUILT_STAGE_3 +
+            setOf("captured", "seedProtection", "tapPayStart", "torRebuild", "httpsPost", "cardTapReady") + BUILD_26_BUILT_STAGE_3 +
                 FOXY_ID + BUILD_26_LATER + D7A0_LATER + "orbotRefresh" + "orbotAccess" + "cardMailLook",
             stubs,
         )

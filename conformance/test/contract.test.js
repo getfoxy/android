@@ -16,7 +16,6 @@ const { validateSchema } = require('../lib/schema');
 const { checkRefs, checkDocRefs, pin } = require('../lib/refs');
 const { upToDate } = require('../tools/contract-table');
 const { replyProblems } = require('../lib/host');
-const { GONE_AT_NEXT_PIN } = require('../lib/gone-at-next-pin');
 
 const CONTRACT = require('../contract.json');
 const ROOT = path.join(__dirname, '..', '..');
@@ -108,10 +107,9 @@ test('the page asks for nothing the contract does not list', () => {
   const refusedByPage = new Set(['seedRead', 'seedWrite', 'seedDelete', 'seedSecrets']);
   // `{ action: 'main', ms }` in foxy-store.js is the slowest step's label in its status, not a message (Build 27)
   refusedByPage.add('main');
-  // and what the next pin's page no longer posts, which native no longer serves (lib/gone-at-next-pin.js)
-  const missing = [...asked.keys()].filter((a) => !actions.has(a) && !refusedByPage.has(a) && !GONE_AT_NEXT_PIN.has(a));
+  const missing = [...asked.keys()].filter((a) => !actions.has(a) && !refusedByPage.has(a));
   assert.deepEqual(missing, [], 'posted by the page and not in contract.json');
-  for (const a of GONE_AT_NEXT_PIN) assert.ok(!actions.has(a), a + ' is gone from the contract');
+  for (const a of ['pasteStart', 'pasteStop']) assert.ok(!actions.has(a), a + ' is gone from the contract (iOS build 4 took them away)');
   assert.ok(asked.size > 50, 'the page scan found ' + asked.size + ' actions');
 });
 

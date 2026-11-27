@@ -1108,17 +1108,23 @@ object CardOwner {
      * and a relay that rewrote them had a routine rate update sign every limit off, or each at 0x7FFFFFFF, with nobody
      * asked (red team 2026-11-23 AND-H10, as iOS build 3). A figure kept at 0 (turned off) passes only as 0, to a card
      * that says 0 (red team 2026-11-22 H3). A dollar card's figures never move. Anything else asks the keeper.
+     *
+     * A bitcoin card is one that says so in a tap it proved its key in (`seen` is [trusted]) and, where a unit is kept for
+     * it ([Peg.unit], FOXY-HIGH-16), is kept as one: a card kept as a dollar card is never re-pegged, whatever a later
+     * tap's record says (iOS d0deb8bb `peg?.unit ?? seen.unit`; Android also asks the tap, so it never re-pegs where
+     * either says otherwise).
      */
     fun repegged(request: SignRequest, seen: Seen, pegs: List<Peg>): Boolean {
         val limits = seen.limits ?: return false
         val peg = pegs.firstOrNull { it.card.contentEquals(request.key) }
         val set = peg?.figures.orEmpty()
         val held = peg?.held.orEmpty()
+        val keptOther = peg?.unit?.let { it != 0x00 } == true
         return figures(request.value).all { (f, n) ->
             val was = set[f]
             if (was != null) {
                 if (n == was) return@all was != 0L || limits[f] == 0L
-                if (seen.unit != 0x00 || was == 0L) return@all false
+                if (seen.unit != 0x00 || keptOther || was == 0L) return@all false
                 return@all n * 2 >= was && n <= was * 2
             }
             val kept = held[f] ?: return@all false

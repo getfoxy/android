@@ -37,10 +37,15 @@
   var FREE = {
     storePut: 1, log: 1, covered: 1, fieldLog: 1, fieldLogClear: 1, scan: 1, clipboard: 1, biometric: 1, isDebug: 1,
     seedStatus: 1, counterReserve: 1, counterReserveAt: 1, counterSnapshot: 1, p2pkReserve: 1, p2pkPubkeys: 1,
-    previewStart: 1, previewStop: 1, pasteStart: 1, pasteStop: 1, nameFieldStart: 1, nameFieldStop: 1, awake: 1, shakeStart: 1, shakeStop: 1
+    previewStart: 1, previewStop: 1, nameFieldStart: 1, nameFieldStop: 1, awake: 1, shakeStart: 1, shakeStop: 1
   };
   var REFUSED = 'Foxy could not save to this phone, so nothing was sent.';
   var NEVER_COPIED = { 'foxy.seed.v1': 1, 'foxy.seed.v1.toPhone': 1 };
+  /* The store's reserve (build/wallet/01, RESERVE_KEY): counted here against the wall like any row, and spent and grown
+   * back as it always was, but never sent to the file (PERF-APP-03). It is 768 KB of one letter, made again at every
+   * launch (`growReserve`): kept in the file, it was written, hashed, read back twice and carried in `.store.js` to be
+   * parsed at every launch, for nothing a launch did not make again. A row an earlier build left is removed. */
+  var PAGE_ONLY = { 'foxy.store.reserve': 1 };
   var MiB = 1024 * 1024;
   var CAP = 32 * MiB;
   var WALL = 36 * MiB;
@@ -140,10 +145,12 @@
   /* ---- the view ---- */
 
   var view = new Map(), sizes = new Map(), total = 0;
+  var leftInFile = [];
   for (var i = 0; i < given.data.length; i++) {
     var kv = given.data[i];
     var k0 = String(kv[0]), v0 = String(kv[1]);
     if (NEVER_COPIED[k0] === 1) continue;
+    if (PAGE_ONLY[k0] === 1) { leftInFile.push(k0); continue; }
     view.set(k0, v0);
     var n0 = counted(k0) + counted(v0);
     sizes.set(k0, n0);
@@ -164,7 +171,7 @@
   var measured = { posts: 0, postLongestMs: 0, batches: 0, batchLongestMs: 0, opsSent: 0 };
 
   function join(k, v) {
-    if (NEVER_COPIED[k] === 1) return;
+    if (NEVER_COPIED[k] === 1 || PAGE_ONLY[k] === 1) return;
     if (!open) open = new Map();
     open.delete(k);              // the last value, in the order last written
     open.set(k, v);
@@ -185,6 +192,13 @@
     if (mh) mh.postMessage({ action: 'storePut', id: 's' + gen + '.' + seq, gen: gen, seq: seq, ops: ops });
     var ms = now() - t;
     if (ms > measured.batchLongestMs) measured.batchLongestMs = ms;
+  }
+
+  // what an earlier build kept in the file of the page's own rows, taken out with the first batch
+  for (var j = 0; j < leftInFile.length; j++) {
+    if (!open) open = new Map();
+    open.set(leftInFile[j], null);
+    if (!scheduled) { scheduled = true; tick(flushTick); }
   }
 
   function release() {

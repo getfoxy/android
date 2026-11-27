@@ -24,7 +24,6 @@ const STORE_JS = path.join(ROOT, 'core', 'web', 'foxy-store.js');
 const IOS = process.env.FOXY_IOS_REF || '';
 const { execFileSync } = require('child_process');
 const { pin } = require('../lib/refs');
-const { GONE_AT_NEXT_PIN } = require('../lib/gone-at-next-pin');
 const HAVE = fs.existsSync(STORE_JS);
 const T = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'src', 'test', 'resources', 'fixtures', 'store-page.json'), 'utf8'));
 
@@ -63,8 +62,7 @@ test('the store object reads the store it is given, a lone surrogate as its code
   assert.equal(w.FoxyStore.getItem('foxy.b').charCodeAt(1), 0xD800);
   assert.equal(w.__foxyStore, undefined, 'the given store is taken off the window');
   assert.equal(w.FoxyStore.REFUSED, T.refusal, 'the page says what the gate refuses with');
-  // but what native serves no longer, which the next pin's page no longer frees (lib/gone-at-next-pin.js)
-  assert.deepEqual([...w.FoxyStore.FREE].filter((a) => !GONE_AT_NEXT_PIN.has(a)).sort(), Object.keys(T.free).sort(), 'the page frees what the gate frees');
+  assert.deepEqual([...w.FoxyStore.FREE].sort(), Object.keys(T.free).sort(), 'the page frees what the gate frees');
 });
 
 test('the page posts exactly the transcript, through the shim', { skip: !HAVE && 'core/web has no foxy-store.js' }, async () => {
