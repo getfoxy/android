@@ -69,6 +69,27 @@ class TapProtocolTest {
         assertFalse(TapProtocol.isPayload("{\"v\":2,\"inv\":\"lnbc10n1" + "q".repeat(5000) + "\"}"))
     }
 
+    /**
+     * A request is creqA as Foxy hands one over, or creqB (NUT-26) as made, as CREQB1 or as creqb1, as a still code reads
+     * back, and nothing else (TapProtocol.swift `isRequest`, iOS a09bf299, review R1): "creqa" or another letter after
+     * "creq" is no request, so an invoice, an LNURL or an address that holds those letters by chance is read as what it is.
+     */
+    @Test
+    fun aRequestIsCreqACreqBCREQB1OrCreqb1AndNothingElse() {
+        val rest = "pWFpaGI0NThkN2Ex"
+        for (good in listOf("creqA$rest", "creqB$rest", "CREQB1" + "QYQQWARQYQQWAR0", "creqb1" + "qyqqwarqyqqwar0", "creqB1$rest")) {
+            assertTrue(good, TapProtocol.isRequest(good))
+            assertTrue(good, TapProtocol.isPayload("{\"v\":2,\"req\":\"$good\"}"))
+        }
+        for (bad in listOf("creqa$rest", "creqb$rest", "creqC$rest", "CREQA$rest", "Creqb1qyqqwarqyqqwar0", "CREQb1QYQQWARQYQQWAR0", "xcreqA$rest", "creqA" + rest.take(14))) {
+            assertFalse(bad, TapProtocol.isRequest(bad))
+            assertFalse(bad, TapProtocol.isPayload("{\"v\":2,\"req\":\"$bad\"}"))
+        }
+        // fifteen after the prefix is the least, as sixteen after "creq" was
+        assertTrue(TapProtocol.isRequest("creqA" + "a".repeat(15)))
+        assertFalse(TapProtocol.isRequest("creqA" + "a".repeat(14)))
+    }
+
     @Test
     fun codeCoversTheRequestHalfAsWell() {
         val nonce = ByteArray(16) { 3 }
