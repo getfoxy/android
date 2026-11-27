@@ -344,4 +344,38 @@ class RotatingTagTest {
         assertEquals(listOf(RotatingTag.pageCall(RotatingTag.Route.Mine(cardA))), calls)
         assertFalse(worker.isAlive)
     }
+
+    /**
+     * The page gone while the cards are read (iOS f3711872, CardTagTests.testAPageGoneWhileTheCardsAreReadAsksTheNextPageAfresh):
+     * the next page is not told the address with no route meanwhile, it is asked afresh, the gone page's read moves nothing,
+     * and the tap is told once, with its route.
+     */
+    @Test
+    fun aPageGoneWhileTheCardsAreReadAsksTheNextPageAfresh() {
+        val a = "https://getfoxy.io/card#" + RotatingTag.fragment(bytes(c1), bytes(r1))
+        val off = ArrayList<() -> Unit>()
+        val back = ArrayList<() -> Unit>()
+        val delivery = CardTapDelivery(now = { 0L }, wait = { _, _ -> }, say = {}, offMain = { off.add(it) }, toMain = { back.add(it) })
+        val calls = ArrayList<String>()
+        var asked = 0
+        delivery.ownedKeys = { done -> asked++; done(CardTapDelivery.OwnedKeys.Keys(listOf(cardA))) }
+        delivery.ownedCards = { keys -> RotatingTag.Mine(owned.filter { keys.contains(it.card) }, unsure = false) }
+        delivery.tell = { done -> calls.add(delivery.pageCall); done(true) }
+        delivery.pageLoaded()
+        delivery.coverChanged(up = false)
+        delivery.received(a)
+        assertEquals(1, off.size)
+        delivery.pageGone()
+        delivery.pageLoaded()
+        assertTrue("the next page was told the address with no route while the cards were read: $calls", calls.isEmpty())
+        assertEquals("the next page is asked which cards are this phone's", 2, asked)
+        assertEquals(2, off.size)
+        // the gone page's read, then its answer
+        off.removeAt(0)()
+        back.removeAt(0)()
+        assertTrue("the gone page's read moved something", calls.isEmpty())
+        off.removeAt(0)()
+        back.removeAt(0)()
+        assertEquals(listOf(RotatingTag.pageCall(RotatingTag.Route.Mine(cardA))), calls)
+    }
 }

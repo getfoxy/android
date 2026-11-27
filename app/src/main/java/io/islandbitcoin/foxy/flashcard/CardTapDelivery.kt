@@ -271,8 +271,10 @@ class CardTapDelivery(
                             route = RotatingTag.Route.Plain
                         }
                         is OwnedKeys.Keys -> {
-                            unread = null
-                            // the sealed files read off the main thread; only the route comes back to it, and nothing is asked meanwhile
+                            /* The sealed files read off the main thread; only the route comes back to it, and nothing is asked
+                             * meanwhile. The address stays unread until the route lands (iOS f3711872): a page gone during the
+                             * read (pageGone) has the next page asked about it afresh, where it was told the address with no
+                             * route, and the gone page's read moves nothing. */
                             asking = true
                             val reading = generation
                             offMain {
@@ -282,7 +284,12 @@ class CardTapDelivery(
                                     asking = false
                                     if (since == null) return@toMain
                                     // another address came while the cards were read: that one is read instead
-                                    if (unread == null) route = found
+                                    if (unread != url) {
+                                        attempt()
+                                        return@toMain
+                                    }
+                                    unread = null
+                                    route = found
                                     attempt()
                                 }
                             }
