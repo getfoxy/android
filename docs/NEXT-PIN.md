@@ -43,7 +43,7 @@ sent), `onionDrop` {warm} → "ok", and `onionPost` takes the name as `warm` (th
 still connecting or was connected at most 0.5 s ago, else on a new stream under its circuit name). Android serves all three
 already (`DeliveryBridge.onionOpen`, `onionDrop`, `OnionPost.open` and `Warm`; both gated as iOS's StoreGate leaves them;
 106 actions, 82 gated), and the fake host answers them (lib/host.js). contract.json lists the two marked `nextPin` at
-a09bf299, and `onionPost`'s schema has `warm` (optional). At the re-pin that carries the page's side (07-request-delivery.js
+d0deb8bb (build 4's final commit; their lines are the same as at a09bf299), and `onionPost`'s schema has `warm` (optional). At the re-pin that carries the page's side (07-request-delivery.js
 `onionWarm`, `onionEarly`, `onionCool`; ONION_EARLY_AT_SCREEN on): take `nextPin` off both, give them the page's lines, move
 their refs to the pin's lines, take them off NOT_EXERCISED in flows-coverage once a flow posts them, drop BRIDGE.md's
 sentence about them, and run `node conformance/tools/contract-table.js --write`.

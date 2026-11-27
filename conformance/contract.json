@@ -2280,7 +2280,7 @@
     "name": "onionOpen",
     "domain": "onion",
     "phase": "P3",
-    "nextPin": "a09bf2993ce24fcdd8c4949dc7cf816f5692f42a",
+    "nextPin": "d0deb8bb71c1da1993e9caa545788082c65a609b",
     "payloadSchema": {
       "fields": {
         "action": "string",
@@ -2323,7 +2323,7 @@
     "name": "onionDrop",
     "domain": "onion",
     "phase": "P3",
-    "nextPin": "a09bf2993ce24fcdd8c4949dc7cf816f5692f42a",
+    "nextPin": "d0deb8bb71c1da1993e9caa545788082c65a609b",
     "payloadSchema": {
       "fields": {
         "action": "string",
