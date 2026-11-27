@@ -1680,15 +1680,19 @@
       "note": "the clipboard text, \"\" when empty or when it is a seed phrase"
     },
     "behaviour": "Reads the clipboard, text only; a seed phrase, or text shaped like one written down (SeedPhraseShape: ten list words within any forty, in columns, under labels, mistyped), reads as empty (SeedPasteboard.forPage). Every PASTE reads through it since the paste control went (iOS 36b8a82b, where iOS asks Allow Paste each time; Android asks nothing). Read only with Foxy in front and nothing of Foxy's over the page, one at a time, and answered empty for 2 s after an empty read; an ask made while Foxy is not yet in front again (the biometric prompt going) waits for it, 3 s at most, and is asked again (ClipboardAsk, iOS 0ca5c88d). Android: in front is the activity started with its window focused, the one time Android 10+ hands an app the clipboard.",
-    "timing": "Page gives up after 4 s with \"\".",
+    "timing": "Page gives up after 60 s with \"\" (CLIPBOARD_WAIT_MS at iOS d0deb8bb, long enough for iOS's Allow Paste); a held ask is answered within 3 s.",
     "pageRef": [
-      "Web/foxy-wallet.js:62057@action: 'clipboard'"
+      "Web/foxy-wallet.js:64184@action: 'clipboard'"
     ],
     "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:471@\"clipboard\"",
-      "Foxy/Bridge/FoxyBridge.swift:923-925@handleClipboard",
-      "Foxy/Bridge/FoxyBridge.swift:1880-1891@readClipboard"
-    ]
+      "Foxy/Bridge/FoxyBridge.swift:487@\"clipboard\"",
+      "Foxy/Bridge/FoxyBridge.swift:947-963@handleClipboard",
+      "Foxy/Bridge/FoxyBridge.swift:1846-1868@readClipboard",
+      "Foxy/Keychain/PagePasteGuard.swift:161@static func onAsk",
+      "Foxy/Keychain/PagePasteGuard.swift:174@static func onFront",
+      "Foxy/Bridge/SeedPasteboard.swift:99@SeedPhraseShape.looksLikeOne"
+    ],
+    "nextPin": "d0deb8bb71c1da1993e9caa545788082c65a609b"
   },
   {
     "direction": "page->native",

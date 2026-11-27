@@ -49,7 +49,8 @@ gate frees") pass over them. At the re-pin: empty that list (or remove the file 
 
 The read itself follows iOS: `bridge/ClipboardAsk.kt` (in front, nothing of Foxy's over the page, quiet after an empty
 read, an ask held for the window's focus 3 s at most), `bridge/SeedPhraseShape.kt` (a phrase written down loosely), and
-`web/PagePasteGuard.kt` (iOS's document-start script, every frame).
+`web/PagePasteGuard.kt` (iOS's document-start script, every frame). The `clipboard` entry cites iOS d0deb8bb (the next
+pin, where FoxyBridge.swift's guard and the page's 60 s wait are) and is marked `nextPin`: take the field off at the re-pin.
 
 ## The build-2.1 re-pin (kept)
 

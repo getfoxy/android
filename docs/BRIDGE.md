@@ -25,9 +25,10 @@ posts (the native store's `storePut` among them, phase STORE); 39 pushes and rea
 plus 13 scripts and globals it injects before the page runs (52 native → page items); 156
 contract entries in all. `pasteStart` and `pasteStop` (with the pushes `_pasted` and `_pasteAgain`) are gone ahead of the
 next pin: iOS 36b8a82b took its paste control away and the pinned page still posts them for a PASTE button on screen,
-answered "Unknown action" (`conformance/lib/gone-at-next-pin.js`, docs/NEXT-PIN.md). Every entry cites the pinned commit, the eight STORE entries included, but two:
-`cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7, and `cardTapReady` (PERF-CARD-13), built
-ahead of the page that sends it (both `nextPin`, docs/NEXT-PIN.md).
+answered "Unknown action" (`conformance/lib/gone-at-next-pin.js`, docs/NEXT-PIN.md). Every entry cites the pinned commit, the eight STORE entries included, but three:
+`cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7, `cardTapReady` (PERF-CARD-13), built
+ahead of the page that sends it, and `clipboard`, whose guard (iOS 36b8a82b, 0ca5c88d) cites iOS d0deb8bb, the next
+pin (all `nextPin`, docs/NEXT-PIN.md).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -1224,12 +1225,12 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 
 - **Shape:** page → native, action: `{ action: "clipboard", id }`
 - **Payload:** —
-- **Called from:** `Web/foxy-wallet.js:62057`
+- **Called from:** `Web/foxy-wallet.js` (`action: 'clipboard'`) at iOS d0deb8bb, the next pin
 - **Native:** Reads the clipboard, text only; a seed phrase, or text shaped like one written down (SeedPhraseShape: ten list words within any forty, in columns, under labels, mistyped), reads as empty (SeedPasteboard.forPage). Every PASTE reads through it since the paste control went (iOS 36b8a82b, where iOS asks Allow Paste each time; Android asks nothing). Read only with Foxy in front and nothing of Foxy's over the page, one at a time, and answered empty for 2 s after an empty read; an ask made while Foxy is not yet in front again (the biometric prompt going) waits for it, 3 s at most, and is asked again (ClipboardAsk, iOS 0ca5c88d). Android: in front is the activity started with its window focused, the one time Android 10+ hands an app the clipboard.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — text (the clipboard text, "" when empty or when it is a seed phrase)
   The text is the clipboard text, "" when empty or when it is a seed phrase.
-- **Timing:** Page gives up after 4 s with "".
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:471`, `Foxy/Bridge/FoxyBridge.swift:923-925`, `Foxy/Bridge/FoxyBridge.swift:1880-1891`
+- **Timing:** Page gives up after 60 s with "" (CLIPBOARD_WAIT_MS at iOS d0deb8bb, long enough for iOS's Allow Paste); a held ask is answered within 3 s.
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"clipboard"`), `Foxy/Bridge/FoxyBridge.swift` (`handleClipboard`), `Foxy/Bridge/FoxyBridge.swift` (`readClipboard`), `Foxy/Keychain/PagePasteGuard.swift` (`static func onAsk`), `Foxy/Keychain/PagePasteGuard.swift` (`static func onFront`), `Foxy/Bridge/SeedPasteboard.swift` (`SeedPhraseShape.looksLikeOne`) at iOS d0deb8bb, the next pin
 
 #### `copy` — P3
 
@@ -2279,7 +2280,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `scan` | page → native | action | P3 | `prompt`: string | text (the decoded text) | Foxy/Bridge/FoxyBridge.swift:461 |
 | `previewStart` | page → native | action | P3 | `x`: integer, `y`: integer, `w`: integer, `h`: integer | "ok" | Foxy/Bridge/FoxyBridge.swift:517 |
 | `previewStop` | page → native | action | P3 | — | "" | Foxy/Bridge/FoxyBridge.swift:518 |
-| `clipboard` | page → native | action | P3 | — | text (the clipboard text, "" when empty or when it is a seed phrase) | Foxy/Bridge/FoxyBridge.swift:471 |
+| `clipboard` | page → native | action | P3 | — | text (the clipboard text, "" when empty or when it is a seed phrase) | the next pin |
 | `copy` | page → native | action | P3 | `text`: string, `sensitive`: boolean | "ok" | Foxy/Bridge/FoxyBridge.swift:472 |
 | `share` | page → native | action | P3 | `text`: string | "ok" / "cancelled" | Foxy/Bridge/FoxyBridge.swift:527 |
 | `exportText` | page → native | action | P3 | `text`: string, `label`: string | "saved" / "cancelled" | Foxy/Bridge/FoxyBridge.swift:529 |
