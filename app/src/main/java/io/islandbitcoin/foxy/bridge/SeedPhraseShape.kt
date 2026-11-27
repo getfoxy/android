@@ -34,6 +34,15 @@ object SeedPhraseShape {
     /** The longest stretch of words looked at together. */
     const val WINDOW = 40
 
+    /**
+     * The longest part that can be one letter off a list word (iOS `longestOff`, c8c8faf1): the longest list word has eight
+     * letters, so nine with one added. A longer part is never taken apart: leaving each letter out of a part of n letters
+     * makes n strings of n letters, and ten 20,000-letter "words" held PASTE for 11.5 s and hundreds of megabytes on the
+     * main thread (review of ab4/host, M1). No answer changes: such a part could never be one letter off.
+     */
+    @Suppress("ConstPropertyName")
+    const val longestOff = 9
+
     private val ORDINALS = setOf("st", "nd", "rd", "th")
 
     /** The list, its prefixes, and every list word with one letter left out, for the one-letter-off match. */
@@ -55,7 +64,7 @@ object SeedPhraseShape {
     /** What a part reads as: 1 a list word or prefix, 3 one letter off one, 2 another word, 0 a label or a letter. */
     private fun kind(p: String, l: Lookup): Int {
         if (p in l.words || (p.length >= 4 && p.substring(0, 4) in l.prefixes)) return 1
-        if (p.length >= 4) {
+        if (p.length >= 4 && p.length <= longestOff) {
             // one added (p less a letter is a word), left out (p is a word less a letter), or changed (both less a letter)
             if (p in l.dropped) return 3
             for (d in withOneLeftOut(p)) if (d in l.words || d in l.dropped) return 3

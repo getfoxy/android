@@ -710,10 +710,10 @@ class WebHost(
         }
         // the shim first, then the rest, as iOS orders its user scripts
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.shim, ALLOWED_ORIGINS)
-        // every frame, whatever its origin: a blank iframe must not get WebRTC back
-        WebViewCompat.addDocumentStartJavaScript(view, Scripts.noWebRTC, setOf("*"))
-        // and no clipboard read of the WebView's own, and no phrase pasted or dropped into the page's fields, in any frame,
-        // before any of the page's own script runs: every PASTE reads through `clipboard` and the seed filter (iOS 36b8a82b)
+        // every frame, whatever its origin: a blank iframe must not get WebRTC back (Scripts.noWebRTC), and no clipboard read
+        // of the WebView's own, and no phrase pasted or dropped into the page's fields, before any of the page's own script
+        // runs: every PASTE reads through `clipboard` and the seed filter (iOS 36b8a82b). One script, so the frame guards
+        // carry the paste guard into the child frames Android's injection misses (review of ab4/host, M2).
         WebViewCompat.addDocumentStartJavaScript(view, PagePasteGuard.script(services.wordlist), setOf("*"))
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.noCallout, ALLOWED_ORIGINS)
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.clock24(DateFormat.is24HourFormat(activity)), ALLOWED_ORIGINS)

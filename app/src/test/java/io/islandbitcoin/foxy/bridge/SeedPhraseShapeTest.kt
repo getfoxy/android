@@ -87,6 +87,24 @@ class SeedPhraseShapeTest {
         assertEquals("random tokens and invoices", 0, refused)
     }
 
+    /** iOS c8c8faf1 (review of ab4/host, M1): a part is taken apart letter by letter only at nine letters or fewer. */
+    @Test
+    fun aVeryLongWordIsNotTakenApartLetterByLetter() {
+        assertEquals("the longest list word, and one letter added", SeedPhraseShape.longestOff - 1, wl.maxOf { it.length })
+        val big = (0 until 10).joinToString(" ") { "zq" + ('b' + it) + "x".repeat(20_000) }
+        val t0 = System.nanoTime()
+        assertFalse("ten nonsense words are no phrase", looks(big))
+        assertTrue("and are answered at once: ${(System.nanoTime() - t0) / 1_000_000} ms", System.nanoTime() - t0 < 2_000_000_000L)
+        // nine letters are still read: eight list words and two of the longest with a letter added in front
+        val longest = wl.filter { it.length == SeedPhraseShape.longestOff - 1 }.take(2).map { "q$it" }
+        assertEquals(2, longest.size)
+        assertTrue("one letter added to an eight-letter word", looks((other.take(8) + longest).joinToString(" ")))
+        // and what PASTE hands the page, the exact check behind it included, is as quick
+        val t1 = System.nanoTime()
+        assertEquals(big, ClipboardFilter.forPage(big, wl))
+        assertTrue("forPage: ${(System.nanoTime() - t1) / 1_000_000} ms", System.nanoTime() - t1 < 2_000_000_000L)
+    }
+
     @Test
     fun itReadsWordsAsTheRestoreScreenDoes() {
         assertEquals(listOf("abandon", "ability", "fix"), ClipboardFilter.parts("1. Abandon\n2.ABILITY, ﬁx"))

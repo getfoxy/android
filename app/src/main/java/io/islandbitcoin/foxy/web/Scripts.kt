@@ -43,7 +43,19 @@ object Scripts {
      * appendChild that adds it, before the script that added it can reach
      * `frames[0]`. Each child gets the same guard for its own children.
      */
-    val noWebRTC = """
+    val noWebRTC: String get() = frameGuards(null)
+
+    /**
+     * [noWebRTC], and with it `perWindow` (a script whose value is a function of a window, or null), run once for each
+     * document the guard reaches: the first window's, and every child frame's as it is reached, before the page's script
+     * has it. So a guard that must be in every frame (the paste guard, [PagePasteGuard]) reaches the same-origin
+     * `about:blank` and `srcdoc` frames Android's document-start scripts do not (review of ab4/host, M2). The function is
+     * taken at document start, as every built-in here is, run after the window's own frames are guarded, and a throw from
+     * it is swallowed.
+     */
+    fun frameGuards(perWindow: String?): String = FRAME_GUARDS.replace("@ALSO@", perWindow ?: "null")
+
+    private val FRAME_GUARDS = """
         (function () {
           // FOXY-HIGH-26: every built-in the guard calls is taken here, before any page script runs, and called through
           // Reflect.apply, so a page that replaces Array.prototype.forEach, WeakSet.prototype.has, Object.defineProperty,
@@ -59,6 +71,8 @@ object Scripts {
             'RTCPeerConnectionIceEvent', 'RTCDataChannelEvent', 'RTCTrackEvent'];
           var frames = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement'];
           var guarded = new WeakSet();
+          // what else each document the guard reaches gets (Scripts.frameGuards), taken before any page script runs
+          var also = @ALSO@;
           // the first window's own contentWindow getters, which a load handler calls on the frame it heard
           var windowOf = { __proto__: null };
           function strip(w) {
@@ -103,6 +117,10 @@ object Scripts {
                 try { strip(apply(get, t, [])); } catch (x) {}
               }
             }, true]);
+            // last, once this window's own frames are guarded: whatever runs inside it cannot reach a frame of this window first
+            if (also) {
+              try { apply(also, undefined, [w]); } catch (e) {}
+            }
           }
           strip(window);
         }());

@@ -29,11 +29,17 @@ class NoWebRtcGuardTest {
     }
 
     @Test
-    fun webRtcStaysOutOfEveryFrameWhenThePageShadowsTheBuiltIns() {
+    fun webRtcStaysOutOfEveryFrameWhenThePageShadowsTheBuiltIns() = runHarness(Scripts.noWebRTC)
+
+    /** What WebHost installs: the same guard carrying the paste guard (review of ab4/host, M2) keeps WebRTC out just as well. */
+    @Test
+    fun webRtcStaysOutWithThePasteGuardCarriedToo() = runHarness(PagePasteGuard.script(io.islandbitcoin.foxy.TestSupport.wordlist))
+
+    private fun runHarness(guard: String) {
         val node = node()
         assumeTrue("node is needed to run the page script", node != null)
         val harness = File(javaClass.getResource("/web/nowebrtc-harness.js")!!.toURI())
-        val script = File.createTempFile("nowebrtc", ".js").apply { deleteOnExit(); writeText(Scripts.noWebRTC) }
+        val script = File.createTempFile("nowebrtc", ".js").apply { deleteOnExit(); writeText(guard) }
         val out = File.createTempFile("nowebrtc", ".txt").apply { deleteOnExit() }
         val p = ProcessBuilder(node, harness.path, script.path).redirectErrorStream(true).redirectOutput(out).start()
         assertTrue("node answered in time", p.waitFor(60, TimeUnit.SECONDS))
@@ -44,7 +50,10 @@ class NoWebRtcGuardTest {
 
     @Test
     fun theGuardTakesItsBuiltInsBeforeThePageRuns() {
-        val s = Scripts.noWebRTC
+        for (s in listOf(Scripts.noWebRTC, PagePasteGuard.script(io.islandbitcoin.foxy.TestSupport.wordlist))) takesItsBuiltIns(s)
+    }
+
+    private fun takesItsBuiltIns(s: String) {
         for (taken in listOf("Reflect.apply", "Object.defineProperty", "Object.getOwnPropertyDescriptor", "WeakSet.prototype.has",
             "WeakSet.prototype.add", "EventTarget.prototype.addEventListener", "'tagName'", "'target'")) {
             assertTrue(taken, s.substringBefore("function strip").contains(taken))

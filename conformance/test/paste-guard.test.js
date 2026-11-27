@@ -12,6 +12,7 @@ const { JSDOM } = require('jsdom');
 
 const ROOT = path.join(__dirname, '..', '..');
 const KT = fs.readFileSync(path.join(ROOT, 'app/src/main/java/io/islandbitcoin/foxy/web/PagePasteGuard.kt'), 'utf8');
+const SCRIPTS = fs.readFileSync(path.join(ROOT, 'app/src/main/java/io/islandbitcoin/foxy/web/Scripts.kt'), 'utf8');
 const SHAPE = fs.readFileSync(path.join(ROOT, 'app/src/main/java/io/islandbitcoin/foxy/bridge/SeedPhraseShape.kt'), 'utf8');
 const LIST = fs.readFileSync(path.join(ROOT, 'app/src/main/assets/bip39-english.txt'), 'utf8').split('\n').map((w) => w.trim()).filter(Boolean);
 
@@ -23,38 +24,60 @@ function trimIndent(s) {
   const least = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length));
   return lines.map((l) => l.slice(least)).join('\n');
 }
+function raw(src, name) {
+  const open = name + ' = """', a = src.indexOf(open), b = src.indexOf('""".trimIndent()', a);
+  assert.ok(a > 0 && b > a, name + ' is in its file');
+  return trimIndent(src.slice(a + open.length, b));
+}
+const constant = (src, name) => JSON.parse(src.match(new RegExp('const val ' + name + ' = ("(?:[^"\\\\]|\\\\.)*")'))[1]);
+const num = (name) => SHAPE.match(new RegExp('const val ' + name + ' = (\\d+)'))[1];
 
+/* PagePasteGuard.script, as the Kotlin makes it: the frame guards (Scripts.frameGuards) carrying iOS's script, run for
+ * each window with its own `window` and `Document`, and the values put in. */
 function script(list) {
-  const a = KT.indexOf('internal val TEMPLATE = """'), b = KT.indexOf('""".trimIndent()', a);
-  assert.ok(a > 0 && b > a, 'PagePasteGuard.kt has its template');
-  const num = (name) => SHAPE.match(new RegExp('const val ' + name + ' = (\\d+)'))[1];
-  return trimIndent(KT.slice(a + 'internal val TEMPLATE = """'.length, b))
+  const perWindow = constant(KT, 'WRAP_OPEN') + raw(KT, 'internal val TEMPLATE') + constant(KT, 'WRAP_CLOSE');
+  return raw(SCRIPTS, 'private val FRAME_GUARDS').replace('@ALSO@', perWindow)
     .replace('@LIST@', JSON.stringify(list.length === 2048 ? list : []))
-    .replace('@FEWEST@', num('FEWEST')).replace('@EXACT@', num('FEWEST_EXACT')).replace('@WINDOW@', num('WINDOW'));
+    .replace('@FEWEST@', num('FEWEST')).replace('@EXACT@', num('FEWEST_EXACT')).replace('@WINDOW@', num('WINDOW'))
+    .replace('@OFF@', num('longestOff'));
 }
 
-function page(list) {
-  const dom = new JSDOM("<!doctype html><html><body><input id='f'></body></html>", { runScripts: 'outside-only', url: 'https://appassets.androidplatform.net/' });
-  const w = dom.window;
-  w.eval(script(list));
+/* What a person's paste, drop or keyboard does at a field of document `doc`, and what the page's own listener there heard. */
+function at(doc) {
+  const win = doc.defaultView;
   const heard = [];
   // the page's own listeners, added after the guard as the page's scripts are
-  for (const type of ['paste', 'drop', 'beforeinput']) w.document.addEventListener(type, () => heard.push(type));
+  for (const type of ['paste', 'drop', 'beforeinput']) doc.addEventListener(type, () => heard.push(type));
+  let field = doc.getElementById('f');
+  if (!field) { field = doc.createElement('input'); field.id = 'f'; doc.body.appendChild(field); }
   const transfer = (plain, html) => ({ getData: (t) => (t === 'text/plain' ? plain : t === 'text/html' ? (html || '') : '') });
   const fire = (type, props) => {
-    const e = new w.Event(type, { bubbles: true, cancelable: true });
+    const e = new win.Event(type, { bubbles: true, cancelable: true });
     for (const [k, v] of Object.entries(props)) Object.defineProperty(e, k, { value: v });
     const before = heard.length;
-    const went = w.document.getElementById('f').dispatchEvent(e);
+    const went = field.dispatchEvent(e);
     return { heard: heard.length - before, went };
   };
   return {
-    w,
+    w: win,
     paste: (text, html) => fire('paste', { clipboardData: transfer(text, html) }),
     drop: (text) => fire('drop', { dataTransfer: transfer(text) }),
     input: (text) => fire('beforeinput', { inputType: 'insertFromPaste', data: text, dataTransfer: null }),
     typed: (text) => fire('beforeinput', { inputType: 'insertText', data: text, dataTransfer: null }),
   };
+}
+
+function page(list, js) {
+  const dom = new JSDOM("<!doctype html><html><body><input id='f'></body></html>", { runScripts: 'outside-only', url: 'https://appassets.androidplatform.net/' });
+  dom.window.eval(js === undefined ? script(list) : js);
+  return at(dom.window.document);
+}
+
+/* A same-origin about:blank frame a page script makes, reached as the script reaches it. */
+function child(win, how) {
+  const f = win.document.createElement('iframe');
+  win.document.body.appendChild(f);
+  return how === 'document' ? f.contentDocument.defaultView : f.contentWindow;
 }
 
 const seed = 'legal winner thank year wave sausage worth useful legal winner thank yellow'.split(' ');
@@ -106,4 +129,31 @@ test('without the pinned list every paste is stopped, and the page cannot read t
   if (typeof q.w.document.execCommand === 'function') assert.equal(q.w.document.execCommand('paste'), false);
   const d = Object.getOwnPropertyDescriptor(q.w.Document.prototype, 'execCommand');
   if (d) assert.equal(d.configurable, false, 'execCommand cannot be put back');
+});
+
+test('the guard is carried into a same-origin frame a page script makes, and that frame\'s own (review of ab4/host, M2)', () => {
+  const p = page(LIST);
+  for (const how of ['window', 'document']) {
+    const c = child(p.w, how);
+    const g = child(c, how);
+    for (const [name, w] of [['child', c], ['grandchild', g]]) {
+      const q = at(w.document);
+      assert.deepEqual(q.paste(phrases[0]), { heard: 0, went: false }, name + ' by contentWindow' + (how === 'document' ? 'contentDocument' : '') + ': a phrase pasted');
+      assert.deepEqual(q.input(phrases[1]), { heard: 0, went: false }, name + ': its input');
+      assert.deepEqual(q.paste(fine[0]), { heard: 1, went: true }, name + ': a token goes through');
+    }
+  }
+  // as before the fix: iOS's script alone in the first window (Android's injection misses the frame) leaves the frame open
+  const before = page(LIST, raw(KT, 'internal val TEMPLATE').replace('@LIST@', JSON.stringify(LIST)).replace('@FEWEST@', num('FEWEST'))
+    .replace('@EXACT@', num('FEWEST_EXACT')).replace('@WINDOW@', num('WINDOW')).replace('@OFF@', num('longestOff')));
+  assert.deepEqual(before.paste(phrases[0]), { heard: 0, went: false }, 'the first window was guarded');
+  assert.deepEqual(at(child(before.w, 'window').document).paste(phrases[0]), { heard: 1, went: true }, 'and its frame was not');
+});
+
+test('a part of ten letters or more is not taken apart letter by letter (iOS c8c8faf1, review of ab4/host, M1)', () => {
+  const big = Array.from({ length: 10 }, (_, i) => 'zq' + String.fromCharCode(98 + i) + 'x'.repeat(20000)).join(' ');
+  const p = page(LIST);
+  const t0 = Date.now(); const r = p.paste(big); const ms = Date.now() - t0;
+  assert.ok(r.heard === 1 && r.went && ms < 1500, 'ten "words" of 20,000 letters reach the page at once: ' + ms + ' ms');
+  assert.equal(num('longestOff'), String(Math.max(...LIST.map((x) => x.length)) + 1), 'the longest part tried is the longest list word and one letter');
 });
