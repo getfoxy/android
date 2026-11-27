@@ -725,4 +725,133 @@ class NfcCardLinkTest {
         assertTrue("never carried", tag.heard.isEmpty())
         assertTrue("let go", tag.closed)
     }
+
+    // MARK: a command that waited behind a batch (outside audit B4-H02, iOS 636142cf)
+
+    /**
+     * A command the page sent beside a batch waits on io behind it. The page looks for the card again while the batch is
+     * on the card, and the old card's close (on a thread of its own on a phone) has not landed when io reaches the
+     * command. It is not sent, to the card looked for again or to the one found next, and it is answered lost.
+     */
+    @Test
+    fun aCommandThatWaitedBehindABatchIsNotSentToACardLookedForSince() {
+        val io = ShutIo()
+        val closes = ArrayDeque<Runnable>()
+        val queued = NfcCardLink(radio, sheet, main, io, closer = Executor { closes.add(it) })
+        queued.begin("Tap") { found.add(it) }
+        main.drain()
+        val tag = FakeTag()
+        radio.hold(tag)
+        main.drain()
+        io.runQueued()
+        main.drain()
+        assertEquals(listOf<CardLinkError?>(null), found)
+        // the page looks again while the batch's first command is on the card (on a phone, the main thread meanwhile)
+        tag.answer = {
+            if (tag.heard.size == 1) queued.again("Hold the card here again") { found.add(it) }
+            ok
+        }
+        var batch: Pair<List<ByteArray>, CardLinkError?>? = null
+        queued.sendBatch(listOf(apdu(0x30, 1), apdu(0x30, 2)), allows = { true }) { a, why -> batch = a to why }
+        var said: Pair<ByteArray?, CardLinkError?>? = null
+        queued.send(apdu(0x11, 4)) { a, why -> said = a to why }
+        assertEquals("both wait on io", 2, io.queued.size)
+        io.runQueued()
+        main.drain()
+        assertEquals("only the batch's first command reached the card", listOf(CardGate.hex(apdu(0x30, 1))), tag.heard)
+        assertEquals(CardLinkError.LOST, batch!!.second)
+        assertNull("the command that waited was sent to the card looked for again", said!!.first)
+        assertEquals(CardLinkError.LOST, said!!.second)
+        // the card found next hears nothing of it either
+        val next = FakeTag()
+        radio.hold(next)
+        main.drain()
+        io.runQueued()
+        main.drain()
+        assertEquals(listOf<CardLinkError?>(null, null), found)
+        assertTrue(next.connected)
+        assertTrue(next.heard.isEmpty())
+        closes.forEach { it.run() }
+        assertTrue("the old card is let go", tag.closed)
+    }
+
+    /**
+     * Looking for the card again cuts short a command blocked on the last card and answers it lost then, not at IsoDep's
+     * 10 s (iOS 636142cf's `settlePending` in `again`): Android had it, the card let go is closed at once on its own thread.
+     */
+    @Test
+    fun lookingAgainCutsShortACommandBlockedOnTheLastCard() {
+        val io = Executors.newSingleThreadExecutor { Thread(it, "foxy-card") }
+        val looper = ThreadMain()
+        try {
+            val real = NfcCardLink(radio, sheet, looper, io)
+            real.begin("Tap") { found.add(it) }
+            val stuck = StuckTag()
+            radio.hold(stuck)
+            looper.until { found.isNotEmpty() }
+            assertEquals(listOf<CardLinkError?>(null), found)
+            var said: Pair<ByteArray?, CardLinkError?>? = null
+            real.send(apdu(0x11, 4)) { a, why -> said = a to why }
+            assertTrue(stuck.inside.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            val asked = System.nanoTime()
+            real.again("Hold the card here again") { found.add(it) }
+            looper.until { said != null }
+            val took = (System.nanoTime() - asked) / 1e6
+            assertEquals(CardLinkError.LOST, said?.second)
+            assertTrue("answered lost $took ms after the look again", took < 1_000)
+            real.end(null, null)
+        } finally {
+            io.shutdownNow()
+        }
+    }
+
+    // MARK: a sheet asked for while the last is going down (iOS a4f847f3, b7a96dc8: SheetOpening)
+
+    /**
+     * iOS refuses a session begun while its last sheet is still going down, so its change sheet waits for that end and half
+     * a second (`SheetOpening`). Android has no system sheet to refuse one: Foxy's own takes the last sheet down as the
+     * next opens ([CardSheetView]), and reader mode goes on in the same call. So a change sheet asked for while the pay
+     * sheet's tick still shows opens at once: no wait, and no timer but the minute's wait for a card.
+     */
+    @Test
+    fun aSheetAskedForWhileTheLastIsGoingDownOpensAtOnce() {
+        val pay = connected()
+        link.end(null, "Paid")
+        assertEquals("finish: Paid", sheet.said.last())
+        assertNull("the pay sheet's reader mode is off", radio.looking)
+        // the change sheet, on a new link as the bridge makes one for each cardBegin, while the tick still holds
+        val change = NfcCardLink(radio, sheet, main, Executor { it.run() }, closer = Executor { it.run() })
+        val asked = ArrayList<CardLinkError?>()
+        change.begin("Hold the card again for your change") { asked.add(it) }
+        assertEquals("open: Hold the card again for your change", sheet.said.last())
+        assertTrue(sheet.up)
+        assertTrue("reader mode on in the same call", radio.looking != null)
+        assertEquals("no wait for the last sheet: only the minute's", listOf(NfcCardLink.WAIT_MS), main.armed().map { it.first })
+        assertTrue("nothing posted to open it later", main.posted.isEmpty())
+        radio.hold(FakeTag())
+        main.drain()
+        assertEquals(listOf<CardLinkError?>(null), asked)
+        assertTrue(pay.closed)
+    }
+
+    private fun part(s: String, from: String, to: String): String {
+        val a = s.indexOf(from)
+        assertTrue("no \"$from\"", a >= 0)
+        val b = s.indexOf(to, a + from.length)
+        assertTrue("no \"$to\" after \"$from\"", b >= 0)
+        return s.substring(a + from.length, b)
+    }
+
+    /** Foxy's own sheet (CardSheetView, a View the JVM cannot draw): the next takes the last down, and the last's hold never takes down the next. */
+    @Test
+    fun foxysOwnSheetTakesTheLastDownAsTheNextOpens() {
+        val s = java.io.File("src/main/java/io/islandbitcoin/foxy/flashcard/CardSheetView.kt").readText()
+        val open = part(s, "override fun open(text: String, cancel: () -> Unit) {", "override fun show(")
+        assertTrue("the next sheet waits for, or is drawn under, the last", open.trimStart().startsWith("remove()"))
+        val closing = part(s, "private fun closing(next: CardSheetModel?) {", "private fun cancelled()")
+        assertTrue("the last sheet's hold takes down a sheet not its own", closing.contains("main.postDelayed({ if (root === shown) remove() }"))
+        val remove = part(s, "private fun remove() {", "\n    }\n")
+        assertTrue("the last sheet's hold outlives it", remove.contains("main.removeCallbacksAndMessages(null)"))
+        assertTrue("what waits for the last sheet to go is not told", remove.contains("waiting.forEach { it() }"))
+    }
 }
