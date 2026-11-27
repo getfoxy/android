@@ -91,7 +91,9 @@ class StoreWriter(private val store: NativeStore) {
     private fun now() = System.nanoTime() / 1_000_000
 
     private fun planFold() {
-        if (store.logBytes() >= foldAtOnceBytes) { fold(false); return }
+        // past the size, at once, but never in front of an action held at the door (PERF-APP-17): held, it waits for the idle fold
+        val held = synchronized(lock) { holdingNow }
+        if (store.logBytes() >= foldAtOnceBytes && !held) { fold(false); return }
         if (foldScheduled) return
         foldScheduled = true
         val wait = maxOf(foldIdleMs, foldEveryMs - (now() - lastFoldAt))
@@ -150,6 +152,8 @@ class StoreWriter(private val store: NativeStore) {
                 // a key removed and written again keeps its place, as iOS's view does
                 val rows = LinkedHashMap<String, String?>()
                 for ((k, v) in store.readAll()) rows[k] = v
+                // the open's rows (PERF-APP-03) served this page; the next view reads the file
+                store.dropOpeningRows()
                 for (c in collapse(carried + waiting)) {
                     if (c.value != null || rows.containsKey(c.key)) rows[c.key] = c.value
                 }

@@ -194,6 +194,53 @@ class FieldLogTest {
         assertEquals("[foxy] Foxy 1.2 (27) Debug on Android 16, 2026-11-19", FieldLog.banner("1.2", 27, true, "16", day))
     }
 
+    /**
+     * PERF-APP-15: the word list is read off the main thread at start. A line written before it is here waits on the
+     * log's thread and is kept with the phrase taken out; the caller never waits for the redaction.
+     */
+    @Test
+    fun aLineWrittenBeforeTheWordListIsHereIsKeptOnlyWithThePhraseTakenOut() {
+        val words = TestSupport.wordlist
+        val was = FieldLog.wordSet
+        FieldLog.wordSet = emptySet()
+        try {
+            FieldLog.expectWords()
+            val t0 = System.nanoTime()
+            FieldLog.write("[foxy] seed typed: ${words.take(12).joinToString(" ")} ok")
+            assertTrue("the caller waited for the word list", (System.nanoTime() - t0) / 1_000_000 < 1_000)
+            assertNull(FieldLog.useWords(words))
+            val kept = FieldLog.lines().last().text
+            assertEquals("[foxy] seed typed: <recovery phrase, 12 words, not logged> ok", kept)
+        } finally {
+            FieldLog.wordSet = was
+        }
+    }
+
+    /**
+     * Review I1: the word list's read failed. The log does not wait five seconds a line from then on, and the lines held
+     * for the list are not kept without the phrase check: dropped, and said once.
+     */
+    @Test
+    fun aFailedWordListDropsTheHeldLinesAndStallsNothing() {
+        val words = TestSupport.wordlist
+        val was = FieldLog.wordSet
+        FieldLog.wordSet = emptySet()
+        try {
+            FieldLog.expectWords()
+            FieldLog.write("[foxy] seed typed: ${words.take(12).joinToString(" ")} ok")
+            assertEquals(FieldLog.NO_WORD_LIST, FieldLog.useWords(null))
+            val t0 = System.nanoTime()
+            FieldLog.write("[foxy] after the list failed")
+            val texts = FieldLog.lines().map { it.text }
+            assertTrue("a line waited for a list that had failed", (System.nanoTime() - t0) / 1_000_000 < 2_000)
+            assertFalse("a held line was kept without the phrase check", texts.any { it.contains(words[3]) })
+            assertTrue(texts.joinToString("\n"), texts.any { it.contains("1 early line(s) not kept") })
+            assertEquals("[foxy] after the list failed", texts.last())
+        } finally {
+            FieldLog.wordSet = was
+        }
+    }
+
     /** iOS 3ad0335e, 76f8f396, 1d76ae27: a recovery phrase never reaches a log, whatever the line calls it. */
     @Test
     fun aRecoveryPhraseIsTakenOutOfALine() {

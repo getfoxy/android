@@ -294,4 +294,40 @@ class StoreStagesTest {
         println("[store timing] .store.js of ${out.size / 1024 / 1024} MiB made in ${(System.nanoTime() - t0) / 1_000_000} ms")
         assertTrue(out.size > 32 * 1024 * 1024)
     }
+
+    /** The encoder as it was before PERF-APP-03, kept here as the reference the new one must match byte for byte. */
+    private fun referenceLiteral(s: String): String {
+        val sb = StringBuilder("\"")
+        for (ch in s) {
+            val c = ch.code
+            if (c in 0x20..0x7E && c != 0x22 && c != 0x5C && c != 0x3C && c != 0x3E && c != 0x26) { sb.append(ch); continue }
+            when (c) {
+                0x22 -> sb.append("\\\"")
+                0x5C -> sb.append("\\\\")
+                0x0A -> sb.append("\\n")
+                0x0D -> sb.append("\\r")
+                0x09 -> sb.append("\\t")
+                else -> sb.append("\\u").append(String.format("%04x", c))
+            }
+        }
+        return sb.append('"').toString()
+    }
+
+    @Test
+    fun theStoreScriptIsWrittenOnceIntoOneArrayOfItsSizeAndMatchesTheOldEncoderByteForByte() {
+        val odd = listOf("</script><!--", "\u2028\u2029", "\u0000\u0001\u001f\u007f", "emoji \uD83E\uDD8A", "lone \uD800 and \uDC00",
+            "\"quoted\" \\ back", "tab\tnew\nret\r", "<>&", "ascii only", "", "é ü ß ñ")
+        val reserve = "r".repeat(786432)
+        val data = odd.mapIndexed { i, v -> "k$i<$v" to v } + listOf("foxy.store.reserve" to reserve, "big" to odd.joinToString("|").repeat(2000))
+        StoreScript.grown = 0
+        val out = StoreScript.make(3, 9, false, listOf("{\"at\":1}", "line \u2028"), data, stalled = false)
+        assertEquals("the script was copied into a larger array on the way (six bytes a character reserved)", 0, StoreScript.grown)
+        val want = StringBuilder("window.__foxyStore={\"mode\":3,\"gen\":9,\"cap\":${StoreScript.cap(3)},\"offered\":false,\"stalled\":false,\"report\":[")
+        want.append(referenceLiteral("{\"at\":1}")).append(',').append(referenceLiteral("line \u2028")).append("],\"data\":[")
+        data.forEachIndexed { i, (k, v) -> if (i > 0) want.append(','); want.append('[').append(referenceLiteral(k)).append(',').append(referenceLiteral(v)).append(']') }
+        want.append("]};\n")
+        assertEquals(want.length, out.size)
+        assertTrue("not the old encoder's bytes", want.toString().toByteArray(Charsets.US_ASCII).contentEquals(out))
+        odd.forEach { assertEquals(referenceLiteral(it), StoreScript.jsonString(it)) }
+    }
 }

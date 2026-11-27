@@ -186,6 +186,25 @@ class StoreWriterTest {
         assertTrue(text, text.contains("\"data\":[[\"foxy.a\",\"1\"],[\"foxy.c\",\"2\"]]"))
     }
 
+    /** PERF-APP-17: past the size that folds the log at once, a held action still comes first. */
+    @Test
+    fun aLogPastTheSizeIsNotFoldedInFrontOfAHeldAction() {
+        w.foldAtOnceBytes = 1
+        w.foldIdleMs = 30
+        w.foldEveryMs = 30
+        w.setHolding(true)
+        w.put(batch(1, 1, "foxy.a" to "1"))
+        w.settle()
+        Thread.sleep(150)
+        w.settle()
+        assertEquals("folded in front of a held action", 0, onWriter { w.checkpointTimes.size })
+        w.setHolding(false)
+        w.put(batch(1, 2, "foxy.b" to "2"))
+        val deadline = System.currentTimeMillis() + 3_000
+        while (onWriter { w.checkpointTimes.isEmpty() } && System.currentTimeMillis() < deadline) { Thread.sleep(20); w.settle() }
+        assertTrue("never folded once nothing was held", onWriter { w.checkpointTimes.isNotEmpty() })
+    }
+
     @Test
     fun theLogIsNeverFoldedWhileAnActionIsHeldAndIsWhenIdle() {
         w.foldIdleMs = 30
