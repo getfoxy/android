@@ -98,9 +98,15 @@ class OnionWarmTest {
     }
 
     /** Opened as PAY or the pay screen opens it; `opened` heard on the latch. */
-    private fun open(r: Rig, target: String = url, circuit: String = "feedfacefeedface", life: Long = OnionPost.WARM_LIFE_MS): Pair<OnionPost.Warm?, Opened> {
+    private fun open(
+        r: Rig,
+        target: String = url,
+        circuit: String = "feedfacefeedface",
+        life: Long = OnionPost.WARM_LIFE_MS,
+        timeoutMs: Long = 10_000,
+    ): Pair<OnionPost.Warm?, Opened> {
         val heard = Opened()
-        val warm = OnionPost.open(target, circuit, timeoutMs = 10_000, life = life, tor = r.route, doorShut = { false }) { heard.tell(it) }
+        val warm = OnionPost.open(target, circuit, timeoutMs = timeoutMs, life = life, tor = r.route, doorShut = { false }) { heard.tell(it) }
         return warm to heard
     }
 
@@ -236,6 +242,38 @@ class OnionWarmTest {
         assertEquals(200, status(result2))
         assertEquals("a fresh way was not used", 1, r2.connects)
         assertEquals(1, r2.receiver.requests.size)
+    }
+
+    /**
+     * A payment handed to a way still connecting has its own budget from then, not what is left of the open's (iOS: `attach`
+     * swaps the clock, and NWConnection has no socket timeout of its own; review A-L1 of ab4/requests). Scaled: the open's
+     * budget 1 s, Tor answers the CONNECT after 3 s, the payment's own budget 10 s. The socket's read timeout was the
+     * open's budget and a second, which cut the CONNECT at 2 s as "lost before sending", and the page then asked again with
+     * no way, a full rendezvous more.
+     */
+    @Test
+    fun aPaymentHandedToAWayStillConnectingHasItsOwnBudget() {
+        val r = rig(connectDelayMs = 3_000)
+        val (warm, opened) = open(r, timeoutMs = 1_000)
+        val (result, _) = post(r, warm)
+        assertEquals("the payment, handed over while connecting, waits its own 10 s", 200, status(result))
+        assertNull("the way was told it connected", opened.await())
+        assertEquals("one CONNECT, the one made ahead", 1, r.connects)
+        assertEquals(1, r.receiver.requests.size)
+    }
+
+    /** And a way nobody takes is still ended at the open's own budget, by its clock, with nothing sent. */
+    @Test
+    fun aWayNobodyTakesEndsAtTheOpensOwnBudget() {
+        val r = rig(connectDelayMs = 3_000)
+        val started = System.nanoTime()
+        val (warm, opened) = open(r, timeoutMs = 1_000)
+        assertEquals(OnionPost.Failure.TimedOut, opened.await())
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue("ended at $ms ms, not at its 1 s", ms in 900..2_500)
+        assertTrue(warm!!.ended)
+        Thread.sleep(2_500)
+        assertEquals("nothing sent", 0, r.receiver.requests.size)
     }
 
     /** Tor could not find their address on the way ahead: the payment is asked as it always was, on a new stream, and its failure means what it always meant. */
