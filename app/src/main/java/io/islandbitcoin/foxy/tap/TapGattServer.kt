@@ -53,6 +53,9 @@ class TapGattServer(
         /** A payer that refuses the door byte this many times running is not there (TapLink.swift:166). */
         const val MOST_DOOR_REFUSALS = 40
 
+        /** How many phones may hold a long write's pieces at once, each up to [TapGatt.MOST_PREPARED] bytes (FOXY-MED-92). */
+        const val MOST_PREPARING = 4
+
         /** A notification Android said nothing more about in this long is taken as gone, and the next one goes. */
         const val NOTIFY_STALL = 1.0
 
@@ -390,6 +393,18 @@ class TapGattServer(
         }
         val p = peripheral ?: return
         if (prepare) {
+            /* Once a payer is linked, nobody else's write can be taken (TapReceiverLink.write), so another phone's pieces are
+             * refused at the first, not held; and only a few phones hold pieces at once (FOXY-MED-92). */
+            val linkedTo = link.linkedTo
+            if (linkedTo != null && linkedTo != device) {
+                p.respond(device, requestId, TapGatt.INSUFFICIENT_AUTHORIZATION, offset, null)
+                return
+            }
+            if (device !in prepared && prepared.size >= MOST_PREPARING) {
+                say("a long write from one phone more than $MOST_PREPARING; refused")
+                p.respond(device, requestId, TapGatt.PREPARE_QUEUE_FULL, offset, null)
+                return
+            }
             // a piece of a long write: queued, and answered with its own bytes (ATT Prepare Write Response)
             val total = (preparedBytes[device] ?: 0) + bytes.size
             if (total > TapGatt.MOST_PREPARED) {
@@ -467,6 +482,9 @@ class TapGattServer(
         if (v.size != 2) return answer(TapGatt.INVALID_ATTRIBUTE_LENGTH)
         val bits = (v[0].toInt() and 0xff) or ((v[1].toInt() and 0xff) shl 8)
         if (bits and 0x0002 != 0 || bits and 0x0001.inv() and 0xffff != 0) return answer(TapGatt.CCCD_IMPROPERLY_CONFIGURED)
+        // a payer linked: nobody else listens at the out door (it waits out its own connect clock, as now) (FOXY-MED-92)
+        val linkedTo = link.linkedTo
+        if (bits and 0x0001 != 0 && door == layout.out.uuid && linkedTo != null && linkedTo != device) return answer(TapGatt.WRITE_NOT_PERMITTED)
         answer(TapGatt.SUCCESS)
         val held = subscriptions.getOrPut(device) { LinkedHashSet() }
         if (bits and 0x0001 != 0) {

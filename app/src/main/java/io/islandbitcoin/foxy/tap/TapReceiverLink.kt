@@ -202,6 +202,9 @@ class TapReceiverLink(
      */
     val idle: Boolean get() = !linked && talkingTo == null
 
+    /** The payer linked to this receiver, or null before (or after) a link: nobody else's writes can be taken then. */
+    val linkedTo: String? get() = if (linked && !finished) linkedCentral else null
+
     /** The radio says the advertisement went up. */
     fun advertising() {
         if (finished) return
