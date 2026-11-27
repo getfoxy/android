@@ -1450,6 +1450,10 @@ iOS 36b8a82b and 0ca5c88d; Android's see-through paste button is gone and every 
    With Gboard, tap the copied words' chip in the suggestion strip, and paste them from its clipboard panel, into
    NAME CARD's field: nothing goes in (`keyboard: text holding a recovery phrase was not put into the page`); ordinary
    typing, swiping and corrections work as before. Copy ten 20,000-letter nonsense words and tap PASTE: answered at once.
+   In a debug build, from the page's console (WebView debugging), replace `Event.prototype.preventDefault` and
+   `String.prototype.normalize` with functions that do nothing, then add an `about:blank` iframe holding an input and
+   long-press Paste the copied words into it: nothing goes in, and a token pastes (the frame's guard is the first
+   window's, its built-ins taken at document start, used on the frame's events; iOS B4-H15).
 5. Set the phone to Spanish (then Arabic): pay with a card; the sheet says the page's steps in that language, "Hold to
    pay" with the amount (in Arabic the amount keeps its own direction).
 
