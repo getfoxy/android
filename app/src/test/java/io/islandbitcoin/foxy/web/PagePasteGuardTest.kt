@@ -5,13 +5,18 @@ import io.islandbitcoin.foxy.bridge.SeedPhraseShape
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 /**
- * The page's paste guard (PagePasteGuard; iOS PagePasteGuard.swift, 36b8a82b): the script carries the pinned list and the
- * rule's numbers, closes the WebView's own clipboard reads and stops a phrase pasted or dropped into the page; WebHost
- * installs it at document start in every frame. What it does in a page is conformance/test/paste-guard.test.js (jsdom).
+ * The page's paste guard (PagePasteGuard; iOS PagePasteGuard.swift, 36b8a82b, and 34355f0e and dee69b50 for B4-H15): the
+ * script carries the pinned list and the rule's numbers, closes the WebView's own clipboard reads and stops a phrase
+ * pasted or dropped into the page; WebHost installs it at document start in every frame. What it does in a page is
+ * conformance/test/paste-guard.test.js (jsdom) and, against a page that replaces the built-ins it uses, in every frame,
+ * `test/resources/web/paste-guard-harness.js` (node, run here).
  */
 class PagePasteGuardTest {
     @Test
@@ -25,9 +30,9 @@ class PagePasteGuardTest {
         assertTrue(js.contains("if (p.length >= 4 && p.length <= OFF) {"))
         for (piece in listOf(
             "['read', 'readText'].forEach", "writable: false, configurable: false", "Foxy reads the clipboard through the phone.",
-            "if (String(command).toLowerCase() === 'paste') return false;",
+            "if (lower(c) === 'paste') return false;",
             "window.addEventListener('paste'", "window.addEventListener('drop'", "window.addEventListener('beforeinput'",
-            "insertFromPaste", "insertFromDrop", "e.stopImmediatePropagation();",
+            "insertFromPaste", "insertFromDrop", "prevent(e);", "stopNow(e);",
         )) assertTrue(piece, js.contains(piece))
         // without the pinned list every paste is stopped (looksLikeOne answers true with no list)
         val none = PagePasteGuard.script(null)
@@ -37,20 +42,99 @@ class PagePasteGuardTest {
     }
 
     /**
-     * Review of ab4/host, M2: the paste guard is carried by the frame guards (the no-WebRTC script) into each window they
-     * reach, as iOS's own text run with that window's `window` and `Document`; the WebView gets the one script, in every frame.
+     * iOS B4-H15 (34355f0e, dee69b50): the template is iOS's script at acba4461 byte for byte, its five interpolations
+     * written @LIST@, @FEWEST@, @EXACT@, @WINDOW@ and @OFF@ (the SHA-256 of that text, as iOS's string is at run time). It
+     * takes every built-in a paste or execCommand uses when it runs, finds the parts with no regular expression or array
+     * method, keeps its maps without a prototype, and, a built-in missing then, stops every paste, drop and pasted input.
+     */
+    @Test
+    fun theTemplateIsIOSsScriptThatTakesItsBuiltInsWhenItRuns() {
+        val t = PagePasteGuard.TEMPLATE
+        val sha = MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
+        assertEquals("iOS PagePasteGuard.swift at acba4461", "4900e28733d6f99465cbf6d5a8800cefd4248ae7884e4775c2a55357e389bc6d", sha)
+        for (taken in listOf(
+            "uncurry = Function.prototype.bind.bind(Function.prototype.call), apply = Reflect.apply",
+            "normalize = uncurry(String.prototype.normalize)", "prevent = uncurry(Event.prototype.preventDefault)",
+            "stopNow = uncurry(Event.prototype.stopImmediatePropagation)", "getter('InputEvent', 'inputType')",
+            "var words = makeMap(null), prefixes = makeMap(null), dropped = makeMap(null), ORD = makeMap(null);",
+        )) assertTrue(taken, t.contains(taken))
+        // from looksLikeOne on, nothing a page can replace is looked up when a paste comes
+        val atPaste = t.substringAfter("function looksLikeOne(t) {").substringBefore("} catch (failed) {")
+        for (late in listOf(".normalize(", ".toLowerCase(", ".split(", ".replace(", ".filter(", ".map(", ".some(", "Math.min(",
+            ".preventDefault(", ".stopImmediatePropagation(", "e.clipboardData", "e.inputType", "String(")) {
+            assertFalse("no paste-time $late", atPaste.contains(late))
+        }
+        // review of 34355f0e: a lone '<' is kept and the walk goes on; and the install fails closed
+        assertTrue(t.contains("if (j >= h.length) { shut = false; o += '<'; i += 1; continue; }"))
+        assertTrue(t.contains("} catch (failed) {"))
+        assertTrue(t.contains("window.addEventListener('paste', all, true);"))
+    }
+
+    /**
+     * Review of ab4/host, M2 and M3: the paste guard is carried by the frame guards (the no-WebRTC script) into each window
+     * they reach. iOS's text runs once, at document start, against a stand-in window, and what it puts on that window is put
+     * on each window reached with built-ins taken at document start, so a child frame's guard is the first window's; the
+     * WebView gets the one script, in every frame.
      */
     @Test
     fun theFrameGuardsCarryItIntoEveryWindowTheyReach() {
         val js = PagePasteGuard.script(TestSupport.wordlist)
-        assertEquals(PagePasteGuard.fill(Scripts.frameGuards(PagePasteGuard.WRAP_OPEN + PagePasteGuard.TEMPLATE + PagePasteGuard.WRAP_CLOSE), TestSupport.wordlist), js)
-        assertTrue(js.contains("var also = function (w) { (function (window, Document) {\n(function () {"))
-        assertTrue(js.contains("}());\n}(w, w.Document)); };"))
+        assertEquals(PagePasteGuard.fill(Scripts.frameGuards(PagePasteGuard.WRAP_OPEN + "\n" + PagePasteGuard.TEMPLATE + "\n" + PagePasteGuard.WRAP_CLOSE), TestSupport.wordlist), js)
+        assertTrue(js.contains("var also = (function () {\n"))
+        assertTrue("iOS's text runs against the stand-in, once", js.contains("  (function (window, Document) {\n(function () {"))
+        assertTrue(js.contains("}());\n  }(stand, { __proto__: null, prototype: doc }));"))
+        assertTrue(js.contains("  return function (w) {"))
         assertTrue("the guard keeps every RTC name out as well", js.contains("'RTCPeerConnection'"))
         assertTrue("the no-WebRTC script alone carries nothing", Scripts.noWebRTC.contains("var also = null;"))
         assertEquals(Scripts.noWebRTC, Scripts.frameGuards(null))
+        // what runs for each window uses only what was taken at document start
+        val perWindow = PagePasteGuard.WRAP_CLOSE.substringAfter("return function (w) {")
+        for (late in listOf(".forEach(", ".push(", ".call(", ".apply(", "Object.", "Reflect.", "w.addEventListener", "{ value")) {
+            assertFalse("no per-window $late", perWindow.contains(late))
+        }
+        for (taken in listOf("var apply = Reflect.apply, defineProperty = Object.defineProperty, getDesc = Object.getOwnPropertyDescriptor;",
+            "var listen = EventTarget.prototype.addEventListener, exec0 = Document.prototype.execCommand;")) {
+            assertTrue(taken, PagePasteGuard.WRAP_OPEN.contains(taken))
+        }
         val src = File("src/main/java/io/islandbitcoin/foxy/web/WebHost.kt").readText()
         assertTrue(src.contains("WebViewCompat.addDocumentStartJavaScript(view, PagePasteGuard.script(services.wordlist), setOf(\"*\"))"))
         assertFalse("not the no-WebRTC script again beside it", src.contains("addDocumentStartJavaScript(view, Scripts.noWebRTC"))
+    }
+
+    /**
+     * iOS B4-H15 and review of ab4/host M3, in every frame: the installed script in node realms (paste-guard-harness.js).
+     * The page replaces the built-ins the guard uses (string, array, regular expression, call, Reflect, Object, Promise and
+     * event methods, the events' and the transfer's getters, execCommand, addEventListener, WeakSet), each alone and then
+     * all: after the guard is up in the first window (iOS's case); in the first window before it makes a frame, which it
+     * then reaches by contentWindow or contentDocument, and that frame's own frame (Android's: the frame guards carry the
+     * guard in after the page's scripts have run); and in the frame and the first window after the frame is reached. Each
+     * time a phrase pasted, dropped, put in by a paste or a drop, or as rich text (also behind a lone '<') is stopped, a
+     * token and a username go through, typing is never stopped, execCommand('paste') does nothing (nor a name that reads
+     * "copy" then "paste"), and the clipboard reads refuse. Names put on every object are not list words, and a built-in
+     * missing at install stops every paste, drop and pasted input, in the first window and a frame.
+     *
+     * Fails first: on the script at 7ba24e2 (iOS's text before H15), 547 checks; with iOS's new text in the old wrapping
+     * (iOS's script run again in each frame as it is reached), 352, every one in a frame made after the page replaced the
+     * first window's built-ins; with iOS's 34355f0e text, 181 (the lone '<' and the fail-closed install).
+     */
+    @Test
+    fun thePageCannotTurnTheGuardOffInAnyFrame() = runHarness("paste-guard-harness.js", PagePasteGuard.script(TestSupport.wordlist))
+
+    private fun node(): String? {
+        val path = (System.getenv("PATH") ?: "").split(File.pathSeparator) + listOf("/usr/local/bin", "/opt/homebrew/bin", "/usr/bin")
+        return path.map { File(it, "node") }.firstOrNull { it.canExecute() }?.path
+    }
+
+    private fun runHarness(name: String, guard: String) {
+        val node = node()
+        assumeTrue("node is needed to run the page script", node != null)
+        val harness = File(javaClass.getResource("/web/$name")!!.toURI())
+        val script = File.createTempFile("pasteguard", ".js").apply { deleteOnExit(); writeText(guard) }
+        val out = File.createTempFile("pasteguard", ".txt").apply { deleteOnExit() }
+        val p = ProcessBuilder(node, harness.path, script.path).redirectErrorStream(true).redirectOutput(out).start()
+        assertTrue("node answered in time", p.waitFor(60, TimeUnit.SECONDS))
+        val said = out.readText()
+        assertEquals(said, 0, p.exitValue())
+        assertEquals("ok", said.trim())
     }
 }
