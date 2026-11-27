@@ -7,6 +7,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import io.islandbitcoin.foxy.debug.Log
+import io.islandbitcoin.foxy.tor.TorReturn
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -22,9 +23,15 @@ import java.util.concurrent.atomic.AtomicReference
  * nothing else is the tunnel alone.
  */
 object NetworkKind {
-    /** The rule, apart from Android: the default network's transports. */
-    fun of(hasNetwork: Boolean, validatedOrInternet: Boolean, wifi: Boolean, cellular: Boolean, wired: Boolean, vpn: Boolean, other: Boolean): String {
-        if (!hasNetwork || !validatedOrInternet) return "none"
+    /**
+     * The rule, apart from Android: the default network's transports. `captive`: Android found a captive portal on it
+     * (hotel or airport Wi-Fi before its sign-in page is done), which is no network either (REL-CONN-08): every
+     * connection Tor made through it reached the portal, each counted against a guard, and the ladder walked obfs4 and
+     * Snowflake for minutes against a sign-in page. A positive captive-portal flag, not a missing VALIDATED: a phone
+     * that does not check (GrapheneOS, a private DNS) never validates and is still online.
+     */
+    fun of(hasNetwork: Boolean, validatedOrInternet: Boolean, wifi: Boolean, cellular: Boolean, wired: Boolean, vpn: Boolean, other: Boolean, captive: Boolean = false): String {
+        if (!hasNetwork || !validatedOrInternet || captive) return "none"
         if (wifi) return "wifi"
         if (cellular) return "cellular"
         if (wired) return "wired"
@@ -48,14 +55,31 @@ object NetworkKind {
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_USB) ||
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI_AWARE) ||
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_LOWPAN),
+            captive = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
         )
     }
 
-    private val kind = AtomicReference("unknown")
-    @Volatile private var vpnUp = false
+    /**
+     * Which network this is, beyond its kind: Android's network (its handle, a new one for every network joined and
+     * for a VPN put on top) and whether a VPN is up. Another Wi-Fi, a VPN on or off, is a move between networks with
+     * the kind unchanged (REL-CONN-08). Kept in memory only, never logged.
+     */
+    fun fingerprint(kind: String, network: String, vpn: Boolean): String = "$kind|$network|$vpn"
 
-    /** Told on a change of kind, with whether there is a network now. */
+    private val kind = AtomicReference("unknown")
+    private val print = AtomicReference("")
+    /** The last network there was, and when the phone last went to none, for a move through a short gap (review L5). */
+    @Volatile private var lastKind = ""
+    @Volatile private var lastPrint = ""
+    @Volatile private var noneAtMs = Long.MIN_VALUE / 2
+    @Volatile private var vpnUp = false
+    @Volatile private var vpnSaid = false
+
+    /** Told on a change of kind, with whether there is a network now; and when only a VPN came or went, so the page hears it. */
     @Volatile var onChange: ((String) -> Unit)? = null
+
+    /** Told when the phone moved from one network to another, with one on both sides ([TorReturn.isHandoff]). */
+    @Volatile var onHandoff: (() -> Unit)? = null
 
     /** wifi, cellular, wired, other, none, or unknown before the first answer. */
     val network: String get() = kind.get()
@@ -78,7 +102,8 @@ object NetworkKind {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 vpnUp = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                 CaptiveHint.seen(network.networkHandle, CaptiveHint.of(caps))
-                became(of(caps))
+                val now = of(caps)
+                became(now, fingerprint(now, network.toString(), vpnUp))
             }
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {}
@@ -98,11 +123,37 @@ object NetworkKind {
         if (cm.activeNetwork == null) became("none")
     }
 
-    /** Said, and acted on, only when it changed. */
-    fun became(now: String) {
+    /**
+     * Said, and acted on, only when it changed: its kind, a VPN coming or going (pushed, so the page's VPN flag is
+     * right: it was set quietly before), and a move between networks ([onHandoff], REL-CONN-08).
+     */
+    fun became(now: String, fingerprint: String = "", atMs: Long = System.nanoTime() / 1_000_000) {
         val was = kind.getAndSet(now)
-        if (was == now) return
-        Log.line("[foxy] network: $now")
-        onChange?.invoke(now)
+        val wasPrint = print.getAndSet(fingerprint)
+        val gapKind = lastKind
+        val gapPrint = lastPrint
+        val gapMs = atMs - noneAtMs
+        if (now == "none") {
+            if (was != "none") noneAtMs = atMs
+        } else if (now != "unknown") {
+            lastKind = now
+            lastPrint = fingerprint
+        }
+        val vpnNow = vpnUp
+        val vpnChanged = vpnNow != vpnSaid
+        vpnSaid = vpnNow
+        if (was != now) {
+            Log.line("[foxy] network: $now")
+            onChange?.invoke(now)
+        } else if (vpnChanged) {
+            Log.line("[foxy] network: $now, a VPN " + (if (vpnNow) "on" else "off"))
+            onChange?.invoke(now)
+        }
+        // Wi-Fi to none to cellular inside the 1.5 s Tor waits before leaving the network: a move all the same (review L5)
+        if (TorReturn.isHandoff(was, now, wasPrint, fingerprint) ||
+            (was == "none" && TorReturn.isHandoffAcrossGap(gapKind, gapPrint, now, fingerprint, gapMs))
+        ) {
+            onHandoff?.invoke()
+        }
     }
 }

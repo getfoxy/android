@@ -271,7 +271,8 @@ class TorMachineTest {
         m.resumed(12)
         sched.drain()
         assertFalse(m.parked)
-        assertEquals(listOf("DisableNetwork" to "1"), control.setConfs[n])
+        // off on this very link since it was put away: straight to the settings (PERF-APP-07, alreadyOff)
+        assertEquals(listOf("UseBridges" to "0"), control.setConfs[n])
         assertEquals(listOf("DisableNetwork" to "0"), control.setConfs.last())
         circuit(m)
         assertTrue(m.isRunning)
@@ -525,7 +526,8 @@ class TorMachineTest {
         val m = connected()
         control.answerSetConf = false
         m.restart("the person asked")
-        sched.advance(TorMachine.CONTROL_WAIT_MS)
+        // asked twice on its own deadline (REL-CONN-21); direct's patience running out meanwhile starts one more set-up
+        sched.advance(TorMachine.CONTROL_WAIT_MS + TorTransport.DIRECT.patienceMs)
         assertEquals("failed", m.state)
     }
 
@@ -619,10 +621,11 @@ class TorMachineTest {
         sched.advance(TorMachine.CONTROL_WAIT_MS)
         assertEquals("failed", m.state)
         control.answerSetConf = true
-        val offs = networkOffs()
+        // a link that said nothing twice is given up: RESTART launches Tor again rather than join or reuse it (REL-CONN-21)
+        val launches = daemon.torrcs.size
         m.restart("the person asked")
         sched.drain()
-        assertEquals(offs + 1, networkOffs())
+        assertEquals(launches + 1, daemon.torrcs.size)
     }
 
     @Test
@@ -633,10 +636,10 @@ class TorMachineTest {
         sched.advance(TorMachine.CONTROL_WAIT_MS)
         assertEquals("failed", m.state)
         control.answerSetConf = true
-        val offs = networkOffs()
+        val launches = daemon.torrcs.size
         m.start()
         sched.drain()
-        assertEquals("RETRY within 4 s of a failed set-up does not join it", offs + 1, networkOffs())
+        assertEquals("RETRY within 4 s of a failed set-up does not join it: Tor is launched again (REL-CONN-21)", launches + 1, daemon.torrcs.size)
     }
 
     @Test
@@ -647,10 +650,13 @@ class TorMachineTest {
         m.backgrounded { }
         sched.drain()
         val offs = networkOffs()
+        val confs = control.setConfs.size
         m.resumed(0)
         sched.drain()
         assertEquals("parked Tor is off the network: the return turns it on, however soon", "0", control.last("DisableNetwork"))
-        assertEquals(offs + 1, networkOffs())
+        // off on this very link since it was put away: nothing to switch off first (PERF-APP-07, alreadyOff)
+        assertEquals(offs, networkOffs())
+        assertTrue("a set-up all the same: its settings, then the network on", control.setConfs.size >= confs + 2)
     }
 
     /**
@@ -852,7 +858,9 @@ class TorMachineTest {
     fun threeUnansweredAfterAReturnAskTorForNewCircuitsOnceAndTouchNothingElse() {
         val m = connected()
         circuit(m)
-        assertEquals("never before a return", "not after a return", m.silentAskings(5, moneyOut = false))
+        // counted from launch, not only after a return (REL-CONN-23): two in a row are counted, nothing sent
+        assertEquals("counted", m.silentAskings(2, moneyOut = false))
+        assertTrue(control.signals.isEmpty())
         upAgainAfterAReturn(m)
         val confs = control.setConfs.size
         val port = m.socksPort
@@ -875,7 +883,8 @@ class TorMachineTest {
         assertEquals("rebuilding", m.silentAskings(3, moneyOut = false))
         sched.advance(10_000)
         upAgainAfterAReturn(m)
-        assertEquals("asked a moment ago", m.silentAskings(3, moneyOut = false))
+        // inside the minute the askings go to the second stage, which this return has no new circuits for
+        assertEquals("no new circuits asked for on this return", m.silentAskings(3, moneyOut = false))
         sched.advance(TorReturn.REBUILD_COOL_DOWN_MS)
         assertEquals("rebuilding", m.silentAskings(3, moneyOut = false))
         sched.drain()

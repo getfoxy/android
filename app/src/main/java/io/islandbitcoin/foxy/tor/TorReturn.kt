@@ -18,8 +18,12 @@ package io.islandbitcoin.foxy.tor
  * - `linkAnswerWait` and `deadLinkReconnects` (TorReturn.swift:233-238): iOS
  *   reconnects a control link iOS reclaimed. tor-android owns the one control
  *   link (TorMachine's header), which is never reconnected.
- * - `onDirectDeadline` and the circuit/relay-link events (CIRC, ORCONN): the
- *   machine does not subscribe to those events yet (ANDROID-MAPPING.md).
+ * - `askAgain` (TorReturn.swift): jtorctl's EXTENDCIRCUIT does not hand back
+ *   the circuit's id, so a circuit the set-up asked for cannot be told from
+ *   one of Tor's own.
+ *
+ * The circuit and relay-link events (CIRC, ORCONN), `openLinks` and
+ * `onDirectDeadline` are ported since build 4 (REL-CONN-21).
  */
 object TorReturn {
     // MARK: A return to the foreground
@@ -78,50 +82,47 @@ object TorReturn {
     const val REBUILD_COOL_DOWN_MS: Long = 60_000
 
     /**
-     * The page's askings that went unanswered after a return, and the one
-     * request for new circuits they may lead to: `SIGNAL NEWNYM`, Tor marking
-     * every circuit it has as not for new requests and building new ones.
-     * Never a restart, never Tor's network off and on: that is [Restart]'s.
-     * At most once per return, never within [REBUILD_COOL_DOWN_MS] of the last
-     * (TorReturn.swift:294-337). `signal` sends the command on the control link
-     * and answers false at once when there is none (nothing is used up then);
-     * its `done` says whether Tor took it. The machine's thread only.
+     * The page's askings that went unanswered in a row, and the request for new
+     * circuits they may lead to: `SIGNAL NEWNYM`, Tor marking every circuit it
+     * has as not for new requests and building new ones. Never a restart, never
+     * Tor's network off and on: that is [Restart]'s (TorReturn.swift `Rebuild`).
+     *
+     * From launch, not only after a return (REL-CONN-23): a fresh launch, a short
+     * trip away and a move from Wi-Fi onto cellular with Foxy in front all left
+     * stalled circuits as they were. Asked again whenever [REBUILD_AFTER_SILENT]
+     * in a row go unanswered and [REBUILD_COOL_DOWN_MS] has passed since the last
+     * time; inside it the askings go on to the second stage (COOLING_DOWN).
+     * `signal` sends the command on the control link and answers false at once
+     * when there is none (nothing is used up then); its `done` says whether Tor
+     * took it. The machine's thread only.
      */
     class Rebuild(private val signal: (done: (took: Boolean) -> Unit) -> Boolean) {
         enum class Answer(val words: String) {
             /** Tor was asked for new circuits. */
             SENT("rebuilding"),
             TOO_FEW("counted"),
-            NOT_AFTER_RETURN("not after a return"),
-            DONE_THIS_RETURN("already asked on this return"),
+            /** Tor was asked within [REBUILD_COOL_DOWN_MS]: the second stage decides. */
             COOLING_DOWN("asked a moment ago"),
             /** Tor is not up, or has no control link to ask on. */
             NO_LINK("no control link"),
         }
 
-        private var armed = false
-        private var askedThisReturn = false
         var lastAsked: Long? = null
             private set
 
         /** Says what Tor answered, for the log. */
         var told: ((took: Boolean) -> Unit)? = null
 
-        /** Foxy came back from the background with Tor parked: a return to count from. */
-        fun returned() {
-            armed = true
-            askedThisReturn = false
-        }
+        /** Foxy came back from the background with Tor parked; the count is the page's and the cool-down holds across returns. */
+        fun returned() {}
 
-        /** The page counted `silent` askings in a row that went unanswered since the return. */
+        /** The page counted `silent` askings in a row that went unanswered. */
         fun silent(silent: Int, now: Long): Answer {
-            if (!armed) return Answer.NOT_AFTER_RETURN
-            if (askedThisReturn) return Answer.DONE_THIS_RETURN
-            if (silent < REBUILD_AFTER_SILENT) return Answer.TOO_FEW
+            // inside the minute every asking goes to the second stage, whatever the count, as it did once per return
             lastAsked?.let { if (now - it < REBUILD_COOL_DOWN_MS) return Answer.COOLING_DOWN }
+            if (silent < REBUILD_AFTER_SILENT) return Answer.TOO_FEW
             val told = this.told
             if (!signal { took -> told?.invoke(took) }) return Answer.NO_LINK
-            askedThisReturn = true
             lastAsked = now
             return Answer.SENT
         }
@@ -174,9 +175,11 @@ object TorReturn {
             times.clear()
         }
 
-        /** Tor was asked for new circuits on this return ([Rebuild] answered SENT). */
+        /** Tor was asked for new circuits ([Rebuild] answered SENT): a second stage may follow these, once (REL-CONN-23). */
         fun rebuilt(now: Long) {
             rebuiltAt = now
+            heard = false
+            doneThisReturn = false
             times.clear()
         }
 
@@ -229,5 +232,117 @@ object TorReturn {
         val first = problem()
         if (first != needsTor || !torComing()) return done(first)
         wait { done(problem()) }
+    }
+
+    // MARK: Tor's circuit and relay-connection events (REL-CONN-21)
+
+    /** One CIRC or ORCONN event, as the machine reads it: never a relay's name, fingerprint or address (TorReturn.swift `Event`). */
+    data class Event(val kind: Kind, val id: String, val status: String, val hops: Int, val reason: String) {
+        enum class Kind { CIRCUIT, RELAY_LINK }
+    }
+
+    /** "CIRC 12 BUILT $A~a,$B~b PURPOSE=GENERAL …" or "ORCONN $A~a CONNECTED ID=7"; anything else is null (TorReturn.swift `parse`). */
+    fun parse(line: String): Event? {
+        val words = line.trim().split(' ').filter { it.isNotEmpty() }
+        if (words.size < 3) return null
+        fun value(key: String): String = words.drop(2).firstOrNull { it.startsWith("$key=") }?.substring(key.length + 1)?.replace("\"", "") ?: ""
+        return when (words[0]) {
+            "CIRC" -> {
+                val hops = if (words.size >= 4 && !words[3].contains('=')) words[3].split(',').size else 0
+                Event(Event.Kind.CIRCUIT, words[1], words[2], hops, value("REASON"))
+            }
+            "ORCONN" -> Event(Event.Kind.RELAY_LINK, value("ID"), words[2], 0, value("REASON"))
+            else -> null
+        }
+    }
+
+    /** A relay connection that opened, or a circuit that reached another relay: the set-up is getting somewhere. A failure is not. */
+    fun isProgress(e: Event): Boolean = when (e.kind) {
+        Event.Kind.CIRCUIT -> e.status == "EXTENDED" || e.status == "BUILT"
+        Event.Kind.RELAY_LINK -> e.status == "CONNECTED"
+    }
+
+    /** The relay connections open now, by Tor's id, after this event. */
+    fun openLinks(open: Set<String>, e: Event): Set<String> {
+        if (e.kind != Event.Kind.RELAY_LINK || e.id.isEmpty()) return open
+        return when (e.status) {
+            "CONNECTED" -> open + e.id
+            "FAILED", "CLOSED" -> open - e.id
+            else -> open
+        }
+    }
+
+    enum class OnDeadline { RESTART, ANOTHER_CIRCUIT }
+
+    /**
+     * Direct has had its patience (five seconds) and has no circuit (TorReturn.swift `onDirectDeadline`): with a relay
+     * connection open, another circuit is asked for over it and the clock given two more rounds, since a restart throws
+     * the open connection away with it; with none open, or after those, the restart as before.
+     */
+    fun onDirectDeadline(relayLinksOpen: Int, extensions: Int): OnDeadline =
+        if (relayLinksOpen > 0 && extensions < 2) OnDeadline.ANOTHER_CIRCUIT else OnDeadline.RESTART
+
+    // MARK: Directory info (REL-CONN-53)
+
+    /** `status/enough-dir-info`: "1" enough, "0" not, anything else (a timeout's null above all) unknown, asked again. */
+    fun dirInfoAnswer(value: String?): Boolean? = when (value?.trim()) {
+        "1" -> true
+        "0" -> false
+        else -> null
+    }
+
+    /** How many times an unknown answer is asked again, a second apart. */
+    const val DIR_INFO_ASKS = 5
+
+    // MARK: The phone moving between networks (REL-CONN-08)
+
+    /**
+     * Is this a move from one network to another while there is one (TorReturn.swift `isHandoff`)? Wi-Fi to cellular,
+     * another network, a VPN on or off. Not none to some (the network back) nor the first answer.
+     */
+    fun isHandoff(wasKind: String, nowKind: String, wasPrint: String, nowPrint: String): Boolean {
+        val away = setOf("none", "unknown", "")
+        if (wasKind in away || nowKind in away) return false
+        return wasKind != nowKind || wasPrint != nowPrint
+    }
+
+    /** A move is acted on once it has held this long, so the path changes one move makes are one. */
+    const val HANDOFF_SETTLE_MS: Long = 500
+
+    /**
+     * While a request that moves money is out, the move waits for it, looking again every second, as long as the
+     * longest money request may take (a melt, 90 s; its bridge 100 s), not less (review L1).
+     */
+    const val HANDOFF_MONEY_WAIT_MS: Long = 100_000
+
+    /** A gap of no network this short between two networks is a move too (review L5; TorReturn.swift `handoffGap`). */
+    const val HANDOFF_GAP_MS: Long = 1_500
+
+    fun isHandoffAcrossGap(lastKind: String, lastPrint: String, nowKind: String, nowPrint: String, gapMs: Long): Boolean =
+        gapMs in 0 until HANDOFF_GAP_MS && isHandoff(lastKind, nowKind, lastPrint, nowPrint)
+
+    enum class OnHandoff { NOTHING, WAIT, RESTART }
+
+    /**
+     * What a move between networks does to Tor (TorReturn.swift `onHandoff`): its network off and on (`nudge`), never
+     * SIGNAL NEWNYM, whose new circuits ride the same half-open guard connections. Only while Tor is up, in front and
+     * has its link; never with money out, which it waits for and never cuts.
+     */
+    fun onHandoff(ready: Boolean, parked: Boolean, hasLink: Boolean, moneyOut: Boolean, waitedMs: Long): OnHandoff {
+        if (!ready || parked || !hasLink) return OnHandoff.NOTHING
+        if (!moneyOut) return OnHandoff.RESTART
+        return if (waitedMs < HANDOFF_MONEY_WAIT_MS) OnHandoff.WAIT else OnHandoff.NOTHING
+    }
+
+    // MARK: Polling (PERF-APP-07)
+
+    /**
+     * How long to wait before looking again for something Tor is about to make (its control link, its SOCKS
+     * listener): at once, then 25, 50, 100 ms and doubling, never more than `capMs` (TorReturn.swift `pollDelay`).
+     * They were a fixed 250 ms and a whole second.
+     */
+    fun pollDelayMs(attempt: Int, capMs: Long): Long {
+        if (attempt <= 0) return 0
+        return minOf(capMs, 25L shl minOf(attempt - 1, 16))
     }
 }

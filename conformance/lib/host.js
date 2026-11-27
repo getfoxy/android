@@ -238,7 +238,7 @@ function makeHost(o) {
     card: opts.card || null, cardPull: null,
     inbox: null, nostr: null,
     // Build 26's doors, served as iOS serves them (phase unset) and stubbed on a P3 host
-    tor_return: { armed: false, asked: false, lastAsked: 0, rebuiltAt: 0, heard: false, restarted: false, times: [], lastNudge: 0 },
+    tor_return: { lastAsked: 0, rebuiltAt: 0, heard: false, restarted: false, times: [], lastNudge: 0 },
     notifications: opts.notifications || 'notDetermined', reminderOn: false,
     exportAnswer: 'saved', cardYes: true,
     cardSecrets: new Map(),
@@ -759,15 +759,14 @@ function makeHost(o) {
     return out.subarray(0, bytes).toString('hex');
   };
 
-  /* TorReturn's two stages, as TorService.silentAskings answers the page. */
+  /* TorReturn's two stages, as TorService.silentAskings answers the page: from launch, at most once a minute, and
+   * inside that minute the second stage decides (build 4, REL-CONN-23). */
   function torRebuild(silent) {
     const t = state.tor_return, now = Date.now();
-    if (!t.armed) return 'not after a return';
-    if (!t.asked) {
+    if (!(t.lastAsked && now - t.lastAsked < 60000)) {
       if (silent < 3) return 'counted';
-      if (t.lastAsked && now - t.lastAsked < 60000) return 'asked a moment ago';
       if (state.tor !== 'up') return 'no control link';
-      t.asked = true; t.lastAsked = now; t.rebuiltAt = now; t.times = [];
+      t.lastAsked = now; t.rebuiltAt = now; t.times = []; t.heard = false; t.restarted = false;
       return 'rebuilding';
     }
     if (!t.rebuiltAt) return 'no new circuits asked for on this return';
@@ -783,7 +782,7 @@ function makeHost(o) {
   /* Foxy came back from the background with Tor parked (TorService.resumed): both stages count afresh. */
   host.returned = () => {
     const t = state.tor_return;
-    t.armed = true; t.asked = false; t.rebuiltAt = 0; t.heard = false; t.restarted = false; t.times = [];
+    t.rebuiltAt = 0; t.heard = false; t.restarted = false; t.times = [];
   };
   /* A host answered through the route, whatever it said (Route.start's `counted`). */
   host.hostAnswered = () => { state.tor_return.heard = true; state.tor_return.times = []; };

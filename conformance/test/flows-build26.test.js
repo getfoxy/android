@@ -60,8 +60,8 @@ const lockSecret = (key, flag) => JSON.stringify(['P2PK', { nonce: crypto.random
 test('the iOS table (Build 26): a return\'s unanswered askings, Tor asked for new circuits once, then its connections started again', async () => {
   await flow({ seed: true, tor: 'up', storage: STORAGE }, async (s) => {
     await s.until(() => s.W.connected === true, 30000, 'connected');
-    // before any return: counted for nothing
-    assert.equal(await askAsPage(s, 'torRebuild', { silent: 5 }), 'not after a return');
+    // before any return: counted all the same, from launch (build 4, REL-CONN-23)
+    assert.equal(await askAsPage(s, 'torRebuild', { silent: 2 }), 'counted');
     // back from the background (TorService.resumed): two unanswered are counted, the third asks Tor for new circuits, once
     s.host.returned();
     s.host.pushAs('_resumed', 45);
@@ -76,7 +76,8 @@ test('the iOS table (Build 26): a return\'s unanswered askings, Tor asked for ne
     // another return, and a host answers: the second stage is off for it, and the first is cooling down
     s.host.returned();
     s.host.hostAnswered();
-    assert.equal(await askAsPage(s, 'torRebuild', { silent: 3 }), 'asked a moment ago');
+    // inside the minute the second stage answers, and this return has no new circuits of its own (build 4, REL-CONN-23)
+    assert.equal(await askAsPage(s, 'torRebuild', { silent: 3 }), 'no new circuits asked for on this return');
     for (const said of s.host.answered.filter((a) => a[0] === 'torRebuild')) assert.ok(by('torRebuild').reply.values.includes(said[1]), said[1]);
     assert.equal(typeof s.W.torRebuilding(), 'boolean', 'the shield\'s ring reads it');
   });
@@ -349,7 +350,7 @@ test('P3 (Android): a return\'s unanswered askings, Tor asked for new circuits o
   await flow({ seed: true, tor: 'up', phase: 'P3', storage: STORAGE }, async (s) => {
     await s.until(() => s.W.connected === true, 30000, 'connected');
     assert.equal(by('torRebuild').phase, 'P3');
-    assert.equal(await askAsPage(s, 'torRebuild', { silent: 5 }), 'not after a return');
+    assert.equal(await askAsPage(s, 'torRebuild', { silent: 2 }), 'counted');
     s.host.returned();
     s.host.pushAs('_resumed', 45);
     assert.equal(await askAsPage(s, 'torRebuild', { silent: 2 }), 'counted');
@@ -359,7 +360,7 @@ test('P3 (Android): a return\'s unanswered askings, Tor asked for new circuits o
     assert.equal(await askAsPage(s, 'torRebuild', { silent: 6 }), 'restarting');
     assert.equal(await askAsPage(s, 'torRebuild', { silent: 7 }), 'already restarted on this return');
     s.host.returned();
-    assert.equal(await askAsPage(s, 'torRebuild', { silent: 3 }), 'asked a moment ago', 'a minute apart, across returns');
+    assert.equal(await askAsPage(s, 'torRebuild', { silent: 3 }), 'no new circuits asked for on this return', 'a minute apart, across returns');
     // Tor not up: no control link to ask on, and nothing is used up
     s.host.state.tor_return.lastAsked = 0;
     s.host.state.tor = 'connecting';

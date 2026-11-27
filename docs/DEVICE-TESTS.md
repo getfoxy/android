@@ -954,7 +954,8 @@ node tools/cdp-eval.js 9333 'return await new Promise(function (ok, no) { var id
 ```
 
 1. **New circuits once, nothing else.** Tor up. Before any return,
-   `torRebuild {silent: 3}` answers `not after a return`. Put Foxy away for
+   `torRebuild {silent: 3}` answers `not after a return` (until build 4; since
+   REL-CONN-23 it answers `rebuilding` there too, see "Build 4" below). Put Foxy away for
    more than 30 s (the log says Tor is off the network), come back, wait for
    up. `silent: 2` answers `counted`; `silent: 3` answers `rebuilding`, and the
    log says `asking Tor for new circuits (NEWNYM)` and then `Tor took the
@@ -993,6 +994,65 @@ node tools/cdp-eval.js 9333 'return await new Promise(function (ok, no) { var id
    have reached them and the token's claim watch settles it. Then RESTART
    TOR, turn on CONTINUE WITHOUT TOR while Tor is off, and pay again: it fails
    with "Foxy is not connected to Tor." and the endpoint sees nothing.
+
+## Build 4: Tor across networks (needs phone)
+
+Not run on a phone. `TorResilienceTest`, `TorMachineTest`, `TorReturnTest` and
+the conformance flows in `flows-build26.test.js` hold the rules with a fake
+control link and clock; these steps check tor-android and real radios. A debug
+build on the Pixel, test money only, and beside it:
+
+```sh
+adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy) | grep -E 'tor:|network:'
+```
+
+Before each step: Foxy open on the home screen, the banner saying the
+connection is secure (Tor up).
+
+1. **Wi-Fi off mid-payment (REL-CONN-08).** Start RECEIVE for 21 sats with a
+   Lightning invoice, or pay a 21-sat invoice from Foxy. While the screen says it
+   is waiting, turn Wi-Fi off in Quick Settings (cellular on). **Pass:** within
+   2 s `network: cellular`, then either `the phone moved to another network;
+   starting Tor's connections again on it` and `circuit established` within
+   about 5 s, or, with the payment's request out, `waiting for the money out
+   before Tor's connections start again` and the restart only after the payment
+   settles. The payment settles or says it is still checking; it is never shown
+   failed while the mint took it. Turn Wi-Fi back on and repeat the other way.
+2. **Airplane mode on and off (REL-CONN-19, -08).** Tor up through a bridge
+   (a debug build started with the `FoxyForceTransport` extra set to `obfs4`,
+   `adb shell am start -n io.islandbitcoin.getfoxy/io.islandbitcoin.foxy.MainActivity --es FoxyForceTransport obfs4`,
+   or a network that blocks direct). Turn
+   airplane mode on for 30 s. **Pass:** `network: none`, `off the network while
+   the phone has none`; no `obfs4`/`snowflake` traffic in `adb shell
+   dumpsys netstats` for the app's uid while off. Airplane off: `the network is
+   back`, `circuit established`.
+3. **A captive portal (REL-CONN-08).** Join a Wi-Fi with a sign-in page (a
+   hotel or a phone hotspot set to need one) without signing in. **Pass:** the
+   log says `network: none` while Android shows "Sign in to network"; Tor says
+   `off the network while the phone has none`, and no `trying obfs4` or
+   `trying snowflake` appears. Sign in: `network: wifi`, `circuit established`.
+4. **A VPN on and off (REL-CONN-08).** With Tor up on Wi-Fi, turn on any VPN
+   app (or Orbot in VPN mode), then off. **Pass:** each time `network: wifi, a
+   VPN on` / `a VPN off` and `the phone moved to another network; starting
+   Tor's connections again on it`; the page's privacy shows the VPN flag at
+   once (VPN DETECTED appears and goes); the next payment goes through within
+   10 s of the change.
+5. **Orbot.** Orbot running in VPN mode, Foxy launched. **Pass:** as step 4
+   while Orbot starts and stops; no `trying snowflake` after Orbot stops.
+6. **A relaunch is not killed by the old Tor (REL-CONN-06).** A relaunch
+   happens only after Tor stopped or its control link was given up, so watch for
+   it through the steps above and on any CANNOT CONNECT: whenever the log says
+   `starting Tor again`, press RETRY once more a second later. **Pass:** never
+   `stopped (tor-android said STOPPING)` or `(… said OFF)` within 3 s of
+   `starting Tor again`; the launch reaches `circuit established`.
+7. **A slow first answer (REL-CONN-21).** Cold start the app with the phone
+   under load (a 4K video recording running). **Pass:** no `the control link is
+   not answering`; if `did not answer in 4s; asking once more` appears, it is
+   followed by the set-up going on, not `could not connect`.
+8. **Return speed (PERF-APP-07).** Put Foxy away for 60 s and back. **Pass:**
+   `off the network since Foxy was put away; straight to its settings`, then
+   `circuit established`; note the time between `back after` and `circuit
+   established`, and compare with the same step on a Build 26 install.
 
 ## Build 26: the keeper's yes, the batch, a saved file
 
