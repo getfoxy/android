@@ -313,7 +313,7 @@
     "domain": "tor",
     "phase": "P2",
     "p1": {
-      "text": "{\"tor\":\"none\",\"progress\":0,\"everUp\":false,\"unprotected\":false,\"transport\":\"direct\",\"orbot\":\"none\",\"firstSetup\":false,\"vpn\":false,\"orbotKey\":false,\"network\":\"unknown\"}",
+      "text": "{\"tor\":\"none\",\"progress\":0,\"everUp\":false,\"unprotected\":false,\"transport\":\"direct\",\"orbot\":\"none\",\"firstSetup\":false,\"vpn\":false,\"orbotKey\":false,\"captive\":false,\"network\":\"unknown\"}",
       "error": null,
       "why": "No Tor in P1: the snapshot a build without Tor answers (Route.snapshot, the #else branch), so the gate shows CANNOT CONNECT TO TOR."
     },
@@ -337,6 +337,7 @@
           "firstSetup": "boolean",
           "vpn": "boolean",
           "orbotKey": "boolean",
+          "captive": "boolean",
           "network": "string"
         }
       },
@@ -359,7 +360,7 @@
     "domain": "tor",
     "phase": "P2",
     "p1": {
-      "text": "{\"tor\":\"none\",\"progress\":0,\"everUp\":false,\"unprotected\":false,\"transport\":\"direct\",\"orbot\":\"none\",\"firstSetup\":false,\"vpn\":false,\"orbotKey\":false,\"network\":\"unknown\"}",
+      "text": "{\"tor\":\"none\",\"progress\":0,\"everUp\":false,\"unprotected\":false,\"transport\":\"direct\",\"orbot\":\"none\",\"firstSetup\":false,\"vpn\":false,\"orbotKey\":false,\"captive\":false,\"network\":\"unknown\"}",
       "error": null,
       "why": "Nothing to restart: the same no-Tor snapshot as privacy."
     },
@@ -383,6 +384,7 @@
           "firstSetup": "boolean",
           "vpn": "boolean",
           "orbotKey": "boolean",
+          "captive": "boolean",
           "network": "string"
         }
       },
@@ -404,7 +406,7 @@
     "domain": "tor",
     "phase": "P2",
     "p1": {
-      "text": "{\"tor\":\"none\",\"progress\":0,\"everUp\":false,\"unprotected\":false,\"transport\":\"direct\",\"orbot\":\"none\",\"firstSetup\":false,\"vpn\":false,\"orbotKey\":false,\"network\":\"unknown\"}",
+      "text": "{\"tor\":\"none\",\"progress\":0,\"everUp\":false,\"unprotected\":false,\"transport\":\"direct\",\"orbot\":\"none\",\"firstSetup\":false,\"vpn\":false,\"orbotKey\":false,\"captive\":false,\"network\":\"unknown\"}",
       "error": null,
       "why": "The unprotected path is not built until P2 (ROUTE.md): on is ignored, and the no-Tor snapshot answers."
     },
@@ -429,6 +431,7 @@
           "firstSetup": "boolean",
           "vpn": "boolean",
           "orbotKey": "boolean",
+          "captive": "boolean",
           "network": "string"
         }
       },
@@ -3917,6 +3920,7 @@
         "firstSetup": "boolean",
         "vpn": "boolean",
         "orbotKey": "boolean",
+        "captive": "boolean",
         "network": "string"
       }
     },

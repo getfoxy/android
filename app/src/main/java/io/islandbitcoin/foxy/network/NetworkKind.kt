@@ -77,6 +77,7 @@ object NetworkKind {
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 vpnUp = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                CaptiveHint.seen(network.networkHandle, CaptiveHint.of(caps))
                 became(of(caps))
             }
 
@@ -84,10 +85,14 @@ object NetworkKind {
 
             override fun onLost(network: Network) {
                 vpnUp = false
+                CaptiveHint.gone()
                 became("none")
             }
 
-            override fun onUnavailable() = became("none")
+            override fun onUnavailable() {
+                CaptiveHint.gone()
+                became("none")
+            }
         })
         // the callback answers at once when there is a default network; none at all is said by nothing
         if (cm.activeNetwork == null) became("none")

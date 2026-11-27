@@ -1480,3 +1480,22 @@ Not provable off a phone; run on a real device before a release:
    resumed across labels, and requests on one label still resume.
 5. **A card chosen twice**: an owner's tap where the page chooses the applet again mid-tap (a lost card found again):
    a top-up after it still signs for the card held; nothing about limits is signed unasked.
+
+## Captive Wi-Fi hint, in the price pill (b32/captive)
+
+Needs phone, and the page re-pinned to a build that carries the pill (iOS b32/captive-pill): until then the pinned page drops
+the `captive` field and shows nothing. `CaptiveHintTest` proves the rule and its transitions, `TorConfigTest` that the `_privacy`
+snapshot carries `captive` as a boolean; these steps prove Android's own flag reaches the pill.
+
+1. **A sign-in Wi-Fi shows it in the pill.** Join a Wi-Fi that wants a sign-in (a hotel or airport network, or a test access
+   point with a portal) with Foxy open and not yet connected. The price pill, where CONNECTING / OFFLINE / MINT NOT ANSWERING
+   show, reads SIGN IN TO WI-FI in the same amber, and the debug log has `network: captive portal reported`. No separate strip
+   is drawn. Nothing else is sent: the log shows no new request.
+2. **Tapping it** opens the connection card, whose line reads "This Wi-Fi may need you to sign in. Open your browser." and
+   does not try Tor again.
+3. **Signing in clears it.** Open the browser, sign in. The pill goes back to CONNECTING (then to the price) as soon as Android
+   marks the network validated (`network: captive portal cleared`), without leaving Foxy.
+4. **Changing network clears it.** With the pill up, switch to mobile data or another Wi-Fi: it goes at once, and comes back
+   only if the new network is itself a portal.
+5. **An ordinary Wi-Fi never shows it**, and neither does mobile data or a VPN, and once Tor is up the pill never says it.
+6. **Words in other languages** are still English until translated (the line is the page's, not an Android string).

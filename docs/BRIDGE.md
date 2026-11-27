@@ -877,8 +877,8 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Payload:** —
 - **Called from:** `Web/foxy-wallet.js:43077`
 - **Native:** Reads the route snapshot (Route.snapshot). The same object is pushed with _privacy on every change.
-- **Reply:** FoxyWallet._scanResult(id, text, error) — json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, network: string}
-- **In P1:** `{"tor":"none","progress":0,"everUp":false,"unprotected":false,"transport":"direct","orbot":"none","firstSetup":false,"vpn":false,"orbotKey":false,"network":"unknown"}`. No Tor in P1: the snapshot a build without Tor answers (Route.snapshot, the #else branch), so the gate shows CANNOT CONNECT TO TOR.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, captive: boolean, network: string}
+- **In P1:** `{"tor":"none","progress":0,"everUp":false,"unprotected":false,"transport":"direct","orbot":"none","firstSetup":false,"vpn":false,"orbotKey":false,"captive":false,"network":"unknown"}`. No Tor in P1: the snapshot a build without Tor answers (Route.snapshot, the #else branch), so the gate shows CANNOT CONNECT TO TOR.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:508`, `Foxy/Bridge/FoxyBridge.swift:1037-1039`, `Foxy/Network/Route.swift:730-763`
 
 #### `torRetry` — P2
@@ -887,8 +887,8 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Payload:** —
 - **Called from:** `Web/foxy-wallet.js:43083`
 - **Native:** RETRY / RESTART TOR: a full Tor restart (TorService.restart), answered with the snapshot.
-- **Reply:** FoxyWallet._scanResult(id, text, error) — json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, network: string}
-- **In P1:** `{"tor":"none","progress":0,"everUp":false,"unprotected":false,"transport":"direct","orbot":"none","firstSetup":false,"vpn":false,"orbotKey":false,"network":"unknown"}`. Nothing to restart: the same no-Tor snapshot as privacy.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, captive: boolean, network: string}
+- **In P1:** `{"tor":"none","progress":0,"everUp":false,"unprotected":false,"transport":"direct","orbot":"none","firstSetup":false,"vpn":false,"orbotKey":false,"captive":false,"network":"unknown"}`. Nothing to restart: the same no-Tor snapshot as privacy.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:510`, `Foxy/Bridge/FoxyBridge.swift:1050-1055`
 
 #### `unprotected` — P2
@@ -897,8 +897,8 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Payload:** `on`: boolean
 - **Called from:** `Web/foxy-wallet.js:43100`
 - **Native:** CONTINUE WITHOUT TOR. on=true asks a native alert ("Continue without Tor?") that no script can answer, and is ignored while Tor is running; on=false clears it with no question. Session only; Tor connecting clears it. Pushes _privacy and answers the snapshot.
-- **Reply:** FoxyWallet._scanResult(id, text, error) — json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, network: string}
-- **In P1:** `{"tor":"none","progress":0,"everUp":false,"unprotected":false,"transport":"direct","orbot":"none","firstSetup":false,"vpn":false,"orbotKey":false,"network":"unknown"}`. The unprotected path is not built until P2 (ROUTE.md): on is ignored, and the no-Tor snapshot answers.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, captive: boolean, network: string}
+- **In P1:** `{"tor":"none","progress":0,"everUp":false,"unprotected":false,"transport":"direct","orbot":"none","firstSetup":false,"vpn":false,"orbotKey":false,"captive":false,"network":"unknown"}`. The unprotected path is not built until P2 (ROUTE.md): on is ignored, and the no-Tor snapshot answers.
 - **Timing:** The page waits up to 600 s for an on=true answer (a person is reading an alert).
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:513`, `Foxy/Bridge/FoxyBridge.swift:1077-1101`, `Foxy/Bridge/FoxyBridge.swift:352-364`, `Foxy/Network/Route.swift:42-45`
 
@@ -936,7 +936,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 #### `_privacy` — P2
 
 - **Shape:** native → page, push: `window.FoxyWallet._privacy(snapshot)`
-- **Payload:** `tor`: string, `progress`: integer, `everUp`: boolean, `unprotected`: boolean, `transport`: string, `orbot`: string, `firstSetup`: boolean, `vpn`: boolean, `orbotKey`: boolean, `network`: string
+- **Payload:** `tor`: string, `progress`: integer, `everUp`: boolean, `unprotected`: boolean, `transport`: string, `orbot`: string, `firstSetup`: boolean, `vpn`: boolean, `orbotKey`: boolean, `captive`: boolean, `network`: string
 - **Called from:** `Web/foxy-wallet.js:42879`
 - **Native:** Route snapshot on every Tor, Orbot or network change (and once at start without Tor). The page whitelists these fields.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:215-218`, `Foxy/Bridge/FoxyBridge.swift:145-174`
@@ -2271,9 +2271,9 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `isDebug` | page → native | action | P1 | — | "yes" / "no" | Foxy/Bridge/FoxyBridge.swift:516 |
 | `awake` | page → native | action | P1 | `on`: boolean | "ok" | Foxy/Bridge/FoxyBridge.swift:587 |
 | `captured` | page → native | action | P3 | — | "yes" / "no" | Foxy/Bridge/FoxyBridge.swift:509 |
-| `privacy` | page → native | action | P2 | — | json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, network: string} | Foxy/Bridge/FoxyBridge.swift:508 |
-| `torRetry` | page → native | action | P2 | — | json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, network: string} | Foxy/Bridge/FoxyBridge.swift:510 |
-| `unprotected` | page → native | action | P2 | `on`: boolean | json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, network: string} | Foxy/Bridge/FoxyBridge.swift:513 |
+| `privacy` | page → native | action | P2 | — | json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, captive: boolean, network: string} | Foxy/Bridge/FoxyBridge.swift:508 |
+| `torRetry` | page → native | action | P2 | — | json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, captive: boolean, network: string} | Foxy/Bridge/FoxyBridge.swift:510 |
+| `unprotected` | page → native | action | P2 | `on`: boolean | json {tor: string, progress: integer, everUp: boolean, unprotected: boolean, transport: string, orbot: string, firstSetup: boolean, vpn: boolean, orbotKey: boolean, captive: boolean, network: string} | Foxy/Bridge/FoxyBridge.swift:513 |
 | `orbotRefresh` | page → native | action | LATER | — | "none" / "needs-access" / "bypass" | Foxy/Bridge/FoxyBridge.swift:507 |
 | `orbotAccess` | page → native | action | LATER | — | "opened" / "no" | Foxy/Bridge/FoxyBridge.swift:506 |
 | `torRebuild` | page → native | action | P3 | `silent`: integer | "rebuilding" / "counted" / "not after a return" / "already asked on this return" / "asked a moment ago" / "no control link" / "restarting" / "counted after new circuits" / "no new circuits asked for on this return" / "a host answered since the return" / "already restarted on this return" / "Tor's connections started again a moment ago" / "money in flight" | Foxy/Bridge/FoxyBridge.swift:512 |
@@ -2363,7 +2363,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `tillInboxOpen` | page → native | action | LATER | `ids`: string[], `since`: number | text (how many inboxes are listening, as a decimal string) | Foxy/Bridge/FoxyBridge.swift:542 |
 | `tillInboxClose` | page → native | action | LATER | — | "ok" | Foxy/Bridge/FoxyBridge.swift:543 |
 | `_scanResult` | native → page | push | P1 | `text`: string\|null, `error`: string\|null | none | Foxy/Bridge/FoxyBridge.swift:2092-2098 |
-| `_privacy` | native → page | push | P2 | `tor`: string, `progress`: integer, `everUp`: boolean, `unprotected`: boolean, `transport`: string, `orbot`: string, `firstSetup`: boolean, `vpn`: boolean, `orbotKey`: boolean, `network`: string | none | Foxy/Bridge/FoxyBridge.swift:215-218 |
+| `_privacy` | native → page | push | P2 | `tor`: string, `progress`: integer, `everUp`: boolean, `unprotected`: boolean, `transport`: string, `orbot`: string, `firstSetup`: boolean, `vpn`: boolean, `orbotKey`: boolean, `captive`: boolean, `network`: string | none | Foxy/Bridge/FoxyBridge.swift:215-218 |
 | `_captured` | native → page | push | P3 | `on`: boolean | none | Foxy/Bridge/FoxyBridge.swift:200-203 |
 | `_screenshot` | native → page | push | P3 | — | none | Foxy/Bridge/FoxyBridge.swift:206-208 |
 | `_previewRefused` | native → page | push | P3 | `why`: string | none | Foxy/Bridge/FoxyBridge.swift:1405 |
