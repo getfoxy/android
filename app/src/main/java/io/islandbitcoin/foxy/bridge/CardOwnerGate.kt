@@ -38,6 +38,41 @@ interface CardKept {
      */
     fun write(name: String, text: String?): Boolean
 
+    /** Anything kept in memory of the lists is let go: the next read is the store's ([Cached]). */
+    fun forget() {}
+
+    /**
+     * The lists over [inner], kept in memory once read (PERF-CARD-11): the owner key's rule reads them on every answer a
+     * card gives in a tap (CardOwnerGate.saw), and each read was a file read and a JSON parse on the main thread. A list
+     * is read from the store the first time it is asked for, and kept, under a lock. Every write still goes to the store
+     * and is read back there: the list is let go before the write and not kept again until the read after it, so the
+     * read-back that follows a write is the store's. A write that fails lets every list go. A read that fails keeps
+     * nothing, so the next read asks the store again and the rule fails closed as before. [forget] (the seed changed or
+     * wiped) lets everything go. One for the process, so every page's rule reads the same lists.
+     */
+    class Cached(private val inner: CardKept) : CardKept {
+        private val lock = Any()
+        private val lists = HashMap<String, Loaded>()
+
+        override fun read(name: String): String? = (load(name) as? Loaded.Found)?.text
+
+        override fun load(name: String): Loaded = synchronized(lock) {
+            lists[name]?.let { return it }
+            val got = inner.load(name)
+            if (got !is Loaded.Failed) lists[name] = got
+            got
+        }
+
+        override fun write(name: String, text: String?): Boolean = synchronized(lock) {
+            lists.remove(name)
+            val done = inner.write(name, text)
+            if (!done) lists.clear()
+            done
+        }
+
+        override fun forget() = synchronized(lock) { lists.clear() }
+    }
+
     class Files(private val dir: File) : CardKept {
         private fun file(name: String): File {
             val list = name.replace(Regex("\\.broken[0-9]?$"), "")
@@ -305,7 +340,11 @@ class CardOwnerGate(
     @Synchronized
     fun seedChanged() {
         ownerKeys.clear()
+        kept.forget()
     }
+
+    /** The seed was changed or wiped under the page (the vault's own word): the lists are read from the store afresh. */
+    fun forgetKept() = kept.forget()
 
     /**
      * The sheet looks for a card again: perhaps another card, so what the last one said is not this one's, and a lift's

@@ -100,6 +100,12 @@ class TapPayerLink(
         const val HELD_END_WAIT = 5.0
 
         fun resultWait(body: String): Double = RESULT_WAIT + Math.ceil(body.length / 2000.0)
+
+        /**
+         * After Foxy is back, how long a payment's answer that came due while it was away waits for the return's ask-again
+         * (TapBridge `WOKE_AFTER`, then [AGAIN_WAIT]) before it is said lost; TapLink.swift `TapRadio.askAgainRoom`.
+         */
+        const val ASK_AGAIN_ROOM = 7.0
     }
 
     private var session: TapSession? = null
@@ -442,7 +448,7 @@ class TapPayerLink(
         resultWaitDue?.let { wait ->
             resultWaitDue = null
             giveUpTimer?.cancel()
-            giveUpTimer = clock.after(wait) { if (sendDone != null) retry("no answer to the payment") }
+            giveUpTimer = clock.after(wait) { resultDue() }
         }
         // the question is out only once one of its own pieces is
         againOut = outgoing.questionInFlight
@@ -572,6 +578,39 @@ class TapPayerLink(
         sendPieces = outgoing.count
         progress = 0
         sentSaid = TapProgress()
+    }
+
+    /**
+     * Foxy is in front or not (TapPayer.foreground). Android's clock runs on while Foxy is away, and the receiver's answer
+     * may be waiting unheard: a payment's clock that came due meanwhile said it lost, the page sent the same token again
+     * over the request's own way, and the person saw NOT PAID for a payment that had landed. Now it waits for the return,
+     * and there for the ask-again ([askAgain]) and its own [AGAIN_WAIT]; with no ask-again it is lost after [ASK_AGAIN_ROOM]
+     * (review of b4/radio round 2, M1 on Android; TapLink.swift `TapRadio.lateSend`).
+     */
+    fun foreground(on: Boolean) {
+        away = !on
+        if (!on || !lateWhileAway) return
+        lateWhileAway = false
+        if (sendDone == null) return
+        say("back with a payment whose answer came due while Foxy was away; the ask-again decides")
+        giveUpTimer?.cancel()
+        giveUpTimer = clock.after(ASK_AGAIN_ROOM) {
+            if (sendDone != null && againTimer == null) retry("no answer to the payment, nor an ask-again after Foxy came back")
+        }
+    }
+
+    private var away = false
+    private var lateWhileAway = false
+
+    /** The payment's answer is due: lost, unless Foxy is away, when the return decides ([foreground]). */
+    private fun resultDue() {
+        if (sendDone == null) return
+        if (away) {
+            lateWhileAway = true
+            say("no answer to the payment yet, and Foxy is away; the return's ask-again decides")
+            return
+        }
+        retry("no answer to the payment")
     }
 
     private fun finishSend(how: Handover) {

@@ -47,6 +47,14 @@ class NfcCardLinkTest {
             due.forEach { it.second.run() }
             drain()
         }
+
+        /** Only the timers armed for [ms]. */
+        fun fire(ms: Long) {
+            val due = armed().filter { it.first == ms }
+            due.forEach { it.third[0] = true }
+            due.forEach { it.second.run() }
+            drain()
+        }
     }
 
     private class FakeRadio : CardRadio {
@@ -129,7 +137,7 @@ class NfcCardLinkTest {
     private val radio = FakeRadio()
     private val sheet = FakeSheet()
     /** The blocking work runs at once; its result reaches the main looper through a post, as on a phone. */
-    private val link = NfcCardLink(radio, sheet, main, Executor { it.run() })
+    private val link = NfcCardLink(radio, sheet, main, Executor { it.run() }, closer = Executor { it.run() })
     private val progress = ArrayList<String>()
     private var gone = 0
     private val found = ArrayList<CardLinkError?>()
@@ -257,14 +265,221 @@ class NfcCardLinkTest {
     @Test
     fun aCardThatWillNotConnectIsLeftAndTheSheetGoesOnLooking() {
         begin()
-        radio.hold(FakeTag(connects = false))
+        val glitched = FakeTag(connects = false)
+        radio.hold(glitched)
         main.drain()
         assertTrue(found.isEmpty())
         assertTrue(sheet.up)
-        assertEquals(1, main.armed().size)
+        // REL-CONN-43: let go, and reader mode off and on again 150 ms later, so the card resting there is found afresh
+        assertTrue("let go", glitched.closed)
+        assertEquals(1, radio.stops)
+        assertEquals("the minute's wait, and the 150 ms", listOf(NfcCardLink.WAIT_MS, NfcCardLink.CYCLE_MS), main.armed().map { it.first })
+        main.fire(NfcCardLink.CYCLE_MS)
+        assertEquals(2, radio.starts)
         radio.hold(FakeTag())
         main.drain()
         assertEquals(listOf<CardLinkError?>(null), found)
+    }
+
+    @Test
+    fun readerModeIsCycledAtMostTwiceRunningForCardsThatWillNotConnect() {
+        begin()
+        repeat(3) {
+            radio.hold(FakeTag(connects = false))
+            main.drain()
+            main.fire(NfcCardLink.CYCLE_MS)
+        }
+        assertEquals("cycled twice, not a third time", 3, radio.starts)
+        assertEquals(2, radio.stops)
+        assertTrue(found.isEmpty())
+        assertTrue("still looking", radio.looking != null)
+        // a card that connects begins the count again
+        radio.hold(FakeTag())
+        main.drain()
+        assertEquals(listOf<CardLinkError?>(null), found)
+    }
+
+    @Test
+    fun aCycleForALookThatEndedStartsNothing() {
+        begin()
+        radio.hold(FakeTag(connects = false))
+        main.drain()
+        link.end(null, null)
+        main.fire(NfcCardLink.CYCLE_MS)
+        assertEquals("reader mode is not turned back on for a session that has ended", 1, radio.starts)
+    }
+
+    @Test
+    fun lookingAgainAnswersTheOlderWaitInterruptedAndTheSessionGoesOn() {
+        val card = connected()
+        assertEquals(listOf<CardLinkError?>(null), found)
+        link.again("Hold it here again") { found.add(it) }
+        // the page asks again before the card came back: the first again is answered, the second waits
+        link.again("And again") { found.add(it) }
+        assertEquals(listOf(null, CardLinkError.INTERRUPTED), found)
+        assertTrue(sheet.up)
+        assertTrue(card.closed)
+        radio.hold(FakeTag())
+        main.drain()
+        assertEquals(listOf(null, CardLinkError.INTERRUPTED, null), found)
+    }
+
+    // MARK: a batch (PERF-CARD-08)
+
+    private val ok = byteArrayOf(0x90.toByte(), 0x00)
+    private fun apdu(ins: Int, n: Int = 0) = byteArrayOf(0xB0.toByte(), ins.toByte(), 0, n.toByte(), 0)
+
+    @Test
+    fun aBatchIsOneTaskOnIoAndOnePostBack() {
+        var tasks = 0
+        val counted = NfcCardLink(radio, sheet, main, Executor { tasks++; it.run() }, closer = Executor { it.run() })
+        counted.begin("Tap") { found.add(it) }
+        main.drain()
+        val tag = FakeTag()
+        radio.hold(tag)
+        main.drain()
+        tasks = 0
+        var got: Pair<List<ByteArray>, CardLinkError?>? = null
+        counted.sendBatch((1..8).map { apdu(0x17, it) }, allows = { true }) { a, why -> got = a to why }
+        assertEquals("one task for the whole batch", 1, tasks)
+        assertEquals("one post back", 1, main.posted.size)
+        assertNull("nothing told before the main thread", got)
+        main.drain()
+        assertEquals(8, got!!.first.size)
+        assertNull(got!!.second)
+        assertEquals((1..8).map { CardGate.hex(apdu(0x17, it)) }, tag.heard)
+    }
+
+    @Test
+    fun aBatchStopsAtTheFirstAnswerThatIsNot9000AndAtACommandItMayNotSend() {
+        val tag = connected()
+        var n = 0
+        tag.answer = { if (n++ == 2) byteArrayOf(0x6A, 0x80.toByte()) else ok }
+        var got: Pair<List<ByteArray>, CardLinkError?>? = null
+        link.sendBatch((1..5).map { apdu(0x30, it) }, allows = { true }) { a, why -> got = a to why }
+        main.drain()
+        assertEquals(listOf("9000", "9000", "6a80"), got!!.first.map { CardGate.hex(it) })
+        assertNull(got!!.second)
+        assertEquals("nothing after the refusal reached the card", 3, tag.heard.size)
+        // each command is asked of the gate just before it goes: the one it refuses, and all after, never go
+        tag.heard.clear()
+        tag.answer = { ok }
+        link.sendBatch(listOf(apdu(0x17, 1), apdu(0x40), apdu(0x17, 2)), allows = { (it[1].toInt() and 0xff) != 0x40 }) { a, why -> got = a to why }
+        main.drain()
+        assertEquals(1, got!!.first.size)
+        assertEquals(listOf(CardGate.hex(apdu(0x17, 1))), tag.heard)
+    }
+
+    @Test
+    fun aCardLostMidBatchIsLetGoAndSaidLost() {
+        val tag = connected()
+        var n = 0
+        tag.answer = { if (n++ == 1) throw IOException("gone") else ok }
+        var got: Pair<List<ByteArray>, CardLinkError?>? = null
+        link.sendBatch((1..4).map { apdu(0x30, it) }, allows = { true }) { a, why -> got = a to why }
+        main.drain()
+        assertEquals(1, got!!.first.size)
+        assertEquals(CardLinkError.LOST, got!!.second)
+        assertTrue("let go", tag.closed)
+        assertEquals("lost: the tag was lost", progress.last())
+        // and a batch with no card is lost at once
+        var none: CardLinkError? = null
+        link.sendBatch(listOf(apdu(0x30)), allows = { true }) { _, why -> none = why }
+        assertEquals(CardLinkError.LOST, none)
+    }
+
+    @Test
+    fun aBatchSendsNothingMoreOnceTheCardIsLookedForAgain() {
+        val tag = connected()
+        var n = 0
+        // the page looks for the card again while the batch is on the card (on the phone, from the main thread meanwhile)
+        tag.answer = {
+            if (n++ == 1) link.again("Again") { found.add(it) }
+            ok
+        }
+        var got: Pair<List<ByteArray>, CardLinkError?>? = null
+        link.sendBatch((1..4).map { apdu(0x30, it) }, allows = { true }) { a, why -> got = a to why }
+        main.drain()
+        assertEquals("the command on the card when it moved was the last", 2, tag.heard.size)
+        assertEquals(CardLinkError.LOST, got!!.second)
+    }
+
+    /** A card that stops answering mid-command: transceive blocks until the card is closed, as IsoDep's does. */
+    private class StuckTag : CardTag {
+        override val speaksCommands = true
+        val closedAt = java.util.concurrent.atomic.AtomicLong(0)
+        val unblockedAt = java.util.concurrent.atomic.AtomicLong(0)
+        private val closedLatch = java.util.concurrent.CountDownLatch(1)
+        val inside = java.util.concurrent.CountDownLatch(1)
+
+        override fun connect() {}
+
+        override fun transceive(apdu: ByteArray): ByteArray {
+            inside.countDown()
+            // IsoDep's own timeout is 10 s; the test's is 3
+            val closed = closedLatch.await(3, java.util.concurrent.TimeUnit.SECONDS)
+            unblockedAt.set(System.nanoTime())
+            throw IOException(if (closed) "closed" else "timed out")
+        }
+
+        override fun close() {
+            closedAt.compareAndSet(0, System.nanoTime())
+            closedLatch.countDown()
+        }
+    }
+
+    /** The main looper for a test on real threads: posts from any thread, run on the test's as they come. */
+    private class ThreadMain : CardMain {
+        val posted = java.util.concurrent.LinkedBlockingQueue<Runnable>()
+
+        override fun post(action: Runnable) {
+            posted.add(action)
+        }
+
+        override fun later(ms: Long, action: Runnable): () -> Unit = {}
+
+        /** Runs what is posted until [done], three seconds at the most. */
+        fun until(done: () -> Boolean) {
+            val end = System.currentTimeMillis() + 3_000
+            while (!done() && System.currentTimeMillis() < end) {
+                posted.poll(20, java.util.concurrent.TimeUnit.MILLISECONDS)?.run()
+            }
+        }
+    }
+
+    @Test
+    fun theEndCutsShortACommandBlockedOnTheCardAndTheNextTapConnects() {
+        val io = Executors.newSingleThreadExecutor { Thread(it, "foxy-card") }
+        val looper = ThreadMain()
+        try {
+            val real = NfcCardLink(radio, sheet, looper, io)
+            real.begin("Tap") { found.add(it) }
+            val stuck = StuckTag()
+            radio.hold(stuck)
+            looper.until { found.isNotEmpty() }
+            assertEquals(listOf<CardLinkError?>(null), found)
+            var said: Pair<ByteArray?, CardLinkError?>? = null
+            real.send(byteArrayOf(0xB0.toByte(), 0x01, 0, 0, 0)) { a, why -> said = a to why }
+            assertTrue(stuck.inside.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            val ended = System.nanoTime()
+            real.end(null, "Done")
+            val until = System.currentTimeMillis() + 3_000
+            while (stuck.unblockedAt.get() == 0L && System.currentTimeMillis() < until) Thread.sleep(1)
+            val took = (stuck.unblockedAt.get() - ended) / 1e6
+            assertTrue("the command was cut short in $took ms", stuck.unblockedAt.get() != 0L && took < 100)
+            looper.until { said != null }
+            assertEquals(CardLinkError.LOST, said?.second)
+            // the next tap: io is free, and the card connects
+            found.clear()
+            real.begin("Tap") { found.add(it) }
+            val next = FakeTag()
+            radio.hold(next)
+            looper.until { found.isNotEmpty() }
+            assertTrue("connected on the next begin", next.connected)
+            assertEquals(listOf<CardLinkError?>(null), found)
+        } finally {
+            io.shutdownNow()
+        }
     }
 
     @Test
@@ -458,7 +673,7 @@ class NfcCardLinkTest {
     @Test
     fun aConnectThatCompletesAfterTheHostShutItsIoLetsTheCardGoWithoutACrash() {
         val io = ShutIo()
-        val late = NfcCardLink(radio, sheet, main, io)
+        val late = NfcCardLink(radio, sheet, main, io, closer = Executor { it.run() })
         late.begin("Tap") { found.add(it) }
         main.drain()
         val tag = FakeTag()
@@ -477,7 +692,7 @@ class NfcCardLinkTest {
     @Test
     fun aCardDeliveredJustBeforeTheRadioStoppedIsLetGoWhenIoIsShutDown() {
         val io = Executors.newSingleThreadExecutor()
-        val late = NfcCardLink(radio, sheet, main, io)
+        val late = NfcCardLink(radio, sheet, main, io, closer = Executor { it.run() })
         late.begin("Tap") { found.add(it) }
         main.drain()
         val deliver = radio.looking!!
@@ -493,7 +708,7 @@ class NfcCardLinkTest {
     @Test
     fun aCommandWithIoShutDownIsALostCard() {
         val io = ShutIo()
-        val late = NfcCardLink(radio, sheet, main, io)
+        val late = NfcCardLink(radio, sheet, main, io, closer = Executor { it.run() })
         late.begin("Tap") { found.add(it) }
         main.drain()
         val tag = FakeTag()

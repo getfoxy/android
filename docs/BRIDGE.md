@@ -20,11 +20,12 @@ they drift. Every `file:line` cited is checked against the pinned commit by
 `core/web`; refs into `Foxy/` and `build/` when `FOXY_IOS_REF` names a clone,
 which CI fetches).
 
-**Counts:** 103 actions and 2 actionless messages the page
+**Counts:** 104 actions and 2 actionless messages the page
 posts (the native store's `storePut` among them, phase STORE); 41 pushes and reads native makes into the running page
-plus 13 scripts and globals it injects before the page runs (54 native → page items); 159
-contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but one:
-`cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7 (`nextPin`, docs/NEXT-PIN.md).
+plus 13 scripts and globals it injects before the page runs (54 native → page items); 160
+contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but two:
+`cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7, and `cardTapReady` (PERF-CARD-13), built
+ahead of the page that sends it (both `nextPin`, docs/NEXT-PIN.md).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -1748,7 +1749,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cardAgain", id, text }`
 - **Payload:** `text`: string
 - **Called from:** `Web/foxy-wallet.js:60469`
-- **Native:** The card left part way: look for it again; the applet must be selected again. Android (ENG-667): reader mode is turned off and on again, so a card still in the field is found afresh (iOS: restartPolling), with a new 60 s wait; the sheet shows the page's line ("Hold the card here again" with none). No session: "the session was cancelled". iOS since Build 26: what the last card said (its key, limits and record) is forgotten, since the card found again may be another.
+- **Native:** The card left part way: look for it again; the applet must be selected again. Android (ENG-667): reader mode is turned off and on again, so a card still in the field is found afresh (iOS: restartPolling), with a new 60 s wait; the sheet shows the page's line ("Hold the card here again" with none). No session: "the session was cancelled". iOS since Build 26: what the last card said (its key, limits and record) is forgotten, since the card found again may be another. Android (REL-CONN-43): a cardBegin or cardAgain still waiting for its card when another cardAgain comes is answered "the session was interrupted" (CardLinkError.INTERRUPTED), and the session goes on.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
 - **Errors:** "<CardLinkError words>"
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:569`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:223-245`, `Foxy/Flashcard/CardLink.swift:135`
@@ -1798,7 +1799,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cardSendMany", id, apdus }`
 - **Payload:** `apdus`: string[]
 - **Called from:** `Web/foxy-wallet.js:60426`
-- **Native:** Several commands for the card sent back to back with no trip to the page between them: a card's load is many commands of one size. One to 16 of them (CardGate.batchMost), every one a string, every one LOAD (30), or KEYSET_KEYS (38) with P1 = 1 (Build 27: a keyset's keys taught six to a command), to the Cashu Card's applet once it has been chosen, and each one cardSend would carry (CardGate.batch, CardGate.allows); anything else is refused with nothing sent. Answers stop after the first that is not 9000; a card that leaves after the first answer ends the list with `lost`, and before it is the link's words. What the card said is kept as cardSend keeps it (cardSaw). Android (P3): CardBridge.sendMany with CardGate.batch/batchAnswer (flashcard/CardGate.kt, BATCH_MOST 16): the same gate on every command (each a LOAD to the chosen applet, each one CardGate.allows), refused whole with nothing sent otherwise; sent one after another on the session's link with no trip to the page, stopping after the first answer that is not 9000; a card lost after the first answer ends the list with `lost`, before it the link's words; every answer from the session in hand handed to the owner key's rule (CardOwnerGate.saw) before the page hears it.
+- **Native:** Several commands for the card sent back to back with no trip to the page between them: a card's load is many commands of one size. One to 16 of them (CardGate.batchMost), or to 32 where every one only reads (01 10 16 17 19 1A, CardGate.batchMostReads), every one a string, every one of GET_INFO (01), GET_KEY (10), the record (16), the pieces (17), the change's openings (19), the mint's proof kept with a piece (1A), a payment's outputs (23), its change (26), that change loaded (27), LOAD (30), or KEYSET_KEYS (38) with P1 = 1 or 3 (PERF-CARD-08; the same list on iOS and Android), to the Cashu Card's applet once it has been chosen, and each one cardSend would carry (CardGate.batch, CardGate.allows); anything else (the choosing, AUTH, a PIN, the owner's commands, limits, a reset, a signature, the clock) is refused with nothing sent. Answers stop after the first that is not 9000; a card that leaves after the first answer ends the list with `lost`, and before it is the link's words. What the card said is kept as cardSend keeps it (cardSaw). Android (P3): CardBridge.sendMany with CardGate.batch/batchAnswer (flashcard/CardGate.kt, BATCH_MOST 16, BATCH_MOST_READS 32): the same gate on every command (each one of the batch's instructions to the chosen applet, each one CardGate.allows), refused whole with nothing sent otherwise; on the phone's radio the whole batch is one task on the card's thread and one post back to the main thread (NfcCardLink.sendBatch), each command through CardGate.allows just before it goes and none after the card was looked for again; stopping after the first answer that is not 9000; a card lost after the first answer ends the list with `lost`, before it the link's words; every answer from the session in hand handed to the owner key's rule (CardOwnerGate.saw) before the page hears it.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — text (each reply as hex, in order, joined by commas; it stops after the first reply that is not 9000, which is the last, and ends with `lost` where the card left part way)
   The text is each reply as hex, in order, joined by commas; it stops after the first reply that is not 9000, which is the last, and ends with `lost` where the card left part way.
 - **Errors:** "That is not a command Foxy sends to a card."; "<CardLinkError words>"; "Unknown action: cardSendMany"
@@ -1912,6 +1913,15 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "<32 lowercase hex>"
 - **Errors:** "the tag was lost"; "No random bytes for the card."
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:573`, `Foxy/Bridge/FoxyBridge+Flashcard.swift:149`
+
+#### `cardTapReady` — P3
+
+- **Shape:** page → native, action: `{ action: "cardTapReady", id }`
+- **Payload:** —
+- **Called from:** nothing in the page at the pinned commit
+- **Native:** Said once the page has registered FoxyWallet._cardTapped (bootWallet): a card tap that launched Foxy, or came while the page booted, is told now rather than at the native side's next ask, every 300 ms (PERF-CARD-13). It only moves the ask forward: the cover, the return from the background and the page's own lock hold it back exactly as before, and the asks stay as the fallback for a page that never says it. Android: CardBridge ("ok"), PageHost.cardTapReady, PageHooks.cardTapReady, CardTapDelivery.pageReady (one chain of asks at a time, FOXY-LOW-33). Built ahead of the page that sends it.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"cardTapReady"`) at iOS b4/radio, the next pin
 
 #### `cardOwnerNeedsProof` — P3
 
@@ -2413,6 +2423,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `__foxyStore` | native → page | global | STORE | `mode`: integer, `gen`: integer, `cap`: integer, `offered`: boolean, `stalled`: boolean, `report`: string[], `data`: array? | none | Foxy/WebStore/StoreStages.swift:257 |
 | `__foxyStoreStall` | native → page | global | STORE | `gen`: integer, `on`: boolean | none | Foxy/WebStore/StoreGate.swift:409 |
 | `cardAuthNonce` | page → native | action | P3 | — | "<32 lowercase hex>" | Foxy/Bridge/FoxyBridge.swift:573 |
+| `cardTapReady` | page → native | action | P3 | — | "ok" | the next pin |
 | `cardOwnerNeedsProof` | page → native | action | P3 | `key`: string | json {needs: boolean} | the next pin |
 | `nameFieldStart` | page → native | action | P3 | `x`: integer, `y`: integer, `w`: integer, `h`: integer, `bx`: integer, `by`: integer, `bw`: integer, `bh`: integer, `max`: integer | "ok" | Foxy/Bridge/FoxyBridge.swift:522 |
 | `nameFieldStop` | page → native | action | P3 | — | "" | Foxy/Bridge/FoxyBridge.swift:523 |

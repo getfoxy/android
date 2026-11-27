@@ -154,8 +154,8 @@ class CardSessionTest {
         }
         // Build 26 adds the batch, cardSendMany (CardSendManyTest), and b19/card-speed a test build's times, cardTimes
         // (CardTimesBridgeTest); this pinned ENG-667's five
-        // (iOS cc1c88a7, ahead of the next pin: cardOwnerNeedsProof, read only)
-        assertEquals(setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce", "cardOwnerNeedsProof"), CardBridge.ACTIONS)
+        // (iOS cc1c88a7, ahead of the next pin: cardOwnerNeedsProof, read only; PERF-CARD-13: cardTapReady)
+        assertEquals(setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce", "cardOwnerNeedsProof", "cardTapReady"), CardBridge.ACTIONS)
     }
 
     @Test
@@ -186,14 +186,27 @@ class CardSessionTest {
         assertTrue(bridge.cardSessionOpen)
     }
 
+    /** PERF-CARD-13: the page's card-tap door is up; the host hears it, and the page is answered "ok". */
+    @Test
+    fun cardTapReadyReachesTheHostAndIsOk() {
+        val id = ask("cardTapReady")
+        assertEquals("ok" to null, reply(id))
+        assertEquals(1, host.cardTapReadies)
+    }
+
     @Test
     fun theSheetEndingFirstIsSaidInTheLinksWords() {
-        for (why in CardLinkError.entries) {
+        for (why in CardLinkError.entries - CardLinkError.INTERRUPTED) {
             val id = ask("cardBegin", mapOf("text" to "Tap"))
             links.last().found!!(why)
             assertEquals(null to why.words, reply(id))
             assertFalse("a session that never found a card is not held", bridge.cardSessionOpen)
         }
+        // interrupted: a cardAgain took the wait's place (REL-CONN-43), and the session goes on
+        val id = ask("cardBegin", mapOf("text" to "Tap"))
+        links.last().found!!(CardLinkError.INTERRUPTED)
+        assertEquals(null to CardLinkError.INTERRUPTED.words, reply(id))
+        assertTrue("the session is still held", bridge.cardSessionOpen)
     }
 
     @Test

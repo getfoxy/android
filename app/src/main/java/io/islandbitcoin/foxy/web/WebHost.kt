@@ -584,6 +584,8 @@ class WebHost(
     private var radio: ReaderModeRadio? = null
     private var cardSheet: CardSheetView? = null
 
+    override fun cardTapReady() = hooks.cardTapReady()
+
     /**
      * A link for one card session: the radio in reader mode and Foxy's card
      * sheet over the page; in a debug build, the card simulator instead on a

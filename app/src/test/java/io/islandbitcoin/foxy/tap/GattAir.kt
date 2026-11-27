@@ -292,6 +292,20 @@ class FakePeripheral(val server: TapGattServer, private val pending: ArrayDeque<
         advertisingWith = null
     }
 
+    /** The phones the server let go of ([TapPeripheral.disconnect]). */
+    val letGo = ArrayList<String>()
+
+    override fun disconnect(device: String) {
+        letGo.add(device)
+        when (val c = centrals[device]) {
+            is FakeCentral -> c.disconnect()
+            else -> {
+                centrals.remove(device)
+                pending.addLast { server.disconnected(device) }
+            }
+        }
+    }
+
     val onAir: Boolean get() = advertisingWith != null && !closed
 }
 

@@ -19,10 +19,13 @@ package io.islandbitcoin.foxy.flashcard
  *    raises its lock on hearing so (`_resumed`), and a card heard of before that would
  *    find no lock to wait behind. After a trip to the background nothing is told
  *    until the return has been ([cameBack], from PutAway after `_resumed`).
- *  - Asked again. A page that has loaded has not booted, and it has no way to say it
- *    is ready: its answer is the only sign, so the question is asked every
- *    [RETRY_AFTER_MS] until the answer is yes. It is given up [LAPSE_MS] after the
- *    latest address arrived, so a phone opened by hand much later is never sent to a card.
+ *  - Asked again. A page that has loaded has not booted: the question is asked every
+ *    [RETRY_AFTER_MS] until the answer is yes, one chain of asks at a time (FOXY-LOW-33:
+ *    each event that asked began a chain of its own). A page that says it is ready
+ *    (`cardTapReady`, [pageReady], PERF-CARD-13) is asked at once instead of at the next
+ *    ask; the asks stay as the fallback for a page that never says so. It is given up
+ *    [LAPSE_MS] after the latest address arrived, so a phone opened by hand much later is
+ *    never sent to a card.
  *  - Once. Addresses that arrive while one waits are the same tap, and a yes ends it.
  *    A question is never given up on while its page lives: as on iOS there is no
  *    timer on the answer, so a page slow to answer (blocked at boot) is not asked a
@@ -42,6 +45,14 @@ class CardTapDelivery(
     /** Runs `run` after `ms` on the main thread (a Handler post in the app). */
     private val wait: (ms: Long, run: () -> Unit) -> Unit,
     private val say: (String) -> Unit,
+    /**
+     * Runs `task` off the main thread: [ownedCards] opens up to 32 sealed files, a Keystore call each, which held the
+     * main thread for 20 to 80 ms while Foxy was opening from a card (PERF-CARD-11). Only the route comes back, through
+     * [toMain]. Both at once on the caller's thread by default (the tests).
+     */
+    private val offMain: (task: () -> Unit) -> Unit = { it() },
+    /** Runs `task` on the main thread (a Handler post in the app). */
+    private val toMain: (task: () -> Unit) -> Unit = { it() },
 ) {
     companion object {
         /** How long after the address arrived a tap is still told. */
@@ -131,6 +142,12 @@ class CardTapDelivery(
 
     /** Which page a question went to: bumped by [pageGone], so a dead page's answer is not heard. */
     private var generation = 0
+
+    /** Which ask again is the live one: every [attempt] moves it on, so an older one waiting does nothing (FOXY-LOW-33). */
+    private var retries = 0
+
+    /** The page said it is ready while a question was out to it: the answer, if not yes, is asked again at once. */
+    private var readySaid = false
     private var loaded = false
     private var covered = true
     private var returning = false
@@ -168,7 +185,31 @@ class CardTapDelivery(
     fun pageGone() {
         loaded = false
         asking = false
+        readySaid = false
         generation++
+    }
+
+    /**
+     * The page has put its door up (`cardTapReady`): it has loaded and booted, so a tap waiting is asked now, not at the
+     * next [RETRY_AFTER_MS]. The cover and the return from the background still hold it back, and the page's own lock
+     * decides what it does with it, as before.
+     */
+    fun pageReady() {
+        loaded = true
+        // a question already out is answered first: a no to it is asked again at once
+        readySaid = asking
+        attempt()
+    }
+
+    /** The next ask, [RETRY_AFTER_MS] on; or now, once, when the page said it is ready meanwhile. */
+    private fun askAgain() {
+        if (readySaid) {
+            readySaid = false
+            attempt()
+            return
+        }
+        val mine = retries
+        wait(RETRY_AFTER_MS) { if (mine == retries) attempt() }
     }
 
     /** The splash cover went up or came down. */
@@ -192,6 +233,8 @@ class CardTapDelivery(
     val ready: Boolean get() = loaded && !covered && !returning
 
     private fun attempt() {
+        // any ask now ends an ask again still waiting: one chain at a time
+        retries++
         val began = since ?: return
         if (now() - began >= LAPSE_MS) {
             since = null
@@ -220,7 +263,7 @@ class CardTapDelivery(
                     }
                     when (answer) {
                         is OwnedKeys.NotYet -> {
-                            wait(RETRY_AFTER_MS) { attempt() }
+                            askAgain()
                             return@keysAsk
                         }
                         is OwnedKeys.Unknown -> {
@@ -229,7 +272,21 @@ class CardTapDelivery(
                         }
                         is OwnedKeys.Keys -> {
                             unread = null
-                            route = RotatingTag.routeOf(url) { ownedCards(answer.keys) }
+                            // the sealed files read off the main thread; only the route comes back to it, and nothing is asked meanwhile
+                            asking = true
+                            val reading = generation
+                            offMain {
+                                val found = RotatingTag.routeOf(url) { ownedCards(answer.keys) }
+                                toMain {
+                                    if (reading != generation) return@toMain
+                                    asking = false
+                                    if (since == null) return@toMain
+                                    // another address came while the cards were read: that one is read instead
+                                    if (unread == null) route = found
+                                    attempt()
+                                }
+                            }
+                            return@keysAsk
                         }
                     }
                     attempt()
@@ -255,7 +312,7 @@ class CardTapDelivery(
                 say(TOLD)
                 return@ask
             }
-            wait(RETRY_AFTER_MS) { attempt() }
+            askAgain()
         }
     }
 }

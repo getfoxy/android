@@ -234,6 +234,8 @@ class BridgeContractTest {
             "cardAuthNonce" to "",
             // iOS cc1c88a7 (next pin): whether a withdrawal's read should prove the card's key (none kept here: yes)
             "cardOwnerNeedsProof" to ""","key":"$POINT"""",
+            // PERF-CARD-13: the page's card-tap door is up (always "ok")
+            "cardTapReady" to "",
             "nameFieldStart" to ""","x":24,"y":200,"w":300,"h":40,"bx":16,"by":190,"bw":320,"bh":60,"max":24""", "nameFieldStop" to "",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)

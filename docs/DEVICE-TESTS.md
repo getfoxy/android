@@ -1573,3 +1573,67 @@ Tested in the JVM only (ReconnectTest, B4ConnOnionPostTest, OnionInboxTest, TorM
 4. **An onion address's end** (REL-CONN-31): close RECEIVE while Tor is not answering its control link: on the next address
    made, "onion address(es) left up are ended", and the old address no longer answers.
 5. **Nostr quorum** (REL-CONN-28): one relay unreachable: SENT within a few seconds, not 25 s.
+
+## b4/radio: the radio when it is having a bad day
+
+Not provable off a phone; each is **needs phone**, the keeper's, on the **Pixel 8 Pro** (the debug build of `b4/radio`)
+paired with the **iPhone** (Foxy at the same round, a debug build so its diary prints `[tap] receive:` lines). Nothing
+here moves money unless the keeper chooses to (the payment steps fall under "Real money": at most 100 sats, the
+keeper's own mint). Follow the Pixel with
+`adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy) | grep -E '\[tap\]|\[card\]'`. The JVM covers the
+logic (`TapRadioReliabilityTest`, `NfcCardLinkTest`, `CardBatchTest`, `CardKeptCacheTest`, `CardTapDeliveryTest`); these
+show the phones agree.
+
+1. **Android GATT 133: connects that fail are rested, then the tap goes through** (needs phone; REL-CONN-40). Crowd
+   Bluetooth: a pair of earbuds playing and a watch connected to the Pixel. The iPhone on RECEIVE → an amount → NEXT.
+   Hold the Pixel (home screen) to it, then toggle the iPhone's Bluetooth off and on twice in Control Center while it
+   is held there. **Pass:** the Pixel's diary shows `that phone is not connected to again for 0.4 s`, then `1.0 s`,
+   `2.5 s` as failures repeat (never a connect every 100 ms), and after a `GATT 133` once, `the scan rests while this
+   link is made`; with the iPhone's Bluetooth on and left on, the tap goes through (the four digits on both screens)
+   within about 6 s, with no ANR and no `could not stop the scan`. Run `adb shell dumpsys bluetooth_manager | grep -c
+   'App is scanning too frequently'` after: 0.
+2. **Bluetooth turned off mid-tap on the Pixel as payer** (needs phone). The four digits on both screens, the payment
+   not yet sent: turn the Pixel's Bluetooth off from Quick Settings. **Pass:** the Pixel's page says the other phone is
+   no longer connected within a second; the iPhone shows the payer gone and goes back on the air; turning Bluetooth on
+   again on the Pixel starts the listen with no second `tapPayStart` (the diary's `listening again`), and a fresh tap
+   goes through. Then the same with the payment handed over (SEND pressed): the Pixel says what became of it or that
+   it does not know, never a payment shown sent with no answer.
+3. **Bluetooth turned off mid-tap on the Pixel as receiver** (needs phone). The Pixel on RECEIVE → an amount → NEXT,
+   the iPhone paying: at the four digits, turn the Pixel's Bluetooth off. **Pass:** the Pixel's page shows the radio off
+   at once; turned on again, TAP puts it back on the air (`on the air as …`) and the iPhone's next tap goes through. With
+   the payment crossing, the Pixel's page answers it or says it did not hear it whole; the diary never shows `the rest
+   of that message` followed by a payment shown paid.
+4. **Two payers on one receiver** (needs phone; three phones: the Pixel receiving, the iPhone and a second phone
+   paying). Both payers held to the Pixel at once. **Pass:** one of them gets the four digits; the other's diary says
+   it was not the one (its first word refused, ATT error 8 on an iPhone) and it does not pay; the Pixel's diary shows
+   `another phone tried to join; ignored`. Neither payer is left with half a message: if the Pixel's diary says `the
+   payer has part of that message; the link is let go`, that payer's page says the link was lost and a fresh tap works.
+5. **The MTU and the priority** (needs phone; PERF-APP-10). A Pixel-to-iPhone tap with a payment of 10 or more pieces.
+   **Pass:** the Pixel's diary has no `an MTU of 517 was never answered`; `adb shell dumpsys bluetooth_manager` during
+   the tap shows the connection interval at 7.5 to 15 ms (high), and 10 s after the tap ends back at 30 to 50 ms
+   (balanced); the payment crosses in under 2 s from SEND to the answer for a 4 KB payment. With the Pixel as payer to a
+   second Android receiver (which serves no model number), TAP TO PAY shows within half a second of holding the phones
+   together, not after 1.5 s.
+6. **A card pulled mid-command** (needs phone; REL-CONN-43). The keeper's card, ADD FUNDS or a read: pull the card
+   away while the sheet says "Reading the card". **Pass:** the sheet says the card left (or the page asks to hold it
+   again) within about a second, never after 10 s; holding the card back once (one lift and one tap, not two) reads it.
+   Then hold the card still against the phone, slightly off the antenna, until `a card that would not connect; still
+   looking` shows in the diary: the card is found again within half a second without lifting it (`reader mode` off and
+   on, at most twice).
+7. **A batch of reads** (needs phone; PERF-CARD-08). A debug build's card tap logs `[foxy] card: commands this sheet:
+   …`: a card's read (GET_INFO, GET_KEY, the record, the pieces) and a payment's proofs show their commands with no
+   gap of more than a few milliseconds between them where they were one `cardSendMany`. Compare the sheet's whole time
+   with the same card on the build before; a 21-piece withdraw should be at least 200 ms shorter. Nothing a batch does
+   is refused that the card would take one at a time.
+8. **NDEF cold launch: from the unlock to the card screen** (needs phone; PERF-CARD-13). Force-stop Foxy and lock the
+   phone. Tap the card to the back of the locked Pixel; unlock (PIN or fingerprint) when Android asks. Time from the
+   unlock to the card's screen in Foxy (a screen recording, frame by frame). **Pass:** under the previous build's time by
+   at least 200 ms once the page sends `cardTapReady` (the iOS round's page; this pin's page does not send it, so until
+   the re-pin the time is the same as before, and the 300 ms asks are the fallback); Foxy's PIN lock still comes first
+   when one is set, and the card's screen only after it. The same with Foxy left in the background (not force-stopped):
+   the card's screen after FOXY IS LOCKED, never over it.
+9. **Away before the answer** (needs phone; M1 of the b4/radio review). Pay the iPhone by tap from the Pixel and, the
+   moment SENDING shows on the Pixel, press Home (or lock it) before the answer comes. Wait 40 s, then come back to Foxy.
+   **Pass:** the Pixel shows SENT within a few seconds of coming back (`no answer to the payment yet, and Foxy is away`
+   and then `asking the receiver to say it again` in the log), never NOT PAID, and nothing goes over the onion for it.
+   Repeat with two minutes away.

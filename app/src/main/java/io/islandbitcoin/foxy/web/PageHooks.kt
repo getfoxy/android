@@ -15,6 +15,9 @@ class PageHooks {
     var gone: () -> Unit = {}
     var readerOff: () -> Unit = {}
 
+    /** The page has put its card-tap door up (`cardTapReady`, PERF-CARD-13). */
+    var cardTapReady: () -> Unit = {}
+
     /**
      * The page's process ended: heard as [gone], then [destroy] and [create], in that order.
      * Not when the activity has gone meanwhile ([usable] false: the host was destroyed, or the

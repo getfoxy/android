@@ -423,4 +423,72 @@ class CardTapDeliveryTest {
         assertEquals(300L, CardTapDelivery.RETRY_AFTER_MS)
         assertTrue(CardTapDelivery.RETRY_AFTER_MS in 1 until 1_000)
     }
+
+    // PERF-CARD-13 and FOXY-LOW-33
+
+    /** The page says it has put its door up: asked at once, not at the next ask; the ask still waiting does nothing. */
+    @Test
+    fun aPageThatSaysItIsReadyIsAskedAtOnce() {
+        val rig = Rig()
+        rig.answers = listOf(false, true)
+        rig.open()
+        rig.delivery.received(card)
+        assertEquals(1, rig.asked)
+        assertEquals(listOf(CardTapDelivery.RETRY_AFTER_MS), rig.waits)
+        rig.delivery.pageReady()
+        assertEquals("asked as the page said so", 2, rig.asked)
+        assertNull("and told", rig.delivery.since)
+        rig.fireTimers()
+        assertEquals("the ask that was waiting asks nothing", 2, rig.asked)
+    }
+
+    /** Ready while a question is out: a no to it is asked again at once, not 300 ms on. */
+    @Test
+    fun readyWhileAQuestionIsOutAsksAgainAtOnceAfterItsNo() {
+        val rig = Rig()
+        rig.answers = listOf(false, true)
+        rig.holdAnswers = true
+        rig.open()
+        rig.delivery.received(card)
+        assertEquals(1, rig.asked)
+        rig.delivery.pageReady()
+        assertEquals("never two questions out", 1, rig.asked)
+        rig.holdAnswers = false
+        rig.held.removeAt(0)(false)
+        assertEquals("asked again at once", 2, rig.asked)
+        assertTrue("no ask left waiting", rig.timers.isEmpty())
+        assertNull(rig.delivery.since)
+    }
+
+    /** Ready says nothing of the lock: after a trip to the background nothing is told until the return is. */
+    @Test
+    fun readyDoesNotGetPastTheReturn() {
+        val rig = Rig()
+        rig.open()
+        rig.delivery.wentToBackground()
+        rig.delivery.received(card)
+        rig.delivery.pageReady()
+        assertEquals(0, rig.asked)
+        rig.delivery.cameBack()
+        assertEquals(1, rig.asked)
+    }
+
+    /** FOXY-LOW-33: every event that asked began a chain of asks of its own; one chain at a time now. */
+    @Test
+    fun oneChainOfAsksAtATime() {
+        val rig = Rig()
+        rig.answers = listOf(false)
+        rig.open()
+        rig.delivery.received(card)
+        assertEquals(1, rig.asked)
+        // the cover goes up and down meanwhile, and asks: a second ask again is set
+        rig.delivery.coverChanged(up = true)
+        rig.delivery.coverChanged(up = false)
+        assertEquals(2, rig.asked)
+        assertEquals(2, rig.timers.size)
+        rig.fireTimers()
+        assertEquals("the two waiting asks ask once between them", 3, rig.asked)
+        rig.fireTimers()
+        assertEquals(4, rig.asked)
+    }
 }

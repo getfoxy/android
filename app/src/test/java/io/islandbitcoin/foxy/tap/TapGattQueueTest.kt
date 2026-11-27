@@ -159,7 +159,7 @@ class TapGattQueueTest {
         val starts = ArrayList<Double>()
         val stops = ArrayList<Double>()
         var lost = 0
-        val budget = TapScanBudget()
+        val budget = TapScanBudget(elapsed = { clock.now() })
         val cycle = TapScanCycle(
             clock,
             budget,

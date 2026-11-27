@@ -62,6 +62,9 @@ class TapReceiverLink(
 
         /** Off the air, the service taken down, every connection let go. */
         fun close()
+
+        /** That one connection let go; [unsubscribed] follows once it is down. */
+        fun letGo(central: String) {}
     }
 
     companion object {
@@ -100,6 +103,9 @@ class TapReceiverLink(
     private var messages = 0
     /** The message each central's last piece taken was part of ([pieceLost]). */
     private val lastTaken = HashMap<String, Int>()
+
+    /** How many pieces of that message the radio has taken for each central ([pieceLost]). */
+    private val takenOfLast = HashMap<String, Int>()
     /** Which change leg is the latest: an earlier leg's clock clears nothing of a later one's (review of 2026-11-23, T7). */
     private var changeLeg = 0
     private var armed = false
@@ -745,6 +751,7 @@ class TapReceiverLink(
             val (central, piece, id) = queued.first()
             if (!radio.notify(central, piece)) return
             queued.removeFirst()
+            takenOfLast[central] = if (lastTaken[central] == id) (takenOfLast[central] ?: 0) + 1 else 1
             lastTaken[central] = id
         }
     }
@@ -758,6 +765,14 @@ class TapReceiverLink(
         val before = queued.size
         queued.removeAll { it.first == central && it.third == id }
         say("a piece did not go; the rest of that message (${before - queued.size} piece(s)) is not sent")
+        /* Part of it went before the piece that did not: the payer holds half a frame, and would read the next message as
+         * the rest of it. The link is let go instead, as a payer that walked away is (REL-CONN-57). */
+        if ((takenOfLast[central] ?: 0) > 1 && !finished) {
+            say("the payer has part of that message; the link is let go rather than left halfway through it")
+            queued.removeAll { it.first == central }
+            takenOfLast.remove(central)
+            radio.letGo(central)
+        }
     }
 
     /** The radio can take notifications again. */

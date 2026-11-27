@@ -90,6 +90,9 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         now = { SystemClock.elapsedRealtime() },
         wait = { ms, run -> main.postDelayed(run, ms) },
         say = { Log.line("[foxy] card tap: $it") },
+        // a card's sealed files read on the seed thread, never the main one (PERF-CARD-11)
+        offMain = { task -> (application as FoxyApplication).services.seedExecutor.execute(task) },
+        toMain = { task -> main.post(task) },
     )
     private val cardIntake = CardTapIntake(
         cardTaps,
@@ -202,6 +205,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         webHost.hooks.loaded = { cardTaps.pageLoaded() }
         webHost.hooks.gone = { cardTaps.pageGone() }
         webHost.hooks.readerOff = { cardIntake.readerOff() }
+        webHost.hooks.cardTapReady = { cardTaps.pageReady() }
         cardTaps.tell = ::askPageAboutCardTap
         /* For a rotating tag's check (RotatingTag), only when a tagged address arrives: the page says which cards MY CARDS lists
          * as this phone's now, newest seen first, and each one's c is read from its own sealed file by name

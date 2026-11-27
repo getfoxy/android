@@ -11,8 +11,8 @@ import io.islandbitcoin.foxy.keychain.CardOwner
  * Foxy/Bridge/FoxyBridge+Flashcard.swift (getfoxy/iOS 8df0bb1), ported.
  *
  * Six actions for the session, and one session at a time. The page opens a
- * session (`cardBegin`), talks to the card through it (`cardSend`, and a
- * card's many LOADs at once with `cardSendMany`), may change
+ * session (`cardBegin`), talks to the card through it (`cardSend`, and
+ * several commands at once with `cardSendMany`), may change
  * the line of text on the phone's sheet (`cardSay`), looks for a card that left
  * part way (`cardAgain`), and closes it (`cardEnd`). What it may say to the
  * card is [CardGate]'s to decide, command by command: this app's applet,
@@ -45,7 +45,7 @@ class CardBridge(
     private val timedBuild: Boolean = false,
 ) {
     companion object {
-        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce", "cardOwnerNeedsProof")
+        val ACTIONS = setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce", "cardOwnerNeedsProof", "cardTapReady")
 
         /** `cardAuthNonce` where the platform gave no random bytes (FoxyBridge+Flashcard.swift `handleCardAuthNonce`). */
         const val NO_RANDOM = "No random bytes for the card."
@@ -86,7 +86,11 @@ class CardBridge(
     /** Nothing chosen: a new session, a card looked for again, a session ended. */
     private fun unchoose() {
         selected = false
+        unchosen++
     }
+
+    /** One more each time the applet is not chosen any more ([unchoose]): a batch's answers after it are not the rule's to read. */
+    private var unchosen = 0
 
     /**
      * A command came back with no answer (the card left, LOST): the applet is not chosen any more, and what the card
@@ -123,6 +127,7 @@ class CardBridge(
             "cardTimes" -> times(id)
             "cardAuthNonce" -> authNonce(id)
             "cardOwnerNeedsProof" -> needsProof(id, body)
+            "cardTapReady" -> tapReady(id)
             else -> error("not a card action: $action")
         }
     }
@@ -169,7 +174,8 @@ class CardBridge(
             }
             made.begin(text.ifEmpty { BEGIN_LINE }) { why ->
                 if (why != null) {
-                    if (link === made) {
+                    // interrupted: a cardAgain took this wait's place, and the session goes on
+                    if (link === made && why != CardLinkError.INTERRUPTED) {
                         link = null
                         // no card: the session's yeses go with it
                         gate.sessionEnded()
@@ -243,8 +249,9 @@ class CardBridge(
      * reply as hex, in order, joined by commas; it stops after the first reply that is not
      * 9000 (that reply is the last), and ends with `lost` where the card left part way.
      * Refused, with nothing sent, where any one is not a command this app sends to its own
-     * applet once chosen ([CardGate.batch], [CardGate.allows]): a card's load is many LOADs
-     * of one size, and nothing else goes in a batch.
+     * applet once chosen ([CardGate.batch], [CardGate.allows]): a card's reads, its load and
+     * its change, and nothing that needs the page to look at an answer before the next. A link
+     * that carries a batch itself does it in one trip off the main thread ([sendBatch]).
      */
     private fun sendMany(id: String, body: Map<String, Any?>) {
         val raw = body["apdus"] as? List<*> ?: emptyList<Any?>()
@@ -263,6 +270,7 @@ class CardBridge(
             }
             val session = gate.session
             val mine = tap
+            if (current.batches) return@post sendBatch(id, current, apdus, session, mine)
             val answers = ArrayList<ByteArray>()
             fun next(i: Int) {
                 if (i >= apdus.size) return resolve(id, CardGate.batchAnswer(answers, lost = false), null)
@@ -294,6 +302,32 @@ class CardBridge(
     }
 
     /**
+     * The batch on a link that carries it itself ([CardLink.sendBatch], PERF-CARD-08): every command checked by the owner
+     * key's rule here first ([CardOwnerGate.refusal]: none a batch may carry is refused, PIN checks and claims never go in
+     * one), then sent back to back off the main thread, each through [CardGate.allows] as it goes; the answers handed to
+     * the rule in the order sent, on the main thread, before the page hears any of them.
+     */
+    private fun sendBatch(id: String, current: CardLink, apdus: List<ByteArray>, session: Int, mine: Int) {
+        for (apdu in apdus) gate.refusal(apdu)?.let { why -> return resolve(id, null, why) }
+        val chosen = unchosen
+        current.sendBatch(apdus, allows = { CardGate.allows(it, selected = true) }) { answers, why ->
+            // a SELECT the page sent while the batch was on the card has dropped what the rule kept: answers from before it are not read
+            val read = readable(current, mine) && unchosen == chosen
+            for (i in answers.indices) {
+                gate.answered(apdus[i], answers[i], session)
+                if (read) gate.saw(apdus[i], answers[i])
+            }
+            // the card left mid-batch: nothing chosen and nothing it said kept, as for one command (AND-H11)
+            if (why != null && readable(current, mine)) lost()
+            when {
+                why == null -> resolve(id, CardGate.batchAnswer(answers, lost = false), null)
+                answers.isEmpty() -> resolve(id, null, (why ?: CardLinkError.LOST).words)
+                else -> resolve(id, CardGate.batchAnswer(answers, lost = true), null)
+            }
+        }
+    }
+
+    /**
      * {text}: the card left part way through, and the sheet stays up and looks
      * for it again, with this line on it. Answers "ok" when a card is there to
      * talk to (chosen afresh: the applet is chosen again before anything else),
@@ -314,7 +348,8 @@ class CardBridge(
             cardTimes.lookedAgain()
             current.again(text.ifEmpty { AGAIN_LINE }) { why ->
                 if (why != null) {
-                    if (link === current) {
+                    // interrupted: a later cardAgain took this wait's place, and the session goes on
+                    if (link === current && why != CardLinkError.INTERRUPTED) {
                         link = null
                         gate.sessionEnded()
                     }
@@ -352,6 +387,18 @@ class CardBridge(
                 return@post resolve(id, null, NO_RANDOM)
             }
             resolve(id, CardGate.hex(nonce), null)
+        }
+    }
+
+    /**
+     * {}: the page has registered `FoxyWallet._cardTapped` (bootWallet), so a card tap that launched Foxy, or came while it
+     * booted, is told now rather than at the next 300 ms ask (PERF-CARD-13). It only moves the ask forward: whether the
+     * page acts on it, behind its lock screen or not, is the page's as before. Always "ok".
+     */
+    private fun tapReady(id: String) {
+        host.post {
+            host.cardTapReady()
+            resolve(id, "ok", null)
         }
     }
 

@@ -196,22 +196,42 @@ object CardGate {
      */
     const val BATCH_MOST: Int = 16
 
+    /** The most in a batch that only reads ([BATCH_READS]): each is quick, and a card's pieces or proofs are read in one trip. */
+    const val BATCH_MOST_READS: Int = 32
+
     /**
-     * A batch from the page, as commands: one to [BATCH_MOST] of them, each a load
-     * (LOAD, 0x30) or a part of a keyset's keys (KEYSET_KEYS, 0x38, with P1 = 1) to this
-     * app's own applet once it has been chosen; never the choosing itself, never any other
-     * command. Null, with nothing to be sent, where any one is not (CardGate.swift `batch`).
+     * The instructions a batch may carry (PERF-CARD-08; CardGate.swift `batchInstructions`, the same list): what the card
+     * is (01), its key (10), its record (16), its pieces (17), its change's openings (19), the mint's proof kept with a
+     * piece (1A), a payment's outputs (23), its change (26) and that change loaded (27), a piece written (30), and a
+     * keyset's keys taught (38, with P1 = 1 or 3 only). Never the choosing, a proof of the key (11, 15), a PIN (40 to
+     * 42), the owner's commands (43 to 45), limits or a record written (32 to 34), a reset (51), a signature (22, 24,
+     * 25), a date's keys (1D), the clock (36, 37, 53), or anything else: each of those goes alone, and the page looks at
+     * its answer before the next.
+     */
+    val BATCH_INSTRUCTIONS: Set<Int> = setOf(0x01, 0x10, 0x16, 0x17, 0x19, 0x1A, 0x23, 0x26, 0x27, 0x30, 0x38)
+
+    /** Those of [BATCH_INSTRUCTIONS] that only read: a batch of nothing else may carry [BATCH_MOST_READS]. */
+    val BATCH_READS: Set<Int> = setOf(0x01, 0x10, 0x16, 0x17, 0x19, 0x1A)
+
+    /**
+     * A batch from the page, as commands: one to [BATCH_MOST] of them ([BATCH_MOST_READS] when every one only reads),
+     * each one of [BATCH_INSTRUCTIONS] to this app's own applet once it has been chosen; never the choosing itself,
+     * never any other command. Null, with nothing to be sent, where any one is not (CardGate.swift `batch`).
      */
     fun batch(hexes: List<String>, selected: Boolean): List<ByteArray>? {
-        if (!selected || hexes.isEmpty() || hexes.size > BATCH_MOST) return null
+        if (!selected || hexes.isEmpty() || hexes.size > BATCH_MOST_READS) return null
         val out = ArrayList<ByteArray>()
+        var reads = true
         for (h in hexes) {
             val apdu = bytes(h) ?: return null
-            val command = read(apdu)
-            // the two commands that are sent many at a time: a card's load, and the keys taught it, six to a command
-            if (command != Command.Applet(0x30) && !(command == Command.Applet(0x38) && apdu[2] == 0x01.toByte())) return null
+            val ins = (read(apdu) as? Command.Applet)?.ins ?: return null
+            if (ins !in BATCH_INSTRUCTIONS) return null
+            // a keyset's keys taught (1), or the key an opening of the change is bound to (3): no other P1
+            if (ins == 0x38 && apdu[2] != 0x01.toByte() && apdu[2] != 0x03.toByte()) return null
+            if (ins !in BATCH_READS) reads = false
             out.add(apdu)
         }
+        if (out.size > (if (reads) BATCH_MOST_READS else BATCH_MOST)) return null
         return out
     }
 
