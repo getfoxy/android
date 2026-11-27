@@ -221,6 +221,22 @@ test('host.global: a contract global, called on a later turn after nothing else,
   }
 });
 
+/* A request is creqA, creqB, CREQB1 or creqb1 and nothing else, as TapRules.kt reads it since iOS a09bf299 (review R1;
+ * TapProtocolTest.aRequestIsCreqACreqBCREQB1OrCreqb1AndNothingElse, the same vectors). */
+test('tap-rules: a request is creqA, creqB, CREQB1 or creqb1, as TapRules.kt reads one', () => {
+  const rest = 'pWFpaGI0NThkN2Ex';
+  for (const good of ['creqA' + rest, 'creqB' + rest, 'CREQB1' + 'QYQQWARQYQQWAR0', 'creqb1' + 'qyqqwarqyqqwar0', 'creqB1' + rest]) {
+    assert.ok(TapRules.isRequest(good), good);
+    assert.ok(TapRules.isPayload(JSON.stringify({ v: 2, req: good })), good);
+  }
+  for (const bad of ['creqa' + rest, 'creqb' + rest, 'creqC' + rest, 'CREQA' + rest, 'Creqb1qyqqwarqyqqwar0', 'CREQb1QYQQWARQYQQWAR0', 'xcreqA' + rest, 'creqA' + rest.slice(0, 14)]) {
+    assert.ok(!TapRules.isRequest(bad), bad);
+    assert.ok(!TapRules.isPayload(JSON.stringify({ v: 2, req: bad })), bad);
+  }
+  assert.ok(TapRules.isRequest('creqA' + 'a'.repeat(15)));
+  assert.ok(!TapRules.isRequest('creqA' + 'a'.repeat(14)));
+});
+
 test('tap-rules: the fake host refuses what TapRules.kt refuses (FoxyTests/TapProtocolTests.swift:41-80 vectors)', () => {
   const invoice = 'lnbc10n1pn9xyzpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpusp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9qrsgq';
   const req = 'creqApGF0gaNhdGVub3N0cmFheDQ3YWJjZGVmMTIzNDU2Nzg5MGFiY2RlZjEyMzQ1Njc4OTBhYmNk';

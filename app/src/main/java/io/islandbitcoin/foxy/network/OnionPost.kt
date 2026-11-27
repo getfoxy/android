@@ -293,17 +293,23 @@ object OnionPost {
         }
         val exchange = Exchange(null, null, null, life = life, opened = opened, tag = circuit.take(6))
         exchange.arm(timeoutMs) { exchange.finish(Result.Failed(Failure.TimedOut)) }
-        if (!start(exchange, circuit, tor, target, timeoutMs)) return null
+        /* The socket waits as long as a payment handed to it while it is still connecting may (its own budget from then,
+         * at most DEFAULT_TIMEOUT_MS), as iOS's connection has no timeout of its own: the open's budget alone cut a
+         * payment's CONNECT at 36 s as lost before sending (review A-L1). The clock above still ends a way nobody takes. */
+        if (!start(exchange, circuit, tor, target, timeoutMs + DEFAULT_TIMEOUT_MS)) return null
         return Warm(target.host, target.port, circuit, exchange)
     }
 
-    /** `exchange` on the workers; false where it could not start (sixty-four already waiting), and it was ended. */
-    private fun start(exchange: Exchange, circuit: String, tor: TorRoute, target: Target, timeoutMs: Long): Boolean {
+    /**
+     * `exchange` on the workers; false where it could not start (sixty-four already waiting), and it was ended. `socketMs`:
+     * the longest its socket may wait, a second under its own timeouts; the exchange's clocks end it sooner.
+     */
+    private fun start(exchange: Exchange, circuit: String, tor: TorRoute, target: Target, socketMs: Long): Boolean {
         /* The socket's own timeouts sit a second past the attempt's ceiling, so the
          * ceiling is what ends a slow attempt (TimedOut, as iOS), never a read
          * timing out a moment earlier; and the handshake may take as long as the
          * attempt, an onion's descriptor and rendezvous taking their time. */
-        val ms = (timeoutMs + 1_000).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+        val ms = (socketMs + 1_000).coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
         return try {
             workers.execute { exchange.run(Socks5SocketFactory(circuit, { tor.socksPort }, handshakeTimeoutMs = ms), target, ms) }
             true
