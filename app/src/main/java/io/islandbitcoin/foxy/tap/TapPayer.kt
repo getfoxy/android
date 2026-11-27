@@ -203,6 +203,8 @@ class TapPayer(
     private var lastLogDbm = 0
     private var lastLogWhy = ""
     private var linked = false
+    /** The offer this listen took, and its session: no new link after it, and no payment sealed with another (B4-H01). */
+    private val offered = TapOffered<TapSession>()
     private var passedBy = 0
     private var notFoxy = 0
     private var lastNearby = 0.0
@@ -331,7 +333,8 @@ class TapPayer(
     /** iOS's `scan`: everything about the last receiver forgotten, listening, and the verdict taken ten times a second. */
     private fun scan() {
         val c = central ?: return
-        if (finished || linked || !front || paused) return
+        // never after an offer: its code is on the screen, and another phone's link would carry the payment (B4-H01)
+        if (finished || linked || !front || paused || !offered.mayLink) return
         if (guesses.spent) return pause()
         proximity.forget()
         seen.clear()
@@ -375,7 +378,7 @@ class TapPayer(
         scanRetry = clock.after(scanWait) {
             scanRetry = null
             val c = central ?: return@after
-            if (finished || linked || !front || scanning || !radioUp || paused) return@after
+            if (finished || linked || !front || scanning || !radioUp || paused || !offered.mayLink) return@after
             scanning = c.startScan()
             if (!scanning) scanAgainLater("Android would not start a scan")
         }
@@ -501,7 +504,7 @@ class TapPayer(
     fun connectNearby() {
         val touching = proximity.nearDbm
         val pressed = proximity.nearbyDbm - PRESSED_BELOW_NEARBY
-        if (touching <= pressed || linked || finished) return
+        if (touching <= pressed || linked || finished || !offered.mayLink) return
         say("TAP TO PAY pressed; taking a receiver from $pressed dBm")
         proximity.nearDbm = pressed
         clock.after(PRESSED_FOR) { proximity.nearDbm = touching }
@@ -511,7 +514,8 @@ class TapPayer(
     // MARK: the verdict
 
     private fun judge() {
-        if (finished || paused || nearNow || !front) return
+        // every new link starts here (`connect`, in near and openQuiet): none once an offer is in (B4-H01)
+        if (finished || paused || nearNow || !front || !offered.mayLink) return
         val c = central ?: return
         val now = clock.now()
         target?.let { warm ->
@@ -721,6 +725,7 @@ class TapPayer(
             onTerms = onTerms,
             newSession = newSession,
             diary = diary,
+            offered = offered,
         )
         radio.link = l
         link = l
