@@ -1428,7 +1428,10 @@
    * template or a new sentence follows it ("{0}Only this phone", "yet. {2} Foxy tries again", "They said: {0}").
    * Anywhere else ("Up to {0} leaves {1}.") the value cannot run across a sentence end and take the next sentence. */
   // (a short capitalised abbreviation in a name, "St. John", "U.S. Mint", "A. B. Coffee", is not a sentence end)
-  var IN_SENTENCE = '(?:\\b[A-Z][a-z]?\\.\\s+|(?![.?!]\\s+[A-Z\\u00C0-\\u00DE])[\\s\\S])';
+  // The abbreviation branch counts only where a capital follows it. Without that, "A. a" matched both branches, a text of
+  // "A. a " repeated had two ways to match at every repeat, and a failed match tried them all: 27 s at 145 characters
+  // (outside audit B4-H03; a mint's error text reaches here). With it, each place has one way.
+  var IN_SENTENCE = '(?:\\b[A-Z][a-z]?\\.\\s+(?=[A-Z\\u00C0-\\u00DE])|(?![.?!]\\s+[A-Z\\u00C0-\\u00DE])[\\s\\S])';
   // the longest run of sentences a template has: `sentences` tries no longer run
   var GEN_MAX_SENTENCES = 1;
   // the first word a template opens with, and the specs of each list by it (those that open with a value are under '')
