@@ -95,8 +95,10 @@ class FakeHost : PageHost {
     var page: Pair<Double, Double>? = 390.0 to 844.0
     var scanAnswer: Pair<String?, String?> = "cashuBscanned" to null
     var previewShows = true
-    var pasteShows = true
     var clipboard = ""
+    /** Whether Foxy's window has the input focus (the clipboard's rule, ClipboardAsk), and whether a screen of Foxy's is over the page. */
+    var focused = true
+    var screenUp = false
     var shareRefusal: String? = null
     var front = true
     var biometricAnswer = "yes"
@@ -126,9 +128,6 @@ class FakeHost : PageHost {
     val previews = CopyOnWriteArrayList<PlatformRules.Rect>()
     var liveCode: ((String) -> Unit)? = null
     var previewStops = 0
-    val pastes = CopyOnWriteArrayList<PlatformRules.Rect>()
-    var pasteTap: ((String) -> Unit)? = null
-    var pasteStops = 0
     var clipboardReads = 0
     val copies = CopyOnWriteArrayList<Pair<String, Boolean>>()
     val shares = CopyOnWriteArrayList<String>()
@@ -213,20 +212,8 @@ class FakeHost : PageHost {
         liveCode = null
     }
 
-    override fun pasteShow(rect: PlatformRules.Rect, onPaste: (String) -> Unit): Boolean {
-        if (!pasteShows) return false
-        pastes.add(rect)
-        pasteTap = { text ->
-            clipboardReads++
-            onPaste(text)
-        }
-        return true
-    }
-
-    override fun pasteStop() {
-        pasteStops++
-        pasteTap = null
-    }
+    override fun hasFocus() = focused
+    override fun nativeScreenUp() = screenUp
 
     override fun clipboardText(): String {
         clipboardReads++

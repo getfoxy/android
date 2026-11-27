@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">สแกนโทเค็น ecash</string>
     <string name="scan_prompt_mint">สแกนที่อยู่ Mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">วาง</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">บนโทรศัพท์เครื่องนี้ · นอกหน้าเว็บ</string>
     <string name="seed_back">ย้อนกลับ</string>
@@ -158,16 +155,25 @@
     <string name="card_sheet_reading">กำลังอ่านบัตร</string>
     <string name="card_sheet_put_away">Foxy ถูกพับไปอยู่เบื้องหลังแล้ว</string>
     <string name="card_sheet_see_screen">ดูที่หน้าจอ</string>
-    <string name="card_sheet_done_see_screen">เสร็จสิ้น ดูที่หน้าจอ</string>
+    <string name="card_sheet_done_see_screen">เสร็จแล้ว ดูที่หน้าจอ</string>
     <string name="card_sheet_done">เสร็จสิ้น</string>
-    <string name="card_sheet_pin_needed">กรอก PIN ของบัตรบนหน้าจอ</string>
-    <string name="card_sheet_limit_reached">ถึงวงเงินแล้ว กรอก PIN บนหน้าจอ</string>
-    <string name="card_sheet_wrong_pin">PIN ไม่ถูกต้อง ลองอีกครั้งบนหน้าจอ</string>
+    <string name="card_sheet_pin_needed">ใส่ PIN ของบัตรบนหน้าจอ</string>
+    <string name="card_sheet_limit_reached">ถึงวงเงินแล้ว ใส่ PIN บนหน้าจอ</string>
+    <string name="card_sheet_wrong_pin">PIN ผิด ลองอีกครั้งบนหน้าจอ</string>
     <string name="card_sheet_tap_again">แตะบัตรอีกครั้ง</string>
     <string name="card_sheet_payment_failed">การชำระเงินไม่สำเร็จ</string>
     <string name="card_sheet_taken_away">ดึงบัตรออกเร็วเกินไป</string>
     <string name="card_sheet_failed">ไม่สำเร็จ</string>
     <string name="card_sheet_cancelled">ยกเลิกแล้ว</string>
+    <string name="card_sheet_asking_mint">กำลังถาม Mint</string>
+    <string name="card_sheet_keep_holding">ถือต่อไป</string>
+    <string name="card_sheet_putting_change">กำลังใส่เงินทอนกลับเข้าบัตร</string>
+    <string name="card_sheet_hold_rest">ถือไว้เพื่อส่วนที่เหลือ</string>
+    <string name="card_sheet_hold_finish">ถือไว้เพื่อจ่ายให้เสร็จ</string>
+    <string name="card_sheet_hold_to_pay">ถือเพื่อจ่าย %1$s</string>
+    <string name="card_sheet_put_back_signatures">แตะเพื่อใส่ลายเซ็นกลับ</string>
+    <string name="card_sheet_not_tapped">ไม่ได้แตะบัตร</string>
+    <string name="card_sheet_nothing_changed">ไม่ได้เปลี่ยนอะไรบนบัตร</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Foxy อีกเวอร์ชันหนึ่งเคยใช้งานบนโทรศัพท์เครื่องนี้หลังจากเวอร์ชันนี้ และเงินที่รับไว้อยู่ในพื้นที่จัดเก็บแยกต่างหาก\n\nข้อมูลทั้งสองยังคงอยู่เหมือนเดิมทุกประการ ไม่มีการส่งข้อมูลใดๆ อย่าลบสิ่งใด โปรดขอความช่วยเหลือก่อนดำเนินการต่อ</string>

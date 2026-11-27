@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">امسح رمز ecash</string>
     <string name="scan_prompt_mint">امسح عنوان المينت</string>
 
-    <!-- the paste button -->
-    <string name="paste">لصق</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">على هذا الهاتف · وليس على صفحة الويب</string>
     <string name="seed_back">رجوع</string>
@@ -84,7 +81,7 @@
     <string name="bio_add_this_mint">لإضافة هذا المينت</string>
     <string name="bio_use_this_mint">لاستخدام هذا المينت</string>
     <string name="bio_keep_new_mint">للاحتفاظ به في مينت جديد</string>
-    <string name="bio_set_pin">لتعيين رمز PIN</string>
+    <string name="bio_set_pin">لتعيين PIN</string>
     <string name="bio_change_pin">لتغيير رمز PIN الخاص بك</string>
     <string name="bio_ecash_ids">لعرض معرّفات Ecash ID الخاصة بك</string>
 
@@ -152,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">جاهز للمسح</string>
     <string name="card_sheet_begin">قرّب البطاقة من خلف الهاتف</string>
-    <string name="card_sheet_tap_behind">قرّب البطاقة خلف الهاتف.</string>
+    <string name="card_sheet_tap_behind">قرّب خلف الهاتف.</string>
     <string name="card_sheet_again">قرّب البطاقة هنا مجدداً</string>
     <string name="card_sheet_one_card">قرّب بطاقة واحدة من خلف الهاتف</string>
-    <string name="card_sheet_reading">تجري قراءة البطاقة</string>
+    <string name="card_sheet_reading">جارٍ قراءة البطاقة</string>
     <string name="card_sheet_put_away">تم نقل Foxy إلى الخلفية</string>
     <string name="card_sheet_see_screen">انظر إلى الشاشة.</string>
     <string name="card_sheet_done_see_screen">تم. انظر إلى الشاشة.</string>
     <string name="card_sheet_done">تم</string>
-    <string name="card_sheet_pin_needed">أدخل رمز PIN للبطاقة على الشاشة.</string>
-    <string name="card_sheet_limit_reached">تم بلوغ الحد. أدخل رمز PIN على الشاشة.</string>
-    <string name="card_sheet_wrong_pin">رمز PIN خاطئ. حاول مجدداً على الشاشة.</string>
-    <string name="card_sheet_tap_again">قرّب البطاقة مجدداً.</string>
+    <string name="card_sheet_pin_needed">أدخل PIN البطاقة على الشاشة.</string>
+    <string name="card_sheet_limit_reached">بلغت الحد. أدخل PIN على الشاشة.</string>
+    <string name="card_sheet_wrong_pin">PIN خاطئ. حاول مرة أخرى على الشاشة.</string>
+    <string name="card_sheet_tap_again">قرّب البطاقة مرة أخرى.</string>
     <string name="card_sheet_payment_failed">لم تتم الدفعة.</string>
     <string name="card_sheet_taken_away">تم إبعاد البطاقة بسرعة كبيرة.</string>
     <string name="card_sheet_failed">لم ينجح ذلك</string>
     <string name="card_sheet_cancelled">تم الإلغاء</string>
+    <string name="card_sheet_asking_mint">جارٍ سؤال المينت</string>
+    <string name="card_sheet_keep_holding">واصل الضغط.</string>
+    <string name="card_sheet_putting_change">جارٍ إعادة الباقي إلى البطاقة</string>
+    <string name="card_sheet_hold_rest">اضغط باستمرار للباقي.</string>
+    <string name="card_sheet_hold_finish">اضغط باستمرار لإنهاء الدفع</string>
+    <string name="card_sheet_hold_to_pay">اضغط باستمرار لدفع %1$s</string>
+    <string name="card_sheet_put_back_signatures">قرّب لإعادة التوقيعات.</string>
+    <string name="card_sheet_not_tapped">لم تُقرَّب البطاقة.</string>
+    <string name="card_sheet_nothing_changed">لم يتغير شيء على البطاقة.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">استخدم إصدار آخر من Foxy هذا الهاتف بعد هذا الإصدار، والأموال التي استلمها موجودة في مخزن منفصل.\n\nتم الاحتفاظ بكليهما كما هما تماماً. لم يُرسل شيء. لا تمسح أي شيء؛ اطلب المساعدة قبل المتابعة.</string>

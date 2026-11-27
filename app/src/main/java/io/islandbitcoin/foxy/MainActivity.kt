@@ -275,7 +275,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         image.scaleType = ImageView.ScaleType.CENTER_CROP
         image.setBackgroundColor(getColor(R.color.splash))
         image.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        // above whatever the web host adds later (the live pane, the paste button), and casting no shadow
+        // above whatever the web host adds later (the live pane, the card sheet), and casting no shadow
         image.outlineProvider = null
         image.translationZ = 1_000f
         // decoded off the main thread, and shown when it is (Android's splash waits for it: `stillShown`)
@@ -381,10 +381,15 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         super.onStop()
     }
 
-    /** Android 10+ lets an app see the clipboard only with focus: a sensitive copy whose 120 s ran out while away is cleared now (S23). */
+    /**
+     * Android 10+ lets an app see the clipboard only with focus: a sensitive copy whose 120 s ran out while away is cleared
+     * now (S23), and a PASTE asked a moment before the focus came back (the biometric prompt going) is read now (ClipboardAsk).
+     */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !second) (application as FoxyApplication).services.clipboard.clearIfExpired()
+        if (second) return
+        if (hasFocus) (application as FoxyApplication).services.clipboard.clearIfExpired()
+        host?.focusChanged(hasFocus)
     }
 
     override fun onNewIntent(intent: Intent) {

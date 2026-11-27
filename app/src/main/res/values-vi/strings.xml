@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Quét token ecash</string>
     <string name="scan_prompt_mint">Quét địa chỉ Mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Dán</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Trên điện thoại này · ngoài trang web</string>
     <string name="seed_back">Quay lại</string>
@@ -84,7 +81,7 @@
     <string name="bio_add_this_mint">Để thêm Mint này</string>
     <string name="bio_use_this_mint">Để sử dụng Mint này</string>
     <string name="bio_keep_new_mint">Để lưu tại một Mint mới</string>
-    <string name="bio_set_pin">Để đặt mã PIN</string>
+    <string name="bio_set_pin">Để đặt PIN</string>
     <string name="bio_change_pin">Để đổi mã PIN</string>
     <string name="bio_ecash_ids">Để xem các Ecash ID của bạn</string>
 
@@ -152,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Sẵn sàng quét</string>
     <string name="card_sheet_begin">Áp thẻ vào mặt sau điện thoại</string>
-    <string name="card_sheet_tap_behind">Chạm thẻ vào mặt sau điện thoại.</string>
+    <string name="card_sheet_tap_behind">Chạm vào mặt sau điện thoại.</string>
     <string name="card_sheet_again">Áp thẻ vào đây một lần nữa</string>
     <string name="card_sheet_one_card">Chỉ áp một thẻ vào mặt sau điện thoại</string>
     <string name="card_sheet_reading">Đang đọc thẻ</string>
     <string name="card_sheet_put_away">Foxy đã chuyển xuống nền</string>
-    <string name="card_sheet_see_screen">Xem trên màn hình.</string>
-    <string name="card_sheet_done_see_screen">Xong. Xem trên màn hình.</string>
+    <string name="card_sheet_see_screen">Xem màn hình.</string>
+    <string name="card_sheet_done_see_screen">Xong. Xem màn hình.</string>
     <string name="card_sheet_done">Xong</string>
-    <string name="card_sheet_pin_needed">Nhập mã PIN của thẻ trên màn hình.</string>
-    <string name="card_sheet_limit_reached">Đã đạt hạn mức. Nhập mã PIN trên màn hình.</string>
-    <string name="card_sheet_wrong_pin">Sai mã PIN. Hãy thử lại trên màn hình.</string>
-    <string name="card_sheet_tap_again">Chạm lại thẻ.</string>
+    <string name="card_sheet_pin_needed">Nhập PIN của thẻ trên màn hình.</string>
+    <string name="card_sheet_limit_reached">Đã đến hạn mức. Nhập PIN trên màn hình.</string>
+    <string name="card_sheet_wrong_pin">Sai PIN. Hãy thử lại trên màn hình.</string>
+    <string name="card_sheet_tap_again">Chạm thẻ lần nữa.</string>
     <string name="card_sheet_payment_failed">Thanh toán không thành công.</string>
     <string name="card_sheet_taken_away">Rút thẻ ra quá sớm.</string>
     <string name="card_sheet_failed">Không thành công</string>
     <string name="card_sheet_cancelled">Đã hủy</string>
+    <string name="card_sheet_asking_mint">Đang hỏi Mint</string>
+    <string name="card_sheet_keep_holding">Tiếp tục giữ.</string>
+    <string name="card_sheet_putting_change">Đang nạp tiền thừa lại vào thẻ</string>
+    <string name="card_sheet_hold_rest">Giữ để hoàn tất phần còn lại.</string>
+    <string name="card_sheet_hold_finish">Giữ để trả xong</string>
+    <string name="card_sheet_hold_to_pay">Giữ để trả %1$s</string>
+    <string name="card_sheet_put_back_signatures">Chạm để nạp lại chữ ký.</string>
+    <string name="card_sheet_not_tapped">Chưa chạm thẻ.</string>
+    <string name="card_sheet_nothing_changed">Không có gì thay đổi trên thẻ.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Một phiên bản Foxy khác đã dùng điện thoại này sau phiên bản này, và số tiền nó nhận nằm trong một kho dữ liệu riêng.\n\nCả hai đều được giữ nguyên vẹn. Chưa có gì được gửi đi. Đừng xóa bất cứ thứ gì; hãy yêu cầu trợ giúp trước khi tiếp tục.</string>

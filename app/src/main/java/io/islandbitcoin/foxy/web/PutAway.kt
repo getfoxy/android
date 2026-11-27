@@ -87,7 +87,7 @@ class PutAway(
         val moneyInFlight: Int
         fun pushUptime()
 
-        /** No camera pane, paste button, seed screen or onion address is left up for a page put away (P3, ENG-672). */
+        /** No camera pane, seed screen or onion address is left up for a page put away (P3, ENG-672). */
         fun letGo() {}
 
         /** Foxy is back after being put away: an onion address may be made again (ENG-672). */

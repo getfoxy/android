@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Escaneie um token ecash</string>
     <string name="scan_prompt_mint">Escaneie o endereço do mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Colar</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Neste celular · fora da página web</string>
     <string name="seed_back">Voltar</string>
@@ -74,7 +71,7 @@
     <string name="seed_vault_guard_off_reason">Remover o bloqueio de tela da sua carteira</string>
 
     <!-- biometric prompt reasons -->
-    <string name="bio_unlock_foxy">Desbloquear Foxy</string>
+    <string name="bio_unlock_foxy">Desbloquear o Foxy</string>
     <string name="bio_leave_pos">Sair do modo PDV</string>
     <string name="bio_open_till">Para abrir o caixa</string>
     <string name="bio_close_till">Para fechar o caixa</string>
@@ -162,12 +159,21 @@
     <string name="card_sheet_done">Pronto</string>
     <string name="card_sheet_pin_needed">Digite o PIN do cartão na tela.</string>
     <string name="card_sheet_limit_reached">Limite atingido. Digite o PIN na tela.</string>
-    <string name="card_sheet_wrong_pin">PIN incorreto. Tente novamente na tela.</string>
-    <string name="card_sheet_tap_again">Encoste o cartão novamente.</string>
-    <string name="card_sheet_payment_failed">O pagamento não foi concluído.</string>
+    <string name="card_sheet_wrong_pin">PIN errado. Tente de novo na tela.</string>
+    <string name="card_sheet_tap_again">Aproxime o cartão de novo.</string>
+    <string name="card_sheet_payment_failed">O pagamento não passou.</string>
     <string name="card_sheet_taken_away">Cartão afastado rápido demais.</string>
     <string name="card_sheet_failed">Isso não funcionou</string>
     <string name="card_sheet_cancelled">Cancelado</string>
+    <string name="card_sheet_asking_mint">Consultando o mint</string>
+    <string name="card_sheet_keep_holding">Continue segurando.</string>
+    <string name="card_sheet_putting_change">Devolvendo o troco ao cartão</string>
+    <string name="card_sheet_hold_rest">Segure para o restante.</string>
+    <string name="card_sheet_hold_finish">Segure para concluir o pagamento</string>
+    <string name="card_sheet_hold_to_pay">Segure para pagar %1$s</string>
+    <string name="card_sheet_put_back_signatures">Aproxime para devolver assinaturas.</string>
+    <string name="card_sheet_not_tapped">O cartão não foi aproximado.</string>
+    <string name="card_sheet_nothing_changed">Nada foi alterado no cartão.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Outra versão do Foxy usou este celular depois desta, e o dinheiro que recebeu está em dados separados.\n\nAmbos ficam exatamente como estão. Nada foi enviado. Não apague nada; peça ajuda antes de continuar.</string>

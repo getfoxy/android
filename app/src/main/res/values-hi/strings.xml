@@ -18,10 +18,7 @@
     <string name="scan_live_progress">स्कैन हो रहा है\nकैमरे को कोड पर स्थिर रखें</string>
     <string name="scan_live_unread">वह कोड पढ़ा नहीं जा सका।\nफिर कोशिश करने के लिए कैमरा उस पर रखें।</string>
     <string name="scan_prompt_token">ecash टोकन स्कैन करें</string>
-    <string name="scan_prompt_mint">Mint का पता स्कैन करें</string>
-
-    <!-- the paste button -->
-    <string name="paste">पेस्ट करें</string>
+    <string name="scan_prompt_mint">mint एड्रेस स्कैन करें</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">इस फ़ोन पर · वेब पेज पर नहीं</string>
@@ -152,7 +149,7 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">स्कैन के लिए तैयार</string>
     <string name="card_sheet_begin">कार्ड को फ़ोन के पीछे सटाएं</string>
-    <string name="card_sheet_tap_behind">फ़ोन के पीछे सटाएं।</string>
+    <string name="card_sheet_tap_behind">फ़ोन के पीछे टैप करें।</string>
     <string name="card_sheet_again">कार्ड को फिर यहाँ सटाएं</string>
     <string name="card_sheet_one_card">फ़ोन के पीछे एक कार्ड सटाएं</string>
     <string name="card_sheet_reading">कार्ड पढ़ा जा रहा है</string>
@@ -162,12 +159,21 @@
     <string name="card_sheet_done">हो गया</string>
     <string name="card_sheet_pin_needed">स्क्रीन पर कार्ड का PIN डालें।</string>
     <string name="card_sheet_limit_reached">लिमिट पूरी हुई। स्क्रीन पर PIN डालें।</string>
-    <string name="card_sheet_wrong_pin">ग़लत PIN। स्क्रीन पर फिर कोशिश करें।</string>
-    <string name="card_sheet_tap_again">कार्ड फिर से सटाएं।</string>
-    <string name="card_sheet_payment_failed">भुगतान पूरा नहीं हो सका।</string>
+    <string name="card_sheet_wrong_pin">गलत PIN। स्क्रीन पर फिर कोशिश करें।</string>
+    <string name="card_sheet_tap_again">कार्ड फिर टैप करें।</string>
+    <string name="card_sheet_payment_failed">भुगतान नहीं हो सका।</string>
     <string name="card_sheet_taken_away">कार्ड बहुत जल्दी हटा लिया गया।</string>
     <string name="card_sheet_failed">यह काम नहीं कर सका</string>
     <string name="card_sheet_cancelled">रद्द किया गया</string>
+    <string name="card_sheet_asking_mint">mint से पूछा जा रहा है</string>
+    <string name="card_sheet_keep_holding">पकड़े रहें।</string>
+    <string name="card_sheet_putting_change">बदला कार्ड पर वापस रखा जा रहा है</string>
+    <string name="card_sheet_hold_rest">बाकी के लिए पकड़े रहें।</string>
+    <string name="card_sheet_hold_finish">भुगतान पूरा करने के लिए पकड़े रहें</string>
+    <string name="card_sheet_hold_to_pay">%1$s चुकाने के लिए पकड़े रहें</string>
+    <string name="card_sheet_put_back_signatures">सिग्नेचर वापस रखने के लिए टैप करें।</string>
+    <string name="card_sheet_not_tapped">कार्ड टैप नहीं किया गया।</string>
+    <string name="card_sheet_nothing_changed">कार्ड पर कुछ नहीं बदला गया।</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">इस वर्ज़न के बाद Foxy के किसी दूसरे वर्ज़न ने इस फ़ोन का इस्तेमाल किया था, और उसने जो पैसा लिया वह एक अलग डेटा स्टोरेज में है।\n\nदोनों बिल्कुल वैसे ही सुरक्षित रखे गए हैं। कुछ भी नहीं भेजा गया। कुछ भी न मिटाएं; आगे बढ़ने से पहले मदद लें।</string>

@@ -18,10 +18,7 @@
     <string name="scan_live_progress">SKENOVÁNÍ\nDržte kameru nad kódem</string>
     <string name="scan_live_unread">Tento kód se nepodařilo přečíst.\nDržte nad ním kameru a zkuste to znovu.</string>
     <string name="scan_prompt_token">Naskenujte ecash token</string>
-    <string name="scan_prompt_mint">Naskenujte adresu mintu</string>
-
-    <!-- the paste button -->
-    <string name="paste">Vložit</string>
+    <string name="scan_prompt_mint">Naskenovat adresu mintu</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">V tomto telefonu · mimo webovou stránku</string>
@@ -84,7 +81,7 @@
     <string name="bio_add_this_mint">Pro přidání tohoto mintu</string>
     <string name="bio_use_this_mint">Pro použití tohoto mintu</string>
     <string name="bio_keep_new_mint">Pro uložení v novém mintu</string>
-    <string name="bio_set_pin">Pro nastavení PINu</string>
+    <string name="bio_set_pin">Chcete-li nastavit PIN</string>
     <string name="bio_change_pin">Pro změnu PINu</string>
     <string name="bio_ecash_ids">Pro zobrazení vašich Ecash ID</string>
 
@@ -155,19 +152,28 @@
     <string name="card_sheet_tap_behind">Přiložte za telefon.</string>
     <string name="card_sheet_again">Přiložte kartu sem znovu</string>
     <string name="card_sheet_one_card">Přiložte jednu kartu k zadní straně telefonu</string>
-    <string name="card_sheet_reading">Načítání karty</string>
+    <string name="card_sheet_reading">Čtení karty</string>
     <string name="card_sheet_put_away">Foxy byl přesunut na pozadí</string>
     <string name="card_sheet_see_screen">Podívejte se na obrazovku.</string>
     <string name="card_sheet_done_see_screen">Hotovo. Podívejte se na obrazovku.</string>
     <string name="card_sheet_done">Hotovo</string>
     <string name="card_sheet_pin_needed">Zadejte PIN karty na obrazovce.</string>
-    <string name="card_sheet_limit_reached">Dosažen limit. Zadejte PIN na obrazovce.</string>
-    <string name="card_sheet_wrong_pin">Nesprávný PIN. Zkuste to znovu na obrazovce.</string>
+    <string name="card_sheet_limit_reached">Limit dosažen. Zadejte PIN na obrazovce.</string>
+    <string name="card_sheet_wrong_pin">Chybný PIN. Zkuste to znovu na obrazovce.</string>
     <string name="card_sheet_tap_again">Přiložte kartu znovu.</string>
-    <string name="card_sheet_payment_failed">Platba neproběhla.</string>
+    <string name="card_sheet_payment_failed">Platba neprošla.</string>
     <string name="card_sheet_taken_away">Karta byla oddálena příliš brzy.</string>
     <string name="card_sheet_failed">To se nezdařilo</string>
     <string name="card_sheet_cancelled">Zrušeno</string>
+    <string name="card_sheet_asking_mint">Dotaz na mint</string>
+    <string name="card_sheet_keep_holding">Držte dál.</string>
+    <string name="card_sheet_putting_change">Vracení drobných na kartu</string>
+    <string name="card_sheet_hold_rest">Držte kartu pro zbytek.</string>
+    <string name="card_sheet_hold_finish">Držte, aby se platba dokončila</string>
+    <string name="card_sheet_hold_to_pay">Držte a zaplaťte %1$s</string>
+    <string name="card_sheet_put_back_signatures">Přiložte, aby se vrátily podpisy.</string>
+    <string name="card_sheet_not_tapped">Karta nebyla přiložena.</string>
+    <string name="card_sheet_nothing_changed">Na kartě nebylo nic změněno.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">Po této verzi použila tento telefon jiná verze Foxy a peníze, které přijala, jsou v samostatném úložišti.\n\nObě zůstávají přesně tak, jak jsou. Nic nebylo odesláno. Nic nemažte; než budete pokračovat, požádejte o pomoc.</string>

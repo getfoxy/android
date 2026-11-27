@@ -72,9 +72,13 @@ object ClipboardFilter {
      * Whether `text` holds a BIP-39 phrase: 12, 15, 18, 21 or 24 words in a row
      * that are on the list and have a right checksum, read as the restore
      * screen reads words, so a numbered list or a phrase inside a note counts.
+     * Or anything that looks like one written down, loosely ([SeedPhraseShape]:
+     * ten or more list words within any 40, prefixes and words one letter off
+     * counted, in columns, under labels, mistyped or interrupted; iOS 36b8a82b).
      */
     fun holdsSeedPhrase(text: String, wordlist: List<String>): Boolean {
         if (wordlist.size != 2048) return false
+        if (SeedPhraseShape.looksLikeOne(text, wordlist)) return true
         val run = ArrayList<String>()
         var checks = 0
         fun runHoldsOne(): Boolean {

@@ -2,8 +2,8 @@ package io.islandbitcoin.foxy.bridge
 
 /**
  * The P3 doors' rules, apart from Android so the JVM tests hold them
- * (FoxyBridge.swift; SECURITY-INVARIANTS.md S24, S25): the rectangles the page
- * may put a camera pane or a paste button at, the fixed words native says
+ * (FoxyBridge.swift; SECURITY-INVARIANTS.md S24, S25): the rectangle the page
+ * may put a camera pane at, the fixed words native says
  * (the scanner's prompt, the biometric reason, the notifications), the four
  * company sites, and the notification throttle. Nothing the page writes is ever
  * shown or opened: it picks from these lists, or gets the default, or a refusal.
@@ -41,24 +41,6 @@ object PlatformRules {
         }
         return null
     }
-
-    // MARK: The paste button (pasteStart)
-
-    const val NO_PASTE_VIEW = "Nothing to attach the button to."
-    const val PASTE_REFUSED = "That is not a place a paste button goes."
-
-    /**
-     * Whether a paste button may go at `r`: larger than 30 × 20, at most 90% of
-     * the page's width and half its height, inside it, and in its lower two
-     * thirds, where Foxy's paste affordances are. Anything that could run script
-     * in the page could otherwise park it over CONFIRM SEND and have a tap drop
-     * the clipboard into the page (FoxyBridge.swift:1163-1237).
-     */
-    fun pasteAllowed(r: Rect, viewW: Double, viewH: Double): Boolean =
-        r.w > 30 && r.h > 20 &&
-            r.w <= viewW * 0.9 && r.h <= viewH * 0.5 &&
-            r.x >= 0 && r.y >= 0 && r.x + r.w <= viewW && r.y + r.h <= viewH &&
-            r.y >= viewH * 0.33
 
     // MARK: Fixed words
 

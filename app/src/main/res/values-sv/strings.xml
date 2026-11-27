@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Skanna en ecash-token</string>
     <string name="scan_prompt_mint">Skanna mintadressen</string>
 
-    <!-- the paste button -->
-    <string name="paste">Klistra in</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">På den här telefonen · inte på webbsidan</string>
     <string name="seed_back">Tillbaka</string>
@@ -152,22 +149,31 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Redo att skanna</string>
     <string name="card_sheet_begin">Håll kortet mot telefonens baksida</string>
-    <string name="card_sheet_tap_behind">Håll mot baksidan av telefonen.</string>
+    <string name="card_sheet_tap_behind">Blippa bakom telefonen.</string>
     <string name="card_sheet_again">Håll kortet här igen</string>
     <string name="card_sheet_one_card">Håll ett kort mot telefonens baksida</string>
     <string name="card_sheet_reading">Läser kortet</string>
     <string name="card_sheet_put_away">Foxy lades i bakgrunden</string>
     <string name="card_sheet_see_screen">Se skärmen.</string>
-    <string name="card_sheet_done_see_screen">Klar. Se skärmen.</string>
+    <string name="card_sheet_done_see_screen">Klart. Se skärmen.</string>
     <string name="card_sheet_done">Klar</string>
     <string name="card_sheet_pin_needed">Ange kortets PIN på skärmen.</string>
-    <string name="card_sheet_limit_reached">Gräns nådd. Ange PIN på skärmen.</string>
+    <string name="card_sheet_limit_reached">Gränsen nådd. Ange PIN på skärmen.</string>
     <string name="card_sheet_wrong_pin">Fel PIN. Försök igen på skärmen.</string>
-    <string name="card_sheet_tap_again">Håll fram kortet igen.</string>
+    <string name="card_sheet_tap_again">Blippa kortet igen.</string>
     <string name="card_sheet_payment_failed">Betalningen gick inte igenom.</string>
     <string name="card_sheet_taken_away">Kortet togs bort för tidigt.</string>
     <string name="card_sheet_failed">Det fungerade inte</string>
     <string name="card_sheet_cancelled">Avbrutet</string>
+    <string name="card_sheet_asking_mint">Frågar minten</string>
+    <string name="card_sheet_keep_holding">Fortsätt hålla.</string>
+    <string name="card_sheet_putting_change">Lägger växeln tillbaka på kortet</string>
+    <string name="card_sheet_hold_rest">Håll för resten.</string>
+    <string name="card_sheet_hold_finish">Håll för att slutföra betalningen</string>
+    <string name="card_sheet_hold_to_pay">Håll för att betala %1$s</string>
+    <string name="card_sheet_put_back_signatures">Blippa för att lägga tillbaka signaturer.</string>
+    <string name="card_sheet_not_tapped">Kortet blippades inte.</string>
+    <string name="card_sheet_nothing_changed">Inget ändrades på kortet.</string>
 
     <!-- native store stop screen -->
     <string name="store_stop_two_wallets">En annan version av Foxy har använt den här telefonen efter den här, och pengarna den tog emot finns i ett separat datalager.\n\nBåda behålls exakt som de är. Inget skickades. Radera inget; be om hjälp innan du går vidare.</string>
