@@ -30,7 +30,7 @@ jobs:
           echo "FOXY_IOS_REF=$RUNNER_TEMP/ios" >> "$GITHUB_ENV"
 
       - name: core/web is the pinned iOS Web/, byte for byte
-        run: tools/verify-core.sh --against "$FOXY_IOS_REF"
+        run: tools/verify-core.sh --against "$FOXY_IOS_REF" && tools/verify-core.test.sh
 
       - name: Install the conformance suite
         working-directory: conformance

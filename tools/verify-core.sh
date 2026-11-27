@@ -11,7 +11,9 @@
 #     regular file or a directory (a link would be followed by the WebView);
 #   - SHA256SUMS is not in the page-hash order (sorted as bytes, no duplicates);
 #   - sha256(SHA256SUMS) is not the page-hash in core/PIN, or
-#     core/UPSTREAM-LICENSE is not the licence hash in core/PIN.
+#     core/UPSTREAM-LICENSE is not the licence hash in core/PIN;
+#   - PIN's repo= is not Foxy's own iOS repository (CI fetches the pinned
+#     commit from it), or its path= is not Web.
 # With --against it also re-exports Web/ at PIN's commit and compares byte for byte.
 set -eu
 
@@ -66,6 +68,9 @@ page=$(hash_of "$CORE/SHA256SUMS")
 [ -f "$CORE/UPSTREAM-LICENSE" ] && [ "$(hash_of "$CORE/UPSTREAM-LICENSE")" = "$(pin upstream-license-sha256)" ] \
   || bad "core/UPSTREAM-LICENSE is missing or is not the licence PIN records"
 printf '%s' "$(pin commit)" | grep -Eq '^[0-9a-f]{40}$' || bad "PIN's commit is not a full sha"
+# where the commit is fetched from, and which folder of it is the page (FOXY-MED-100)
+[ "$(pin repo)" = "https://github.com/getfoxy/iOS.git" ] || bad "PIN's repo is not https://github.com/getfoxy/iOS.git: $(pin repo)"
+[ "$(pin path)" = "Web" ] || bad "PIN's path is not Web: $(pin path)"
 
 # 6. optionally, against the upstream commit itself
 if [ "${1:-}" = "--against" ]; then
