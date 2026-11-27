@@ -3,6 +3,7 @@ package io.islandbitcoin.foxy.nostr
 import io.islandbitcoin.foxy.bridge.Json
 import io.islandbitcoin.foxy.keychain.CashuID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
@@ -132,6 +133,59 @@ class ReconnectTest {
             relays.runTimers()
         }
         assertTrue("still asked again within seconds: $waits", waits.drop(5).all { it >= 300_000L })
+        inbox.close()
+    }
+
+    /**
+     * iOS 3da10900, B4-H04 (B4ConnNostrTests.testAnInboxWhoseRelaysAllWentStillWaitsWithItsKey): an inbox whose every relay
+     * went is in its wait, not closed. It says so ([NostrInbox.waitsForARelay], what the bridge reuses rather than closing
+     * it), its nprofile is the same and its key unwiped, and the route coming back asks each relay again at once.
+     */
+    @Test
+    fun anInboxWhoseRelaysAllWentStillWaitsWithItsKey() {
+        val inbox = NostrInbox({}, relays.connect, relays.main, relays.after, Random(11)) { 1_700_000_000 }
+        assertFalse("not before its open answered", inbox.waitsForARelay)
+        var ok: Boolean? = null
+        inbox.open { ok = it }
+        assertFalse("not while its open waits on its relays", inbox.waitsForARelay)
+        relays.sockets.toList().forEach { it.listener.opened() }
+        assertEquals(true, ok)
+        val handed = inbox.nprofile!!
+        val first = relays.sockets.size
+        relays.sockets.toList().forEach { it.listener.ended("The network connection was lost.") }
+        assertFalse("no relay listens", inbox.isOpen)
+        assertTrue("but it waits to ask again, its code out", inbox.waitsForARelay)
+        assertEquals("the same key", handed, inbox.nprofile)
+        inbox.routeCameBack()
+        assertEquals("each relay asked again at once", first * 2, relays.sockets.size)
+        // the waits from before ask nothing more when they run
+        relays.runTimers()
+        assertEquals(first * 2, relays.sockets.size)
+        inbox.close()
+        assertFalse(inbox.waitsForARelay)
+    }
+
+    /** An inbox that does not ask again (no clock) never waits for a relay: its key is replaced, as on iOS. */
+    @Test
+    fun anInboxThatDoesNotAskAgainNeverWaitsForARelay() {
+        val inbox = NostrInbox({}, relays.connect, relays.main) { 1_700_000_000 }
+        inbox.open {}
+        relays.sockets.toList().forEach { it.listener.opened() }
+        relays.sockets.toList().forEach { it.listener.ended("gone") }
+        assertFalse(inbox.isOpen)
+        assertFalse(inbox.waitsForARelay)
+        inbox.close()
+    }
+
+    /** An open no relay took (every one refused) never waits for a relay: nothing was named, so the key may go. */
+    @Test
+    fun anOpenEveryRelayRefusedNeverWaitsForARelay() {
+        val inbox = NostrInbox({}, relays.connect, relays.main, relays.after, Random(13)) { 1_700_000_000 }
+        var ok: Boolean? = null
+        inbox.open { ok = it }
+        relays.sockets.toList().forEach { it.listener.ended("refused") }
+        assertEquals(false, ok)
+        assertFalse(inbox.waitsForARelay)
         inbox.close()
     }
 

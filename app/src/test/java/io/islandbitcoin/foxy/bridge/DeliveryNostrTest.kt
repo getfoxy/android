@@ -160,7 +160,7 @@ class DeliveryNostrTest {
         send("""{"action":"inboxOpen","id":"o2"}""")
         assertEquals("the same key while it listens", opened("o1")["nostr"], opened("o2")["nostr"])
         assertEquals(1, keys.size)
-        // its relays stopped listening: a fresh key, the old one closed
+        // its relays stopped listening, and it does not ask them again (a stub: waitsForARelay is false): a fresh key, the old one closed
         keys[0].listening = false
         send("""{"action":"inboxOpen","id":"o3"}""")
         assertEquals(2, keys.size)
@@ -343,6 +343,77 @@ class DeliveryNostrTest {
         relays.sockets[1].listener.opened()
         for (id in listOf("r1", "r2", "r3")) assertEquals("$id answered with the one key", nprofile, opened(id)["nostr"])
         assertEquals(3, relays.sockets.size)
+    }
+
+    /** The real inbox, asking its relays again ([NostrInbox]'s `after`), behind the bridge: what the phone wires. */
+    private inner class Reconnecting {
+        val relays = FakeRelays()
+        val made = mutableListOf<NostrInbox>()
+        val holds = mutableListOf<Pair<Long, () -> Unit>>()
+        val bridge = FoxyBridge(host, { seeds }, Executor { it.run() }, isDebug = false, deliveryEnvironment = DeliveryEnvironment(
+            torRunning = { true },
+            newInbox = { note, _ -> OpenInbox(note, 0) },
+            post = { _, _, _, _, _ -> },
+            after = { ms, r -> holds.add(ms to r) },
+            newNostrInbox = { onPayment -> NostrInbox(onPayment, relays.connect, relays.main, relays.after).also { made.add(it) } },
+        ))
+
+        fun send(json: String) = bridge.onMessage(json, true, FoxyBridge.ORIGIN)
+
+        /** A request whose key every relay listened on, then every relay went (the network lost, a handoff): each in its wait. */
+        fun everyRelayGoneAfterListening(): String {
+            send("""{"action":"inboxOpen","id":"r1"}""")
+            relays.sockets.toList().forEach { it.listener.opened() }
+            val named = opened("r1")["nostr"]!!
+            relays.sockets.toList().forEach { it.listener.ended("The network connection was lost.") }
+            assertFalse("no relay listens", made.single().isOpen)
+            assertTrue("each relay waits to be asked again", relays.timers.size == relays.sockets.size)
+            return named
+        }
+
+        /** A payer of another wallet paid [nprofile] over Nostr: a relay back hands the wrap over on `socket`. */
+        fun wrapArrives(nprofile: String, socket: FakeRelays.Relay, payment: String) {
+            val pubkey = Bech32.nprofile(nprofile)!!.pubkey
+            socket.listener.opened()
+            socket.listener.text("[\"EVENT\",\"${made[0].subscription}\"," + NostrEvent.json(NostrEvent.giftWrapped(payment, pubkey)) + "]")
+        }
+    }
+
+    /**
+     * iOS 3da10900, B4-H04: a key whose relays are all in their wait to be asked again is the request's key still. A new
+     * request in those seconds (a new amount, SAT/USD, a split share, a tap offer) named a fresh key and wiped this one,
+     * though the earlier code names it, and a payment sent to it was stranded at the relays. Now it is named again, its
+     * relays asked again at once, and the payment sent to it reaches the page.
+     */
+    @Test
+    fun aKeyWhoseRelaysAreAllInTheirWaitIsNamedAgainAndNeverWiped() {
+        val r = Reconnecting()
+        val named = r.everyRelayGoneAfterListening()
+        val n = r.relays.sockets.size
+        r.send("""{"action":"inboxOpen","id":"r2"}""")
+        assertEquals("a second key made, the first wiped", 1, r.made.size)
+        assertTrue("the first key wiped", r.made[0].nprofile != null)
+        assertEquals("the same key named again", named, opened("r2")["nostr"])
+        assertEquals("each relay asked again at once, not after its wait", 2 * n, r.relays.sockets.size)
+        val payment = """{"id":"4b1d9a07","mint":"https://mint.test","unit":"sat","proofs":[]}"""
+        r.wrapArrives(named, r.relays.sockets.last(), payment)
+        assertEquals("the payment sent to the first code is received", listOf(listOf(payment, "")), paid())
+    }
+
+    /** B4-H04 at the close: a key in its wait when the request closes listens through the hold (REL-CONN-27) as a live one does. */
+    @Test
+    fun aKeyInItsWaitWhenTheRequestClosesListensThroughTheHold() {
+        val r = Reconnecting()
+        val named = r.everyRelayGoneAfterListening()
+        r.send("""{"action":"inboxClose","id":"c1","hold":60}""")
+        assertTrue("wiped at the close, its code still out", r.made[0].nprofile != null)
+        // a relay back in the hold hands over what was sent to the key
+        r.relays.runTimers()
+        val payment = """{"id":"7e22c0f1","mint":"https://mint.test","unit":"sat","proofs":[]}"""
+        r.wrapArrives(named, r.relays.sockets.last(), payment)
+        assertEquals(listOf(listOf(payment, "")), paid())
+        r.holds.filter { it.first == 60_000L }.forEach { it.second() }
+        assertNull("the key dies once the hold is over", r.made[0].nprofile)
     }
 
     // MARK: the key's end

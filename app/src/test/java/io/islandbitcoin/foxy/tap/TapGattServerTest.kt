@@ -545,7 +545,7 @@ class TapGattServerTest {
         assertTrue(air.bluetooth.peripheral.closed)
         assertEquals(0, air.bluetooth.watching)
         // nothing more reaches the link
-        air.receiver.server.serviceAdded(true)
+        air.receiver.server.serviceAdded(air.bluetooth.peripheral, true)
         air.receiver.server.advertiseStarted()
         air.settle()
         assertEquals(listOf(TapStage.SEARCHING), air.stages)

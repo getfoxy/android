@@ -350,6 +350,13 @@ class DeliveryBridge(
         nostr?.let { open ->
             val nprofile = open.nprofile
             if (open.isOpen && nprofile != null) return done(nprofile)
+            /* every relay in its wait to be asked again: the same key, its relays asked again now, never closed here. Closing
+             * it wiped the key an earlier code still names, and a payment sent to it in those seconds was stranded at the
+             * relays (iOS 3da10900, outside audit B4-H04) */
+            if (open.waitsForARelay && nprofile != null) {
+                open.routeCameBack()
+                return done(nprofile)
+            }
             /* still opening: this request waits for that open's answer, never names a key no relay has taken yet (a key
              * every relay then refused is zeroed while its QR is up) and never closes it to start four more sockets
              * (neon audit 2026-11-25, FOXY-HIGH-21, REL-CONN-26) */
@@ -479,7 +486,8 @@ class DeliveryBridge(
          * At most MOST_NOSTR_RETIRING are kept, the oldest closed first. */
         val key = nostr
         nostr = null
-        if (key != null && hold > 0 && key.isOpen) {
+        // and one whose relays are all in their wait: its code is out, and its wraps wait at the relays (B4-H04)
+        if (key != null && hold > 0 && (key.isOpen || key.waitsForARelay)) {
             retiringNostr.add(key)
             while (retiringNostr.size > MOST_NOSTR_RETIRING) retiringNostr.removeAt(0).close()
             Log.line("[foxy] nostr inbox kept listening for ${hold.toInt()}s: a payment may be on its way")

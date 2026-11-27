@@ -284,7 +284,7 @@ class AndroidTapPeripheral private constructor(
 
     private val callback = object : BluetoothGattServerCallback() {
         override fun onServiceAdded(status: Int, service: BluetoothGattService) =
-            onMain { server.serviceAdded(status == BluetoothGatt.GATT_SUCCESS) }
+            onMain { server.serviceAdded(this@AndroidTapPeripheral, status == BluetoothGatt.GATT_SUCCESS) }
 
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) = onMain {
             val id = device.address

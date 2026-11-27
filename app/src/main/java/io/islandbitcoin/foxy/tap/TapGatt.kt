@@ -119,7 +119,7 @@ object TapGatt {
  * is named by its address.
  */
 interface TapPeripheral {
-    /** Puts the service up; [TapGattServer.serviceAdded] follows. False when it could not even be asked. */
+    /** Puts the service up; [TapGattServer.serviceAdded] follows, naming this peripheral (M02). False when it could not even be asked. */
     fun addService(layout: TapGatt.Layout): Boolean
 
     /**

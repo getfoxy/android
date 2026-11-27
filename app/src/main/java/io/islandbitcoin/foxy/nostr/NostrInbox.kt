@@ -18,6 +18,16 @@ interface NostrAddress {
      */
     val isOpen: Boolean
 
+    /**
+     * Its open answered true (a relay listened, so its nprofile was handed out), it asks a relay that goes again, and it is
+     * not closed: every relay in its wait to be asked again is no reason to wipe its key, which a code on screen still
+     * names (iOS 3da10900, outside audit B4-H04). Its wraps wait at the relays until one is back.
+     */
+    val waitsForARelay: Boolean get() = false
+
+    /** Every relay waiting to be asked again is asked now, its tries from the first. Main thread. */
+    fun routeCameBack() {}
+
     /** Ask the relays; `done(true)` once at least one listens, `done(false)` when none will. Main thread. */
     fun open(done: (Boolean) -> Unit)
 
@@ -149,9 +159,14 @@ class NostrInbox(
      * A relay is listening: live sockets alone. An open still waiting on its relays is not open: the bridge holds a
      * second request for that open's answer instead (DeliveryBridge.openNostrInbox), so a key no relay has taken yet is
      * never named to a payer (neon audit 2026-11-25, FOXY-HIGH-21, REL-CONN-26). A key whose relays all dropped after
-     * listening is replaced rather than named again.
+     * listening is not open, but one that asks them again is named again, never replaced ([waitsForARelay], B4-H04).
      */
     override val isOpen: Boolean get() = !closed && live > 0
+
+    override val waitsForARelay: Boolean get() = !closed && after != null && answeredOpen
+
+    /** Its open answered true: a relay listened, and the bridge handed its nprofile out (B4-H04). */
+    private var answeredOpen = false
 
     /** The open still waiting on its relays, answered no by a [close]. */
     private var waitingOpen: (() -> Unit)? = null
@@ -190,6 +205,7 @@ class NostrInbox(
             if (closed) return
             if (ok && !answered) {
                 answered = true
+                answeredOpen = true
                 waitingOpen = null
                 return done(true)
             }
@@ -295,8 +311,11 @@ class NostrInbox(
         }
     }
 
-    /** The route opened: each relay waiting to be asked again is asked now, its tries from the first. Main thread. */
-    internal fun routeCameBack() {
+    /**
+     * The route opened, or a new request names this key again while every relay waits ([waitsForARelay]): each relay
+     * waiting to be asked again is asked now, its tries from the first. Main thread.
+     */
+    override fun routeCameBack() {
         if (closed || after == null) return
         for ((place, target) in pending.toList()) {
             waitGen[place] = (waitGen[place] ?: 0) + 1
