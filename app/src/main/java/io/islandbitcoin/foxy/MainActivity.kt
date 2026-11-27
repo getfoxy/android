@@ -241,6 +241,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
             interactive = { getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true },
         )
         putAway = away
+        PutAway.attach(away)
         // only a yes proves the stop was Foxy's own question; a no or a cancel is a return, and the PIN lock comes back
         val answered: (Boolean) -> Unit = { away.promptAnswered(it) }
         confirmAnswered = answered
@@ -470,6 +471,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         screenOff = null
         putAway?.let {
             it.cancel()
+            PutAway.detach(it)
             ProcessLifecycleOwner.get().lifecycle.removeObserver(it)
         }
         putAway = null

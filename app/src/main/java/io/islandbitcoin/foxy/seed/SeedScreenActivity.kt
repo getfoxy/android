@@ -94,6 +94,8 @@ abstract class SeedScreenActivity : ComponentActivity() {
             Log.line("[foxy] a seed screen was left; closed")
             close()
         }
+        // stopped with the screen off: Foxy is put away now, as MainActivity's stop decides (FOXY-HIGH-27)
+        io.islandbitcoin.foxy.web.PutAway.anActivityStopped()
     }
 
     /** Takes the screen down, then answers once it is gone. Only the first call counts. */

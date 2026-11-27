@@ -209,4 +209,32 @@ class PutAwayScreenOffTest {
         read.processStopped()
         assertEquals(1, page.count("_putAway(true)"))
     }
+
+    /**
+     * Review of ab4/mediums, L1: the scanner or a seed screen in front, MainActivity stopped earlier with the screen on. That
+     * activity's stop with the screen off reaches the PutAway up now ([PutAway.anActivityStopped]) and puts Foxy away; the
+     * late broadcast is ignored; the return locks.
+     */
+    @Test
+    fun anotherActivitysStopWithTheScreenOffPutsAwayThePageUpNow() {
+        read.processStarted()
+        PutAway.attach(read)
+        try {
+            screenOn = true
+            read.activityStopped() // MainActivity, covered by the scanner
+            screenOn = false
+            PutAway.anActivityStopped() // the scanner's stop, the screen going off
+            assertEquals(1, page.count("_putAway(true)"))
+            sched.advance(200)
+            screenOn = true
+            read.screenOff() // the broadcast, late
+            read.shownAgain() // MainActivity back as the scanner goes
+            assertEquals("one put-away", 1, page.count("_putAway(true)"))
+            assertEquals("the trip locks", 1, page.count("_resumed("))
+        } finally {
+            PutAway.detach(read)
+        }
+        PutAway.anActivityStopped()
+        assertEquals("with none attached, nothing", 1, page.count("_putAway(true)"))
+    }
 }

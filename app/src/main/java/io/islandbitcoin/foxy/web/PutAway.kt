@@ -101,6 +101,21 @@ class PutAway(
     }
 
     companion object {
+        /** The PutAway of the page up now (MainActivity's), for the stops of Foxy's other activities. Main thread. */
+        private var front: PutAway? = null
+
+        fun attach(p: PutAway) { front = p }
+
+        fun detach(p: PutAway) { if (front === p) front = null }
+
+        /**
+         * One of Foxy's other activities (the scanner, a seed screen) stopped: the same decision as MainActivity's stop
+         * ([activityStopped]). With one of them in front, MainActivity had stopped earlier with the screen on, and a
+         * screen-off heard late is ignored, so that trip was decided by nobody and came back unlocked (review of
+         * ab4/mediums, L1). Main thread.
+         */
+        fun anActivityStopped() { front?.activityStopped() }
+
         const val FIRST_LOOK_MS = 400L
         const val LOOK_EVERY_MS = 250L
         const val HOLD_EVERY_MS = 500L
