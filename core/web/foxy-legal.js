@@ -82,7 +82,7 @@ var TEXTS = {
       ["li", "Questions asked in the chat, on this site or in the app's ASK FOXY, with sensitive details stripped out. We keep them for 30 days, with no IP address and nothing that says who asked."],
       ["li", "From beta builds of the app: how long the app's steps take and whether they worked, such as Tor reliability and payment speed. Each report carries the Foxy build, iOS version, phone model, network type, timings, how each step ended, and a random tag that changes every week. These are sent over Tor, and never include amounts, addresses, keys or names."],
       ["h2", "ASK FOXY in the app"],
-      ["p", "When you use ASK FOXY in the app, only the question you type is sent to getfoxy.io, over Tor (or over the open connection if you chose CONTINUE UNPROTECTED). No balances, contacts, IDs or wallet data go with it. The app keeps the conversation only until it closes."],
+      ["p", "When you use ASK FOXY in the app, only your question is sent to getfoxy.io, with the app's language and, if you tapped a listed question, which one, over Tor (or over the open connection if you chose CONTINUE UNPROTECTED). No balances, contacts, IDs or wallet data go with it. The app keeps the conversation only until it closes."],
       ["h2", "You can opt out at any time"],
       ["li", ["In the chat, tap the ", ["b", "!"], " button and turn on ", ["b", "Don't keep my questions"], "."]],
       ["li", ["In the app, open the menu and turn off ", ["b", "SHARE BETA REPORTS"], "."]],
