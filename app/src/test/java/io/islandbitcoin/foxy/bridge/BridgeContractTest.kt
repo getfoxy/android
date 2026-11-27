@@ -111,8 +111,8 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3
-        assertEquals(71, p3.size)
+        // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3; instant pay's mintQuoteSubscribe and mintQuoteUnsubscribe
+        assertEquals(73, p3.size)
         assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
@@ -245,6 +245,9 @@ class BridgeContractTest {
             "cardOwnerNeedsProof" to ""","key":"$POINT"""",
             // PERF-CARD-13: the page's card-tap door is up (always "ok")
             "cardTapReady" to "",
+            // iOS 439258b6 (next pin), instant pay: a quote's NUT-17 socket, on a host with no Tor (the route's refusal), and its letting go
+            "mintQuoteSubscribe" to ""","url":"https://mint.minibits.cash/Bitcoin","quote":"q1","circuit":"0123456789abcdef"""",
+            "mintQuoteUnsubscribe" to ""","url":"https://mint.minibits.cash/Bitcoin","quote":"q1"""",
             "nameFieldStart" to ""","x":24,"y":200,"w":300,"h":40,"bx":16,"by":190,"bw":320,"bh":60,"max":24""", "nameFieldStop" to "",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
@@ -267,6 +270,7 @@ class BridgeContractTest {
             "cashuIdCopiesOpen" to ""","since":true""",
             "cardMailLook" to ""","asks":[{"secrets":["${"11".repeat(32)}"],"since":0}]""",
             "onionOpen" to ""","url":"http://x.onion/","warm":"ZZ"""", "onionDrop" to ""","warm":5""",
+            "mintQuoteSubscribe" to ""","url":"http://mint.minibits.cash","quote":"q\"x"""", "mintQuoteUnsubscribe" to ""","quote":5""",
         )
         for (round in listOf(bodies, wrong)) {
             for ((name, extra) in round) {

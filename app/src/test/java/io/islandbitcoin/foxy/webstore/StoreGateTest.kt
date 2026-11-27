@@ -49,11 +49,12 @@ class StoreGateTest {
         // d7a00a41: betaStep and betaReports, gated as iOS's StoreGate.swift leaves them; b19: cardMailLook, not among iOS's
         // free actions either; 2dd2b216: cardTimes, gated, as iOS's StoreGate.swift does not free it; build 3: cardAuthNonce gated,
         // nameFieldStart and nameFieldStop free, as iOS's; iOS cc1c88a7: cardOwnerNeedsProof gated, as iOS's StoreGate.swift
-        // leaves it; PERF-CARD-13: cardTapReady, gated; iOS a09bf299: onionOpen and onionDrop, gated, as iOS's StoreGate.swift
-        // leaves them): 82 gated, 24 free
-        assertEquals(106, bridge.handlers.size)
-        assertEquals(82, gated.size)
-        for (name in listOf("mintRequest", "nostrSend", "onionPost", "onionOpen", "onionDrop", "cardSend", "tapSend", "seedWipe", "httpsPost", "share", "copy")) {
+        // leaves it; PERF-CARD-13: cardTapReady, gated; iOS a09bf299: onionOpen and onionDrop, and iOS 439258b6, instant pay:
+        // mintQuoteSubscribe and mintQuoteUnsubscribe, all gated, as iOS's StoreGate.swift leaves them): 84 gated, 24 free
+        assertEquals(108, bridge.handlers.size)
+        assertEquals(84, gated.size)
+        for (name in listOf("mintRequest", "nostrSend", "onionPost", "onionOpen", "onionDrop", "cardSend", "tapSend", "seedWipe", "httpsPost", "share", "copy",
+            "mintQuoteSubscribe", "mintQuoteUnsubscribe")) {
             assertTrue("$name is gated", name in gated)
         }
     }

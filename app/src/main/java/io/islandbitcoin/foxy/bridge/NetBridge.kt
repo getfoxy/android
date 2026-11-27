@@ -62,6 +62,8 @@ class NetEnvironment(
     val torComing: () -> Boolean = { false },
     /** `then` once Tor is up, or after `ms` (Tor.whenUp). */
     val whenTorUp: (ms: Long, then: () -> Unit) -> Unit = { _, then -> then() },
+    /** A mint quote's NUT-17 sockets (instant pay, [MintPushBridge]): Tor's on the phone, stand-ins in the tests. */
+    val mintPushes: io.islandbitcoin.foxy.network.MintPushes = io.islandbitcoin.foxy.network.MintPushes.shared,
 ) {
     companion object {
         private val timers = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->

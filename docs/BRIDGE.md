@@ -20,13 +20,14 @@ they drift. Every `file:line` cited is checked against the pinned commit by
 `core/web`; refs into `Foxy/` and `build/` when `FOXY_IOS_REF` names a clone,
 which CI fetches).
 
-**Counts:** 106 actions and 2 actionless messages the page
-posts (the native store's `storePut` among them, phase STORE); 41 pushes and reads native makes into the running page
-plus 13 scripts and globals it injects before the page runs (54 native → page items); 162
-contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but four:
+**Counts:** 108 actions and 2 actionless messages the page
+posts (the native store's `storePut` among them, phase STORE); 42 pushes and reads native makes into the running page
+plus 13 scripts and globals it injects before the page runs (55 native → page items); 165
+contract entries in all. Every entry cites the pinned commit, the eight STORE entries included, but seven:
 `cardOwnerNeedsProof`, built ahead of the next pin, cites iOS cc1c88a7, `cardTapReady` (PERF-CARD-13), built
-ahead of the page that sends it, and `onionOpen` and `onionDrop`, the way to a request's onion opened ahead of its
-payment (iOS a09bf299), cite iOS d0deb8bb, the final build 4 (all four `nextPin`, docs/NEXT-PIN.md).
+ahead of the page that sends it, `onionOpen` and `onionDrop`, the way to a request's onion opened ahead of its
+payment (iOS a09bf299), and instant pay's `mintQuoteSubscribe`, `mintQuoteUnsubscribe` and `_quotePushed`, which
+cite iOS d0deb8bb, the final build 4 (all `nextPin`, docs/NEXT-PIN.md).
 
 Phases: **P1** shell (WebView, bridge, lifecycle, seed and counters in the
 Keystore), **P2** Tor (Route, tor-android, IPtProxy, mint/price/chart
@@ -956,6 +957,34 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **In P1:** the error "Foxy is not connected to Tor.". Route.available is false in P1 (ROUTE.md): the refusal, nothing contacted.
 - **Timing:** The page waits 65 s. A swap/melt/mint/restore POST is counted in moneyInFlight so backgrounding waits up to 20 s for it.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:514`, `Foxy/Bridge/FoxyBridge.swift:1108-1169`, `Foxy/Bridge/FoxyBridge.swift:1175-1178`, `Foxy/Bridge/FoxyBridge.swift:1916-2025`, `Foxy/Bridge/FoxyBridge.swift:2040-2090`, `Foxy/Bridge/FoxyBridge.swift:2109-2114`, `Foxy/Network/Route.swift:553-559`, `Foxy/Network/Route.swift:509-531`, `Foxy/Network/Route.swift:16-26`, `Foxy/Tor/TorReturn.swift:483-500`, `Foxy/Bridge/FoxyBridge.swift:1969-1981`, `Foxy/Network/Route.swift:279`, `Foxy/Debug/NetDiary.swift:176`
+
+#### `mintQuoteSubscribe` — P3
+
+- **Shape:** page → native, action: `{ action: "mintQuoteSubscribe", id, url, quote, circuit }`
+- **Payload:** `url`: string, `quote`: string, `circuit`: string
+- **Called from:** nothing in the page at the pinned commit
+- **Native:** Instant pay (PERF-APP-06), on in iOS build 4 with the page's MINT_PUSH: a mint quote's state pushed by its mint over NUT-17, for an invoice a person is waiting on (the watch's pushStart: at most three tries a watch, twenty seconds apart, only from a poll's pass). In order: MintPush.enabled, or refused before anything opens; Route.available, or the refusal; the url is the mint's https address (no user, password, query or fragment) and its socket is wss to the same host and port at its path + /v1/ws; the quote id is 1 to 128 letters, digits, - and _; the host is one HostApprovals already approves (never asked about); then a socket on the quote's own circuit (`circuit`, 16-64 lowercase hex, else a fresh one) over Tor alone, never the open connection even when the person chose it, never while Route's door is shut, its frames 16 KB at most. "ok" once it is dialled and its subscribe sent (or queued); nothing waits on the mint. Sockets keyed by mint and quote (a new one for the same key replaces the old, told nothing), at most four at once, fifteen minutes each, let go on more than four frames in a second, 32 frames or 64 KB in all, a refused subscribe, an error or close, or Foxy put away (told CLOSED); the page gone or loaded again ends them told nothing. What reaches the page is only FoxyWallet._quotePushed(quote, state, mint): UNPAID, PAID or ISSUED for that quote on that subscription, each once, then CLOSED at any end but the page's own; the page only asks the mint now over mintRequest, and its poll keeps its own pace beside the socket: nothing is claimed or shown paid on the socket's word. Android: MintPushBridge, network/MintPush.kt, network/MintPushes.kt (RouteSocket.start with the 16 KB cap, the pinged socket client; the sockets on a thread of their own, so an opening never waits in front of a poll); a page whose store session was stopped is refused at the store's gate. Built ahead of the next pin.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
+- **Errors:** "Foxy does not open a mint's socket yet."; "Foxy is not connected to Tor."; "That is not a quote of a mint Foxy uses."; "The mint's socket could not be opened."
+- **Timing:** The page waits 15 s (bridgeAsk, 15000) and lets the subscribe go on a refusal or no answer (pushStop). Android answers as soon as the socket is dialled, on the sockets' own thread.
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"mintQuoteSubscribe"`), `Foxy/Bridge/FoxyBridge+MintPush.swift` (`handleMintQuoteSubscribe`), `Foxy/Network/MintPush.swift` (`enum MintPush`), `Foxy/Network/MintPushes.swift` (`func open`), `Foxy/Network/MintPushes.swift` (`func read`), `Foxy/Bridge/FoxyBridge.swift` (`MintPushes.shared.endAllSilently()`), `Foxy/FoxyWebView.swift` (`MintPushes.shared.endAll()`) at iOS d0deb8bb, the next pin
+
+#### `mintQuoteUnsubscribe` — P3
+
+- **Shape:** page → native, action: `{ action: "mintQuoteUnsubscribe", id, url, quote }`
+- **Payload:** `url`: string?, `quote`: string
+- **Called from:** nothing in the page at the pinned commit
+- **Native:** Closes that mint's socket for the quote, told nothing (every socket for the quote when no mint is named, or the url is not one a socket is made for), if one is open; nothing else. Always "ok", the switch off included. Android: MintPushBridge, MintPushes.close.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift` (`"mintQuoteUnsubscribe"`), `Foxy/Bridge/FoxyBridge+MintPush.swift` (`handleMintQuoteUnsubscribe`), `Foxy/Network/MintPushes.swift` (`func close`) at iOS d0deb8bb, the next pin
+
+#### `_quotePushed` — P3
+
+- **Shape:** native → page, push: `window.FoxyWallet && window.FoxyWallet._quotePushed(quote, state, mint)`
+- **Payload:** `quote`: string, `state`: string, `mint`: string
+- **Called from:** native
+- **Native:** What a mint's quote socket (mintQuoteSubscribe) said: UNPAID, PAID or ISSUED for that quote, each once, or CLOSED when the socket ended for any reason but the page's own unsubscribe, a new socket for the same mint and quote, or the page gone. `mint` is the url the page subscribed with. The page hands it to that quote's watch, for that mint only, which asks the mint now over mintRequest on a PAID or ISSUED; nothing is claimed on it. Android: MintPushBridge, through the one evaluate path.
+- **iOS:** `Foxy/Bridge/FoxyBridge+MintPush.swift` (`_quotePushed`) at iOS d0deb8bb, the next pin
 
 #### `price` — P2
 
@@ -2308,6 +2337,9 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `orbotAccess` | page → native | action | LATER | — | "opened" / "no" | Foxy/Bridge/FoxyBridge.swift:506 |
 | `torRebuild` | page → native | action | P3 | `silent`: integer | "rebuilding" / "counted" / "not after a return" / "already asked on this return" / "asked a moment ago" / "no control link" / "restarting" / "counted after new circuits" / "no new circuits asked for on this return" / "a host answered since the return" / "already restarted on this return" / "Tor's connections started again a moment ago" / "money in flight" | Foxy/Bridge/FoxyBridge.swift:512 |
 | `mintRequest` | page → native | action | P2 | `url`: string, `method`: string, `headers`: object\|null, `circuit`: string, `body`: string, `requestId`: string?, `warm`: boolean? | "<HTTP status>\n<body>" | Foxy/Bridge/FoxyBridge.swift:514 |
+| `mintQuoteSubscribe` | page → native | action | P3 | `url`: string, `quote`: string, `circuit`: string | "ok" | the next pin |
+| `mintQuoteUnsubscribe` | page → native | action | P3 | `url`: string?, `quote`: string | "ok" | the next pin |
+| `_quotePushed` | native → page | push | P3 | `quote`: string, `state`: string, `mint`: string | none | the next pin |
 | `price` | page → native | action | P2 | `agree`: boolean? | text (USD per BTC as a decimal string; "" with an error when none answered) | Foxy/Bridge/FoxyBridge.swift:469 |
 | `candles` | page → native | action | P2 | `g`: integer, `span`: integer | JSON array of array of [unixSeconds, close] number pairs, oldest first | Foxy/Bridge/FoxyBridge.swift:470 |
 | `hostsKnown` | page → native | action | P2 | `hosts`: string[] | "ok" | Foxy/Bridge/FoxyBridge.swift:515 |

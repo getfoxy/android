@@ -1574,6 +1574,23 @@ Tested in the JVM only (ReconnectTest, B4ConnOnionPostTest, OnionInboxTest, TorM
    made, "onion address(es) left up are ended", and the old address no longer answers.
 5. **Nostr quorum** (REL-CONN-28): one relay unreachable: SENT within a few seconds, not 25 s.
 
+## Instant pay: the mint's NUT-17 socket (build 4; needs phone, after the re-pin)
+
+Built ahead of the next pin (iOS 439258b6): the pinned page does not ask for a socket yet, so this runs once the page is
+iOS build 4's. Tested in the JVM only (MintPushTest, MintPushesTest, MintPushWireTest over the fake Tor, MintPushBridgeTest:
+every poll as with no socket, whatever the socket does). On the emulator or a phone, over real Tor, at Forge (sat) or
+Minibits, with the payer's phone beside it; read this one's `watch: invoice paid, seen by socket` (or `by poll`) line:
+
+1. **Paid at once:** an invoice paid within ten seconds. **Pass:** PAID within about a second of the payer's "paid",
+   `socket`; nothing but Tor's in a capture (the leak test's).
+2. **Left open two minutes, then paid:** **Pass:** as 1; a `poll` that took over 5 s is a fail.
+3. **Airplane mode 20 s while waiting, then paid:** **Pass:** `the mint's socket ended; polling goes on at its own pace`,
+   polls every one or two seconds throughout, a new `socket is open` within about twenty seconds of the return, PAID
+   within a second or one poll.
+4. **Foxy put away 40 s and back while waiting, then paid:** **Pass:** the socket ended on the way out (told CLOSED),
+   polls resume at once on the return, PAID as in 3.
+5. **CONTINUE WITHOUT TOR on, Tor off:** **Pass:** no socket (`could not be opened`), and PAID by poll as before.
+
 ## b4/radio: the radio when it is having a bad day
 
 Not provable off a phone; each is **needs phone**, the keeper's, on the **Pixel 8 Pro** (the debug build of `b4/radio`)
