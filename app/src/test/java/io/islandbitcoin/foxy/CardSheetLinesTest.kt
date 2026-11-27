@@ -13,13 +13,14 @@ import javax.xml.parsers.DocumentBuilderFactory
  * iOS build 4's native lines (3a68270b, b4/i18n-complete) on Android: the card sheet's tap steps the page sends ("Keep
  * holding.", "Asking the mint", …) and its joined line "Hold to pay {0}" are Android's own lines too, each in the 35 packs
  * as iOS has it; and the lines iOS reworded that Android shows (the sheet's, the scanner's mint prompt, two biometric
- * reasons) read as iOS's now. fixtures/ios-native-lines-3a68270b.json is iOS's Localizable.strings at 3a68270b, by
- * Android resource name ({0} written %1$s, NFC); English keeps Android's own wording where it had the line already.
+ * reasons) read as iOS's now. fixtures/ios-native-lines-ab06cacd.json is iOS's Localizable.strings at ab06cacd (3a68270b
+ * with i18n batch 5's corrections to the tap lines in 12 packs), by Android resource name ({0} written %1$s, NFC); English
+ * keeps Android's own wording where it had the line already.
  */
 @Suppress("UNCHECKED_CAST")
 class CardSheetLinesTest {
     private val res = File(System.getProperty("foxy.res") ?: "src/main/res")
-    private val ios = TestSupport.fixture("ios-native-lines-3a68270b.json") as Map<String, Map<String, String>>
+    private val ios = TestSupport.fixture("ios-native-lines-ab06cacd.json") as Map<String, Map<String, String>>
 
     @Test
     fun thePagesTapStepsAreLinesOfTheSheet() {

@@ -149,7 +149,7 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">准备扫描</string>
     <string name="card_sheet_begin">将卡片贴近手机背部</string>
-    <string name="card_sheet_tap_behind">请轻触手机背面。</string>
+    <string name="card_sheet_tap_behind">请把卡片贴在手机背面。</string>
     <string name="card_sheet_again">请再次将卡片贴近此处</string>
     <string name="card_sheet_one_card">请仅将一张卡片贴近手机背部</string>
     <string name="card_sheet_reading">正在读取卡片</string>
@@ -160,7 +160,7 @@
     <string name="card_sheet_pin_needed">请在屏幕上输入卡片 PIN。</string>
     <string name="card_sheet_limit_reached">已达限额。请在屏幕上输入 PIN。</string>
     <string name="card_sheet_wrong_pin">PIN 错误。请在屏幕上重试。</string>
-    <string name="card_sheet_tap_again">请再次轻触卡片。</string>
+    <string name="card_sheet_tap_again">请再次贴卡。</string>
     <string name="card_sheet_payment_failed">付款未成功。</string>
     <string name="card_sheet_taken_away">卡片移开太快。</string>
     <string name="card_sheet_failed">操作未成功</string>
@@ -171,8 +171,8 @@
     <string name="card_sheet_hold_rest">按住以继续。</string>
     <string name="card_sheet_hold_finish">按住以完成付款</string>
     <string name="card_sheet_hold_to_pay">按住以支付 %1$s</string>
-    <string name="card_sheet_put_back_signatures">轻触以放回签名。</string>
-    <string name="card_sheet_not_tapped">没有轻触卡片。</string>
+    <string name="card_sheet_put_back_signatures">贴卡以放回签名。</string>
+    <string name="card_sheet_not_tapped">没有贴卡。</string>
     <string name="card_sheet_nothing_changed">卡片上没有任何更改。</string>
 
     <!-- native store stop screen -->

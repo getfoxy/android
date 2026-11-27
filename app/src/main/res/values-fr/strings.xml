@@ -149,7 +149,7 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Prêt à scanner</string>
     <string name="card_sheet_begin">Approchez la carte de l\'arrière du téléphone</string>
-    <string name="card_sheet_tap_behind">Touchez l\'arrière du téléphone.</string>
+    <string name="card_sheet_tap_behind">Approchez-la de l\'arrière du téléphone.</string>
     <string name="card_sheet_again">Approchez de nouveau la carte ici</string>
     <string name="card_sheet_one_card">Approchez une seule carte de l\'arrière du téléphone</string>
     <string name="card_sheet_reading">Lecture de la carte</string>
@@ -171,7 +171,7 @@
     <string name="card_sheet_hold_rest">Maintenez pour le reste.</string>
     <string name="card_sheet_hold_finish">Maintenez pour finir de payer</string>
     <string name="card_sheet_hold_to_pay">Maintenez pour payer %1$s</string>
-    <string name="card_sheet_put_back_signatures">Touchez pour remettre les signatures.</string>
+    <string name="card_sheet_put_back_signatures">Approchez pour remettre les signatures.</string>
     <string name="card_sheet_not_tapped">La carte n\'a pas été approchée.</string>
     <string name="card_sheet_nothing_changed">Rien n\'a été modifié sur la carte.</string>
 
