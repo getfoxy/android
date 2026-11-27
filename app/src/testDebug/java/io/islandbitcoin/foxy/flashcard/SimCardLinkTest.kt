@@ -163,4 +163,33 @@ class SimCardLinkTest {
         assertEquals("lost: the session was cancelled", progress.last())
         assertEquals(2, gone)
     }
+
+    /**
+     * Outside audit B4-H02 (iOS 636142cf), as NfcCardLink: a command that waited on the link's thread behind another is
+     * not sent once the card was looked for again, to the card left or the one found next, and is answered lost.
+     */
+    @Test
+    fun aCommandThatWaitedIsNotSentToACardLookedForSince() {
+        val card = server()
+        val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val link = SimCardLink(main, listOf(card.port), 20_000, io).also { it.onProgress = { stage, text -> progress.add("$stage: $text") } }
+        link.begin("Tap") { found.add(it) }
+        main.pump("a card") { found.isNotEmpty() }
+        assertEquals(listOf<CardLinkError?>(null), found)
+        // the link's thread busy (a command before it on the card), and this one waiting behind
+        val busy = java.util.concurrent.CountDownLatch(1)
+        io.execute { busy.await(5, java.util.concurrent.TimeUnit.SECONDS) }
+        var said: Pair<ByteArray?, CardLinkError?>? = null
+        link.send(byteArrayOf(0xB0.toByte(), 0x11, 0, 0, 4)) { a, w -> said = a to w }
+        val again = ArrayList<CardLinkError?>()
+        link.again("Hold the card here again") { again.add(it) }
+        busy.countDown()
+        main.pump("the command answered") { said != null }
+        assertNull("the command that waited was sent to the card looked for again", said!!.first)
+        assertEquals(CardLinkError.LOST, said!!.second)
+        main.pump("the card found again") { again.isNotEmpty() }
+        assertEquals(listOf<CardLinkError?>(null), again)
+        assertTrue("the command reached a card", card.heard.none { it.startsWith("apdu ") })
+        link.end(null, null)
+    }
 }

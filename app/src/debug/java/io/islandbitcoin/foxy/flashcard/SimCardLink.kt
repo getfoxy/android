@@ -190,7 +190,17 @@ class SimCardLink(
     override fun send(apdu: ByteArray, done: (ByteArray?, CardLinkError?) -> Unit) {
         if (!connected || ended) return done(null, CardLinkError.LOST)
         val measure = timed
+        // the look it was asked in: a command that waited on [io] is not sent once the card was looked for again or the
+        // session ended, and is answered lost (B4-H02, as NfcCardLink.send)
+        val mine = look
         io.execute {
+            if (look != mine) {
+                main.post {
+                    if (!ended) onProgress?.invoke("lost", CardLinkError.LOST.words)
+                    done(null, CardLinkError.LOST)
+                }
+                return@execute
+            }
             val began = if (measure == null) 0L else System.nanoTime()
             val answer = ask("apdu " + CardGate.hex(apdu))?.let { CardGate.bytes(it) }?.takeIf { it.size >= 2 }
             val took = if (measure == null) 0.0 else (System.nanoTime() - began) / 1e9

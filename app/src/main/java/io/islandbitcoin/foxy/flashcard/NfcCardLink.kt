@@ -161,7 +161,8 @@ class NfcCardLink(
 
     /**
      * One more each time the card in hand is let go (looked for again, the session ended, the card lost): a batch on [io]
-     * reads it before each command and stops when it has moved, so nothing of a batch goes to a card found afterwards.
+     * reads it before each command and stops when it has moved, and a command that waited on [io] is not sent once it has
+     * moved ([send]), so nothing asked of one card goes to it after it was let go, or to a card found afterwards.
      */
     @Volatile
     private var generation = 0
@@ -279,9 +280,16 @@ class NfcCardLink(
 
     override var timed: ((ByteArray, ByteArray?, Double) -> Unit)? = null
 
+    /**
+     * One command on [io], behind whatever is there first (a batch, another command). It goes only to the card in hand when
+     * it was asked: where that card has been let go before [io] reaches it (looked for again, the session ended, the card
+     * lost), nothing is sent and it is answered lost (outside audit B4-H02, iOS 636142cf). The close of a card let go runs
+     * on [closer], so without this a command still waiting could reach the old card before its close landed.
+     */
     override fun send(apdu: ByteArray, done: (ByteArray?, CardLinkError?) -> Unit) {
         val tag = card
         if (tag == null || !open) return done(null, CardLinkError.LOST)
+        val mine = generation
         val measure = timed
         var took = 0.0
         var answeredAt = 0L
@@ -298,6 +306,11 @@ class NfcCardLink(
         }
         // no io to carry it on: the card is as good as lost
         onIo(instead = { answered(null) }) {
+            // the card it was asked for was let go while it waited: not sent (B4-H02)
+            if (generation != mine) {
+                main.post { answered(null) }
+                return@onIo
+            }
             val began = if (measure == null) 0L else System.nanoTime()
             val answer = try {
                 tag.transceive(apdu).takeIf { it.size >= 2 }
