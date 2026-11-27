@@ -1559,3 +1559,17 @@ snapshot carries `captive` as a boolean; these steps prove Android's own flag re
    only if the new network is itself a portal.
 5. **An ordinary Wi-Fi never shows it**, and neither does mobile data or a VPN, and once Tor is up the pill never says it.
 6. **Words in other languages** are still English until translated (the line is the page's, not an Android string).
+
+## Connections that drop (build 4, 2026-11-26; needs phone)
+
+Tested in the JVM only (ReconnectTest, B4ConnOnionPostTest, OnionInboxTest, TorMachineTest, NostrDeliveryTest). Over real Tor:
+
+1. **A relay that goes is asked again** (REL-CONN-03): with RECEIVE open, airplane mode for 20 s and back: "a relay is asked
+   again in Ns" lines, and a Nostr payment to the same code still arrives.
+2. **An onion payment whose receiver is slow** (REL-CONN-29): a receiver whose mint takes over 30 s: the payer waits and shows
+   paid, with no Nostr send in its log.
+3. **Thirty-two places** (REL-CONN-30): pay a request while another app holds four idle connections to the inbox's loopback
+   port (where the unix socket could not be had): the payment is taken.
+4. **An onion address's end** (REL-CONN-31): close RECEIVE while Tor is not answering its control link: on the next address
+   made, "onion address(es) left up are ended", and the old address no longer answers.
+5. **Nostr quorum** (REL-CONN-28): one relay unreachable: SENT within a few seconds, not 25 s.

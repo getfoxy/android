@@ -118,6 +118,30 @@ class MintRequestRetryTest {
         assertEquals("answered: no longer money in flight", 0, bridge.moneyInFlight)
     }
 
+    /** A request the page sent with no circuit of its own is retried on a fresh one, not the circuit Tor just could not
+     *  open a stream on; a job's own label is kept (neon audit REL-CONN-54, FoxyBridge.swift `retryCircuit`). */
+    @Test
+    fun anUnlabelledRequestIsRetriedOnAFreshCircuitAndAJobKeepsItsOwn() {
+        socks.refuseNext = 1
+        mint.enqueue(MockResponse().setBody("""{"keysets":[]}"""))
+        bridge.onMessage(
+            """{"action":"mintRequest","id":"u1","url":"http://$onion:${mint.port}/v1/keysets","method":"GET"}""",
+            true, FoxyBridge.ORIGIN,
+        )
+        assertEquals("200\n{\"keysets\":[]}" to null, answer("u1"))
+        assertEquals(2, socks.handshakes.size)
+        assertTrue("the retry rode the refused circuit", socks.handshakes[0].user != socks.handshakes[1].user)
+
+        socks.handshakes.clear()
+        socks.refuseNext = 1
+        mint.enqueue(MockResponse().setBody("""{"paid":true}"""))
+        melt("j1")
+        assertEquals("200\n{\"paid\":true}" to null, answer("j1"))
+        assertEquals(2, socks.handshakes.size)
+        assertEquals("a job's label was changed under it", socks.handshakes[0].user, socks.handshakes[1].user)
+        assertEquals("0123456789abcdef0123456789abcdef", socks.handshakes[1].user)
+    }
+
     @Test
     fun aMeltThatReachedTheMintIsNeverSentAgain() {
         mint.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))

@@ -413,15 +413,22 @@ class NetBridge(
         val headers = passedHeaders(body["headers"], payload != null)
         if (movesMoney(method, url.encodedPath)) moneyInFlight.add(id)
         val circuit = MintCircuit.label(body["circuit"])
+        // a label the page gave is a job's, and stays the job's on a retry; one made here is nobody's (REL-CONN-54)
+        val job = (body["circuit"] as? String) == circuit
         // the retry shares this time rather than starting its own: answered within it however it went,
         // counted from here, after any host approval (the page's own wait started before the alert)
         val endsBy = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(env.mintRequestMs)
         val request = RouteRequest(url, method, headers, if (method == "POST") payload else null, timeoutMs = env.mintRequestMs, endsBy = endsBy)
-        attempt(id, request, circuit, triesLeft = 1, firstDialled = 0)
+        attempt(id, request, circuit, triesLeft = 1, firstDialled = 0, job = job)
     }
 
-    /** `firstDialled`: the SOCKS port the first try's failed handshake used, 0 on the first try. */
-    private fun attempt(id: String, request: RouteRequest, circuit: String, triesLeft: Int, firstDialled: Int) {
+    /**
+     * `firstDialled`: the SOCKS port the first try's failed handshake used, 0 on the first try. `job`: the circuit is the
+     * page's own label (a job's), kept on a retry; a label made here for a request that came with none is made again for
+     * the retry, so it does not ride the circuit Tor just could not open a stream on (FoxyBridge.swift `retryCircuit`,
+     * neon audit REL-CONN-54).
+     */
+    private fun attempt(id: String, request: RouteRequest, circuit: String, triesLeft: Int, firstDialled: Int, job: Boolean = true) {
         val host = request.url.host
         val call = env.send(request, circuit) { answer ->
             when (answer) {
@@ -431,7 +438,8 @@ class NetBridge(
                     val left = TimeUnit.NANOSECONDS.toMillis(request.endsBy - System.nanoTime()) - RETRY_AFTER_MS
                     if (answer.beforeRequest && triesLeft > 0 && left >= LEAST_RETRY_MS) {
                         Log.line("[foxy] mint request to $host never left (Tor's SOCKS handshake failed: ${answer.error.message}); asking again")
-                        env.after(RETRY_AFTER_MS) { attempt(id, request, circuit, triesLeft - 1, answer.dialled) }
+                        val again = if (job) circuit else MintCircuit.label(null)
+                        env.after(RETRY_AFTER_MS) { attempt(id, request, again, triesLeft - 1, answer.dialled, job) }
                         return@send
                     }
                     Log.line("[foxy] mint request to $host failed: ${answer.error.javaClass.simpleName} (${answer.error.message})")

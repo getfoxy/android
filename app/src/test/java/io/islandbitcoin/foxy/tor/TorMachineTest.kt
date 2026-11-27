@@ -803,6 +803,44 @@ class TorMachineTest {
         assertEquals(listOf("abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd"), control.onionsDeleted)
     }
 
+    /** REL-CONN-31: an end Tor did not answer is sent again before the next address is made, and an address Tor still
+     *  lists that nobody here holds is ended too. */
+    @Test
+    fun anOnionEndNotAnsweredIsSentAgainAndOnesNobodyHoldsAreEnded() {
+        val m = connected()
+        circuit(m)
+        val id = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd"
+        val stray = "zyxwvutsrqponmlkjihgfedcba765432zyxwvutsrqponmlkjihgfedd"
+        assertEquals(listOf<String?>(id), added(m, 40001))
+        control.delOnionAnswers = false
+        m.removeOnion(id)
+        sched.drain()
+        assertEquals(setOf(id), m.onions.pending)
+        control.delOnionAnswers = true
+        control.info["onions/detached"] = "$id\n$stray"
+        control.onionAnswer = "bbcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd"
+        added(m, 40002)
+        assertEquals(listOf(id, id, stray), control.onionsDeleted)
+        assertTrue(m.onions.pending.isEmpty())
+        assertEquals(setOf("bbcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd"), m.onions.held)
+    }
+
+    @Test
+    fun theOnionLedgerReadsTorsListAndNeverEndsAHeldAddressOrOneBeingMade() {
+        val a = "a".repeat(55) + "d"
+        val b = "b".repeat(55) + "d"
+        assertEquals(listOf(a, b), OnionLedger.detachedIds("onions/detached=\n$a\n$b"))
+        assertEquals(emptyList<String>(), OnionLedger.detachedIds("onions/detached="))
+        val l = OnionLedger()
+        l.addAsked()
+        assertEquals(1, l.adding)
+        l.addAnswered(a)
+        assertEquals(0, l.adding)
+        assertEquals(listOf(b), l.toEnd(listOf(a, b)))
+        l.endNotTaken(a)
+        assertEquals("an address still held is never ended", emptyList<String>(), l.toEnd(null))
+    }
+
     /** Every relaunch, and every end of Tor's thread, is a new daemon generation: the old one's addresses are gone. */
     @Test
     fun aDaemonThatEndedOrWasLaunchedAgainIsANewGeneration() {

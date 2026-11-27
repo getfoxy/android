@@ -438,6 +438,19 @@ internal class JtorctlControl(
         }
     }
 
+    /* jtorctl throws on an error reply: Tor answered (no such address), which ends it too; only no answer, or a link that
+     * failed, is false (REL-CONN-31). */
+    override fun delOnionAnswered(serviceId: String, timeoutMs: Long, done: (Boolean) -> Unit) {
+        call(timeoutMs, false, done) {
+            try {
+                link.delOnion(serviceId)
+                true
+            } catch (e: net.freehaven.tor.control.TorControlError) {
+                true
+            }
+        }
+    }
+
     /* jtorctl writes `SIGNAL <name>` and throws on anything but 250, which answers false. */
     override fun signal(name: String, timeoutMs: Long, done: (Boolean) -> Unit) {
         call(timeoutMs, false, done) {

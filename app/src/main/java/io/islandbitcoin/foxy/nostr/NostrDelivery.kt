@@ -24,8 +24,9 @@ typealias RelayConnect = (url: String, circuit: String, listener: RelayListener)
  * this payment and thrown away after. It never learns who sent it, what it
  * holds, or where this phone is.
  *
- * `done` once, on the main thread (through `main`), when every relay has
- * answered or timed out.
+ * `done` once, on the main thread (through `main`), once [QUORUM] relays have
+ * taken it, or one has and the rest have answered or [GRACE_AFTER_FIRST_MS] has
+ * passed ([verdict]), or every relay has refused or timed out.
  */
 class NostrDelivery(
     private val connect: RelayConnect = RouteSocket::start,
@@ -34,6 +35,8 @@ class NostrDelivery(
     /** Runs on the main thread after `ms`. */
     private val after: (Long, () -> Unit) -> Unit,
     private val patienceMs: Long = PATIENCE_MS,
+    /** What counts the relays still being asked as out ([Route.hold]); a test's own counter in the tests. */
+    private val hold: () -> () -> Unit = Route::hold,
 ) {
     companion object {
         /**
@@ -59,6 +62,42 @@ class NostrDelivery(
 
         /** The longest relay address a request may name, in UTF-8 bytes (NostrDelivery.swift `longestRelay`). */
         const val LONGEST_RELAY = 256
+
+        /**
+         * How many relays must take a payment before it is answered as sent: two, as an Ecash ID's listen reads two
+         * relays (CashuIdBridge `relaysWanted`), or every relay where fewer were asked (REL-CONN-28).
+         */
+        const val QUORUM = 2
+
+        /** With fewer than [QUORUM] taken, how long after the first relay took it the rest are waited for. */
+        const val GRACE_AFTER_FIRST_MS = 3_000L
+
+        enum class Verdict { TAKEN, REFUSED }
+
+        /**
+         * `accepted` relays have taken it and `answered` of `total` have answered; `graceOver`: [GRACE_AFTER_FIRST_MS]
+         * has passed since the first took it. Null: not settled yet (NostrDelivery.swift `verdict`).
+         *
+         * Waiting for every relay held each send to the slowest's patience: one dead relay made every payment 25 s. iOS
+         * answered at the first that took it, and a payment on one relay of three was missed by a receiver whose listen
+         * reads two (neon audit REL-CONN-28). So: [QUORUM] relays, or one and then every answer or the grace.
+         */
+        fun verdict(accepted: Int, answered: Int, total: Int, graceOver: Boolean): Verdict? = when {
+            accepted >= minOf(QUORUM, maxOf(1, total)) -> Verdict.TAKEN
+            accepted >= 1 && (answered >= total || graceOver) -> Verdict.TAKEN
+            answered >= total -> Verdict.REFUSED
+            else -> null
+        }
+
+        /**
+         * Whether a NOTICE's words are a refusal: the prefixes NIP-01 gives a refusal its reason by, and the words relays
+         * use beside them (NostrDelivery.swift `noticeRefuses`). Anything else a relay says in a NOTICE is not.
+         */
+        fun noticeRefuses(said: String): Boolean {
+            val text = said.lowercase(java.util.Locale.ROOT)
+            return listOf("rate-limit", "rate limit", "ratelimit", "blocked", "error", "invalid", "pow:", "proof of work",
+                "restricted", "too large", "too big", "auth-required").any { it in text }
+        }
 
         /**
          * The relays to try: the request's own, then Foxy's fallbacks when it
@@ -159,6 +198,11 @@ class NostrDelivery(
             } catch (e: Json.Malformed) {
                 null
             } ?: return null
+            // a NOTICE that says no is that relay's refusal: relays send one in place of an OK (REL-CONN-28)
+            if (parts.size >= 2 && parts[0] == "NOTICE") {
+                val said = parts[1] as? String ?: return null
+                return if (noticeRefuses(said)) "the relay said: " + said.take(120) else null
+            }
             if (parts.size < 3 || parts[0] != "OK" || parts[1] != id) return null
             val took = when (val t = parts[2]) {
                 is Boolean -> t
@@ -198,13 +242,32 @@ class NostrDelivery(
         val accepted = mutableListOf<String>()
         val refused = linkedMapOf<String, String>()
         var left = urls.size
+        var answered = false
+        var graceArmed = false
+        /* Every relay's publish is counted as out ([Route.hold]) until it answers or runs out of patience, after the
+         * payment is answered too: Foxy put away waits a few seconds for it, as for any request out (REL-CONN-28). */
+        val release = hold()
+        fun settle(graceOver: Boolean) {
+            // main thread; taken or refused, the outcome says which (none accepted: refused)
+            if (answered || verdict(accepted.size, urls.size - left, urls.size, graceOver) == null) return
+            answered = true
+            done(Result.Sent(Outcome(accepted.toList(), refused.toMap())))
+        }
         Log.line("[foxy] nostr: a wrap to ${urls.size} relay(s)")
         for (relay in urls) {
             publish(message, wrap.id, relay) { refusal ->
                 // main thread
                 if (refusal == null) accepted.add(relay) else refused[relay] = refusal
                 left--
-                if (left == 0) done(Result.Sent(Outcome(accepted.toList(), refused.toMap())))
+                if (left == 0) {
+                    release()
+                    Log.line("[foxy] nostr: in all, ${accepted.size} relay(s) took the payment, ${refused.size} did not")
+                }
+                if (refusal == null && !graceArmed && !answered && left > 0) {
+                    graceArmed = true
+                    after(GRACE_AFTER_FIRST_MS) { settle(true) }
+                }
+                settle(false)
             }
         }
     }

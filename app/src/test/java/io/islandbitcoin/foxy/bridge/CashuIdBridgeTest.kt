@@ -213,6 +213,19 @@ class CashuIdBridgeTest {
         assertFalse(host.evaluated.any { it.contains(foxy["recoverySecret"] as String) })
     }
 
+    /** REL-CONN-56: the page is told when every relay has ended the copies read (or failed), and how many REQs were cut. */
+    @Test
+    fun theCopiesReadSaysWhenEveryRelayHasEndedIt() {
+        val now = System.currentTimeMillis() / 1000
+        send("""{"action":"cashuIdCopiesOpen","id":"c","since":${now - 86_400}}""")
+        relays.sockets.forEach { it.listener.opened() }
+        assertEquals(Triple("c", "1", null), reply("c"))
+        assertTrue("told before any relay ended the read", pushes("_cashuIdCopiesHeard").isEmpty())
+        for (place in relays.sockets.indices) eoseAll(place)
+        assertEquals(listOf("window.FoxyWallet && window.FoxyWallet._cashuIdCopiesHeard && window.FoxyWallet._cashuIdCopiesHeard(0)"),
+            pushes("_cashuIdCopiesHeard"))
+    }
+
     // MARK: iOS build 3: heard only whole, at two relays, with the same fillers all day (1f3a3cd2, c2944757, a6b6405a)
 
     /** A listen opened twice the same day asks the same REQs, fillers and all; another seed's are others. */

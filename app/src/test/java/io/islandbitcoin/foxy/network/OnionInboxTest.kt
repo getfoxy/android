@@ -320,26 +320,82 @@ class OnionInboxTest {
         assertEquals(413, HttpAnswer.parse(bytes)?.status)
     }
 
+    /**
+     * REL-CONN-30: thirty-two places, as iOS (InboxPlaces). Every place held by a connection that said nothing, a payer
+     * still gets in: the oldest silent one gives its place up. It was four places, and four idle streams shut every payer
+     * out for thirty seconds.
+     */
     @Test
-    fun aFifthConnectionAtOnceIsClosed() {
+    fun silentConnectionsInEveryPlaceDoNotShutAPayerOut() {
         val inbox = inbox()
         open(inbox)
         val loop = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
-        val held = (1..4).map { Socket().apply { connect(InetSocketAddress(loop, inbox.localPort), 5_000) } }
-        Thread.sleep(300)
-        Socket().use { fifth ->
-            fifth.connect(InetSocketAddress(loop, inbox.localPort), 5_000)
-            fifth.soTimeout = 5_000
-            val read = try {
-                fifth.getInputStream().read()
-            } catch (e: java.net.SocketTimeoutException) {
-                throw AssertionError("the fifth was held open")
-            } catch (e: IOException) {
-                -1
-            }
-            assertEquals("the fifth is closed unread", -1, read)
+        val held = (1..OnionInbox.MOST_CONNECTIONS).map { Socket().apply { connect(InetSocketAddress(loop, inbox.localPort), 5_000) } }
+        val end = System.nanoTime() + 3_000_000_000L
+        while (inbox.placesHeld < OnionInbox.MOST_CONNECTIONS && System.nanoTime() < end) Thread.sleep(20)
+        assertEquals(32, inbox.placesHeld)
+        val body = """{"id":"x"}"""
+        val reply = AtomicReference<ByteArray>()
+        val t = thread {
+            reply.set(raw(inbox.localPort, "POST ${inbox.path} HTTP/1.1\r\nHost: x\r\nContent-Length: ${body.length}\r\n\r\n$body".toByteArray()))
         }
+        val (got, answer) = payments.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("the payer was shut out")
+        assertEquals(body, got)
+        answer(200, "{}")
+        t.join(10_000)
+        assertEquals(200, HttpAnswer.parse(reply.get())?.status)
+        // the oldest silent one gave its place up
+        assertEquals(-1, held[0].also { it.soTimeout = 2_000 }.getInputStream().read())
         held.forEach { it.close() }
+    }
+
+    /** A connection with no whole head gives its place up after the head's patience. */
+    @Test
+    fun aConnectionThatSaysNothingGivesItsPlaceUp() {
+        val inbox = OnionInbox("a test", services, { it.run() }, headPatienceMs = 300) { body, answer -> payments.add(body to answer) }
+            .also { inboxes.add(it) }
+        open(inbox)
+        Socket().use { s ->
+            s.connect(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), inbox.localPort), 5_000)
+            s.soTimeout = 5_000
+            assertEquals("closed after the head's patience", -1, s.getInputStream().read())
+        }
+        val end = System.nanoTime() + 2_000_000_000L
+        while (inbox.placesHeld > 0 && System.nanoTime() < end) Thread.sleep(20)
+        assertEquals(0, inbox.placesHeld)
+    }
+
+    /** An answered connection leaves its place at once and closes beside the places; a GET to the path is no payer's head. */
+    @Test
+    fun anAnsweredConnectionLeavesItsPlaceWhileItCloses() {
+        val inbox = OnionInbox("a test", services, { it.run() }, lingerMs = 5_000) { body, answer -> payments.add(body to answer) }
+            .also { inboxes.add(it) }
+        open(inbox)
+        Socket().use { s ->
+            s.connect(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), inbox.localPort), 5_000)
+            s.getOutputStream().write("GET ${inbox.path} HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
+            s.getOutputStream().flush()
+            s.soTimeout = 5_000
+            val first = s.getInputStream().read(ByteArray(64))
+            assertTrue(first > 0)
+            val end = System.nanoTime() + 2_000_000_000L
+            while (inbox.placesHeld > 0 && System.nanoTime() < end) Thread.sleep(20)
+            assertEquals("an answered connection kept its place while it closed", 0, inbox.placesHeld)
+            assertEquals(1, inbox.lingeringNow)
+        }
+        assertFalse(HttpRequestHead.headIsWhole("GET /p HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray(), "/p"))
+        assertTrue(HttpRequestHead.headIsWhole("POST /p HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray(), "/p"))
+    }
+
+    @Test
+    fun inboxPlacesGiveTheOldestSilentPlaceAndNeverAPayers() {
+        val places = InboxPlaces<Int>()
+        repeat(InboxPlaces.MOST) { places.arrive(it) }
+        places.headIn(0)
+        assertEquals(true to 1, places.arrive(100))
+        (2 until InboxPlaces.MOST).forEach { places.headIn(it) }
+        places.headIn(100)
+        assertEquals(false to null, places.arrive(101))
     }
 
     // MARK: Through Tor: a payer's post to a receiver's inbox
@@ -478,10 +534,11 @@ class OnionPostTest {
         assertEquals(failed(OnionPost.Failure.Unreachable(0xF0)), post())
     }
 
+    /** Dropped mid-handshake, before the payment went: tried again as an address not yet found is (REL-CONN-29). */
     @Test
-    fun aConnectionDroppedMidHandshakeIsBroken() {
+    fun aConnectionDroppedMidHandshakeIsLostBeforeSending() {
         socks.dropNext = 1
-        assertEquals(failed(OnionPost.Failure.Broken), post())
+        assertEquals(failed(OnionPost.Failure.LostBeforeSending), post())
     }
 
     @Test

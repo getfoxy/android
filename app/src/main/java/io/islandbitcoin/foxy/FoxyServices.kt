@@ -167,9 +167,11 @@ class FoxyServices(context: Context) {
         torRunning = { Tor.isRunning },
         daemonGeneration = { Tor.daemonGeneration },
         newInbox = { note, onPayment -> OnionInbox(note, Tor, main, listeners = inboxListeners, onPayment = onPayment) },
-        post = { url, body, circuit, timeoutMs, done -> OnionPost.send(url, body, circuit, timeoutMs, done = done) },
+        // a payment's answer has its own clock once it went (OnionPost.ANSWER_MS, REL-CONN-29)
+        post = { url, body, circuit, timeoutMs, done -> OnionPost.send(url, body, circuit, timeoutMs, answerMs = OnionPost.ANSWER_MS, done = done) },
         after = after,
-        newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main) },
+        // it listens for as long as its code is out: a relay that goes is asked again (REL-CONN-03)
+        newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main, after = after) },
         nostrSend = { payload, target, relays, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, done) },
         relays = RouteSocket::start,
     )

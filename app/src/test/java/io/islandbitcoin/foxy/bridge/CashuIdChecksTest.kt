@@ -98,11 +98,32 @@ class CashuIdChecksTest {
             body("to" to p, "index" to 1, "locktime" to -5))) refused(SeedBridge.cashuIdEphemeralCheck(b))
     }
 
+    /**
+     * REL-CONN-33: the listen is for the page's day where it is within one of the phone's own; an ID whose oldest day is one
+     * past today is asked from today, not dropped; and one left out is said, so the listen is never "1".
+     */
+    @Test
+    fun aListenAcrossMidnightDropsNoIdAndSaysWhenItAsksLess() {
+        val day = 20_412
+        val now = (day - 1) * 86_400L + 86_399
+        assertEquals(day to true, CashuIdBridge.listenToday(day.toDouble(), now))
+        assertEquals(day - 1 to false, CashuIdBridge.listenToday((day + 5).toDouble(), now))
+        assertEquals(day - 1 to true, CashuIdBridge.listenToday(null, now))
+        val (ids, dropped) = CashuIdBridge.listenPick(body("ids" to listOf(listOf(0, day), listOf(1, day), listOf(2, day)))["ids"], null, day - 1)
+        assertEquals(listOf(0L, 1L, 2L), ids.map { it.index })
+        assertEquals(listOf(day - 1, day - 1, day - 1), ids.map { it.oldest })
+        assertEquals(false, dropped)
+        val (far, short) = CashuIdBridge.listenPick(body("ids" to listOf(listOf(0, day), listOf(1, day + 2)))["ids"], null, day)
+        assertEquals(listOf(0L), far.map { it.index })
+        assertEquals(true, short)
+    }
+
     /** cashuIdInboxOpen's `ids`: [index, oldest day] pairs, each index once, below 2^31, no day after today, none older than the window. */
     @Test
     fun listenIdsAreRead() {
         val today = 20_770
-        val given = listOf(listOf(5, today - 3), listOf(5, today), listOf(2_147_483_648L, today), listOf(7, today + 1), listOf(9, today - 400), "x",
+        // (a day two past today is no day this phone asks; one past is asked from today since REL-CONN-33, below)
+        val given = listOf(listOf(5, today - 3), listOf(5, today), listOf(2_147_483_648L, today), listOf(7, today + 2), listOf(9, today - 400), "x",
             listOf(1.5, today), listOf(0, today))
         val got = CashuIdBridge.listenIds(body("ids" to given)["ids"], null, today)
         assertEquals(listOf(CashuID.ListenID(5, today - 3), CashuID.ListenID(9, today - 32), CashuID.ListenID(0, today)), got)
