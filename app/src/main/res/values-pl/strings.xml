@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Zeskanuj token ecash</string>
     <string name="scan_prompt_mint">Zeskanuj adres mintu</string>
 
-    <!-- the paste button -->
-    <string name="paste">Wklej</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Na tym telefonie · poza stroną internetową</string>
     <string name="seed_back">Wstecz</string>

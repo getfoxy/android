@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Відскануйте токен ecash</string>
     <string name="scan_prompt_mint">Відскануйте адресу мінту</string>
 
-    <!-- the paste button -->
-    <string name="paste">Вставити</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">На цьому телефоні · не на вебсторінці</string>
     <string name="seed_back">Назад</string>

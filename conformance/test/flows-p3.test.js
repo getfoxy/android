@@ -33,15 +33,11 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
     assert.equal(W.share('cashuBconformance'), true);
     assert.equal(W.notify('received'), true);
     assert.equal(await W.biometric('Unlock Foxy', true), 'yes');
-    // the camera pane and the paste button, at rectangles the page measured (jsdom lays nothing out)
+    // the camera pane, at a rectangle the page measured (jsdom lays nothing out); no paste control is asked for (iOS 36b8a82b)
     const pane = w.document.createElement('div');
     pane.getBoundingClientRect = () => ({ left: 20, top: 400, width: 300, height: 200 });
     assert.equal(W.startPreview(pane, () => {}), true);
     W.stopPreview();
-    const paste = w.document.createElement('div');
-    paste.getBoundingClientRect = () => ({ left: 20, top: 600, width: 300, height: 60 });
-    assert.equal(W.startPasteButton(paste, () => {}), true);
-    W.stopPasteButton();
     await W.openSettings();
     await W.openCompany('strike');
     // the receive screen's TAP (ENG-656): "ok", with no radio, and let go

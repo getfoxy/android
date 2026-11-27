@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">ស្កេនថូខឹន ecash</string>
     <string name="scan_prompt_mint">ស្កេនអាសយដ្ឋាន Mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">បិទភ្ជាប់</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">លើទូរស័ព្ទនេះ · ក្រៅទំព័រគេហទំព័រ</string>
     <string name="seed_back">ត្រឡប់ក្រោយ</string>

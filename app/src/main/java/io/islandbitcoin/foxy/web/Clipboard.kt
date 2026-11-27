@@ -13,7 +13,7 @@ import java.security.SecureRandom
 
 /**
  * Foxy's side of the clipboard ([ClipboardFilter] holds the rules), for the
- * process: the page's `clipboard` and `copy`, the paste button, the restore
+ * process: the page's `clipboard` (every PASTE) and `copy`, the restore
  * screen. Main thread only.
  *
  * Read only when asked ([read]: a tap), never at launch or on focus. Every copy

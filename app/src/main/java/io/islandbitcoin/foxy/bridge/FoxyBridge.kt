@@ -52,13 +52,14 @@ interface PageHost {
     /** The camera pane down and the camera let go; nothing when there is none. */
     fun previewStop() {}
 
-    /** A paste button over the page at `rect` (checked); its tap reads the clipboard and hands the text to `onPaste`. */
-    fun pasteShow(rect: PlatformRules.Rect, onPaste: (String) -> Unit): Boolean = false
-
-    fun pasteStop() {}
-
     /** The clipboard's text, read now, because the page asked on a tap; "" for none. */
     fun clipboardText(): String = ""
+
+    /** Whether Foxy's window has the input focus now: Android 10+ hands the clipboard only to the focused app (ClipboardAsk). */
+    fun hasFocus(): Boolean = true
+
+    /** Whether a screen of Foxy's own is over the page (a seed screen, the scanner, the share or save screen asked for). */
+    fun nativeScreenUp(): Boolean = false
 
     /** Copies `text`; `sensitive`: marked so, and cleared after 120 s if it is still Foxy's. */
     fun copy(text: String, sensitive: Boolean) {}
@@ -328,7 +329,7 @@ class FoxyBridge(
 
     /**
      * The page went (its process ended, or it is loading again) or Foxy was put
-     * away: no camera pane, paste button or seed screen of its is left over
+     * away: no camera pane or seed screen of its is left over
      * whatever comes next (FoxyBridge.swift `pageGone`, I7). Main thread.
      */
     fun letGo() {
@@ -393,6 +394,12 @@ class FoxyBridge(
 
     /** Foxy's page is in front again: what the receive screen had on the air goes back on it. Main thread. */
     fun tapBack() = tap.back()
+
+    /** Foxy's window has the input focus: a clipboard ask held for it is read now (iOS b32/paste-active). Main thread. */
+    fun windowFocused() = platform.windowFocused()
+
+    /** Foxy left the foreground (the activity stopped): a clipboard ask held for the focus is answered empty. Main thread. */
+    fun clipboardAway() = platform.away()
 
     /** The phone came to portrait (false) or upside down (true): `_turned`. Main thread. */
     fun turned(upsideDown: Boolean) = tap.turned(upsideDown)

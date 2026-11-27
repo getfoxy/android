@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">ecash 토큰 스캔</string>
     <string name="scan_prompt_mint">Mint 주소 스캔</string>
 
-    <!-- the paste button -->
-    <string name="paste">붙여넣기</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">이 휴대폰 기기 · 웹 페이지 외부</string>
     <string name="seed_back">뒤로</string>

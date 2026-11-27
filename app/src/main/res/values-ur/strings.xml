@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">ecash ٹوکن اسکین کریں</string>
     <string name="scan_prompt_mint">مینٹ کا پتہ اسکین کریں</string>
 
-    <!-- the paste button -->
-    <string name="paste">پیسٹ کریں</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">اس فون پر · ویب صفحے پر نہیں</string>
     <string name="seed_back">واپس</string>

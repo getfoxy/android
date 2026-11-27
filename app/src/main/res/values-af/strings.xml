@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Skandeer \'n ecash-token</string>
     <string name="scan_prompt_mint">Skandeer die mint-adres</string>
 
-    <!-- the paste button -->
-    <string name="paste">Plak</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Op hierdie foon · nie die webblad nie</string>
     <string name="seed_back">Terug</string>

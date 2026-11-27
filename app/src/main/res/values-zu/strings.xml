@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Skena ithokheni ye-ecash</string>
     <string name="scan_prompt_mint">Skena ikheli le-mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Namathisela</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Kule foni · hhayi ekhasini lewebhu</string>
     <string name="seed_back">Emuva</string>

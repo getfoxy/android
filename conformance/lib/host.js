@@ -411,8 +411,6 @@ function makeHost(o) {
     scan: () => ['cashuBconformance', null],
     previewStart: () => ['ok', null],
     previewStop: () => ['', null],
-    pasteStart: () => ['ok', null],
-    pasteStop: () => ['', null],
     clipboard: () => ['', null],
     copy: (m) => (m.text ? ['ok', null] : NO('nothing to copy')),
     share: (m) => (m.text ? ['ok', null] : NO('Nothing to share.')),
@@ -1037,7 +1035,7 @@ function makeHost(o) {
     }
     // the store's stamps on a gated message (w, wg, dl: foxy-store.js `post`), read and taken off by the gate before the
     // handler sees the message (webstore/StoreLink): each a whole number, wg this page's gen
-    // (a free action is never stamped, and may carry a `w` of its own: pasteStart's width)
+    // (a free action is never stamped)
     if ('wg' in m) {
       if (!Number.isInteger(m.w) || m.wg !== (host.gen || 1) || !(m.dl === undefined || typeof m.dl === 'number')) violate('store', m.action + ': stamps ' + JSON.stringify([m.w, m.wg, m.dl]));
       delete m.w; delete m.wg; delete m.dl;

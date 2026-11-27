@@ -38,16 +38,25 @@ class ClipboardFilterTest {
 
     @Test
     fun whatIsNotAPhraseIsPassedThrough() {
-        val bad = "legal winner thank year wave sausage worth useful legal winner thank year"
-        assertFalse("a wrong checksum", holds(bad))
-        val eleven = TestSupport.SAVED.split(" ").drop(1).joinToString(" ")
-        assertFalse("eleven words", holds(eleven))
         val prose = "The mint at https://testnut.cashu.space answered with a new keyset, please try again."
         val token = "cashuBo2FteBtodHRwczovL3Rlc3RudXQuY2FzaHUuc3BhY2VhdWNzYXRhdIGiYWlIAJofKTJT5B5hcIOkYWEQYXN4QDEzYjM"
         val invoice = "lnbc10u1pjzq2jhpp5r2fz5w0kx6gl9x3dj8zqvm4f6mq0g2y0q2e8yq8a0s6rd9zv9lqsdqqcqzzsxqyz5vqsp5"
-        for (text in listOf(bad, eleven, prose, token, invoice)) assertEquals(text, ClipboardFilter.forPage(text, wordlist))
+        for (text in listOf(prose, token, invoice)) assertEquals(text, ClipboardFilter.forPage(text, wordlist))
         assertFalse(holds(""))
         assertEquals("", ClipboardFilter.forPage("", wordlist))
+    }
+
+    /**
+     * iOS 36b8a82b (review of b31/paste-prompt F2): a phrase with a wrong checksum, or eleven of its words, is a phrase a
+     * script finishes with a few thousand guesses, so it is no longer handed over (SeedPhraseShape; SeedPhraseShapeTest).
+     */
+    @Test
+    fun aPhraseNearlyRightIsRefusedToo() {
+        val bad = "legal winner thank year wave sausage worth useful legal winner thank year"
+        assertTrue("a wrong checksum", holds(bad))
+        val eleven = TestSupport.SAVED.split(" ").drop(1).joinToString(" ")
+        assertTrue("eleven words", holds(eleven))
+        for (text in listOf(bad, eleven)) assertEquals("", ClipboardFilter.forPage(text, wordlist))
     }
 
     /**

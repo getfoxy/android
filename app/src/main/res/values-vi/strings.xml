@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Quét token ecash</string>
     <string name="scan_prompt_mint">Quét địa chỉ Mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Dán</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Trên điện thoại này · ngoài trang web</string>
     <string name="seed_back">Quay lại</string>

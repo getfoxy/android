@@ -23,9 +23,6 @@
     <string name="scan_prompt_token">Scan an ecash token</string>
     <string name="scan_prompt_mint">Scan the mint address</string>
 
-    <!-- the paste button over the page's PASTE -->
-    <string name="paste">Paste</string>
-
     <!-- the seed screens (SeedScreens.swift) -->
     <string name="seed_native_bar">On this phone · not the web page</string>
     <string name="seed_back">Back</string>

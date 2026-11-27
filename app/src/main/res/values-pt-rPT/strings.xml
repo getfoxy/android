@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Leia um token ecash</string>
     <string name="scan_prompt_mint">Leia o endereço do mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Colar</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Neste telemóvel · fora da página web</string>
     <string name="seed_back">Voltar</string>

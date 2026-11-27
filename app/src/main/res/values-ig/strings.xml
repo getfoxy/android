@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Skan token ecash</string>
     <string name="scan_prompt_mint">Skan adreesị mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Mapa</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">N\'ekwentị a · ọ bụghị ibe weebụ</string>
     <string name="seed_back">Azụ</string>

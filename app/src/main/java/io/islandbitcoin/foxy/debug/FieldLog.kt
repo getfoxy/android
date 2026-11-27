@@ -71,7 +71,8 @@ object FieldLog {
         "[foxy] network:", "[foxy] app:",
         "[tap] ", "[foxy] tap:",
         "[foxy] a payment for a request",
-        "[foxy] screen ", "[foxy] paste control",
+        // which screen was up (the paste control's line went with it, iOS 36b8a82b)
+        "[foxy] screen ",
         "[foxy] Foxy ",
         // and which page ran: every test build says the same build number (iOS d7a00a41)
         "[foxy] page hash",

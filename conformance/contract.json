@@ -1664,83 +1664,6 @@
   {
     "direction": "page->native",
     "kind": "action",
-    "name": "pasteStart",
-    "domain": "clipboard",
-    "phase": "P3",
-    "p1": {
-      "text": null,
-      "error": "Nothing to attach the button to.",
-      "why": "No native paste control before P3 (BRIDGE.md §4 item 4 decides it there): the page's own PASTE button stays. The page posts this without waiting on the answer, whenever a PASTE button is on screen, which a host that connects (P2) shows."
-    },
-    "payloadSchema": {
-      "fields": {
-        "action": "string",
-        "id": "string",
-        "x": "integer",
-        "y": "integer",
-        "w": "integer",
-        "h": "integer"
-      }
-    },
-    "reply": {
-      "via": "FoxyWallet._scanResult(id, text, error)",
-      "format": "text",
-      "values": [
-        "ok"
-      ],
-      "errors": [
-        "Nothing to attach the button to.",
-        "That is not a place a paste button goes."
-      ]
-    },
-    "behaviour": "iOS: a near-invisible UIPasteControl over the page's PASTE button (paste with no system prompt). Rect must be >30x20, <=90% width, <=50% height, inside the view, below its top third. The pasted text (never a seed phrase) is pushed with _pasted. Since Build 26 the control goes only over one of the page's own paste buttons, asked of the page in a script world its own scripts cannot touch (PasteAffordance); anywhere else is \"That is not a place a paste button goes.\", and a control already at that place that is no longer over a paste button is taken down.",
-    "pageRef": [
-      "Web/foxy-wallet.js:62156@'pasteStart'"
-    ],
-    "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:519@\"pasteStart\"",
-      "Foxy/Bridge/FoxyBridge.swift:1461-1571@startPasteControl",
-      "Foxy/Bridge/FoxyBridge.swift:1504@PasteAffordance.check",
-      "Foxy/Bridge/PasteHost.swift:412@static func check"
-    ]
-  },
-  {
-    "direction": "page->native",
-    "kind": "action",
-    "name": "pasteStop",
-    "domain": "clipboard",
-    "phase": "P3",
-    "p1": {
-      "text": "",
-      "error": null,
-      "why": "Nothing to take down before P3; posted without waiting on the answer, as pasteStart is."
-    },
-    "payloadSchema": {
-      "fields": {
-        "action": "string",
-        "id": "string"
-      }
-    },
-    "reply": {
-      "via": "FoxyWallet._scanResult(id, text, error)",
-      "format": "text",
-      "values": [
-        ""
-      ],
-      "errors": []
-    },
-    "behaviour": "Removes the paste control (kept a moment longer, not taking touches, while a paste prompt is up).",
-    "pageRef": [
-      "Web/foxy-wallet.js:62171@action: 'pasteStop'"
-    ],
-    "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:520@\"pasteStop\"",
-      "Foxy/Bridge/FoxyBridge.swift:1208-1243@handlePasteStop"
-    ]
-  },
-  {
-    "direction": "page->native",
-    "kind": "action",
     "name": "clipboard",
     "domain": "clipboard",
     "phase": "P3",
@@ -1756,7 +1679,7 @@
       "errors": [],
       "note": "the clipboard text, \"\" when empty or when it is a seed phrase"
     },
-    "behaviour": "Reads the clipboard, text only; a seed phrase reads as empty (SeedPasteboard.forPage).",
+    "behaviour": "Reads the clipboard, text only; a seed phrase, or text shaped like one written down (SeedPhraseShape: ten list words within any forty, in columns, under labels, mistyped), reads as empty (SeedPasteboard.forPage). Every PASTE reads through it since the paste control went (iOS 36b8a82b, where iOS asks Allow Paste each time; Android asks nothing). Read only with Foxy in front and nothing of Foxy's over the page, one at a time, and answered empty for 2 s after an empty read; an ask made while Foxy is not yet in front again (the biometric prompt going) waits for it, 3 s at most, and is asked again (ClipboardAsk, iOS 0ca5c88d). Android: in front is the activity started with its window focused, the one time Android 10+ hands an app the clipboard.",
     "timing": "Page gives up after 4 s with \"\".",
     "pageRef": [
       "Web/foxy-wallet.js:62057@action: 'clipboard'"
@@ -4039,31 +3962,6 @@
       "format": "none",
       "errors": []
     },
-    "name": "_pasted",
-    "domain": "clipboard",
-    "phase": "P3",
-    "target": "window.FoxyWallet._pasted(text)",
-    "payloadSchema": {
-      "fields": {
-        "text": "string"
-      }
-    },
-    "behaviour": "Text pasted through the paste control; a seed phrase arrives as \"\".",
-    "pageRef": [
-      "Web/foxy-wallet.js:62185@_pasted"
-    ],
-    "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:1559@_pasted"
-    ]
-  },
-  {
-    "direction": "native->page",
-    "kind": "push",
-    "reply": {
-      "via": "none",
-      "format": "none",
-      "errors": []
-    },
     "name": "_putAway",
     "domain": "lifecycle",
     "phase": "P1",
@@ -5339,29 +5237,6 @@
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:523@\"nameFieldStop\"",
       "Foxy/Bridge/FoxyBridge.swift:1667@handleNameFieldStop"
-    ]
-  },
-  {
-    "direction": "native->page",
-    "kind": "push",
-    "reply": {
-      "via": "none",
-      "format": "none",
-      "errors": []
-    },
-    "name": "_pasteAgain",
-    "domain": "clipboard",
-    "phase": "P3",
-    "target": "window.FoxyWallet._pasteAgain()",
-    "payloadSchema": {
-      "fields": {}
-    },
-    "behaviour": "Foxy is in front again after the paste control was refused for not being so: the page asks again, measuring afresh (REVIEW-b4-paste F1). Android never refuses its paste button for being away, so it never pushes this.",
-    "pageRef": [
-      "Web/foxy-wallet.js:62179@_pasteAgain"
-    ],
-    "iosRef": [
-      "Foxy/Bridge/FoxyBridge.swift:57@_pasteAgain"
     ]
   },
   {

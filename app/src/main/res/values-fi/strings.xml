@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Skannaa ecash-token</string>
     <string name="scan_prompt_mint">Skannaa mintin osoite</string>
 
-    <!-- the paste button -->
-    <string name="paste">Liitä</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Tässä puhelimessa · ei verkkosivulla</string>
     <string name="seed_back">Takaisin</string>

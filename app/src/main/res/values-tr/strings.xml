@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">ecash token tarayın</string>
     <string name="scan_prompt_mint">Mint adresini tarayın</string>
 
-    <!-- the paste button -->
-    <string name="paste">Yapıştır</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Bu telefonda · web sayfasında değil</string>
     <string name="seed_back">Geri</string>

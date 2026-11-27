@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Pindai token ecash</string>
     <string name="scan_prompt_mint">Pindai alamat mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Tempel</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Di ponsel ini · bukan halaman web</string>
     <string name="seed_back">Kembali</string>

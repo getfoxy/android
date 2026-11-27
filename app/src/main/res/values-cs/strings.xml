@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Naskenujte ecash token</string>
     <string name="scan_prompt_mint">Naskenujte adresu mintu</string>
 
-    <!-- the paste button -->
-    <string name="paste">Vložit</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">V tomto telefonu · mimo webovou stránku</string>
     <string name="seed_back">Zpět</string>

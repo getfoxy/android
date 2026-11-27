@@ -85,8 +85,6 @@ class StoreGate(val mode: Mode) {
             "p2pkPubkeys" to "reads public lock keys",
             "previewStart" to "shows the camera inside the page",
             "previewStop" to "takes the camera away",
-            "pasteStart" to "lays the system paste button over the page's",
-            "pasteStop" to "takes the paste button away",
             "nameFieldStart" to "lays NAME CARD's field of the phone's own over the page's",
             "nameFieldStop" to "takes NAME CARD's field away",
             "awake" to "keeps the screen lit",

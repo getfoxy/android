@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">ecashトークンをスキャン</string>
     <string name="scan_prompt_mint">Mintアドレスをスキャン</string>
 
-    <!-- the paste button -->
-    <string name="paste">貼り付け</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">この端末本体 · Webページ外</string>
     <string name="seed_back">戻る</string>

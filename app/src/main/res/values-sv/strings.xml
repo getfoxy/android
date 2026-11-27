@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Skanna en ecash-token</string>
     <string name="scan_prompt_mint">Skanna mintadressen</string>
 
-    <!-- the paste button -->
-    <string name="paste">Klistra in</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">På den här telefonen · inte på webbsidan</string>
     <string name="seed_back">Tillbaka</string>

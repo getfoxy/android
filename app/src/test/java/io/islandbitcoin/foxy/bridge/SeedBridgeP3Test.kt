@@ -145,7 +145,6 @@ class SeedBridgeP3Test {
         assertEquals(mapOf("verified" to false), json("a"))
         assertEquals(1, host.screensClosed)
         assertEquals(1, host.previewStops)
-        assertEquals(1, host.pasteStops)
         host.alertUp = false
         host.later.single().second.run()
         assertTrue("a cancelled screen never shows", host.shownWords.isEmpty())

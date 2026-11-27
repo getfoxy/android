@@ -35,6 +35,22 @@ iOS's StoreGate leaves it; 103 actions). contract.json lists it marked `nextPin`
 page's side (21a `link.needsProof`, 08a `cardLook`): take `nextPin` off it, move its refs to the pin's lines, drop BRIDGE.md's sentence about it (its
 counts already say 103 actions, 79 gated), and run `node conformance/tools/contract-table.js --write`.
 
+## Gone ahead of the next pin: `pasteStart` and `pasteStop` (iOS 36b8a82b, 0ca5c88d)
+
+iOS build 4 took its near-invisible paste control away: every PASTE reads through `clipboard`, where iOS asks Allow Paste
+each time. Android's see-through paste button went with it (`web/PasteButton.kt`, `PlatformRules.pasteAllowed`), and so
+did `pasteStart`, `pasteStop` and the pushes `_pasted` and `_pasteAgain` (102 actions, 80 of them gated; both were free
+at the store's door, so `StoreGate.FREE`, the two store fixtures and BRIDGE.md's free table lose them, as iOS's
+`tests/fixtures/native-store.json` does at 3a68270b). The pinned page still posts them for a PASTE button laid out on
+screen and is answered "Unknown action"; its own PASTE button reads through `clipboard` as before.
+`conformance/lib/gone-at-next-pin.js` names the two, and the two checks that hold the contract to the pinned page
+(contract.test.js "the page asks for nothing the contract does not list", store-page.test.js "the page frees what the
+gate frees") pass over them. At the re-pin: empty that list (or remove the file and its two uses).
+
+The read itself follows iOS: `bridge/ClipboardAsk.kt` (in front, nothing of Foxy's over the page, quiet after an empty
+read, an ask held for the window's focus 3 s at most), `bridge/SeedPhraseShape.kt` (a phrase written down loosely), and
+`web/PagePasteGuard.kt` (iOS's document-start script, every frame).
+
 ## The build-2.1 re-pin (kept)
 
 Android is pinned to iOS **build 2.1**, `b28/build2` at 69108290 (`core/PIN`, 2026-11-23; the repository named stays

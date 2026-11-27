@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Skena token ɗin ecash</string>
     <string name="scan_prompt_mint">Skena adireshin mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">Manna</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">A kan wannan wayar · ba a shafin yanar gizo ba</string>
     <string name="seed_back">Baya</string>

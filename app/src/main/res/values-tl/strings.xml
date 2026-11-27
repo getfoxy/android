@@ -20,9 +20,6 @@
     <string name="scan_prompt_token">Mag-scan ng ecash token</string>
     <string name="scan_prompt_mint">I-scan ang address ng mint</string>
 
-    <!-- the paste button -->
-    <string name="paste">I-paste</string>
-
     <!-- the seed screens -->
     <string name="seed_native_bar">Sa teleponong ito · hindi sa web page</string>
     <string name="seed_back">Balik</string>
