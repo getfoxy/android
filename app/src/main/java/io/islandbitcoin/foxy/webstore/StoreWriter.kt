@@ -116,9 +116,41 @@ class StoreWriter(private val store: NativeStore) {
         fold(false)
     }
 
+    /*
+     * ERASE ([foldWholeAfterRemovals], FOXY-HIGH-25): the log folded whole once the page's own removals have committed. ERASE's
+     * own fold (StoreLaunch.erased) runs inside seedWipe, before the page has removed a row; the removals came after it and
+     * stayed in the log until the next put-away. Both on the store's thread.
+     */
+    private var wholeFoldOwed = false
+    private var wholeFoldDue = false
+
+    /**
+     * ERASE: the next commit that removes rows (the page removing every `foxy.` key once seedWipe answered) is followed, once
+     * the writer is idle, by a whole fold of the log (TRUNCATE), so the file and its log hold nothing of the wallet that was
+     * erased. Never in front of a held action, as every fold.
+     */
+    fun foldWholeAfterRemovals() {
+        thread.execute { wholeFoldOwed = true }
+    }
+
+    private fun foldWholeIfIdle() {
+        if (!wholeFoldDue) return
+        val busy: Boolean
+        synchronized(lock) {
+            if (stopped) return
+            busy = holdingNow || arriving.isNotEmpty() || drainScheduled
+        }
+        if (busy || carried.isNotEmpty() || now() - lastBatchAt < foldIdleMs) {
+            thread.schedule({ foldWholeIfIdle() }, foldIdleMs, TimeUnit.MILLISECONDS)
+            return
+        }
+        fold(true)
+    }
+
     private fun fold(truncate: Boolean) {
         val t0 = System.nanoTime()
         store.checkpoint(truncate)
+        if (truncate) wholeFoldDue = false
         lastFoldAt = now()
         unfolded = false
         keep(checkpointTimesKept, (System.nanoTime() - t0) / 1e6)
@@ -248,11 +280,13 @@ class StoreWriter(private val store: NativeStore) {
         val group = carried + taken
         if (group.isEmpty()) return
         val started = System.nanoTime()
+        var changes: List<NativeStore.Change> = emptyList()
         try {
             fault?.invoke()?.let { throw it }
             // StoreLink.storePut already notified StoreLangLink synchronously on the main thread in batch order;
             // skip re-notifying from this background commit so an older batch can never revert a newer storePut.
-            store.put(collapse(group), notifyLang = false)
+            changes = collapse(group)
+            store.put(changes, notifyLang = false)
         } catch (e: NativeStore.PutError) {
             if (e.isBroken) {
                 carried = emptyList()
@@ -278,6 +312,12 @@ class StoreWriter(private val store: NativeStore) {
         val last = HashMap<Int, Int>()
         for (b in group) last[b.gen] = maxOf(last[b.gen] ?: 0, b.seq)
         callbacks.execute { committed(last) }
+        // ERASE: the page's removals are in; the whole fold follows once the writer is idle
+        if (wholeFoldOwed && changes.any { it.value == null }) {
+            wholeFoldOwed = false
+            wholeFoldDue = true
+            thread.schedule({ foldWholeIfIdle() }, foldIdleMs, TimeUnit.MILLISECONDS)
+        }
         // after the release is on its way: a fold never stands in front of it
         planFold()
     }

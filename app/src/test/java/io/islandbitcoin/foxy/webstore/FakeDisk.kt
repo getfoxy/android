@@ -41,6 +41,8 @@ class FakeDisk private constructor(private val file: File, private var state: St
         val openFails: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
         @Volatile var afterCommit: ((File) -> Unit)? = null
         @Volatile var closes = 0
+        /** What the disks did, in order: "commit" for each transaction written, "fold" and "fold whole" for checkpoints. */
+        val events: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
 
         val OPENER = StoreDisk.Opener { open(it) }
 
@@ -48,6 +50,7 @@ class FakeDisk private constructor(private val file: File, private var state: St
             refuseWrites.clear()
             openFails.clear()
             afterCommit = null
+            events.clear()
         }
 
         fun open(file: File): FakeDisk {
@@ -148,11 +151,12 @@ class FakeDisk private constructor(private val file: File, private var state: St
             throw StoreFailure(StoreFailure.IOERR, "disk I/O error: ${e.message}")
         }
         state = next
+        events.add("commit")
         afterCommit?.invoke(file)
         return out
     }
 
-    override fun checkpoint(truncate: Boolean) { open() }
+    override fun checkpoint(truncate: Boolean) { open(); events.add(if (truncate) "fold whole" else "fold") }
 
     override fun close() {
         if (!closed) closes++

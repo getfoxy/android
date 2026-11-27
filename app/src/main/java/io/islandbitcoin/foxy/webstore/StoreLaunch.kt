@@ -1127,11 +1127,17 @@ class StoreLaunch(
         }
     }
 
-    /** ERASE: the files set aside are whole wallets, and the person asked for the wallet to go. */
+    /**
+     * ERASE: the files set aside are whole wallets, and the person asked for the wallet to go. This runs inside seedWipe,
+     * before the page removes its rows, so the log is folded whole again once those removals have committed
+     * (StoreWriter.foldWholeAfterRemovals, FOXY-HIGH-25). Nothing else is removed here: what iOS's ERASE keeps (the
+     * WebView's old store, the card lists, the hosts allowed, the last run's log lines) is kept here too.
+     */
     fun erased() {
         notes.put(ERASED_KEY, 1)
         val w = writer
         if (w != null) {
+            w.foldWholeAfterRemovals()
             w.onThread { st -> st.checkpoint(true); NativeStore.removeSetAside(folder) }
         } else {
             openThread.execute { NativeStore.removeSetAside(folder) }
