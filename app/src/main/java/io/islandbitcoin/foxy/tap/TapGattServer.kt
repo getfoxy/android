@@ -4,6 +4,41 @@ import io.islandbitcoin.foxy.debug.Log
 import java.util.UUID
 
 /**
+ * The service a receiver handed the radio, and whether an `onServiceAdded` is the answer to it (outside audit M02, iOS
+ * 69d90b6f `TapAddAnswer`).
+ *
+ * A Bluetooth reset drops every service, and the receiver puts the same service UUID up again on the new GATT server
+ * when the radio is back. An answer for the service handed over before the reset could still arrive after it: it set
+ * `added`, the receiver went on the air advertising a service that was not up, and it was dead until TAP was pressed
+ * again. Only the answer for what was handed over since the last reset counts now, and it counts once.
+ *
+ * [TapGattServer] keys it by the [TapPeripheral] it handed the service to. Each GATT server has its own callback, so the
+ * one that answers is known for certain. That the service object Android hands back is the very one added is what AOSP's
+ * code does, but no document promises it (the same doubt the iOS review had about CoreBluetooth's), so it is not used.
+ */
+class TapAddAnswer<S : Any> {
+    private var asked: S? = null
+
+    /** [service] was handed to the radio. */
+    fun ask(service: S) {
+        asked = service
+    }
+
+    /** The radio went down (or will answer nothing): whatever was handed over before is gone with it. */
+    fun forget() {
+        asked = null
+    }
+
+    /** Whether an answer for [service] answers what was handed over; it is answered once. */
+    fun answers(service: S): Boolean {
+        val wanted = asked ?: return false
+        if (wanted !== service) return false
+        asked = null
+        return true
+    }
+}
+
+/**
  * The receiver's radio on Android: [TapReceiverLink]'s [TapReceiverLink.Radio]
  * over a GATT server and an advertiser ([TapPeripheral]), and the GATT server's
  * callbacks turned into what CoreBluetooth hands iOS's `TapReceiver`
@@ -92,6 +127,8 @@ class TapGattServer(
     private var closed = false
     private var added = false
     private var adding = false
+    /** Which server's answer `adding` waits on: an answer from any other is a stale one from before a reset (M02). */
+    private val addAnswer = TapAddAnswer<TapPeripheral>()
     private var startPending = false
     private var advertisingNow = false
 
@@ -180,6 +217,7 @@ class TapGattServer(
         offAirTried = false
         added = false
         adding = false
+        addAnswer.forget()
         startPending = false
         advertisingNow = false
     }
@@ -195,6 +233,7 @@ class TapGattServer(
         staleSent.clear()
         staleWasLinks.clear()
         staleUsed.clear()
+        addAnswer.forget()
         val p = peripheral ?: return
         peripheral = null
         p.close()
@@ -218,8 +257,10 @@ class TapGattServer(
         if (!added) {
             if (adding) return
             adding = true
+            addAnswer.ask(p)
             if (!p.addService(layout)) {
                 adding = false
+                addAnswer.forget()
                 say("the service would not go up")
                 // refused at once: tried again, then the page is told, as a refusal by callback (review T5)
                 offAirFailed()
@@ -279,6 +320,7 @@ class TapGattServer(
         peripheral = null
         added = false
         adding = false
+        addAnswer.forget()
         startPending = false
         advertisingNow = false
         mtu.clear()
@@ -294,9 +336,11 @@ class TapGattServer(
 
     // MARK: the GATT server's and the advertiser's callbacks, on the link's thread
 
-    /** BluetoothGattServerCallback.onServiceAdded. */
-    fun serviceAdded(ok: Boolean) {
+    /** BluetoothGattServerCallback.onServiceAdded, from the GATT server [from] it was asked of. */
+    fun serviceAdded(from: TapPeripheral, ok: Boolean) {
         if (closed || peripheral == null) return
+        // a service handed to a server from before a Bluetooth reset answers nothing: the radio dropped it (M02)
+        if (!addAnswer.answers(from)) return say("an answer for a service from before the radio went; ignored")
         adding = false
         if (!ok) {
             say("the service would not go up")

@@ -190,7 +190,10 @@ class TapReceiverLink(
         advertise()
     }
 
-    /** The radio put the service up: on the air now, if armed (TapLink.swift `didAdd` → `advertise`). */
+    /**
+     * The radio put the service up: on the air now, if armed (TapLink.swift `didAdd` → `advertise`). The radio calls it
+     * only for the service it handed over since its last reset, never for a stale answer ([TapAddAnswer], M02).
+     */
     fun serviceAdded() {
         if (finished) return
         advertise()

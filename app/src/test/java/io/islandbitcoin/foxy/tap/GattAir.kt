@@ -223,7 +223,7 @@ class FakePeripheral(val server: TapGattServer, private val pending: ArrayDeque<
         addCalls++
         if (addRefused) return false
         this.layout = layout
-        pending.addLast { server.serviceAdded(addOk) }
+        pending.addLast { server.serviceAdded(this, addOk) }
         return true
     }
 
