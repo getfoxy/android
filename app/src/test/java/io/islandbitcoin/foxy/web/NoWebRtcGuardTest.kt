@@ -35,6 +35,14 @@ class NoWebRtcGuardTest {
     @Test
     fun webRtcStaysOutWithThePasteGuardCarriedToo() = runHarness(PagePasteGuard.script(io.islandbitcoin.foxy.TestSupport.wordlist))
 
+    /**
+     * Review of ab4/f-guard, G-2: a guard the frame guards carry that throws while it is put up at document start leaves
+     * every RTC name out all the same, in every frame. Fails first at a69c357: the throw took the whole script down.
+     */
+    @Test
+    fun webRtcStaysOutWhenTheGuardItCarriesThrows() =
+        runHarness(Scripts.frameGuards("(function () { throw new Error('the carried guard could not be put up'); }())"))
+
     private fun runHarness(guard: String) {
         val node = node()
         assumeTrue("node is needed to run the page script", node != null)

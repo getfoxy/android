@@ -64,42 +64,60 @@ object PagePasteGuard {
      * Before iOS's script: the built-ins the wrapping uses, taken at document start, and the stand-in window iOS's script
      * runs against. The stand-in hands it this window's own event and transfer types (for their getters), and keeps what it
      * puts on a window: the listeners it adds, the refusals it puts on `Clipboard.prototype`, the execCommand it puts on
-     * `Document.prototype` (around this window's own). Everything kept has no prototype.
+     * `Document.prototype` (around this window's own). Everything kept has no prototype. All of it is in a try, so a
+     * built-in missing here never throws out into the frame guards (review of ab4/f-guard, G-2); see [WRAP_CLOSE].
      */
     internal val WRAP_OPEN = """
         (function () {
-          var apply = Reflect.apply, defineProperty = Object.defineProperty, getDesc = Object.getOwnPropertyDescriptor;
-          var listen = EventTarget.prototype.addEventListener, exec0 = Document.prototype.execCommand;
-          var heard = { __proto__: null }, n = 0, clip = { __proto__: null }, doc = { __proto__: null, execCommand: exec0 };
-          var stand = { __proto__: null, DataTransfer: window.DataTransfer, ClipboardEvent: window.ClipboardEvent,
-            DragEvent: window.DragEvent, InputEvent: window.InputEvent,
-            Clipboard: window.Clipboard && window.Clipboard.prototype ? { __proto__: null, prototype: clip } : undefined,
-            addEventListener: function (type, f, capture) { heard[n] = { __proto__: null, type: type, f: f, capture: capture }; n += 1; } };
-          (function (window, Document) {
+          try {
+            var apply = Reflect.apply, defineProperty = Object.defineProperty, getDesc = Object.getOwnPropertyDescriptor;
+            var listen = EventTarget.prototype.addEventListener, exec0 = Document.prototype.execCommand;
+            var heard = { __proto__: null }, n = 0, clip = { __proto__: null }, doc = { __proto__: null, execCommand: exec0 };
+            var stand = { __proto__: null, DataTransfer: window.DataTransfer, ClipboardEvent: window.ClipboardEvent,
+              DragEvent: window.DragEvent, InputEvent: window.InputEvent,
+              Clipboard: window.Clipboard && window.Clipboard.prototype ? { __proto__: null, prototype: clip } : undefined,
+              addEventListener: function (type, f, capture) { heard[n] = { __proto__: null, type: type, f: f, capture: capture }; n += 1; } };
+            (function (window, Document) {
     """.trimIndent()
 
     /**
      * After iOS's script: what it put on the stand-in, as descriptors with no prototype (a property it did not put there is
      * left alone), and the function the frame guards run for each window they reach, the first window's at document start.
      * It uses only what was taken at document start, so nothing a page script has replaced by the time a frame is reached
-     * reaches the frame's guard.
+     * reaches the frame's guard. If the wrapping itself cannot be put up (a built-in it takes is missing), the function
+     * stops every paste, drop and pasted input in each window instead, as iOS's script does when it cannot be put up.
      */
     internal val WRAP_CLOSE = """
-          }(stand, { __proto__: null, prototype: doc }));
-          function kept(o, name, was) {
-            var d = getDesc(o, name);
-            return d && d.value !== was ? { __proto__: null, value: d.value, writable: d.writable, enumerable: d.enumerable, configurable: d.configurable } : null;
+            }(stand, { __proto__: null, prototype: doc }));
+            var kept = function (o, name, was) {
+              var d = getDesc(o, name);
+              return d && d.value !== was ? { __proto__: null, value: d.value, writable: d.writable, enumerable: d.enumerable, configurable: d.configurable } : null;
+            };
+            var read = kept(clip, 'read'), readText = kept(clip, 'readText'), execCommand = kept(doc, 'execCommand', exec0);
+            return function (w) {
+              for (var i = 0; i < n; i++) {
+                try { apply(listen, w, [heard[i].type, heard[i].f, heard[i].capture]); } catch (x) {}
+              }
+              var proto = null;
+              try { proto = w.Clipboard && w.Clipboard.prototype; if (proto && read) defineProperty(proto, 'read', read); } catch (x) {}
+              try { if (proto && readText) defineProperty(proto, 'readText', readText); } catch (x) {}
+              try { proto = w.Document && w.Document.prototype; if (proto && execCommand) defineProperty(proto, 'execCommand', execCommand); } catch (x) {}
+            };
+          } catch (failed) {
+            // review of ab4/f-guard, G-2: the guard could not be put up, so each window stops every paste, drop and input
+            // either makes instead of none
+            var all = function (e) { try { e.preventDefault(); e.stopImmediatePropagation(); } catch (x) {} };
+            var pasted = function (e) {
+              var t;
+              try { t = e.inputType; } catch (x) {}
+              if (t === 'insertFromPaste' || t === 'insertFromDrop' || t === 'insertFromPasteAsQuotation') all(e);
+            };
+            return function (w) {
+              try { w.addEventListener('paste', all, true); } catch (x) {}
+              try { w.addEventListener('drop', all, true); } catch (x) {}
+              try { w.addEventListener('beforeinput', pasted, true); } catch (x) {}
+            };
           }
-          var read = kept(clip, 'read'), readText = kept(clip, 'readText'), execCommand = kept(doc, 'execCommand', exec0);
-          return function (w) {
-            for (var i = 0; i < n; i++) {
-              try { apply(listen, w, [heard[i].type, heard[i].f, heard[i].capture]); } catch (x) {}
-            }
-            var proto = null;
-            try { proto = w.Clipboard && w.Clipboard.prototype; if (proto && read) defineProperty(proto, 'read', read); } catch (x) {}
-            try { if (proto && readText) defineProperty(proto, 'readText', readText); } catch (x) {}
-            try { proto = w.Document && w.Document.prototype; if (proto && execCommand) defineProperty(proto, 'execCommand', execCommand); } catch (x) {}
-          };
         }())
     """.trimIndent()
 

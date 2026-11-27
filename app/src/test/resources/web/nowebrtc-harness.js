@@ -65,10 +65,12 @@ function makeChild() {
   return ctx;
 }
 
+// a throw from the document-start script is reported and the page goes on, as a browser does
+let threw = '';
 function topWindow() {
   const ctx = vm.createContext({});
   vm.runInContext(DOM, ctx)(NAMES, makeChild);
-  vm.runInContext(guard, ctx);
+  try { vm.runInContext(guard, ctx); } catch (x) { threw = String(x && x.message); }
   return ctx;
 }
 
@@ -118,7 +120,7 @@ for (const [name, attack] of RUNS) {
 }
 
 if (failures.length) {
-  console.log('WebRTC reachable:\n' + failures.join('\n'));
+  console.log('WebRTC reachable' + (threw ? ' (the guard threw: ' + threw + ')' : '') + ':\n' + failures.join('\n'));
   process.exit(1);
 }
 console.log('ok');
