@@ -228,7 +228,40 @@ class CardClaimPegTest {
         gate.noteOwnerKey(cardKey, pub)
         setUpTap()
         assertTrue(gate.setUpBefore(cardKey))
-        assertEquals(listOf(CardOwner.Peg(cardKey, 0, 20_000, 5_000, 1_000)), gate.keptPegs())
+        // with the set-up's budget (7) and switch (1), as iOS keeps them at the claim (27a2b536, FOXY-HIGH-16)
+        assertEquals(listOf(CardOwner.Peg(cardKey, 0, 20_000, 5_000, 1_000, null, null, null, 7, 1)), gate.keptPegs())
+    }
+
+    /**
+     * The budget and switch this phone wrote at a card's set-up (SET_LIMIT_PIN) are the peg's from its claim (iOS 27a2b536,
+     * FOXY-HIGH-16): a later read, however well proved, does not set them, so a GET_CARD rewritten between the card and the
+     * phone cannot have a limit with another rollover budget or switch signed with nobody asked. Android kept none at the
+     * claim, and took them from the first proved read after it.
+     */
+    @Test
+    fun theSetUpsBudgetAndSwitchAreKeptAtTheClaimAndNoLaterReadSetsThem() {
+        gate.noteOwnerKey(cardKey, pub)
+        setUpTap()
+        assertEquals(7, gate.keptPegs().single().budget)
+        assertEquals(1, gate.keptPegs().single().window)
+        // a later tap: the key proved, a record that says a budget of 30 and the switch off, then "an owner"
+        gate.sessionBegan()
+        gate.sawKey()
+        val a = auth(secret, cardKey, gate.authNonce { it.fill(0x42) }!!)
+        gate.saw(a.first, a.second + ok)
+        val mint = "https://m.test".toByteArray()
+        val record = ByteArray(106 + mint.size).also { it[2] = 0; it[77] = 30; it[87] = 0; it[105] = mint.size.toByte(); mint.copyInto(it, 106) }
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x16, 0, 0, 0), record + ok)
+        gate.saw(byteArrayOf(0xB0.toByte(), 0x01, 0x03, 0, 0), ByteArray(51).also { it[0] = 1; it[1] = 23; it[16] = 1 } + ok)
+        val peg = gate.keptPegs().single()
+        assertEquals("the record is kept where none was", 0, peg.unit)
+        assertEquals("the set-up's budget stands", 7, peg.budget)
+        assertEquals("and its switch", 1, peg.window)
+        fun limit(budget: Int, window: Int) = CardOwner.SignRequest(cardKey, CardOwner.Label.SET_LIMIT, ByteArray(16) { 7 },
+            u32(0) + u32(20_000) + u32(5_000) + byteArrayOf(budget.toByte()) + u32(1_000) + byteArrayOf(window.toByte()))
+        assertFalse("the read's budget and switch, with nobody asked", CardOwner.settingsKept(limit(30, 0), gate.seen, gate.keptPegs()))
+        assertTrue("the set-up's", CardOwner.settingsKept(limit(7, 1), gate.seen, gate.keptPegs()))
+        gate.sessionEnded()
     }
 
     /**
@@ -571,7 +604,7 @@ class CardClaimPegTest {
     fun theBridgeHandsOutANonceAndPegsTheSetUpOfACardProvedOverIt() {
         bridgeSetUp(phoneNonce = true)
         assertTrue(bridgeGate.setUpBefore(cardKey))
-        assertEquals(listOf(CardOwner.Peg(cardKey, 0, 20_000, 5_000, 1_000)), bridgeGate.keptPegs())
+        assertEquals(listOf(CardOwner.Peg(cardKey, 0, 20_000, 5_000, 1_000, null, null, null, 7, 1)), bridgeGate.keptPegs())
     }
 
     @Test

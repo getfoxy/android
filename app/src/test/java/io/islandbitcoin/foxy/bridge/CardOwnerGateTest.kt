@@ -465,6 +465,7 @@ class CardOwnerGateTest {
         assertTrue("a flow for each that takes money off the keeper's own card", flows.size >= 7)
         var signed = 0
         var refused = 0
+        var differ = 0
         for (flow in flows) {
             val name = flow["flow"] as? String ?: "?"
             @Suppress("UNCHECKED_CAST")
@@ -496,8 +497,14 @@ class CardOwnerGateTest {
                         val request = CardOwner.signRequest(body!!)
                         assertTrue("$name #$n", request != null)
                         val recorded = step["allowed"] as? Boolean ?: false
+                        // where the record this phone keeps at a GET_INFO refuses what iOS d0deb8bb recorded as signed (each named,
+                        // and each still recorded as signed: once iOS records it refused, the name goes)
+                        if ((name to n) in RECORD_KEPT_AT_INFO) {
+                            assertTrue("$name #$n is named as a difference from iOS, so iOS recorded it signed", recorded)
+                            differ++
+                        }
                         // where the keeper's 10% rule (2026-11-19) refuses what iOS d7a00a41 recorded as signed
-                        val want = if ((name to n) in TEN_PERCENT_REFUSES || (name to n) in KEPT_RECORD_REFUSES) false else recorded
+                        val want = if ((name to n) in TEN_PERCENT_REFUSES || (name to n) in RECORD_KEPT_AT_INFO) false else recorded
                         assertEquals("$name #$n: ${request!!.label.raw} ${Bytes.hex(request.value)}", want, g.allows(request))
                         if (want) signed++ else refused++
                         if (want && request.label == CardOwner.Label.SET_LIMIT && Bytes.hex(request.value.copyOf(4)) == "00000000") lifted = true
@@ -510,17 +517,94 @@ class CardOwnerGateTest {
         }
         assertTrue(signed > 0)
         assertTrue("the attacks are refused", refused > 0)
+        assertEquals("every difference named is in the recording", RECORD_KEPT_AT_INFO.size, differ)
     }
 
     /** The steps of iOS's recorded flows the phone refuses where iOS signed them: none, since the recording at f54e2b2a (b19/rate10). */
     private val TEN_PERCENT_REFUSES = emptySet<Pair<String, Int>>()
 
     /**
-     * Where the record kept for a card that proved its key (FOXY-HIGH-16) refuses what was recorded as signed: in ATTACKS the
-     * card's record says dollars (#132) and then sats (#141) with no record this phone signed in between, so a yes in sats is
-     * held to the dollars kept and not signed.
+     * Where this phone refuses what iOS d0deb8bb recorded as signed, on purpose: the record of a card that proved its key is
+     * kept (FOXY-HIGH-16) at the GET_INFO that first says the card has an owner, as well as at the AUTH and the GET_CARD.
+     * iOS adopts it only at those two, so in a tap read in the order GET_KEY, AUTH, grant, GET_CARD, GET_INFO it keeps none.
+     * In ATTACKS a reset this phone signed (#182) lets go of the card's peg; the next tap's record says bitcoin (#191) and a
+     * yes in sats is signed (#193); here that record is kept, at #192. The next taps' records say dollars (#202, #214, #224)
+     * with no record this phone signed in between, so the yes in dollars at #206 and at #227 is held to the bitcoin kept and
+     * not signed. iOS's own section K of tests/flashcard-gate.js asks exactly this ("its record is kept as the dollar card's it
+     * proved itself in above ... whatever a later read says"): iOS met it there only because an earlier tap read GET_CARD a
+     * second time after its GET_INFO (#17). [aProvedCardsRecordIsKeptAtItsGetInfoWhateverTheOrderOfTheReads]
      */
-    private val KEPT_RECORD_REFUSES = setOf("ATTACKS" to 143)
+    private val RECORD_KEPT_AT_INFO = setOf("ATTACKS" to 206, "ATTACKS" to 227)
+
+    /**
+     * FOXY-HIGH-16 in the order the attacks read a card (its key and proof, GET_CARD, then the grant and GET_INFO): the record
+     * of a card that proved its key is kept at the GET_INFO that says it has an owner, so a later tap's record in the other
+     * unit moves nothing. Without that, a yes to 5,000 sats on one payment, read from a record that now says bitcoin, would write
+     * 5,000 to a card that proved itself a dollar card: $50 on one payment where the keeper meant about 52 cents.
+     */
+    @Test
+    fun aProvedCardsRecordIsKeptAtItsGetInfoWhateverTheOrderOfTheReads() {
+        gate.sessionBegan()
+        sawKey()
+        sawRecord(1)
+        assertTrue("not yet: nothing in the tap has said the card has an owner", gate.keptPegs().none { it.unit != null })
+        sawInfo(2000, 1000, 500)
+        assertEquals("kept at the GET_INFO that says it has one", 1, gate.keptPegs().single().unit)
+        gate.sessionEnded()
+        // a later tap, its key proved again, whose record says bitcoin; the keeper's yes to 5,000 sats on one payment
+        given(mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 5000.0), "unit" to "sat"))
+        gate.sessionBegan()
+        sawKey()
+        sawRecord(0)
+        sawInfo(2000, 1000, 500)
+        assertEquals("the record kept stands", 1, gate.keptPegs().single().unit)
+        assertFalse("5,000 sats said yes to, on a card kept as a dollar card", gate.allows(limit(2000, 5000, 500, 9_700)))
+        assertEquals("and the yes is not used up", 1, gate.approvals.size)
+        gate.sessionEnded()
+        // the same number said yes to in dollars: the card's own unit, as kept
+        given(mapOf("label" to "set-limit", "figures" to listOf("tap"), "numbers" to mapOf("tap" to 5000.0), "unit" to "usd"))
+        gate.sessionBegan()
+        sawKey()
+        sawRecord(0)
+        sawInfo(2000, 1000, 500)
+        assertTrue(gate.allows(limit(2000, 5000, 500, 9_700)))
+        gate.sessionEnded()
+    }
+
+    /**
+     * A card kept as a dollar card (FOXY-HIGH-16, [CardOwner.Peg.unit]) is never re-pegged with nobody asked, whatever a later
+     * tap's record says: its figures are cents and never move (iOS d0deb8bb `repegged`, `peg?.unit ?? seen.unit`). Android read
+     * only the tap's own record, so a record rewritten to bitcoin in a proved tap had the keeper's $10.00 a day written as up to
+     * twice it with nobody asked.
+     */
+    @Test
+    fun aCardKeptAsADollarCardIsNeverRepeggedWhateverALaterRecordSays() {
+        // (GET_INFO before GET_CARD, the honest page's order, so the record is kept at the GET_CARD on both phones)
+        given(mapOf("label" to "set-limit", "figures" to listOf("day"), "numbers" to mapOf("day" to 1000.0), "unit" to "usd"))
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(500, 200, 50)
+        sawRecord(1)
+        assertTrue("the keeper's $10.00 a day", gate.allows(limit(1000, 200, 50, 9_700)))
+        assertEquals(1, gate.keptPegs().single().unit)
+        assertEquals(1000L, gate.keptPegs().single().day)
+        gate.sessionEnded()
+        gate.sessionBegan()
+        sawKey()
+        sawInfo(1000, 200, 50)
+        sawRecord(0)
+        assertFalse("a dollar card's day re-pegged as if it were bitcoin", gate.allows(limit(1900, 200, 50, 9_700)))
+        assertTrue("its own figures, with nobody asked, still", gate.allows(limit(1000, 200, 50, 9_700)))
+        gate.sessionEnded()
+        // the pure rule: a bitcoin card kept as one re-pegs within half and twice; kept as a dollar card, never, whatever the tap says
+        val limits = mapOf(Figure.DAY to 1000L, Figure.TAP to 200L, Figure.NO_PIN to 50L)
+        val bitcoin = CardOwner.Seen(key = key, unit = 0x00, limits = limits, proved = true)
+        val peg = CardOwner.Peg(key, 1000, null, null)
+        assertTrue(CardOwner.repegged(limit(1900), bitcoin, listOf(peg)))
+        assertTrue("nothing kept of its record: the tap's", CardOwner.repegged(limit(1900), bitcoin, listOf(peg.settled(null, 7, 0))))
+        assertFalse(CardOwner.repegged(limit(1900), bitcoin, listOf(peg.settled(1 to "https://m".toByteArray(), null, null))))
+        assertTrue(CardOwner.repegged(limit(1900), bitcoin, listOf(peg.settled(0 to "https://m".toByteArray(), null, null))))
+    }
 
     /** A kept list that is never kept: writes report failure and nothing reads back. */
     private class Broken : CardKept {
