@@ -100,6 +100,8 @@ class CardBridge(
     private fun lost() {
         unchoose()
         gate.again()
+        // and an answer to a command sent behind the lost one (pipelined) is not the rule's to read (FOXY-MED-79)
+        tap++
     }
 
     /** Whether an answer to `current` in tap `mine` is one the owner key's rule may read: the card still in hand. */
