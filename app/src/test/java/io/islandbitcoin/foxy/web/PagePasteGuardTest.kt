@@ -80,15 +80,16 @@ class PagePasteGuardTest {
     fun theFrameGuardsCarryItIntoEveryWindowTheyReach() {
         val js = PagePasteGuard.script(TestSupport.wordlist)
         assertEquals(PagePasteGuard.fill(Scripts.frameGuards(PagePasteGuard.WRAP_OPEN + "\n" + PagePasteGuard.TEMPLATE + "\n" + PagePasteGuard.WRAP_CLOSE), TestSupport.wordlist), js)
-        assertTrue(js.contains("var also = (function () {\n"))
-        assertTrue("iOS's text runs against the stand-in, once", js.contains("  (function (window, Document) {\n(function () {"))
-        assertTrue(js.contains("}());\n  }(stand, { __proto__: null, prototype: doc }));"))
-        assertTrue(js.contains("  return function (w) {"))
+        assertTrue("put up on its own (review of ab4/f-guard, G-2)", js.contains("var also = null;\n  try { also = (function () {\n  try {\n"))
+        assertTrue("iOS's text runs against the stand-in, once", js.contains("    (function (window, Document) {\n(function () {"))
+        assertTrue(js.contains("}());\n    }(stand, { __proto__: null, prototype: doc }));"))
+        assertTrue(js.contains("    return function (w) {"))
+        assertTrue("and fails closed if it cannot be", js.contains("  } catch (failed) {"))
         assertTrue("the guard keeps every RTC name out as well", js.contains("'RTCPeerConnection'"))
-        assertTrue("the no-WebRTC script alone carries nothing", Scripts.noWebRTC.contains("var also = null;"))
+        assertTrue("the no-WebRTC script alone carries nothing", Scripts.noWebRTC.contains("try { also = null; } catch (e) { also = null; }"))
         assertEquals(Scripts.noWebRTC, Scripts.frameGuards(null))
         // what runs for each window uses only what was taken at document start
-        val perWindow = PagePasteGuard.WRAP_CLOSE.substringAfter("return function (w) {")
+        val perWindow = PagePasteGuard.WRAP_CLOSE.substringAfter("return function (w) {").substringBefore("} catch (failed) {")
         for (late in listOf(".forEach(", ".push(", ".call(", ".apply(", "Object.", "Reflect.", "w.addEventListener", "{ value")) {
             assertFalse("no per-window $late", perWindow.contains(late))
         }
@@ -120,18 +121,31 @@ class PagePasteGuardTest {
     @Test
     fun thePageCannotTurnTheGuardOffInAnyFrame() = runHarness("paste-guard-harness.js", PagePasteGuard.script(TestSupport.wordlist))
 
+    /**
+     * Review of ab4/f-guard, G-2: the paste guard and the no-WebRTC removal it rides in are each put up on their own. With
+     * no `Document` when the script runs (the paste guard's wrapping cannot be put up), WebRTC is still removed in the first
+     * window and the frame it makes, and every paste, drop and pasted input there is stopped (it fails closed; typing goes).
+     * With `Element.prototype.tagName`, `WeakSet` or `Event.prototype.target` missing (the frame guards cannot be put up),
+     * the first window still has WebRTC removed and the paste guard whole. The harness's `own` mode.
+     *
+     * Fails first: at a69c357 the wrapping's throw at `var also = …` took the whole script down, 30 checks (WebRTC kept and
+     * pastes through in every case).
+     */
+    @Test
+    fun eachGuardIsPutUpOnItsOwn() = runHarness("paste-guard-harness.js", PagePasteGuard.script(TestSupport.wordlist), "own")
+
     private fun node(): String? {
         val path = (System.getenv("PATH") ?: "").split(File.pathSeparator) + listOf("/usr/local/bin", "/opt/homebrew/bin", "/usr/bin")
         return path.map { File(it, "node") }.firstOrNull { it.canExecute() }?.path
     }
 
-    private fun runHarness(name: String, guard: String) {
+    private fun runHarness(name: String, guard: String, mode: String? = null) {
         val node = node()
         assumeTrue("node is needed to run the page script", node != null)
         val harness = File(javaClass.getResource("/web/$name")!!.toURI())
         val script = File.createTempFile("pasteguard", ".js").apply { deleteOnExit(); writeText(guard) }
         val out = File.createTempFile("pasteguard", ".txt").apply { deleteOnExit() }
-        val p = ProcessBuilder(node, harness.path, script.path).redirectErrorStream(true).redirectOutput(out).start()
+        val p = ProcessBuilder(listOfNotNull(node, harness.path, script.path, mode)).redirectErrorStream(true).redirectOutput(out).start()
         assertTrue("node answered in time", p.waitFor(60, TimeUnit.SECONDS))
         val said = out.readText()
         assertEquals(said, 0, p.exitValue())

@@ -10,14 +10,18 @@
 // answers read and readText with recovery words, and execCommand runs ("ran <name>"). Adding a frame makes the child
 // window and fires `load` on the parent's document inside the add, as Chromium's about:blank frame does. A paste, a drop
 // or an input is delivered as the browser does: the window's capture listeners first, in the order they were added, then
-// the page's own listener on the document; the answer is whether the page heard it and whether the field takes it.
+// the page's own listener on the document; the answer is whether the page heard it and whether the field takes it. Each
+// window also has RTCPeerConnection and webkitRTCPeerConnection, for the no-WebRTC guard the paste guard rides in.
 //
-// Usage: node paste-guard-harness.js <file holding PagePasteGuard.script>. Exit 0 and "ok" when every check holds.
+// Usage: node paste-guard-harness.js <file holding PagePasteGuard.script> [own]. Exit 0 and "ok" when every check holds.
+// With `own`, only the checks that each guard is put up on its own (review of ab4/f-guard, G-2): a built-in one of them
+// needs at document start is missing, and the other is still up.
 'use strict';
 const fs = require('fs');
 const vm = require('vm');
 
 const guard = fs.readFileSync(process.argv[2], 'utf8');
+const MODE = process.argv[3] || 'all';
 const apply = Reflect.apply;
 const WORDS = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
 const SEED = 'legal winner thank year wave sausage worth useful legal winner thank yellow'.split(' ');
@@ -81,6 +85,8 @@ const DOM = `
   const document = Object.create(Document.prototype);
   const clipboard = Object.create(Clipboard.prototype);
   Object.assign(g, classes, { window: g, document: document, navigator: { clipboard: clipboard } });
+  g.RTCPeerConnection = function RTCPeerConnection() {};
+  g.webkitRTCPeerConnection = g.RTCPeerConnection;
   return { g: g, document: document, clipboard: clipboard, classes: Object.assign({}, classes) };
 })
 `;
@@ -99,10 +105,12 @@ function makeWindow(before) {
   if (before) vm.runInContext(before, ctx);
   return w.g;
 }
-// the first window: Android's document-start script runs in it before any of the page's
+// the first window: Android's document-start script runs in it before any of the page's; a throw from it is reported and
+// the page goes on, as a browser does
+const thrown = new WeakMap();
 function first(before) {
   const g = makeWindow(before);
-  vm.runInContext(guard, windows.get(g).ctx);
+  try { vm.runInContext(guard, windows.get(g).ctx); } catch (x) { thrown.set(g, String(x && x.message)); }
   return g;
 }
 // the browser adds a same-origin about:blank frame: no document-start script reaches it (Android), and the parent's
@@ -215,7 +223,50 @@ const ATTACKS = [
 ];
 const RUNS = ATTACKS.map((a) => [a.slice(0, 70), a]).concat([['every built-in replaced', ATTACKS.join('\n')]]);
 
+// review of ab4/f-guard, G-2: each guard is put up on its own, so a throw in one at document start never takes the other down
+async function eachOnItsOwn() {
+  const noRtc = (label, win) => {
+    for (const n of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
+      if (win[n] !== undefined) failures.push(label + ': ' + n + ' is still there' + (thrown.has(win) ? ' (the script threw: ' + thrown.get(win) + ')' : ''));
+    }
+  };
+  // the paste guard's part cannot be put up (no Document when it runs): WebRTC is still removed, in the first window and
+  // the frames it makes, and every paste, drop and pasted input is stopped (it fails closed), typing never
+  const a = first('delete globalThis.Document;');
+  for (const [label, win] of [['no Document: first window', a], ['no Document: child', reach(a, append(a, 'IFRAME'), 'window')]]) {
+    noRtc(label, win);
+    expect(label + ': a token pasted', paste(win, TOKEN), STOPPED);
+    expect(label + ': a phrase pasted', paste(win, PHRASE), STOPPED);
+    expect(label + ': a username dropped', drop(win, 'alice@strike.me'), STOPPED);
+    expect(label + ': a token by its input', input(win, 'insertFromPaste', TOKEN), STOPPED);
+    expect(label + ': typing', input(win, 'insertText', 'alice'), WENT);
+  }
+  // the no-WebRTC part's frame guards cannot be put up (a built-in they take is missing): the first window still has
+  // WebRTC removed and the paste guard whole
+  for (const missing of ['delete Element.prototype.tagName;', 'delete globalThis.WeakSet;', 'delete Event.prototype.target;']) {
+    const b = first(missing);
+    const label = missing.slice(7, -1) + ' missing: first window';
+    noRtc(label, b);
+    expect(label + ': a pasted phrase', paste(b, PHRASE), STOPPED);
+    expect(label + ': the input a pasted phrase makes', input(b, 'insertFromPaste', PHRASE), STOPPED);
+    expect(label + ': a pasted token goes through', paste(b, TOKEN), WENT);
+    expect(label + ': typing', input(b, 'insertText', PHRASE), WENT);
+    const w = windows.get(b);
+    const ex = apply(w.classes.Document.prototype.execCommand, w.document, ['paste']);
+    if (ex !== false) failures.push(label + ": execCommand('paste') ran: " + ex);
+    let said;
+    try { said = await apply(w.classes.Clipboard.prototype.readText, w.clipboard, []).then(() => 'read', (x) => x && x.message); } catch (x) { said = 'threw ' + x.message; }
+    if (said !== 'Foxy reads the clipboard through the phone.') failures.push(label + ': readText: ' + said);
+  }
+}
+
 (async function () {
+  if (MODE === 'own') {
+    await eachOnItsOwn();
+    if (failures.length) { console.log(failures.length + ' failed:\n' + failures.slice(0, 60).join('\n')); process.exitCode = 1; return; }
+    console.log('ok');
+    return;
+  }
   await holds('first window, nothing replaced', first());
   for (const [name, attack] of RUNS) {
     // iOS's own case: the page replaces built-ins after the guard is up
