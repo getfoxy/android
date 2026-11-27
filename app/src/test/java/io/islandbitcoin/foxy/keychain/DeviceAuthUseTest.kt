@@ -41,4 +41,12 @@ class DeviceAuthUseTest {
             .filter { it.readText().contains("BIOMETRIC_WEAK") }.map { it.path }.toList()
         assertTrue("BIOMETRIC_WEAK in $hits", hits.isEmpty())
     }
+
+    /** FOXY-MED-78: no KeyguardManager to ask is a screen lock to ask for, never a yes with nobody asked. */
+    @Test
+    fun noKeyguardToAskIsALockNotAYes() {
+        assertTrue(DeviceAuth.deviceSecure(null))
+        assertTrue(DeviceAuth.deviceSecure(true))
+        assertFalse(DeviceAuth.deviceSecure(false))
+    }
 }

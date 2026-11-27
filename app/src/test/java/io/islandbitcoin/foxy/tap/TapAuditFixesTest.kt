@@ -259,4 +259,24 @@ class TapAuditFixesTest {
         assertEquals("tried once more", 2, air.bluetooth.peripheral.addCalls)
         assertEquals("then the page is told", listOf(TapStage.UNSUPPORTED), air.stages)
     }
+
+    /**
+     * FOXY-MED-83: a receiver the page stopped, whose link stays only for the payment crossing, never goes back on the air
+     * for the request it closed: the radio coming on again, or its service added again, advertises nothing.
+     */
+    @Test
+    fun aStoppingReceiverDoesNotGoBackOnTheAir() {
+        val air = TapAir()
+        air.paid = { _, _ -> }
+        air.link()
+        air.payer.send("{\"proofs\":[]}") { }
+        air.settle()
+        assertTrue(air.receiver.busy)
+        assertFalse("a payment is crossing: the link stays", air.receiver.stop())
+        val advertises = air.advertiseCalls
+        air.receiver.radioState(null)
+        air.receiver.serviceAdded()
+        air.settle()
+        assertEquals("on the air again for a request the page closed", advertises, air.advertiseCalls)
+    }
 }

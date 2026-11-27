@@ -211,6 +211,8 @@ class TapReceiverLink(
 
     private fun advertise() {
         if (!armed || finished) return
+        // stopped by the page, the link kept only for the payment crossing: the request it closed is not offered again (FOXY-MED-83)
+        if (stopping) return
         // back on the air only while handshakes are left on this screen
         if (guesses.spent) return pause()
         if (!radioOn) return

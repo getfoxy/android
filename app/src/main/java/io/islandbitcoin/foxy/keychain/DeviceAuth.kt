@@ -47,6 +47,13 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
     companion object {
         /** No answer in two minutes is no (SeedStore.swift `ownerAnswerWait`). */
         const val ANSWER_WAIT_MS = 120_000L
+
+        /**
+         * Whether the phone has a screen lock, from KeyguardManager's answer: none to be had counts as a lock, so the owner
+         * is asked (and an ask that cannot be made is a no), never "nothing to ask, the yes stands" (FOXY-MED-78), as
+         * FoxyServices' seed environment already reads it.
+         */
+        fun deviceSecure(keyguardSays: Boolean?): Boolean = keyguardSays ?: true
         const val CANCEL = "Cancel"
 
         /** What BiometricPrompt may take for `use` (API 30+, BiometricManager.Authenticators): strong, with the screen lock where allowed. */
@@ -77,7 +84,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
 
     private val confirmation = ScreenLockConfirmation<Intent>()
 
-    val passcodeSet: Boolean get() = keyguard?.isDeviceSecure ?: false
+    val passcodeSet: Boolean get() = deviceSecure(keyguard?.isDeviceSecure)
 
     /**
      * True from the moment the screen-lock confirmation is started until its

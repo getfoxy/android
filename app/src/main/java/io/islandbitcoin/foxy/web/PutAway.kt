@@ -15,7 +15,7 @@ import io.islandbitcoin.foxy.tor.TorScheduler
 
 /**
  * Putting Foxy away and bringing it back (docs/BRIDGE.md §2; FoxyWebView.swift:999-1179),
- * driven by ProcessLifecycleOwner.
+ * driven by ProcessLifecycleOwner, and by the screen going off ([screenOff]) without its 700 ms wait.
  *
  * Away: the seed kept only for the work of leaving, the field log's diary saved,
  * the screen let sleep, `_putAway(true)` pushed; after 0.4 s `_tidying` is read
@@ -158,6 +158,16 @@ class PutAway(
     /** Back from a stop under the confirmation, its answer not in yet: nothing is decided until it is. */
     private var awaitingAnswer = false
 
+    /** Foxy is in front: started, and not put away (or stopped under its own confirmation) since. */
+    private var inFront = false
+
+    /**
+     * Put away when the screen went off ([screenOff]), before ProcessLifecycleOwner's stop, which comes 700 ms after the
+     * activity's (FOXY-HIGH-27): that stop, when it comes, is this one. Should the activity start again first (the screen
+     * back on inside the 700 ms), no stop comes and no start follows: the return is the activity's ([shownAgain]).
+     */
+    private var awayEarly = false
+
     private fun after(ms: Long, r: () -> Unit) {
         timers.add(sched.after(ms, r))
     }
@@ -167,12 +177,52 @@ class PutAway(
         timers.clear()
     }
 
-    override fun onStop(owner: LifecycleOwner) = away()
+    override fun onStop(owner: LifecycleOwner) = processStopped()
 
-    override fun onStart(owner: LifecycleOwner) = back()
+    override fun onStart(owner: LifecycleOwner) = processStarted()
+
+    /** ProcessLifecycleOwner's stop: Foxy put away, unless the screen going off put it away already. */
+    fun processStopped() {
+        if (awayEarly) {
+            // the screen-off's put-away was this stop, 700 ms early
+            awayEarly = false
+            return
+        }
+        away()
+    }
+
+    /** ProcessLifecycleOwner's start. */
+    fun processStarted() {
+        awayEarly = false
+        back()
+    }
+
+    /**
+     * The screen went off (ACTION_SCREEN_OFF, [ScreenOff]): with Foxy in front, it is put away now, not after
+     * ProcessLifecycleOwner's 700 ms, inside which a person coming back to the phone found the wallet as it was
+     * (FOXY-HIGH-27). Under Foxy's own screen-lock confirmation the confirmation's rules decide, as for any stop.
+     * Off with Foxy away already: nothing.
+     */
+    fun screenOff() {
+        if (!inFront) return
+        Log.line("[foxy] put away: the screen went off with Foxy in front")
+        awayEarly = true
+        away()
+    }
+
+    /**
+     * The activity is in front again (onResume). After a screen-off's put-away that ProcessLifecycleOwner never followed
+     * with a stop (the screen back on inside its 700 ms), this is the return: none of its own will come.
+     */
+    fun shownAgain() {
+        if (!awayEarly) return
+        awayEarly = false
+        back()
+    }
 
     /** Foxy is put away (ProcessLifecycleOwner's stop), unless the stop is Foxy's own confirmation. */
     fun away() {
+        inFront = false
         if (awaitingAnswer) {
             // gone again before the confirmation answered: the return proved nothing, so this is a put-away
             awaitingAnswer = false
@@ -311,6 +361,7 @@ class PutAway(
     fun back() {
         val first = !startedOnce
         startedOnce = true
+        inFront = true
         if (promptStop) {
             // back from under Foxy's own confirmation: nothing was put away; its answer decides whether anything comes back
             promptStop = false
@@ -350,6 +401,8 @@ class PutAway(
     fun cancel() {
         parkRun += 1
         awaitingAnswer = false
+        awayEarly = false
+        inFront = false
         cancelTimers()
     }
 }

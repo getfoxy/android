@@ -27,8 +27,9 @@ object ChunkedValue {
      * between the reads) is a store that cannot be read as it stands.
      */
     fun read(length: Long, chunk: Int = CHUNK, piece: (start: Long, count: Int) -> ByteArray?): ByteArray {
-        // no write makes a value past VALUE_CEILING: a longer one is a damaged file, not 2 GiB to allocate (RT-AND2)
-        if (length < 0 || length > NativeStore.VALUE_CEILING) throw StoreFailure(StoreFailure.ERROR, "a value of $length bytes")
+        /* no write makes a value past VALUE_CEILING: a longer one is a damaged file, not 2 GiB to allocate (RT-AND2), and said
+         * as damage (CORRUPT), so the launch offers the damaged-store path rather than waiting on it for good (FOXY-MED-73) */
+        if (length < 0 || length > NativeStore.VALUE_CEILING) throw StoreFailure(StoreFailure.CORRUPT, "a value of $length bytes")
         val out = ByteArray(length.toInt())
         var at = 0L
         while (at < length) {

@@ -102,4 +102,20 @@ class CardBridgeLostTest {
         send("i3", "b001030000")
         assertEquals("the GET_INFO reached the card chosen afresh", 6, link.held.size)
     }
+
+    /**
+     * FOXY-MED-79: a command sent behind one the card left in the middle of (pipelined, before LOST came back) is not read
+     * by the owner key's rule when its answer comes: what the card said goes with the LOST, until the page looks again.
+     */
+    @Test
+    fun anAnswerBehindALostCommandIsNotRead() {
+        granted()
+        send("k2", "b010000000")
+        send("k3", "b010000000")
+        link.answer(3, null)
+        assertNull(gate.seen.key)
+        link.answer(4, key + ok)
+        assertNull("the answer behind the LOST brought the card's key back", gate.seen.key)
+        assertFalse(gate.seen.granted)
+    }
 }

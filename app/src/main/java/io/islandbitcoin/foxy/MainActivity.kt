@@ -175,6 +175,8 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
      */
     private var second = false
     private var putAway: PutAway? = null
+    /** The screen going off puts Foxy away at once, not after ProcessLifecycleOwner's 700 ms (FOXY-HIGH-27). */
+    private var screenOff: io.islandbitcoin.foxy.web.ScreenOff? = null
     private var confirmAnswered: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -243,6 +245,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         confirmAnswered = answered
         services.auth.confirmAnswered = answered
         ProcessLifecycleOwner.get().lifecycle.addObserver(away)
+        screenOff = io.islandbitcoin.foxy.web.ScreenOff { away.screenOff() }.also { it.register(this) }
 
         // native questions are asked on this activity; Tor starts as iOS starts it, with the web view
         services.inFront(this)
@@ -358,6 +361,8 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     override fun onResume() {
         super.onResume()
         if (second) return
+        // back inside the 700 ms after a screen-off's put-away: ProcessLifecycleOwner sends no start, so this is the return
+        putAway?.shownAgain()
         host?.resumed()
     }
 
@@ -458,6 +463,8 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         }
         if (services.auth.confirmAnswered === confirmAnswered) services.auth.confirmAnswered = null
         confirmAnswered = null
+        screenOff?.unregister()
+        screenOff = null
         putAway?.let {
             it.cancel()
             ProcessLifecycleOwner.get().lifecycle.removeObserver(it)

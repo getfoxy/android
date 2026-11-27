@@ -74,7 +74,15 @@ class ChunkedValueTest {
             ChunkedValue.read(NativeStore.VALUE_CEILING + 1L) { _, c -> asked++; ByteArray(c) }
             fail("taken")
         } catch (e: StoreFailure) {
-            assertEquals(StoreFailure.ERROR, e.code)
+            // CORRUPT, so the launch reads the file as damaged (START EMPTY offered), not as one to wait for (FOXY-MED-73)
+            assertEquals(StoreFailure.CORRUPT, e.code)
+            assertTrue(e.isDamage)
+        }
+        try {
+            ChunkedValue.read(-1L) { _, c -> ByteArray(c) }
+            fail("taken")
+        } catch (e: StoreFailure) {
+            assertTrue(e.isDamage)
         }
         assertEquals("no piece asked for", 0, asked)
     }
