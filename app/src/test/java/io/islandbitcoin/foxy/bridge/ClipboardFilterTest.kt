@@ -70,9 +70,11 @@ class ClipboardFilterTest {
         assertTrue(holds(huge))
         assertEquals("", ClipboardFilter.forPage(huge, wordlist))
         assertTrue("bounded: ${(System.nanoTime() - began) / 1_000_000} ms", System.nanoTime() - began < 10_000_000_000L)
-        val note = (1..300).joinToString(" ") { "note $it about the shop" }
+        val note = (1..300).joinToString(" ") { "note $it: ask the shop if they can hold it for me" }
         assertFalse(holds(note))
         assertTrue("a phrase after a long note", holds("$note ${TestSupport.SAVED}"))
+        // a run of list words with only "the" between (three to one) is a phrase to the loose check (SeedPhraseShape, iOS 36b8a82b)
+        assertTrue(holds((1..300).joinToString(" ") { "note $it about the shop" }))
     }
 
     @Test
