@@ -236,6 +236,9 @@ class BridgeContractTest {
             "cardOwnerNeedsProof" to ""","key":"$POINT"""",
             // PERF-CARD-13: the page's card-tap door is up (always "ok")
             "cardTapReady" to "",
+            // iOS 439258b6 (next pin), instant pay: a quote's NUT-17 socket, on a host with no Tor (the route's refusal), and its letting go
+            "mintQuoteSubscribe" to ""","url":"https://mint.minibits.cash/Bitcoin","quote":"q1","circuit":"0123456789abcdef"""",
+            "mintQuoteUnsubscribe" to ""","url":"https://mint.minibits.cash/Bitcoin","quote":"q1"""",
             "nameFieldStart" to ""","x":24,"y":200,"w":300,"h":40,"bx":16,"by":190,"bw":320,"bh":60,"max":24""", "nameFieldStop" to "",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
@@ -257,6 +260,7 @@ class BridgeContractTest {
             "cashuIdSign" to ""","pieces":[]""", "cashuIdSignUnblinded" to ""","secrets":"x"""", "cashuIdInboxOpen" to ""","ids":"x","any":5""",
             "cashuIdCopiesOpen" to ""","since":true""",
             "cardMailLook" to ""","asks":[{"secrets":["${"11".repeat(32)}"],"since":0}]""",
+            "mintQuoteSubscribe" to ""","url":"http://mint.minibits.cash","quote":"q\"x"""", "mintQuoteUnsubscribe" to ""","quote":5""",
         )
         for (round in listOf(bodies, wrong)) {
             for ((name, extra) in round) {

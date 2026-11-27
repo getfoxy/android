@@ -23,15 +23,18 @@ The page never fetches. Everything it wants from outside goes over the bridge
 | a payment to another phone's onion | `onionPost` (P3, ENG-672) | `Web/foxy-wallet.js:13420` |
 | a payment over Nostr | `nostrSend` (P3, ENG-677) | `Web/foxy-wallet.js:13511` |
 
-**No WebSocket.** NUT-17 subscriptions are not used: cashu-ts would open
-`wss://<mint>/v1/ws` from the page, which no native route could carry, so the
-wallet polls the quote over `mintRequest` instead (`Web/foxy-wallet.js:39966`).
-The only WebSockets in the app are native ones to Nostr relays, over Tor
-(`Foxy/Network/Route.swift:369-380`, `startSocket`; on Android
-`network/RouteSocket.kt`, ENG-677).
-**Android keeps this (ENG-648, decided):** no NUT-17 WebSocket. `core/web`
-stays pinned byte for byte and no bridge action is added for one; the wallet
-polls its quotes through `mintRequest`, as on iOS.
+**No WebSocket from the page.** cashu-ts would open `wss://<mint>/v1/ws` from
+the page, which no native route could carry, so the wallet polls the quote over
+`mintRequest` (`Web/foxy-wallet.js:39966`). The WebSockets in the app are
+native ones, over Tor: to Nostr relays (`Foxy/Network/Route.swift:369-380`,
+`startSocket`; on Android `network/RouteSocket.kt`, ENG-677), and, from iOS
+build 4 (439258b6, instant pay), a mint's NUT-17 socket for one invoice's quote
+(`mintQuoteSubscribe`, `mintQuoteUnsubscribe`; Android `network/MintPushes.kt`,
+built ahead of the next pin). That socket is a relay socket's kind: Tor or
+nothing (never the open connection, even with CONTINUE WITHOUT TOR on), not
+while the door is shut, on the quote's own circuit, frames of 16 KB at most.
+It only ever makes the page ask the mint sooner over `mintRequest`: the poll
+keeps its own pace beside it, and nothing is claimed on its word.
 
 **The page's own fetch paths are dead code in the app.** `rate()` and
 `candles()` fall back to `fetch` only when `window.webkit.messageHandlers.foxy`
@@ -340,7 +343,12 @@ As built in P2 (ENG-648). Kotlin paths are under
   `Route.hostProblem` passes, not while the door is shut; never unprotected,
   even with CONTINUE WITHOUT TOR on. `tools/check-no-network.sh` fails on a
   WebSocket anywhere else. A Nostr inbox's sockets close with its request and
-  when Foxy is put away, and none opens while it is.
+  when Foxy is put away, and none opens while it is. A mint's quote socket
+  (instant pay, `network/MintPushes.kt`) is opened through the same
+  `RouteSocket.start`, on the pinged socket client and the quote's circuit
+  label, with its frames held to 16 KB; at most four at once, fifteen minutes
+  each; ended when Foxy is put away (told to the page as CLOSED) and when the
+  page goes or loads again (told nothing).
 - **The door and backgrounding.** `onStop` starts the putting-away sequence of
   `BRIDGE.md` §2: it waits up to 20 s while a swap, melt, mint or restore is
   out, or a payment sent to another wallet (`onionPost`, `nostrSend`,

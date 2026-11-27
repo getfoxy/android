@@ -64,8 +64,10 @@ object RouteSocket {
     /**
      * A socket to `url` on circuit `circuit`, or null when Foxy will not open
      * one (not wss, a host it will not ask for, no Tor, or being put away).
+     * `largest`: the longest message read from it, [LARGEST_MESSAGE] for a relay,
+     * less for a mint's quote socket ([MintPush.LARGEST_FRAME]).
      */
-    fun start(url: String, circuit: String, listener: RelayListener): RelaySocket? {
+    fun start(url: String, circuit: String, listener: RelayListener, largest: Int = LARGEST_MESSAGE): RelaySocket? {
         if (Route.shut()) {
             Log.line("[foxy] route: a relay socket not opened; Foxy is being put away")
             return null
@@ -73,7 +75,7 @@ object RouteSocket {
         if (problem(url) != null) return null
         if (!Route.tor.isRunning) return null
         // a client of its own, pinged, and kept out of the labels' pools (REL-CONN-02)
-        return open(RouteHttp.socketClient(circuit), url, listener)
+        return open(RouteHttp.socketClient(circuit), url, listener, largest)
     }
 
     /** Why `url` is not a relay Foxy will open a socket to, or null when it is one. */
@@ -89,10 +91,10 @@ object RouteSocket {
      * The socket on `client`, the URL already checked. Internal for the wire
      * test, which hands it a `ws://` name behind a fake Tor.
      */
-    internal fun open(client: OkHttpClient, url: String, listener: RelayListener): RelaySocket {
+    internal fun open(client: OkHttpClient, url: String, listener: RelayListener, largest: Int = LARGEST_MESSAGE): RelaySocket {
         val ended = AtomicBoolean(false)
         val request = Request.Builder().url(url).build()
-        val socket = capped(client, url.startsWith("wss://")).newWebSocket(request, object : WebSocketListener() {
+        val socket = capped(client, url.startsWith("wss://"), largest).newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (!ended.get()) listener.opened()
             }
@@ -156,7 +158,7 @@ object RouteSocket {
      * plain side of TLS; a ws URL (only the wire tests, [problem] refuses it)
      * counts on the socket itself.
      */
-    internal fun capped(client: OkHttpClient, secure: Boolean): OkHttpClient {
+    internal fun capped(client: OkHttpClient, secure: Boolean, largest: Int = LARGEST_MESSAGE): OkHttpClient {
         val b = client.newBuilder().addInterceptor(NoCompression)
         if (secure) {
             val trust = client.x509TrustManager ?: throw IllegalStateException("no trust manager")

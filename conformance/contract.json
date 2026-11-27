@@ -637,6 +637,105 @@
   {
     "direction": "page->native",
     "kind": "action",
+    "name": "mintQuoteSubscribe",
+    "domain": "network",
+    "phase": "P3",
+    "nextPin": "439258b6b556e990b98e0ec6b40bf8470d90a637",
+    "payloadSchema": {
+      "fields": {
+        "action": "string",
+        "id": "string",
+        "url": "string",
+        "quote": "string",
+        "circuit": "string"
+      }
+    },
+    "reply": {
+      "via": "FoxyWallet._scanResult(id, text, error)",
+      "format": "text",
+      "values": [
+        "ok"
+      ],
+      "errors": [
+        "Foxy does not open a mint's socket yet.",
+        "Foxy is not connected to Tor.",
+        "That is not a quote of a mint Foxy uses.",
+        "The mint's socket could not be opened."
+      ]
+    },
+    "behaviour": "Instant pay (PERF-APP-06), on in iOS build 4 with the page's MINT_PUSH: a mint quote's state pushed by its mint over NUT-17, for an invoice a person is waiting on (the watch's pushStart: at most three tries a watch, twenty seconds apart, only from a poll's pass). In order: MintPush.enabled, or refused before anything opens; Route.available, or the refusal; the url is the mint's https address (no user, password, query or fragment) and its socket is wss to the same host and port at its path + /v1/ws; the quote id is 1 to 128 letters, digits, - and _; the host is one HostApprovals already approves (never asked about); then a socket on the quote's own circuit (`circuit`, 16-64 lowercase hex, else a fresh one) over Tor alone, never the open connection even when the person chose it, never while Route's door is shut, its frames 16 KB at most. \"ok\" once it is dialled and its subscribe sent (or queued); nothing waits on the mint. Sockets keyed by mint and quote (a new one for the same key replaces the old, told nothing), at most four at once, fifteen minutes each, let go on more than four frames in a second, 32 frames or 64 KB in all, a refused subscribe, an error or close, or Foxy put away (told CLOSED); the page gone or loaded again ends them told nothing. What reaches the page is only FoxyWallet._quotePushed(quote, state, mint): UNPAID, PAID or ISSUED for that quote on that subscription, each once, then CLOSED at any end but the page's own; the page only asks the mint now over mintRequest, and its poll keeps its own pace beside the socket: nothing is claimed or shown paid on the socket's word. Android: MintPushBridge, network/MintPush.kt, network/MintPushes.kt (RouteSocket.start with the 16 KB cap, the pinged socket client; the sockets on a thread of their own, so an opening never waits in front of a poll); a page whose store session was stopped is refused at the store's gate. Built ahead of the next pin.",
+    "timing": "The page waits 15 s (bridgeAsk, 15000) and lets the subscribe go on a refusal or no answer (pushStop). Android answers as soon as the socket is dialled, on the sockets' own thread.",
+    "pageRef": [],
+    "iosRef": [
+      "Foxy/Bridge/FoxyBridge.swift:532@\"mintQuoteSubscribe\"",
+      "Foxy/Bridge/FoxyBridge+MintPush.swift:8-30@handleMintQuoteSubscribe",
+      "Foxy/Network/MintPush.swift:13-81@enum MintPush",
+      "Foxy/Network/MintPushes.swift:79-104@func open",
+      "Foxy/Network/MintPushes.swift:106-132@func read",
+      "Foxy/Bridge/FoxyBridge.swift:1454@MintPushes.shared.endAllSilently()",
+      "Foxy/FoxyWebView.swift:1667@MintPushes.shared.endAll()"
+    ]
+  },
+  {
+    "direction": "page->native",
+    "kind": "action",
+    "name": "mintQuoteUnsubscribe",
+    "domain": "network",
+    "phase": "P3",
+    "nextPin": "439258b6b556e990b98e0ec6b40bf8470d90a637",
+    "payloadSchema": {
+      "fields": {
+        "action": "string",
+        "id": "string",
+        "url": "string?",
+        "quote": "string"
+      }
+    },
+    "reply": {
+      "via": "FoxyWallet._scanResult(id, text, error)",
+      "format": "text",
+      "values": [
+        "ok"
+      ],
+      "errors": []
+    },
+    "behaviour": "Closes that mint's socket for the quote, told nothing (every socket for the quote when no mint is named, or the url is not one a socket is made for), if one is open; nothing else. Always \"ok\", the switch off included. Android: MintPushBridge, MintPushes.close.",
+    "pageRef": [],
+    "iosRef": [
+      "Foxy/Bridge/FoxyBridge.swift:533@\"mintQuoteUnsubscribe\"",
+      "Foxy/Bridge/FoxyBridge+MintPush.swift:32-42@handleMintQuoteUnsubscribe",
+      "Foxy/Network/MintPushes.swift:135-145@func close"
+    ]
+  },
+  {
+    "direction": "native->page",
+    "kind": "push",
+    "reply": {
+      "via": "none",
+      "format": "none",
+      "errors": []
+    },
+    "payloadSchema": {
+      "fields": {
+        "quote": "string",
+        "state": "string",
+        "mint": "string"
+      }
+    },
+    "name": "_quotePushed",
+    "domain": "network",
+    "phase": "P3",
+    "nextPin": "439258b6b556e990b98e0ec6b40bf8470d90a637",
+    "target": "window.FoxyWallet && window.FoxyWallet._quotePushed(quote, state, mint)",
+    "behaviour": "What a mint's quote socket (mintQuoteSubscribe) said: UNPAID, PAID or ISSUED for that quote, each once, or CLOSED when the socket ended for any reason but the page's own unsubscribe, a new socket for the same mint and quote, or the page gone. `mint` is the url the page subscribed with. The page hands it to that quote's watch, for that mint only, which asks the mint now over mintRequest on a PAID or ISSUED; nothing is claimed on it. Android: MintPushBridge, through the one evaluate path.",
+    "pageRef": [],
+    "iosRef": [
+      "Foxy/Bridge/FoxyBridge+MintPush.swift:26@_quotePushed"
+    ]
+  },
+  {
+    "direction": "page->native",
+    "kind": "action",
     "name": "price",
     "domain": "network",
     "phase": "P2",
