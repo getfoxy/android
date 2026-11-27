@@ -171,8 +171,8 @@
     <string name="card_sheet_hold_rest">Przytrzymaj, aby dokończyć.</string>
     <string name="card_sheet_hold_finish">Przytrzymaj, aby dokończyć płatność</string>
     <string name="card_sheet_hold_to_pay">Przytrzymaj, aby zapłacić %1$s</string>
-    <string name="card_sheet_put_back_signatures">Dotknij, aby zwrócić podpisy.</string>
-    <string name="card_sheet_not_tapped">Nie dotknięto kartą.</string>
+    <string name="card_sheet_put_back_signatures">Przyłóż, aby zwrócić podpisy.</string>
+    <string name="card_sheet_not_tapped">Nie przyłożono karty.</string>
     <string name="card_sheet_nothing_changed">Nic nie zmieniono na karcie.</string>
 
     <!-- native store stop screen -->

@@ -149,7 +149,7 @@
     <!-- NFC card sheet -->
     <string name="card_sheet_title">Taramaya Hazır</string>
     <string name="card_sheet_begin">Kartı telefonun arka kısmına yaklaştırın</string>
-    <string name="card_sheet_tap_behind">Telefonun arkasına dokunun.</string>
+    <string name="card_sheet_tap_behind">Telefonun arkasına yaklaştırın.</string>
     <string name="card_sheet_again">Kartı tekrar buraya yaklaştırın</string>
     <string name="card_sheet_one_card">Telefonun arka kısmına tek bir kart yaklaştırın</string>
     <string name="card_sheet_reading">Kart okunuyor</string>
@@ -160,7 +160,7 @@
     <string name="card_sheet_pin_needed">Kartın PIN\'ini ekranda girin.</string>
     <string name="card_sheet_limit_reached">Limite ulaşıldı. PIN\'i ekranda girin.</string>
     <string name="card_sheet_wrong_pin">Yanlış PIN. Ekranda tekrar deneyin.</string>
-    <string name="card_sheet_tap_again">Karta tekrar dokunun.</string>
+    <string name="card_sheet_tap_again">Kartı tekrar yaklaştırın.</string>
     <string name="card_sheet_payment_failed">Ödeme gerçekleşmedi.</string>
     <string name="card_sheet_taken_away">Kart çok erken uzaklaştırıldı.</string>
     <string name="card_sheet_failed">İşe yaramadı</string>
@@ -171,8 +171,8 @@
     <string name="card_sheet_hold_rest">Kalanı için basılı tutun.</string>
     <string name="card_sheet_hold_finish">Ödemeyi bitirmek için basılı tutun</string>
     <string name="card_sheet_hold_to_pay">%1$s ödemek için basılı tutun</string>
-    <string name="card_sheet_put_back_signatures">İmzaları geri koymak için dokunun.</string>
-    <string name="card_sheet_not_tapped">Karta dokunulmadı.</string>
+    <string name="card_sheet_put_back_signatures">İmzaları geri koymak için yaklaştırın.</string>
+    <string name="card_sheet_not_tapped">Kart yaklaştırılmadı.</string>
     <string name="card_sheet_nothing_changed">Kartta hiçbir şey değiştirilmedi.</string>
 
     <!-- native store stop screen -->

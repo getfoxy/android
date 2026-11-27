@@ -4,6 +4,38 @@ import io.islandbitcoin.foxy.debug.Log
 import java.util.UUID
 
 /**
+ * The offer a payer took, and the one session a payment may be sealed with (outside audit B4-H01; TapLink.swift
+ * `TapOffered`, iOS 6b61cd6f). One for each listen ([TapPayer]), shared by every link it makes.
+ *
+ * Once a receiver's offer is in, its four digits are on the payer's screen. A Bluetooth reset, a word that did not get
+ * through, the held link dropping, or the payment's clock running out each let that link go and looked again, and the look
+ * linked to whatever Foxy receiver was touching: a new link and session, whose offer the bridge dropped, so the screen still
+ * showed the first code while the payment went to the second phone. Now nothing links again in a listen that has an
+ * offer, and a payment is sealed only with the session that offer came over. Before an offer a reset still looks again
+ * (REL-CONN-12).
+ */
+class TapOffered<S : Any> {
+    var taken = false
+        private set
+    private var session: S? = null
+
+    /** The offer came over [session], and its code goes to the page. */
+    fun take(session: S?) {
+        taken = true
+        this.session = session
+    }
+
+    /** A new link may start: only while no offer has been taken in this listen. */
+    val mayLink: Boolean get() = !taken
+
+    /** A payment may be sealed with [session]: only the very one the offer came over. */
+    fun seals(session: S?): Boolean {
+        val offered = this.session ?: return false
+        return taken && session != null && offered === session
+    }
+}
+
+/**
  * The paying phone's side of one link, from the moment its proximity verdict
  * picks a receiver, with the radio left out (Foxy/Bluetooth/TapLink.swift
  * `TapPayer`): the give-up clocks, the handshake down the doors, the offer, the
@@ -30,6 +62,8 @@ class TapPayerLink(
     private val onTerms: (String) -> Unit = {},
     private val newSession: (UUID) -> TapSession = { TapSession(TapSession.Role.PAYER, it) },
     private val diary: (String) -> Unit = Log::line,
+    /** The listen's offer, shared by every link [TapPayer] makes in it (B4-H01). */
+    private val offered: TapOffered<TapSession> = TapOffered(),
 ) {
     /** What the GATT client does for this link. Every call is made on the link's thread. */
     interface Radio {
@@ -161,7 +195,8 @@ class TapPayerLink(
 
     /** The doors are found and the verdict is in: subscribe, which is the first thing the receiver can hear. */
     fun speak() {
-        if (spent || finished || session != null) return
+        // no second session in a listen whose offer the page has (B4-H01)
+        if (spent || finished || session != null || !offered.mayLink) return
         session = newSession(service)
         radio.subscribe()
     }
@@ -209,6 +244,8 @@ class TapPayerLink(
             is TapSession.Step.Offer -> {
                 // the handshake is over and the link is held: the payment goes back over it
                 linked = true
+                // taken before the page hears the code: no new link in this listen, and only this session seals (B4-H01)
+                offered.take(made)
                 giveUpTimer?.cancel()
                 giveUpTimer = null
                 radio.holdLink()
@@ -544,6 +581,13 @@ class TapPayerLink(
         }
         val made = session
         if (!linked || made == null || !radio.connected) {
+            then(Handover.Lost("That phone is no longer connected."))
+            return
+        }
+        /* Sealed only with the session whose code is on the screen: any other is a phone the person never saw a code for,
+         * and the payment goes the way a lost link's does, to the request's own transport (B4-H01). */
+        if (!offered.seals(made)) {
+            say("this link is not the one whose code was shown; not sealing the payment to it")
             then(Handover.Lost("That phone is no longer connected."))
             return
         }

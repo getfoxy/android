@@ -794,9 +794,12 @@ class TapPayerTest {
         assertTrue(air.c.closed)
     }
 
-    /** Audit 2026-11-23: the held link went with the radio, and `linked` with it, so the listen looks again when it is back. */
+    /**
+     * Audit 2026-11-23: the held link went with the radio, and `linked` with it. Outside audit B4-H01: its offer's code is
+     * on the screen, so the radio back starts no scan in this listen (TapOfferLatchTest); before an offer it still does.
+     */
     @Test
-    fun aHeldLinkLostWithTheRadioIsLookedForAgainWhenItComesBack() {
+    fun aHeldLinkLostWithTheRadioHoldsNothingAndTheRadioBackLinksNobodyElse() {
         val (air, _) = listening()
         air.hear(3.0)
         assertTrue(air.payer.holding)
@@ -805,7 +808,7 @@ class TapPayerTest {
         assertFalse("nothing is held with the radio off", air.payer.holding)
         air.bluetooth.setPower(TapBluetooth.Power.ON)
         air.settle()
-        assertTrue("back on, the listen scans again (before, `linked` kept it quiet)", air.c.scanning)
+        assertFalse("back on after an offer, the listen does not scan again (B4-H01)", air.c.scanning)
     }
 
     @Test

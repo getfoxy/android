@@ -171,7 +171,7 @@
     <string name="card_sheet_hold_rest">Утримуйте для решти.</string>
     <string name="card_sheet_hold_finish">Утримуйте, щоб завершити оплату</string>
     <string name="card_sheet_hold_to_pay">Утримуйте, щоб сплатити %1$s</string>
-    <string name="card_sheet_put_back_signatures">Торкніться, щоб повернути підписи.</string>
+    <string name="card_sheet_put_back_signatures">Прикладіть, щоб повернути підписи.</string>
     <string name="card_sheet_not_tapped">Картку не прикладено.</string>
     <string name="card_sheet_nothing_changed">На картці нічого не змінено.</string>
 
