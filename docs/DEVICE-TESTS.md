@@ -1447,6 +1447,9 @@ iOS 36b8a82b and 0ca5c88d; Android's see-through paste button is gone and every 
    Cancel the biometric instead: PASTE under the PIN pad reads nothing (`not read`).
 4. Copy twelve words in two numbered columns (or ten of them, or their four-letter prefixes) and tap PASTE: "Nothing on
    the clipboard.". Long-press NAME CARD's field and Paste the same: the field stays empty. A note or a token pastes.
+   With Gboard, tap the copied words' chip in the suggestion strip, and paste them from its clipboard panel, into
+   NAME CARD's field: nothing goes in (`keyboard: text holding a recovery phrase was not put into the page`); ordinary
+   typing, swiping and corrections work as before. Copy ten 20,000-letter nonsense words and tap PASTE: answered at once.
 5. Set the phone to Spanish (then Arabic): pay with a card; the sheet says the page's steps in that language, "Hold to
    pay" with the amount (in Arabic the amount keeps its own direction).
 
