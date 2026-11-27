@@ -192,7 +192,8 @@ object FieldLog {
         drain()
         val held = synchronized(lock) { keep.toList() }
         if (held.isEmpty()) return
-        val text = held.joinToString("\n") { "${it.at}\t${it.text}" }
+        // one line each: a break inside a line would come back as a line of its own, with a time of its own (FOXY-MED-95)
+        val text = held.joinToString("\n") { "${it.at}\t${it.text.replace('\r', ' ').replace('\n', ' ')}" }
         try {
             AtomicWrite.write(File(d, LAST_RUN_FILE), text.toByteArray(Charsets.UTF_8))
         } catch (_: Exception) {

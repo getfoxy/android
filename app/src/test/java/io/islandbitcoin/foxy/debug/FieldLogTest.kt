@@ -125,6 +125,23 @@ class FieldLogTest {
         assertFalse("cleared from the LOGS screen, the diary goes too", file.exists())
     }
 
+    /**
+     * FOXY-MED-95: a kept line holding a line break is written as one line, so the next launch reads it as it was, and
+     * no part of it is read as a line of its own with a time of its choosing.
+     */
+    @Test
+    fun aKeptLineWithALineBreakComesBackAsOneLine() {
+        FieldLog.begin(dir, "[foxy] Foxy 0.1.0 (1) on Android 16")
+        FieldLog.write("[foxy] tor: said\n1000\t[foxy] tor: a line of its own\r\nend")
+        FieldLog.saveForNextRun()
+        FieldLog.resetForTests()
+        FieldLog.begin(dir, "[foxy] Foxy 0.1.0 (1) on Android 16")
+        val back = FieldLog.lines().filter { it.text.startsWith("last run · ") && it.text.contains("tor:") }
+        assertEquals(back.map { it.text }.toString(), 1, back.size)
+        assertTrue(back[0].text.contains("said") && back[0].text.contains("end"))
+        assertFalse("a time the line chose", FieldLog.lines().any { it.at == 1000L })
+    }
+
     /** iOS d7a00a41: a test build keeps a card tap's lines, the requests and the seed's across a restart; a release keeps none of them. */
     @Test
     fun aTestBuildKeepsTheCardsLinesAcrossARestart() {
