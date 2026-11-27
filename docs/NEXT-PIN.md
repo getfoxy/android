@@ -1,9 +1,19 @@
 # The build-4 re-pin (done) and what the next one needs
 
-Android is pinned to iOS **build 4**, `build3/trunk` at **d0deb8bb** (`core/PIN`; the repository named stays getfoxy/iOS).
-**d0deb8bb is not yet on github.com/getfoxy/iOS** (the keeper has not pushed build 4 there), so CI's fetch of the pin fails
-until that push: nothing here can be checked by CI before it. Everything below was run against a local clone read with
-`git show` only. If iOS moves again before TestFlight, repeat the steps below for the new commit.
+Android is pinned to iOS **build 4's candidate**, `build3/trunk` at **850dad5f** (also named
+`build4/final-candidate-2026-11-27`; `core/PIN`; the repository named stays getfoxy/iOS). It is a candidate, not yet
+called final: iOS's full check and the keeper's phone tests come next, and **the pin may move once more** if those find
+something. **850dad5f is not yet on github.com/getfoxy/iOS** (the keeper has not pushed build 4 there), so CI's fetch of
+the pin fails until that push: nothing here can be checked by CI before it. Everything below was run against a local
+clone read with `git show` only. If iOS moves again before TestFlight, repeat the steps below for the new commit.
+
+**850dad5f over d0deb8bb (27 Nov):** page only on the native side (the tap latch, 6b61cd6f, and the phrase check,
+c8c8faf1, were ported on their own: `ab4/tap`, `ab4/host`). The card change work (at most 6 change pieces of the card's
+own; fewer change pieces looked for only where the least-change set would need the PIN; a PIN held to the card that
+refused, B4-H07; card sheets always count down, B4-H06; fcWriteAgain's timer checks the flow, M23), a card's HISTORY of
+its payments at other phones, the translator's hang (B4-H03) and language packs. contract.json: 117 refs moved by git's
+line mapping, 4 found by their token, none lost; no entry added or removed (106 actions). iOS's fixtures did not change;
+the money, tap and seed-order vectors were made again (only their source line moved). Conformance 120 of 120.
 
 ## The build-4 re-pin
 
@@ -50,7 +60,7 @@ What this pin found and did:
 
 ## Not done: nothing is left waiting for the next pin
 
-The page of the build-4 commits after d0deb8bb (iOS has two page-side changes still to come) is the next re-pin.
+Nothing is waiting. If iOS build 4 moves past 850dad5f before TestFlight, that commit is the next re-pin.
 
 ## The build-3 re-pin (kept)
 
