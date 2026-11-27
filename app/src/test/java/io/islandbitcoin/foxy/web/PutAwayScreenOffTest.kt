@@ -142,4 +142,71 @@ class PutAwayScreenOffTest {
         off.take("android.intent.action.SCREEN_OFF")
         assertEquals(1, heard)
     }
+
+    /** The screen's state as PowerManager.isInteractive says it, for the cases that read it. */
+    private var screenOn = false
+    private val read = PutAway({ page }, vault, parkTor = { parks++ }, torBack = { backs.add(it) }, sched = sched, ownPrompt = { confirming },
+        interactive = { screenOn })
+
+    /**
+     * Review of ab4/highs, L1: SCREEN_OFF is an ordered broadcast. After a power-button off and on inside 0.7 s, the activity
+     * stopped, started and resumed before Foxy heard it, and the late broadcast put the wallet in front away: the page told
+     * `_putAway(true)`, the door shut, Tor parked, and no return. Heard with the screen on again, it puts nothing away.
+     */
+    @Test
+    fun aScreenOffHeardWithTheScreenOnAgainPutsNothingAway() {
+        read.processStarted()
+        val epoch = vault.epochNow
+        // the quick trip: the activity stopped (screen still on as far as its stop could tell), started and resumed
+        screenOn = true
+        read.activityStopped()
+        read.shownAgain()
+        // and now the broadcast
+        read.screenOff()
+        sched.advance(60_000)
+        assertEquals("nothing put away in front", 0, page.count("_putAway"))
+        assertEquals(epoch, vault.epochNow)
+        assertTrue("the door is open", !Route.shut())
+        assertEquals("Tor not parked", 0, parks)
+        // a real trip afterwards is one
+        read.processStopped()
+        assertEquals(1, page.count("_putAway(true)"))
+    }
+
+    /** MainActivity's stop with the screen off is the screen going off: put away at once, and the later stop is the same. */
+    @Test
+    fun anActivityStopWithTheScreenOffPutsAwayAtOnce() {
+        read.processStarted()
+        screenOn = false
+        read.activityStopped()
+        assertEquals(1, page.count("_putAway(true)"))
+        // the screen on again inside the wait: no process stop or start, the resume is the return, and the page locks
+        sched.advance(300)
+        screenOn = true
+        read.shownAgain()
+        assertEquals(1, page.count("_resumed("))
+        // off again, for longer: ProcessLifecycleOwner's stop is the same put-away, and its start the return
+        screenOn = false
+        read.activityStopped()
+        assertEquals(2, page.count("_putAway(true)"))
+        sched.advance(700)
+        read.processStopped()
+        assertEquals("one put-away for the trip", 2, page.count("_putAway(true)"))
+        sched.advance(5_000)
+        screenOn = true
+        read.processStarted()
+        read.shownAgain()
+        assertEquals(2, page.count("_resumed("))
+    }
+
+    /** A stop with the screen on (Home, another app) is ProcessLifecycleOwner's to decide, 700 ms later, as before. */
+    @Test
+    fun anActivityStopWithTheScreenOnWaitsForTheProcessStop() {
+        read.processStarted()
+        screenOn = true
+        read.activityStopped()
+        assertEquals(0, page.count("_putAway"))
+        read.processStopped()
+        assertEquals(1, page.count("_putAway(true)"))
+    }
 }

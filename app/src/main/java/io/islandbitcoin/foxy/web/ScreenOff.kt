@@ -9,8 +9,11 @@ import androidx.core.content.ContextCompat
 /**
  * The screen going off, heard on the application's context (FOXY-HIGH-27): PutAway is told at once ([PutAway.screenOff]),
  * where ProcessLifecycleOwner's stop comes 700 ms after the activity's, and a person who woke the phone inside that wait
- * found the wallet as it was left. Registered with PutAway's observer and let go with it (MainActivity); delivered on the
- * main looper, where PutAway lives.
+ * found the wallet as it was left. MainActivity's own stop decides first, by the screen's state ([PutAway.activityStopped]);
+ * this broadcast covers a stop MainActivity does not have (a seed screen or the scanner in front). PutAway acts on
+ * neither once the screen is on again: SCREEN_OFF is ordered, and may be heard after a quick off and on (review of
+ * ab4/highs, L1). Registered with PutAway's observer and let go with it (MainActivity); delivered on the main looper,
+ * where PutAway lives.
  */
 class ScreenOff(private val heard: () -> Unit) {
     private var receiver: BroadcastReceiver? = null

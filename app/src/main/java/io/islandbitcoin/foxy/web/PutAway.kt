@@ -76,6 +76,12 @@ class PutAway(
      * (`services.prompts.reopen()`), or every question is a no until the next trip away and back.
      */
     private val firstStart: () -> Unit = {},
+    /**
+     * Whether the screen is on and taking input now (PowerManager.isInteractive in the app). A screen-off is acted on
+     * only while it is still off: SCREEN_OFF is an ordered broadcast, and one heard after a quick off and on, with the
+     * activity back in front, put away the wallet in front and left that trip unlocked (review of ab4/highs, L1).
+     */
+    private val interactive: () -> Boolean = { false },
 ) : DefaultLifecycleObserver {
     /** What putting away needs of the page (WebHost). */
     interface Page {
@@ -205,10 +211,23 @@ class PutAway(
      */
     fun screenOff() {
         if (!inFront) return
+        if (interactive()) {
+            // heard late, with the screen on again and the activity back: that trip was the activity's stop, or none
+            Log.line("[foxy] put away: a screen-off heard with the screen on again; nothing put away for it")
+            return
+        }
         Log.line("[foxy] put away: the screen went off with Foxy in front")
         awayEarly = true
         away()
     }
+
+    /**
+     * MainActivity stopped (onStop): with the screen off, the stop is the screen going off, and Foxy is put away now. The
+     * screen stops taking input before the activity is stopped for it, and a stop comes before the next start, so this
+     * decision has no race with the broadcast (review of ab4/highs, L1). With the screen on (Home, another app), nothing:
+     * ProcessLifecycleOwner's stop decides, as before.
+     */
+    fun activityStopped() = screenOff()
 
     /**
      * The activity is in front again (onResume). After a screen-off's put-away that ProcessLifecycleOwner never followed

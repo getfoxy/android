@@ -238,6 +238,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
             { host }, services.vault, ownPrompt = { services.auth.confirming },
             wentAway = { cardTaps.wentToBackground() }, resumedTold = { cardTaps.cameBack() },
             firstStart = { services.prompts.reopen() },
+            interactive = { getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true },
         )
         putAway = away
         // only a yes proves the stop was Foxy's own question; a no or a cancel is a return, and the PIN lock comes back
@@ -378,6 +379,8 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             unregisterScreenCaptureCallback(screenshotTaken as Activity.ScreenCaptureCallback)
         }
+        // stopped with the screen off: put away now, not after ProcessLifecycleOwner's 700 ms (FOXY-HIGH-27, review L1)
+        putAway?.activityStopped()
         super.onStop()
     }
 
