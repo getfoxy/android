@@ -1,5 +1,6 @@
 package io.islandbitcoin.foxy.nostr
 
+import io.islandbitcoin.foxy.bridge.DeliveryRules
 import io.islandbitcoin.foxy.bridge.Json
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.network.MintCircuit
@@ -7,6 +8,7 @@ import io.islandbitcoin.foxy.network.RelayListener
 import io.islandbitcoin.foxy.network.RelaySocket
 import io.islandbitcoin.foxy.network.Route
 import io.islandbitcoin.foxy.network.RouteSocket
+import java.util.Locale
 
 /** How a relay socket is opened: [RouteSocket.start] on the phone, a stand-in relay in the tests. */
 typealias RelayConnect = (url: String, circuit: String, listener: RelayListener) -> RelaySocket?
@@ -48,24 +50,101 @@ class NostrDelivery(
         const val PATIENCE_MS = 25_000L
 
         /**
+         * At most this many of a payment's relays may be ones Foxy does not ship ([FALLBACK_RELAYS]), an onion among them. A
+         * request is another wallet's, and each relay it names is sent to with nothing asked (keeper, 2026-11-26), so a
+         * request cannot make one payment open more than this many sockets to hosts of its choosing. They are counted by
+         * host: one host in three spellings takes one place, once (NostrDelivery.swift `mostStrangers`).
+         */
+        const val MOST_STRANGERS = 3
+
+        /** The longest relay address a request may name, in UTF-8 bytes (NostrDelivery.swift `longestRelay`). */
+        const val LONGEST_RELAY = 256
+
+        /**
          * The relays to try: the request's own, then Foxy's fallbacks when it
-         * named none. Only wss with a host, each once, at most [MOST_RELAYS]
-         * (NostrDelivery.swift `relays`).
+         * named none. Only wss with a public name or a v3 onion ([relayProblem]),
+         * in printable ASCII, no longer than [LONGEST_RELAY], each once, at most
+         * [MOST_RELAYS], and of those at most [MOST_STRANGERS] hosts that Foxy does
+         * not ship, one address each (NostrDelivery.swift `relays`).
          */
         fun relays(listed: List<String>): List<String> {
             val names = listed.ifEmpty { FALLBACK_RELAYS }
+            val shipped = FALLBACK_RELAYS.mapNotNull { DeliveryRules.relayHost(it) }.toSet()
             val out = mutableListOf<String>()
+            val strangers = mutableSetOf<String>()
             for (name in names) {
                 if (out.size >= MOST_RELAYS) break
                 val url = name.trim(' ', '\t')
                 // a URL as Foundation reads one: no space or control character, nothing outside ASCII
                 if (!url.startsWith("wss://") || !url.all { it.code in 0x21..0x7e }) continue
+                if (url.toByteArray(Charsets.UTF_8).size > LONGEST_RELAY) continue
                 val host = url.removePrefix("wss://").substringBefore('/').substringBefore('?').substringBefore('#')
                 if (host.isEmpty() || host.substringBefore(':').isEmpty()) continue
+                if (relayProblem(url) != null) continue
                 if (url in out) continue
+                val name = DeliveryRules.relayHost(url) ?: continue
+                if (name !in shipped) {
+                    // by host, not by the text (review of relay-open, LOW-3): `evil.example`, `evil.example/` and `EVIL.example` are one place
+                    if (name in strangers || strangers.size >= MOST_STRANGERS) continue
+                    strangers.add(name)
+                }
                 out.add(url)
             }
             return out
+        }
+
+        /**
+         * Why a relay a request names is not one Foxy will open a socket to, or null. A request is another wallet's and is
+         * sent to with nothing asked, so it must not steer the phone into its own network: the names Route refuses for a
+         * mint ([Route.hostProblem]: an IP literal in any form, localhost, a one-label or local-network name), a user or
+         * password in the address, a `\` (RT-X1), and an .onion that is not a v3 address ([isOnionV3]). Letters, digits,
+         * dots and hyphens only, and the host as written must be the host the parser read: no bracket, percent sign or empty
+         * label, and a port, if any, of digits from 1 to 65535 (review of relay-open, round 2, LOW-2: both platforms answer
+         * alike). An onion relay is taken as it was before 2026-11-26 (keeper, "Yes allow them"): wss, as every relay, and
+         * only over Tor, the one way to it: [RouteSocket.start] refuses an .onion while Tor is not running, and checks the
+         * address again as it opens the socket, over Tor (NostrDelivery.swift `relayProblem`).
+         */
+        fun relayProblem(url: String): String? {
+            val refuse = "That is not a relay Foxy will use."
+            if (!url.startsWith("wss://")) return refuse
+            val authority = url.removePrefix("wss://").substringBefore('/').substringBefore('?').substringBefore('#')
+            if ('@' in authority || '\\' in url || authority.any { it == '[' || it == ']' || it == '%' }) return refuse
+            val host = DeliveryRules.relayHost(url) ?: return refuse
+            if (host.length > 253 || ".." in host || !host.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }) {
+                return refuse
+            }
+            // the host and port as written, split at the last `:` (NostrDelivery.swift `writtenAuthority`)
+            val written = authority.substringBeforeLast(':').lowercase(Locale.ROOT)
+            val port = if (':' in authority) authority.substringAfterLast(':') else ""
+            if (port.isNotEmpty()) {
+                val number = if (port.all { it in '0'..'9' }) port.toIntOrNull() else null
+                if (number == null || number !in 1..65535) return refuse
+            }
+            if (host.endsWith(".onion")) {
+                /* An onion exactly as written: no trailing dot either (round 2, LOW-1). Tor reads `….onion.` as an ordinary
+                 * name, so an exit would look the requester's onion up in DNS, and the payment would not arrive. */
+                if (!isOnionV3(written) || written != host) return refuse
+                // Route's other rules, as they will be read once Tor runs; RouteSocket.start refuses it while Tor does not
+                return if (RouteSocket.problem(url, torRunning = true) == null) null else refuse
+            }
+            // any other name as written, one trailing dot (the root) aside
+            if (written.removeSuffix(".") != host) return refuse
+            if (RouteSocket.problem(url, torRunning = false) != null) return refuse
+            return null
+        }
+
+        /**
+         * Whether `host` (lower case, no trailing dot) is a v3 onion address: 56 base32 characters (a to z, 2 to 7), then
+         * `.onion`, with nothing before them but a subdomain, whose labels are none of them empty, as Route took one before
+         * 2026-11-26 (Tor reaches the address and ignores the subdomain). Tor checks the address's own checksum and version
+         * (NostrDelivery.swift `isOnionV3`).
+         */
+        fun isOnionV3(host: String): Boolean {
+            val labels = host.split('.')
+            if (labels.size < 2 || labels.last() != "onion") return false
+            val address = labels[labels.size - 2]
+            if (address.length != 56 || !address.all { it in 'a'..'z' || it in '2'..'7' }) return false
+            return labels.dropLast(2).all { it.isNotEmpty() && it.length <= 63 }
         }
 
         /**
@@ -103,8 +182,8 @@ class NostrDelivery(
     }
 
     /**
-     * Wrap `payload` for the `nprofile` a payment request names and publish it to `listed` (the bridge's pick,
-     * DeliveryRules.relaysToTry; null: the ones the request names). Main thread.
+     * Wrap `payload` for the `nprofile` a payment request names and publish it to `listed` (the relays the request names, as
+     * [relays] keeps them; null: read from the nprofile here). Main thread.
      */
     fun send(payload: String, nprofile: String, listed: List<String>?, done: (Result) -> Unit) {
         val profile = Bech32.nprofile(nprofile) ?: return done(Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER)))
