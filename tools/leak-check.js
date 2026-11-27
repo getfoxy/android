@@ -41,9 +41,12 @@ const fs = require('fs');
 const OBFS4_BRIDGES = ['45.145.95.6', '212.83.43.95', '51.222.13.177', '37.218.245.14', '212.83.43.74', '209.148.46.65', '146.57.248.225'];
 const SNOWFLAKE_NAMES = ['1098762253.rsc.cdn77.org', 'app.datapacket.com', 'www.datapacket.com', 'stun.epygi.com', 'stun.uls.co.za',
   'stun.voipgate.com', 'stun.mixvoip.com', 'stun.telnyx.com', 'stun.hot-chilli.net', 'stun.fitauto.ru', 'stun.m-online.net'];
-/* Names Foxy reaches only through Tor (or, after the opt-out, the open connection). */
-const FOXY_NAMES = ['mint.minibits.cash', 'mint.westernbtc.com', 'mint.macadamia.cash', 'nofee.testnut.cashu.space', 'testnut.cashu.space',
-  'api.kraken.com', 'www.bitstamp.net', 'blockchain.info', 'api.gemini.com', 'api.coinbase.com', 'mempool.space', 'blockstream.info'];
+/* Names Foxy reaches only through Tor (or, after the opt-out, the open connection): the built-in mints (the default
+ * mint first), the price sources, the explorers by name, Foxy's own site (ASK FOXY) and the fallback Nostr relays
+ * (FOXY-MED-101; the test holds this list to HostApprovals.kt and NostrDelivery.kt). */
+const FOXY_NAMES = ['forge.flashapp.me', 'mint.minibits.cash', 'mint.westernbtc.com', 'mint.macadamia.cash', 'nofee.testnut.cashu.space', 'testnut.cashu.space',
+  'api.kraken.com', 'www.bitstamp.net', 'blockchain.info', 'api.gemini.com', 'api.coinbase.com', 'mempool.space', 'blockstream.info',
+  'getfoxy.io', 'relay.damus.io', 'relay.primal.net', 'relay.minibits.cash'];
 const MODES = ['direct', 'obfs4', 'snowflake', 'unprotected'];
 
 // MARK: pcap

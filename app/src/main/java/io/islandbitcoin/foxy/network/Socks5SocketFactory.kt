@@ -242,13 +242,15 @@ class Socks5Failure(message: String, val port: Int, cause: Throwable? = null, va
 /**
  * The name, kept, and nothing looked up: OkHttp needs an address to hand the
  * socket factory, and [Socks5SocketFactory] ignores it and gives Tor the name
- * (S10). The placeholder is 0.0.0.0; `getByAddress` with a name does no lookup.
+ * (S10). `getByAddress` with a name does no lookup. The placeholder is in
+ * 0.0.0.0/8, which nothing dials, and is the name's own (three bytes of its
+ * SHA-256): one 0.0.0.0 for every name let OkHttp coalesce an HTTP/2 connection
+ * onto another host's whose certificate also named this one (FOXY-MED-85).
  */
 object TorDns : Dns {
-    private val PLACEHOLDER = byteArrayOf(0, 0, 0, 0)
-
     override fun lookup(hostname: String): List<InetAddress> {
         if (hostname.isEmpty()) throw UnknownHostException("no name")
-        return listOf(InetAddress.getByAddress(hostname, PLACEHOLDER))
+        val h = java.security.MessageDigest.getInstance("SHA-256").digest(hostname.lowercase().toByteArray(Charsets.UTF_8))
+        return listOf(InetAddress.getByAddress(hostname, byteArrayOf(0, h[0], h[1], h[2])))
     }
 }

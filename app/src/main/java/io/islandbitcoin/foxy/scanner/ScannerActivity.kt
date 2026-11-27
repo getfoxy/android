@@ -228,6 +228,8 @@ class ScannerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!finished) answer(null, PlatformRules.SCAN_CANCELLED)
+        // stopped with the screen off: Foxy is put away now, as MainActivity's stop decides (FOXY-HIGH-27)
+        io.islandbitcoin.foxy.web.PutAway.anActivityStopped()
     }
 
     override fun onDestroy() {

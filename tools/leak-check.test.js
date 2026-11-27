@@ -267,6 +267,16 @@ test('the obfs4 bridges are the app\'s own (tor/Bridges.kt)', () => {
   assert.deepEqual([...new Set(names)], L.SNOWFLAKE_NAMES);
 });
 
+test('Foxy\'s names hold the app\'s own: its built-in mints, the explorers by name, its own site and the fallback relays (FOXY-MED-101)', () => {
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', 'app/src/main/java/io/islandbitcoin/foxy', f), 'utf8');
+  const hosts = src('network/HostApprovals.kt');
+  const set = (name) => [...hosts.match(new RegExp('val ' + name + ': Set<String> = setOf\\(([^)]*)\\)'))[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const relays = [...src('nostr/NostrDelivery.kt').match(/FALLBACK_RELAYS = listOf\(([^)]*)\)/)[1].matchAll(/"wss:\/\/([^"/]+)"/g)].map((m) => m[1]);
+  const own = [...set('BUILT_IN'), ...set('EXPLORERS').filter((h) => !h.endsWith('.onion')), ...set('ownSite'), ...relays];
+  assert.ok(own.includes('forge.flashapp.me') && own.includes('getfoxy.io') && relays.length >= 3, own.join(' '));
+  for (const h of own) assert.ok(L.FOXY_NAMES.includes(h), h + ' is not one of FOXY_NAMES');
+});
+
 test('a bad input says so', () => {
   assert.throws(() => L.readPcap(Buffer.from('not a pcap at all, really not')), /not a pcap/);
   assert.throws(() => L.check({ packets: [], sockets: [], mode: 'tor', relays }), /mode is one of/);

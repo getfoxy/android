@@ -98,6 +98,30 @@ rule "a DNS lookup (getByName, getAllByName), anywhere" 'getByName|getAllByName'
 # a unix socket (Android's LocalSocket): the onion inbox's own, and nowhere else
 rule "a unix socket outside the onion inbox" 'android\.net\.Local|(^|[^A-Za-z])Local(Server)?Socket(Address)?\(' "$inbox" "$networkTests"
 rule "InetAddress" 'InetAddress' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$relaySocket"
+# FOXY-MED-98: the ways round the rules above. Android's own HTTP stacks and Apache's; a socket from any socket
+# factory (Network.socketFactory, SocketFactory.createSocket) outside network/; datagram channels and multicast
+# sockets; an InetSocketAddress, which looks its name up as it is made; a process or a socket bound to a network, and
+# service discovery; and a process started, which can reach the network on its own (JVM tests run build tools).
+rule "Android's HttpEngine or AndroidHttpClient, or Apache HTTP" 'android\.net\.http|org\.apache\.http|HttpEngine'
+rule "a socket from a socket factory outside network/" 'socketFactory|createSocket\(' "$network" "$networkTests" 'test/java/io/islandbitcoin/foxy/nostr/RelayOpenTest.kt'
+rule "a datagram channel or a multicast socket" 'DatagramChannel|MulticastSocket'
+# InetSocketAddress.createUnresolved, and the import, look nothing up (OnionPost hands one to Foxy's SOCKS socket):
+# every other naming of it is refused outside the files that may name an InetAddress
+isa="$(grep -rnE --include='*.kt' --include='*.java' --include='*.kts' 'InetSocketAddress' "$src" \
+  | awk -v allowed="$socks $listener $networkTests $cardsim $cardTests $relaySocket" '{
+      path = $0; sub(/:[0-9]+:.*$/, "", path)
+      n = split(allowed, a, " ")
+      for (i = 1; i <= n; i++) {
+        if (substr(a[i], length(a[i])) == "/") { if (index(path, "/" a[i]) > 0) next }
+        else if (length(path) >= length(a[i]) + 1 && substr(path, length(path) - length(a[i])) == "/" a[i]) next
+      }
+      text = $0; sub(/^[^:]+:[0-9]+:/, "", text)
+      if (text ~ /^[[:space:]]*import java\.net\.InetSocketAddress[[:space:]]*$/) next
+      gsub(/InetSocketAddress\.createUnresolved\(/, "", text)
+      if (index(text, "InetSocketAddress") > 0) print }' || true)"
+if [ -n "$isa" ]; then report "InetSocketAddress (made with a name, it looks the name up)" "$isa"; fi
+rule "a process or a socket bound to a network, or service discovery" 'NsdManager|bindProcessToNetwork|setProcessDefaultNetwork|bindSocket\('
+rule "a process started (it can reach the network itself)" 'ProcessBuilder|getRuntime\(\)\.exec\(' "$networkTests" 'test/java/io/islandbitcoin/foxy/web/NoWebRtcGuardTest.kt' 'test/java/io/islandbitcoin/foxy/ReleaseBuildTest.kt'
 # a JavaScript `new WebSocket(` inside a test's page script is the page's attempt, not a socket of the app's;
 # Socks5SocketFactory is Foxy's own SOCKS-to-Tor factory, named (not opened) in network/
 rule "sockets" '(^|[^A-Za-z])(Server|SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$inbox" "$relaySocket" "$routeHttp"
@@ -185,7 +209,7 @@ fi
 
 # loadUrl with anything other than the asset page
 # (PAGE_URL itself, or PAGE_URL with the load's own mark, webstore/PageLoads.address: "<PAGE_URL>?<mark>")
-loads="$(grep -rnE --include='*.kt' --include='*.java' 'loadUrl\(|loadDataWithBaseURL\(|postUrl\(' "$src" | grep -vE 'loadUrl\((pageLoads\.address\()?PAGE_URL\)\)?' || true)"
+loads="$(grep -rnE --include='*.kt' --include='*.java' 'loadUrl\(|loadDataWithBaseURL\(|loadData\(|postUrl\(' "$src" | grep -vE 'loadUrl\((pageLoads\.address\()?PAGE_URL\)\)?' || true)"
 if [ -n "$loads" ]; then report "a WebView load other than loadUrl(PAGE_URL)" "$loads"; fi
 
 if [ "$fail" -ne 0 ]; then

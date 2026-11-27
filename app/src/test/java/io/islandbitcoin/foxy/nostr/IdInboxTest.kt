@@ -140,6 +140,34 @@ class IdInboxTest {
         inbox.close()
     }
 
+    /** A gift wrap to `receiver` carrying `tags` on the wrap (another wallet's wrap may name more than one key). */
+    private fun wrappedWith(payload: String, receiver: ByteArray, tags: List<List<String>>): NostrEvent.Event {
+        val sealKey = NostrCrypto.newKey()
+        val wrapKey = NostrCrypto.newKey()
+        val sealPub = NostrEvent.hex(NostrCrypto.publicKey(sealKey))
+        val now = NostrEvent.now()
+        val rumor = NostrEvent.json(NostrEvent.withId(NostrEvent.Event("", sealPub, now, 14, listOf(listOf("p", NostrEvent.hex(receiver))), payload, "")))
+        val seal = NostrEvent.signed(NostrEvent.Event("", sealPub, now, 13, emptyList(),
+            NostrCrypto.encrypt(rumor.toByteArray(Charsets.UTF_8), NostrCrypto.conversationKey(sealKey, receiver)), ""), sealKey)
+        return NostrEvent.signed(NostrEvent.Event("", NostrEvent.hex(NostrCrypto.publicKey(wrapKey)), now, 1059, tags,
+            NostrCrypto.encrypt(NostrEvent.json(seal).toByteArray(Charsets.UTF_8), NostrCrypto.conversationKey(wrapKey, receiver)), ""), wrapKey)
+    }
+
+    /** FOXY-MED-89: a wrap that names another key first and one of the day's keys after it opens, with that key. */
+    @Test
+    fun aWrapNamingTheDaysKeyAfterAnotherOpens() {
+        val q = NostrCrypto.newKey()
+        val nostr = NostrCrypto.publicKey(q)
+        val got = mutableListOf<String>()
+        val inbox = dayInbox(q, 20_400, 20_400) { got.add(it) }
+        val sub = inbox.asks.last().subscription
+        val day = CashuID.dropKey(nostr, 20_400, 9)
+        val stranger = NostrEvent.hex(NostrCrypto.publicKey(NostrCrypto.newKey()))
+        inbox.took(relayMessage(wrappedWith("{\"second\":1}", day, listOf(listOf("p", stranger), listOf("p", NostrEvent.hex(day)))), sub))
+        assertEquals(listOf("{\"second\":1}"), got)
+        inbox.close()
+    }
+
     /** Several IDs: sixteen REQs at once on the one socket, each that ends closed for the next, and a payment named by its ID. */
     @Test
     fun severalIdsAskSixteenAtATimeAndNameTheIdAPaymentCameTo() {

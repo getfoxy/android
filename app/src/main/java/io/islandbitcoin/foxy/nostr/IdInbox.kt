@@ -66,6 +66,8 @@ class IdInbox private constructor(
     private val askAt: Map<String, Int> = HashMap<String, Int>().also { m -> asks.forEachIndexed { i, a -> m[a.subscription] = i } }
 
     companion object {
+        /** How many of a wrap's `p` tags are read for the key it names (FOXY-MED-89): NIP-59 wraps carry one. */
+        const val MOST_P_TAGS = 4
         /** Every REQ of an ID's inbox names exactly this many keys: three days of sixteen. */
         const val ASK_KEYS = 48
 
@@ -1030,8 +1032,10 @@ class IdInbox private constructor(
         val wrapShaped = wrap.kind == 1059 && NostrEvent.withId(wrap).id == wrap.id
         /* a real wrap for this REQ (one of its keys named): its bytes give the relay more time, and its second is how far
          * back this relay has read the REQ ([resumes]) */
+        /* The keys the wrap names: NIP-59 wraps carry one, another wallet's may carry more, and any of this inbox's counts,
+         * the first few only (FOXY-MED-89; iOS reads the first alone, NostrInbox.swift `took`). */
+        val named = namedKey(wrap)
         if (relay >= 0 && wrapShaped) {
-            val named = wrap.tags.firstOrNull { it.size >= 2 && it[0] == "p" }?.get(1)?.lowercase()
             if (named != null && asks[index].pubkeys.any { Bytes.hex(it) == named }) {
                 realBytes[relay] = (realBytes[relay] ?: 0L) + text.length
                 val ids = idsRead.getOrPut(relay) { HashSet() }
@@ -1055,7 +1059,6 @@ class IdInbox private constructor(
          * a wrap that only claims the id cannot make the genuine one drop as a copy. */
         if (wrap.id.isEmpty() || wrap.id in seen) return
         // the key the wrap names; an inbox of one key tries that key whatever it names
-        val named = wrap.tags.firstOrNull { it.size >= 2 && it[0] == "p" }?.get(1)?.lowercase()
         val key = named?.takeIf { secrets[it] != null } ?: secrets.keys.singleOrNull() ?: return
         val secret = secrets[key] ?: return
         if (opening != null) {
@@ -1147,6 +1150,12 @@ class IdInbox private constructor(
         }
         // (a relay's own lines wait while it is held, so no copy parked here is from it)
         if (relay >= 0) release(relay)
+    }
+
+    /** The key a wrap names: the first of its first [MOST_P_TAGS] `p` tags that is one of this inbox's, else its first. */
+    private fun namedKey(wrap: NostrEvent.Event): String? {
+        val ps = wrap.tags.asSequence().filter { it.size >= 2 && it[0] == "p" }.take(MOST_P_TAGS).map { it[1].lowercase() }.toList()
+        return ps.firstOrNull { secrets[it] != null } ?: ps.firstOrNull()
     }
 
     /** A wrap opened: remembered, and its payment handed on. Main thread. */

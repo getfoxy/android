@@ -267,6 +267,39 @@ expect fail "a lookup in a flashcard/ JVM test"
 plant 'test/java/io/islandbitcoin/foxy/flashcard/X.kt' 'val server = ServerSocket(0, 8, InetAddress.getLoopbackAddress())'
 expect fail "a server in the shared JVM tests' flashcard/ (only the debug tests may reach the card simulator)"
 
+# FOXY-MED-98: the ways round the rules above, each refused; the ones network/ itself uses still pass
+for line in \
+  'val e = android.net.http.HttpEngine.Builder(context).build()' \
+  'import android.net.http.AndroidHttpClient' \
+  'import org.apache.http.client.HttpClient' \
+  'val s = network.socketFactory.createSocket("example.com", 443)' \
+  'val s = javax.net.SocketFactory.getDefault().createSocket(host, 443)' \
+  'val c = DatagramChannel.open()' \
+  'val m = MulticastSocket(5353)' \
+  'val a = InetSocketAddress("example.com", 443)' \
+  'webView.loadData(html, "text/html", "utf-8")' \
+  'val n = context.getSystemService(NsdManager::class.java)' \
+  'connectivity.bindProcessToNetwork(network)' \
+  'network.bindSocket(socket)' \
+  'val p = ProcessBuilder("curl", "https://example.com").start()' \
+  'val p = Runtime.getRuntime().exec("ping example.com")'; do
+  plant "$app" "$line"
+  expect fail "$line"
+done
+plant "$net/OnionPost.kt" 'val s = factory.createSocket()'
+expect pass "a socket from Foxy's SOCKS factory in network/"
+plant "$net/RouteHttp.kt" '.socketFactory(c.factory)'
+expect pass "OkHttp handed Foxy's SOCKS factory in network/"
+plant 'test/java/io/islandbitcoin/foxy/network/X.kt' 's.connect(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), port), 5000)'
+expect pass "a network/ JVM test's loopback address"
+plant 'test/java/io/islandbitcoin/foxy/ReleaseBuildTest.kt' 'val p = ProcessBuilder(listOf(tool.path) + args).start()'
+expect pass "a JVM test running a build tool"
+plant "$net/OnionPost.kt" 'import java.net.InetSocketAddress
+s.connect(InetSocketAddress.createUnresolved(target.host, target.port), timeoutMs)'
+expect pass "an unresolved address handed to Foxy's SOCKS socket"
+plant "$app" 'val a = InetSocketAddress.createUnresolved(h, 1); val b = InetSocketAddress(h, 2)'
+expect fail "a resolving InetSocketAddress beside an unresolved one"
+
 if [ "$failures" -ne 0 ]; then
   echo "check-no-network.test: $failures case(s) wrong" >&2
   exit 1
