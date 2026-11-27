@@ -164,7 +164,8 @@ class PlatformBridge(
      * then the read, or the empty answer; and Foxy is in front since its trip to the background. Main thread.
      */
     fun windowFocused() {
-        clipboardWaiting?.let { held ->
+        val held = clipboardWaiting
+        if (held != null) {
             val now = clock()
             val step = ClipboardAsk.onFront(
                 active = clipboardActive(), others = clipboardOthers(now), heldAt = held.at, now = now,
