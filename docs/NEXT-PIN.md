@@ -1,11 +1,21 @@
 # The build-4 re-pin (done) and what the next one needs
 
-Android is pinned to iOS **build 4's candidate**, `build3/trunk` at **850dad5f** (also named
-`build4/final-candidate-2026-11-27`; `core/PIN`; the repository named stays getfoxy/iOS). It is a candidate, not yet
-called final: iOS's full check and the keeper's phone tests come next, and **the pin may move once more** if those find
-something. **850dad5f is not yet on github.com/getfoxy/iOS** (the keeper has not pushed build 4 there), so CI's fetch of
-the pin fails until that push: nothing here can be checked by CI before it. Everything below was run against a local
-clone read with `git show` only. If iOS moves again before TestFlight, repeat the steps below for the new commit.
+Android is pinned to iOS **build 4's final commit**, `build3/trunk` at **acba4461** (also named
+`build4/final-candidate-2026-11-27`; `core/PIN`; the repository named stays getfoxy/iOS). iOS's full check passed there
+(27 Nov, 12:08) and it is on the keeper's phones. **acba4461 is not yet on github.com/getfoxy/iOS** (the keeper has not
+pushed build 4 there), so CI's fetch of the pin fails until that push: nothing here can be checked by CI before it.
+Everything below was run against a local clone read with `git show` only. If iOS moves again before TestFlight, repeat
+the steps below for the new commit.
+
+**acba4461 over 850dad5f (27 Nov):** its native changes were ported on their own branches (the card sheet's opening
+and a queued card command after a new look, B4-H02; the tap receiver's own didAdd, M02; a Nostr receive key kept while
+its relays reconnect, B4-H04; the paste guard's captured built-ins, B4-H15). Page: the early link opens whatever the
+balance and once Tor is up (M01), the tap payer listens again after a tap that gave nothing (M22), the till drain reads
+the Replace hold per row (B4-H08), the planted-piece card fixes, five new lines in 34 languages. contract.json: 190 refs
+moved by git's line mapping, 4 found by their token, none lost; no entry added or removed (106 actions). iOS's fixtures
+did not change; tests/flashcard-card.js changed only for a 3.2 card (LOAD_PROOF's short form), which Android's stand-in
+does not model, so `conformance/lib/flashcard-card.js` is unchanged. The money, tap and seed-order vectors were made
+again (only their source line moved). Conformance 120 of 120.
 
 **850dad5f over d0deb8bb (27 Nov):** page only on the native side (the tap latch, 6b61cd6f, and the phrase check,
 c8c8faf1, were ported on their own: `ab4/tap`, `ab4/host`). The card change work (at most 6 change pieces of the card's
@@ -60,7 +70,7 @@ What this pin found and did:
 
 ## Not done: nothing is left waiting for the next pin
 
-Nothing is waiting. If iOS build 4 moves past 850dad5f before TestFlight, that commit is the next re-pin.
+Nothing is waiting. If iOS build 4 moves past acba4461 before TestFlight, that commit is the next re-pin.
 
 ## The build-3 re-pin (kept)
 
