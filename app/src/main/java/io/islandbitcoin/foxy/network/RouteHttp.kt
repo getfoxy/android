@@ -5,6 +5,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionPool
 import okhttp3.CookieJar
+import okhttp3.Dispatcher
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
@@ -282,9 +283,24 @@ object RouteHttp {
     const val SOCKET_PING_S = 30L
 
     /**
-     * A client for one relay's WebSocket on `label`: the label's SOCKS login, a TLS context and a pool of its own, the
-     * pings above. Not kept in [circuits]: each inbox opens sockets on labels of their own, and those filled the 256
-     * labels, whose overflow let every label's pooled connection go at once (REL-CONN-02).
+     * Every socket's calls, a relay's and a mint quote's (review r2 of instant pay, S-L1): OkHttp holds a WebSocket as a
+     * running call for its whole life, one that hangs at open included, and on the requests' dispatcher (64 running calls
+     * at most) enough sockets left a mint poll waiting in its queue until one ended. A dispatcher of their own, with no
+     * limit of OkHttp's, so no socket ever takes a request's place nor holds another socket back: iOS gives each socket a
+     * URLSession of its own, and the app keeps its own counts of them (four quote sockets, an inbox's relays).
+     */
+    private val sockets: Dispatcher by lazy {
+        Dispatcher().apply {
+            maxRequests = Int.MAX_VALUE
+            maxRequestsPerHost = Int.MAX_VALUE
+        }
+    }
+
+    /**
+     * A client for one relay's WebSocket on `label`, or a mint quote's: the label's SOCKS login, a TLS context and a pool
+     * of its own, the pings above, the sockets' own dispatcher ([sockets]). Not kept in [circuits]: each inbox opens
+     * sockets on labels of their own, and those filled the 256 labels, whose overflow let every label's pooled
+     * connection go at once (REL-CONN-02).
      */
     fun socketClient(label: String): OkHttpClient {
         val (tls, trust) = ownTls()
@@ -295,6 +311,7 @@ object RouteHttp {
             .sslSocketFactory(tls, trust)
             .connectionPool(ConnectionPool(1, KEPT_IDLE_MS, TimeUnit.MILLISECONDS))
             .pingInterval(SOCKET_PING_S, TimeUnit.SECONDS)
+            .dispatcher(sockets)
             .build()
     }
 
