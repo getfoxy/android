@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 từ khôi phục luôn bằng tiếng Anh.</string>
     <string name="seed_no_screen_lock">Điện thoại này chưa đặt khóa màn hình nên bất kỳ ai cầm máy đều có thể mở màn hình này. Đặt khóa màn hình trong Cài đặt sẽ khiến Foxy yêu cầu xác thực trước.</string>
     <string name="seed_verify_words">XÁC MINH CÁC TỪ</string>
-    <string name="seed_hold_to_delete">GIỮ ĐỂ XÓA TOÀN BỘ DỮ LIỆU</string>
-    <string name="seed_hold_to_delete_hint">Chạm và giữ để xóa ví này khỏi điện thoại</string>
     <string name="seed_tap_to_reveal">CHẠM ĐỂ HIỂN THỊ</string>
     <string name="seed_tap_to_reveal_label">Chạm để hiển thị</string>
     <string name="seed_verify">XÁC MINH</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Giữ để hoàn tất phần còn lại.</string>
     <string name="card_sheet_hold_finish">Giữ để trả xong</string>
     <string name="card_sheet_hold_to_pay">Giữ để trả %1$s</string>
+    <string name="card_sheet_adding_change">Đang thêm %1$s tiền thừa: %2$s trên %3$s</string>
+    <string name="card_sheet_hold_add_change">Giữ để thêm %1$s tiền thừa</string>
+    <string name="card_sheet_keep_holding_adding">Tiếp tục giữ. Đang thêm %1$s tiền thừa.</string>
+    <string name="card_sheet_paying">Đang trả %1$s</string>
+    <string name="card_sheet_paying_over_limit">Đang trả %1$s. Vượt hạn mức mỗi lần chạm</string>
+    <string name="card_sheet_paying_over_limit_times">Đang trả %1$s. Vượt hạn mức mỗi lần chạm ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Chạm để nạp lại chữ ký.</string>
     <string name="card_sheet_not_tapped">Chưa chạm thẻ.</string>
     <string name="card_sheet_nothing_changed">Không có gì thay đổi trên thẻ.</string>

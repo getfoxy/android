@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Amagama ayi-12 okubuyisela ahlala esesiNgisini.</string>
     <string name="seed_no_screen_lock">Le foni ayinawo ukhiye wesikrini, ngakho noma ubani oyithathayo angavula lesi sikrini. Ukusetha owodwa ezilungiselelweni kwenza i-Foxy iwucele kuqala.</string>
     <string name="seed_verify_words">QINISEKISA AMAGAMA</string>
-    <string name="seed_hold_to_delete">BAMBA USUSE YONKE IDATHA</string>
-    <string name="seed_hold_to_delete_hint">Thinta ubambe ukuze usule lesi sikhwama efonini</string>
     <string name="seed_tap_to_reveal">THEPHA UBONISE</string>
     <string name="seed_tap_to_reveal_label">Thepha ubonise</string>
     <string name="seed_verify">QINISEKISA</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Bamba ngaleso sikhathi esisele.</string>
     <string name="card_sheet_hold_finish">Bamba ukuze uqedele ukukhokha</string>
     <string name="card_sheet_hold_to_pay">Bamba ukuze ukhokhe %1$s</string>
+    <string name="card_sheet_adding_change">Kufakwa ushintshi ka-%1$s: %2$s kwayi-%3$s</string>
+    <string name="card_sheet_hold_add_change">Bamba ukuze ufake ushintshi ka-%1$s</string>
+    <string name="card_sheet_keep_holding_adding">Qhubeka ubambe. Kufakwa ushintshi ka-%1$s.</string>
+    <string name="card_sheet_paying">Kukhokhwa u-%1$s</string>
+    <string name="card_sheet_paying_over_limit">Kukhokhwa u-%1$s. Kudlula umkhawulo wokuthepha ngakunye</string>
+    <string name="card_sheet_paying_over_limit_times">Kukhokhwa u-%1$s. Kudlula umkhawulo wokuthepha ngakunye ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Thepha ukuze ubuyisele izisayindo.</string>
     <string name="card_sheet_not_tapped">Ikhadi alithephiwe.</string>
     <string name="card_sheet_nothing_changed">Akukho okushintshiwe ekhadini.</string>

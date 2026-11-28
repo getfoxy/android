@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 perkataan pemulihan sentiasa dalam bahasa Inggeris.</string>
     <string name="seed_no_screen_lock">Telefon ini tiada kunci skrin, jadi sesiapa yang mengambilnya boleh membuka skrin ini. Menetapkan kunci skrin dalam Tetapan menjadikan Foxy memintanya terlebih dahulu.</string>
     <string name="seed_verify_words">SAHKAN PERKATAAN</string>
-    <string name="seed_hold_to_delete">TAHAN UNTUK PADAM SEMUA DATA</string>
-    <string name="seed_hold_to_delete_hint">Sentuh dan tahan untuk memadamkan dompet ini daripada telefon</string>
     <string name="seed_tap_to_reveal">KETIK UNTUK DEDAHKAN</string>
     <string name="seed_tap_to_reveal_label">Ketik untuk dedahkan</string>
     <string name="seed_verify">SAHKAN</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Tahan untuk selebihnya.</string>
     <string name="card_sheet_hold_finish">Tahan untuk selesai membayar</string>
     <string name="card_sheet_hold_to_pay">Tahan untuk membayar %1$s</string>
+    <string name="card_sheet_adding_change">Memuatkan wang baki %1$s: %2$s daripada %3$s</string>
+    <string name="card_sheet_hold_add_change">Tahan untuk menambah wang baki %1$s</string>
+    <string name="card_sheet_keep_holding_adding">Terus tahan. Memuatkan wang baki %1$s.</string>
+    <string name="card_sheet_paying">Membayar %1$s</string>
+    <string name="card_sheet_paying_over_limit">Membayar %1$s. Melebihi had setiap sentuhan</string>
+    <string name="card_sheet_paying_over_limit_times">Membayar %1$s. Melebihi had setiap sentuhan ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Sentuh untuk meletakkan semula tandatangan.</string>
     <string name="card_sheet_not_tapped">Kad tidak disentuh.</string>
     <string name="card_sheet_nothing_changed">Tiada apa-apa diubah pada kad.</string>

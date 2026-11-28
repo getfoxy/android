@@ -31,8 +31,6 @@
     <string name="seed_words_always_english">The 12 recovery words are always in English.</string>
     <string name="seed_no_screen_lock">This phone has no screen lock, so anyone who picks it up can open this screen. Setting one in Settings makes Foxy ask for it first.</string>
     <string name="seed_verify_words">VERIFY WORDS</string>
-    <string name="seed_hold_to_delete">HOLD TO DELETE ALL DATA</string>
-    <string name="seed_hold_to_delete_hint">Touch and hold to erase this wallet from the phone</string>
     <string name="seed_tap_to_reveal">TAP TO REVEAL</string>
     <string name="seed_tap_to_reveal_label">Tap to reveal</string>
     <string name="seed_verify">VERIFY</string>
@@ -174,6 +172,12 @@
     <string name="card_sheet_hold_rest">Hold for the rest.</string>
     <string name="card_sheet_hold_finish">Hold to finish paying</string>
     <string name="card_sheet_hold_to_pay">Hold to pay %1$s</string>
+    <string name="card_sheet_adding_change">Adding %1$s change: %2$s of %3$s</string>
+    <string name="card_sheet_hold_add_change">Hold to add %1$s change</string>
+    <string name="card_sheet_keep_holding_adding">Keep holding. Adding %1$s change.</string>
+    <string name="card_sheet_paying">Paying %1$s</string>
+    <string name="card_sheet_paying_over_limit">Paying %1$s. Over per tap limit</string>
+    <string name="card_sheet_paying_over_limit_times">Paying %1$s. Over per tap limit ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Tap to put back signatures.</string>
     <string name="card_sheet_not_tapped">The card was not tapped.</string>
     <string name="card_sheet_nothing_changed">Nothing was changed on the card.</string>

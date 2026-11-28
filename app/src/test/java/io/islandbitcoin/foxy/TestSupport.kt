@@ -109,7 +109,8 @@ class FakeHost : PageHost {
     var ownerApproves = true
     var alertUp = false
     /** null: the screen is not shown (nothing to present it from). */
-    var showWordsAnswer: Triple<Boolean, Boolean, Boolean>? = Triple(true, false, true)
+    /** (verified, revealed). */
+    var showWordsAnswer: Pair<Boolean, Boolean>? = true to true
     /** The screen answers this phrase (null: closed); [enterWordsShown] false: not shown at all. */
     var enterWordsAnswer: String? = null
     var enterWordsShown = true
@@ -300,10 +301,10 @@ class FakeHost : PageHost {
         return ownerApproves
     }
 
-    override fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean, Boolean) -> Unit): Boolean {
+    override fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean) -> Unit): Boolean {
         val answer = showWordsAnswer ?: return false
         shownWords.add(words to verify)
-        if (holdScreens) heldScreens.add(Held({ done(answer.first, answer.second, answer.third) }, { done(false, false, false) })) else done(answer.first, answer.second, answer.third)
+        if (holdScreens) heldScreens.add(Held({ done(answer.first, answer.second) }, { done(false, false) })) else done(answer.first, answer.second)
         return true
     }
 

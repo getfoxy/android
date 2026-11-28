@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Maneno 12 ya urejeshaji huwa kwa Kiingereza kila wakati.</string>
     <string name="seed_no_screen_lock">Simu hii haina kufuli ya skrini, hivyo yeyote atakayeichukua anaweza kufungua skrini hii. Kuweka moja katika Mipangilio hufanya Foxy iiulize kwanza.</string>
     <string name="seed_verify_words">THIBITISHA MANENO</string>
-    <string name="seed_hold_to_delete">SHIKILIA KUFUTA DATA YOTE</string>
-    <string name="seed_hold_to_delete_hint">Gusa na ushikilie ili kufuta pochi hii kutoka kwenye simu</string>
     <string name="seed_tap_to_reveal">GUSA KUONYESHA</string>
     <string name="seed_tap_to_reveal_label">Gusa kuonyesha</string>
     <string name="seed_verify">THIBITISHA</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Shikilia kwa iliyobaki.</string>
     <string name="card_sheet_hold_finish">Shikilia ili kumaliza kulipa</string>
     <string name="card_sheet_hold_to_pay">Shikilia kulipa %1$s</string>
+    <string name="card_sheet_adding_change">Inaweka chenji ya %1$s: %2$s kati ya %3$s</string>
+    <string name="card_sheet_hold_add_change">Shikilia kuweka chenji ya %1$s</string>
+    <string name="card_sheet_keep_holding_adding">Endelea kushikilia. Inaweka chenji ya %1$s.</string>
+    <string name="card_sheet_paying">Inalipa %1$s</string>
+    <string name="card_sheet_paying_over_limit">Inalipa %1$s. Juu ya kikomo cha kila mgusano</string>
+    <string name="card_sheet_paying_over_limit_times">Inalipa %1$s. Juu ya kikomo cha kila mgusano ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Gusa ili kurudisha sahihi.</string>
     <string name="card_sheet_not_tapped">Kadi haikuguswa.</string>
     <string name="card_sheet_nothing_changed">Hakuna kilichobadilishwa kwenye kadi.</string>

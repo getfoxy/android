@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Àwọn ọ̀rọ̀ ìgbàpadà 12 wà ní èdè Gẹ̀ẹ́sì nígbà gbogbo.</string>
     <string name="seed_no_screen_lock">Fóònù yìí kò ní ìtìpa ìbòjú, nítorí náà ẹnikẹ́ni tí ó bá gbé e sókè lè ṣí ìbòjú yìí. Ṣíṣètò ọ̀kan nínú Ètò yóò mú kí Foxy béèrè rẹ̀ kọ́kọ́.</string>
     <string name="seed_verify_words">ṢÀYẸ̀WÒ ÀWỌN Ọ̀RỌ̀</string>
-    <string name="seed_hold_to_delete">TẸ̀ Ẹ́ MỌ́LẸ̀ LÁTI PA GBOGBO DÁTÀ RẸ́</string>
-    <string name="seed_hold_to_delete_hint">Tẹ̀ ẹ́ mọ́lẹ̀ láti pa àpò owó yìí rẹ́ kúrò lórí fóònù</string>
     <string name="seed_tap_to_reveal">TẸ̀ LÁTI FI HÀN</string>
     <string name="seed_tap_to_reveal_label">Tẹ̀ láti fi hàn</string>
     <string name="seed_verify">ṢÀYẸ̀WÒ</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Dì mú fún ìyókù.</string>
     <string name="card_sheet_hold_finish">Dì mú láti parí sísanwó</string>
     <string name="card_sheet_hold_to_pay">Dì mú láti san %1$s</string>
+    <string name="card_sheet_adding_change">Ń fi ṣẹ́ńjì %1$s kún: %2$s nínú %3$s</string>
+    <string name="card_sheet_hold_add_change">Dì mú láti fi ṣẹ́ńjì %1$s kún</string>
+    <string name="card_sheet_keep_holding_adding">Tẹ̀síwájú láti dì mú. Ń fi ṣẹ́ńjì %1$s kún.</string>
+    <string name="card_sheet_paying">Ń san %1$s</string>
+    <string name="card_sheet_paying_over_limit">Ń san %1$s. Ó ju ààlà ìfi kàn kọ̀ọ̀kan lọ</string>
+    <string name="card_sheet_paying_over_limit_times">Ń san %1$s. Ó ju ààlà ìfi kàn kọ̀ọ̀kan lọ ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Fi kàn láti dá àwọn ìfọwọ́sí padà.</string>
     <string name="card_sheet_not_tapped">A kò fi kàn káàdì náà.</string>
     <string name="card_sheet_nothing_changed">A kò yí nǹkan padà lórí káàdì náà.</string>

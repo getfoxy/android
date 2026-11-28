@@ -1412,7 +1412,6 @@
       "json": {
         "fields": {
           "verified": "boolean",
-          "delete": "boolean?",
           "revealed": "boolean?"
         }
       },
@@ -1424,7 +1423,7 @@
         "Nothing to present the screen from."
       ]
     },
-    "behaviour": "Native screen showing the words (behind biometric/device credential), with the verify quiz when verify=true. Answers only whether the quiz was finished, whether delete was asked, whether the words were revealed. One seed screen at a time; none within 10 s of a cancelled read. A cancelled/closed screen answers {\"verified\": false}.",
+    "behaviour": "Native screen showing the words (behind biometric/device credential), with the verify quiz when verify=true. Answers only whether the quiz was finished and whether the words were revealed; no delete (DELETE ALL DATA is in the page's SETTINGS, iOS 14a33466). One seed screen at a time; none within 10 s of a cancelled read. A cancelled/closed screen answers {\"verified\": false}.",
     "timing": "Page waits 30 min (PERSON_MS).",
     "pageRef": [
       "Web/foxy-wallet.js:53352@'seedShow'"

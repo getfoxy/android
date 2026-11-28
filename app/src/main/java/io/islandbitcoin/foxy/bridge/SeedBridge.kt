@@ -720,15 +720,15 @@ class SeedBridge(
 
     // MARK: The seed's own screens (P3)
 
-    private fun verified(v: Boolean, delete: Boolean? = null, revealed: Boolean? = null): String =
+    /** The answer carries no `delete`: nothing on the words' screen asks for DELETE ALL DATA (iOS 14a33466). */
+    private fun verified(v: Boolean, revealed: Boolean? = null): String =
         SeedActions.json(buildMap {
             put("verified", v)
-            if (delete != null) put("delete", delete)
             if (revealed != null) put("revealed", revealed)
         })
 
     /**
-     * {verify} → {"verified", "delete", "revealed"} once the screen is closed
+     * {verify} → {"verified", "revealed"} once the screen is closed
      * (NativeSeedBridge.swift `handleSeedShow`). The words are read on the seed
      * executor, under the device protection's prompt, and go only to the
      * screen. Refused while a seed screen waits or is open, and for 10 s after
@@ -770,8 +770,8 @@ class SeedBridge(
                         resolve(id, null, "the seed could not be read")
                         return@post finished()
                     }
-                    val shown = h.showWords(words, verify) { done, deleteAsked, revealed ->
-                        resolve(id, verified(done, deleteAsked, revealed), null)
+                    val shown = h.showWords(words, verify) { done, revealed ->
+                        resolve(id, verified(done, revealed), null)
                         finished()
                     }
                     if (!shown) {

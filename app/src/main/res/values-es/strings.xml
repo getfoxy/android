@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Las 12 palabras de recuperación siempre están en inglés.</string>
     <string name="seed_no_screen_lock">Este teléfono no tiene bloqueo de pantalla, así que cualquiera que lo tome puede abrir esta pantalla. Activar uno en Ajustes hace que Foxy lo pida primero.</string>
     <string name="seed_verify_words">VERIFICAR PALABRAS</string>
-    <string name="seed_hold_to_delete">MANTÉN PARA BORRAR TODO</string>
-    <string name="seed_hold_to_delete_hint">Mantén presionado para borrar esta billetera del teléfono</string>
     <string name="seed_tap_to_reveal">TOCA PARA REVELAR</string>
     <string name="seed_tap_to_reveal_label">Toca para revelar</string>
     <string name="seed_verify">VERIFICAR</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Mantén para el resto.</string>
     <string name="card_sheet_hold_finish">Mantén para terminar de pagar</string>
     <string name="card_sheet_hold_to_pay">Mantén para pagar %1$s</string>
+    <string name="card_sheet_adding_change">Añadiendo %1$s de cambio: %2$s de %3$s</string>
+    <string name="card_sheet_hold_add_change">Mantén para añadir %1$s de cambio</string>
+    <string name="card_sheet_keep_holding_adding">Sigue manteniendo. Añadiendo %1$s de cambio.</string>
+    <string name="card_sheet_paying">Pagando %1$s</string>
+    <string name="card_sheet_paying_over_limit">Pagando %1$s. Sobre el límite por toque</string>
+    <string name="card_sheet_paying_over_limit_times">Pagando %1$s. Sobre el límite por toque ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Acerca para devolver las firmas.</string>
     <string name="card_sheet_not_tapped">No se acercó la tarjeta.</string>
     <string name="card_sheet_nothing_changed">No se cambió nada en la tarjeta.</string>

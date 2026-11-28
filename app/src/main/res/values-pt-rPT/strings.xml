@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">As 12 palavras de recuperação estão sempre em inglês.</string>
     <string name="seed_no_screen_lock">Este telemóvel não tem bloqueio de ecrã, pelo que qualquer pessoa que lhe pegue pode abrir este ecrã. Definir um nas Definições faz o Foxy pedi-lo primeiro.</string>
     <string name="seed_verify_words">VERIFICAR PALAVRAS</string>
-    <string name="seed_hold_to_delete">MANTENHA PARA APAGAR TUDO</string>
-    <string name="seed_hold_to_delete_hint">Toque e mantenha premido para apagar esta carteira do telemóvel</string>
     <string name="seed_tap_to_reveal">TOQUE PARA REVELAR</string>
     <string name="seed_tap_to_reveal_label">Toque para revelar</string>
     <string name="seed_verify">VERIFICAR</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Mantenha para o resto.</string>
     <string name="card_sheet_hold_finish">Mantenha para concluir o pagamento</string>
     <string name="card_sheet_hold_to_pay">Mantenha para pagar %1$s</string>
+    <string name="card_sheet_adding_change">A adicionar %1$s de troco: %2$s de %3$s</string>
+    <string name="card_sheet_hold_add_change">Mantenha para adicionar %1$s de troco</string>
+    <string name="card_sheet_keep_holding_adding">Continue a manter. A adicionar %1$s de troco.</string>
+    <string name="card_sheet_paying">A pagar %1$s</string>
+    <string name="card_sheet_paying_over_limit">A pagar %1$s. Acima do limite por toque</string>
+    <string name="card_sheet_paying_over_limit_times">A pagar %1$s. Acima do limite por toque ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Aproxime para repor assinaturas.</string>
     <string name="card_sheet_not_tapped">O cartão não foi aproximado.</string>
     <string name="card_sheet_nothing_changed">Nada foi alterado no cartão.</string>

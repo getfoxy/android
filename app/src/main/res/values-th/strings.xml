@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">คำกู้คืนทั้ง 12 คำจะเป็นภาษาอังกฤษเสมอ</string>
     <string name="seed_no_screen_lock">โทรศัพท์เครื่องนี้ไม่มีการล็อกหน้าจอ ใครที่หยิบเครื่องไปก็เปิดหน้าจอนี้ได้ การตั้งค่าล็อกหน้าจอในการตั้งค่าจะทำให้ Foxy ถามยืนยันก่อน</string>
     <string name="seed_verify_words">ตรวจสอบชุดคำ</string>
-    <string name="seed_hold_to_delete">กดค้างเพื่อลบข้อมูลทั้งหมด</string>
-    <string name="seed_hold_to_delete_hint">แตะค้างไว้เพื่อลบกระเป๋านี้ออกจากโทรศัพท์</string>
     <string name="seed_tap_to_reveal">แตะเพื่อแสดง</string>
     <string name="seed_tap_to_reveal_label">แตะเพื่อแสดง</string>
     <string name="seed_verify">ตรวจสอบ</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">ถือไว้เพื่อส่วนที่เหลือ</string>
     <string name="card_sheet_hold_finish">ถือไว้เพื่อจ่ายให้เสร็จ</string>
     <string name="card_sheet_hold_to_pay">ถือเพื่อจ่าย %1$s</string>
+    <string name="card_sheet_adding_change">กำลังเติมเงินทอน %1$s: %2$s จาก %3$s</string>
+    <string name="card_sheet_hold_add_change">ถือเพื่อเติมเงินทอน %1$s</string>
+    <string name="card_sheet_keep_holding_adding">ถือต่อไป กำลังเติมเงินทอน %1$s</string>
+    <string name="card_sheet_paying">กำลังจ่าย %1$s</string>
+    <string name="card_sheet_paying_over_limit">กำลังจ่าย %1$s เกินวงเงินต่อการแตะ</string>
+    <string name="card_sheet_paying_over_limit_times">กำลังจ่าย %1$s เกินวงเงินต่อการแตะ ×%2$s</string>
     <string name="card_sheet_put_back_signatures">แตะเพื่อใส่ลายเซ็นกลับ</string>
     <string name="card_sheet_not_tapped">ไม่ได้แตะบัตร</string>
     <string name="card_sheet_nothing_changed">ไม่ได้เปลี่ยนอะไรบนบัตร</string>

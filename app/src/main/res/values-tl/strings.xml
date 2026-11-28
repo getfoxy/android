@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Laging nasa Ingles ang 12 salitang pang-recover.</string>
     <string name="seed_no_screen_lock">Walang screen lock ang teleponong ito, kaya sinumang makapulot nito ay maaaring buksan ang screen na ito. Kung maglalagay ka sa Settings, hihingin muna ito ng Foxy.</string>
     <string name="seed_verify_words">SURIIN ANG MGA SALITA</string>
-    <string name="seed_hold_to_delete">PINDUTIN NANG MATAGAL PARA BURAHIN LAHAT</string>
-    <string name="seed_hold_to_delete_hint">Pindutin nang matagal para burahin ang wallet na ito sa telepono</string>
     <string name="seed_tap_to_reveal">I-TAP PARA MAKITA</string>
     <string name="seed_tap_to_reveal_label">I-tap para makita</string>
     <string name="seed_verify">SURIIN</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Hawakan para sa natitira.</string>
     <string name="card_sheet_hold_finish">Hawakan para tapusin ang pagbabayad</string>
     <string name="card_sheet_hold_to_pay">Hawakan para bayaran ang %1$s</string>
+    <string name="card_sheet_adding_change">Inilalagay ang sukling %1$s: %2$s sa %3$s</string>
+    <string name="card_sheet_hold_add_change">Hawakan para idagdag ang %1$s na sukli</string>
+    <string name="card_sheet_keep_holding_adding">Ituloy ang paghawak. Inilalagay ang sukling %1$s.</string>
+    <string name="card_sheet_paying">Binabayaran ang %1$s</string>
+    <string name="card_sheet_paying_over_limit">Binabayaran ang %1$s. Lagpas sa limit kada pagdikit</string>
+    <string name="card_sheet_paying_over_limit_times">Binabayaran ang %1$s. Lagpas sa limit kada pagdikit ×%2$s</string>
     <string name="card_sheet_put_back_signatures">I-tap para ibalik ang mga signature.</string>
     <string name="card_sheet_not_tapped">Hindi nadikit ang card.</string>
     <string name="card_sheet_nothing_changed">Walang nabago sa card.</string>

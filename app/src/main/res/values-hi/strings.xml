@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 रिकवरी शब्द हमेशा अंग्रेज़ी में ही होते हैं।</string>
     <string name="seed_no_screen_lock">इस फ़ोन में कोई स्क्रीन लॉक नहीं है, इसलिए फ़ोन उठाने वाला कोई भी व्यक्ति यह स्क्रीन खोल सकता है। सेटिंग्स में स्क्रीन लॉक लगाने पर Foxy पहले उसे माँगेगा।</string>
     <string name="seed_verify_words">शब्द जाँचें</string>
-    <string name="seed_hold_to_delete">सारा डेटा मिटाने के लिए दबाए रखें</string>
-    <string name="seed_hold_to_delete_hint">फ़ोन से इस वॉलेट को मिटाने के लिए दबाए रखें</string>
     <string name="seed_tap_to_reveal">देखने के लिए टैप करें</string>
     <string name="seed_tap_to_reveal_label">देखने के लिए टैप करें</string>
     <string name="seed_verify">जाँचें</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">बाकी के लिए पकड़े रहें।</string>
     <string name="card_sheet_hold_finish">भुगतान पूरा करने के लिए पकड़े रहें</string>
     <string name="card_sheet_hold_to_pay">%1$s चुकाने के लिए पकड़े रहें</string>
+    <string name="card_sheet_adding_change">%1$s का बकाया डाला जा रहा है: %3$s में से %2$s</string>
+    <string name="card_sheet_hold_add_change">%1$s बकाया डालने के लिए पकड़े रहें</string>
+    <string name="card_sheet_keep_holding_adding">पकड़े रहें। %1$s का बकाया डाला जा रहा है।</string>
+    <string name="card_sheet_paying">%1$s का भुगतान हो रहा है</string>
+    <string name="card_sheet_paying_over_limit">%1$s का भुगतान हो रहा है। प्रति टैप लिमिट से ऊपर</string>
+    <string name="card_sheet_paying_over_limit_times">%1$s का भुगतान हो रहा है। प्रति टैप लिमिट से ऊपर ×%2$s</string>
     <string name="card_sheet_put_back_signatures">सिग्नेचर वापस रखने के लिए सटाएं।</string>
     <string name="card_sheet_not_tapped">कार्ड नहीं सटाया गया।</string>
     <string name="card_sheet_nothing_changed">कार्ड पर कुछ नहीं बदला गया।</string>

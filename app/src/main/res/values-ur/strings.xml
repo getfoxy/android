@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 ریکوری الفاظ ہمیشہ انگریزی میں ہوتے ہیں۔</string>
     <string name="seed_no_screen_lock">اس فون پر کوئی اسکرین لاک نہیں ہے، اس لیے جو بھی اسے اٹھائے یہ اسکرین کھول سکتا ہے۔ سیٹنگز میں اسکرین لاک لگانے سے Foxy پہلے وہ مانگے گا۔</string>
     <string name="seed_verify_words">الفاظ کی تصدیق کریں</string>
-    <string name="seed_hold_to_delete">تمام ڈیٹا حذف کرنے کے لیے دبا کر رکھیں</string>
-    <string name="seed_hold_to_delete_hint">اس فون سے یہ والیٹ مٹانے کے لیے دبا کر رکھیں</string>
     <string name="seed_tap_to_reveal">دیکھنے کے لیے ٹیپ کریں</string>
     <string name="seed_tap_to_reveal_label">دیکھنے کے لیے ٹیپ کریں</string>
     <string name="seed_verify">تصدیق کریں</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">باقی کے لیے تھامے رکھیں۔</string>
     <string name="card_sheet_hold_finish">ادائیگی مکمل کرنے کے لیے تھامے رکھیں</string>
     <string name="card_sheet_hold_to_pay">%1$s ادا کرنے کے لیے تھامیں</string>
+    <string name="card_sheet_adding_change">%1$s کا بقایا شامل ہو رہا ہے: %3$s میں سے %2$s</string>
+    <string name="card_sheet_hold_add_change">%1$s بقایا شامل کرنے کے لیے تھامیں</string>
+    <string name="card_sheet_keep_holding_adding">تھامے رکھیں۔ %1$s کا بقایا شامل ہو رہا ہے۔</string>
+    <string name="card_sheet_paying">%1$s کی ادائیگی ہو رہی ہے</string>
+    <string name="card_sheet_paying_over_limit">%1$s کی ادائیگی ہو رہی ہے۔ فی ٹیپ حد سے زیادہ</string>
+    <string name="card_sheet_paying_over_limit_times">%1$s کی ادائیگی ہو رہی ہے۔ فی ٹیپ حد سے زیادہ ×%2$s</string>
     <string name="card_sheet_put_back_signatures">دستخط واپس ڈالنے کے لیے ٹیپ کریں۔</string>
     <string name="card_sheet_not_tapped">کارڈ ٹیپ نہیں ہوا۔</string>
     <string name="card_sheet_nothing_changed">کارڈ پر کچھ تبدیل نہیں ہوا۔</string>

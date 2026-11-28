@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Okwu mgbake 12 na-adị mgbe niile na Bekee.</string>
     <string name="seed_no_screen_lock">Ekwentị a enweghị mkpọchi ihuenyo, ya mere onye ọ bụla buliri ya nwere ike imeghe ihuenyo a. Ịtọ otu na Ntọala na-eme ka Foxy rịọ maka ya mbụ.</string>
     <string name="seed_verify_words">NYOCHAA OKWU</string>
-    <string name="seed_hold_to_delete">PỊA MA JIDE IJI HICHAPỤ DATA NIILE</string>
-    <string name="seed_hold_to_delete_hint">Pịa ma jide iji hichapụ akpa ego a n\'ekwentị</string>
     <string name="seed_tap_to_reveal">PỊA IJI GOSI</string>
     <string name="seed_tap_to_reveal_label">Pịa iji gosi</string>
     <string name="seed_verify">NYOCHAA</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Jide maka ndị fọdụrụ.</string>
     <string name="card_sheet_hold_finish">Jide ka ịkwụ ụgwọ mezue</string>
     <string name="card_sheet_hold_to_pay">Jide ka ịkwụ %1$s</string>
+    <string name="card_sheet_adding_change">Na-etinye ego fọdụrụ %1$s: %2$s n\'ime %3$s</string>
+    <string name="card_sheet_hold_add_change">Jide ka itinye ego fọdụrụ %1$s</string>
+    <string name="card_sheet_keep_holding_adding">Na-aga n\'ihu na-ejide. Na-etinye ego fọdụrụ %1$s.</string>
+    <string name="card_sheet_paying">Na-akwụ %1$s</string>
+    <string name="card_sheet_paying_over_limit">Na-akwụ %1$s. Karịrị oke metụ</string>
+    <string name="card_sheet_paying_over_limit_times">Na-akwụ %1$s. Karịrị oke metụ ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Metụ ka itinyeghachi nkwado.</string>
     <string name="card_sheet_not_tapped">E metụghị kaadị.</string>
     <string name="card_sheet_nothing_changed">E gbanwebeghị ihe ọ bụla na kaadị.</string>

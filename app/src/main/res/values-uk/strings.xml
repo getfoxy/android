@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 слів відновлення завжди англійською мовою.</string>
     <string name="seed_no_screen_lock">На цьому телефоні немає блокування екрана, тому будь-хто, хто візьме його до рук, зможе відкрити цей екран. Якщо налаштувати його в Налаштуваннях, Foxy запитуватиме його спершу.</string>
     <string name="seed_verify_words">ПЕРЕВІРИТИ СЛОВА</string>
-    <string name="seed_hold_to_delete">УТРИМУЙТЕ, ЩОБ ВИДАЛИТИ ВСІ ДАНІ</string>
-    <string name="seed_hold_to_delete_hint">Торкніться й утримуйте, щоб стерти цей гаманець із телефону</string>
     <string name="seed_tap_to_reveal">ТОРКНІТЬСЯ, ЩОБ ПОКАЗАТИ</string>
     <string name="seed_tap_to_reveal_label">Торкніться, щоб показати</string>
     <string name="seed_verify">ПЕРЕВІРКА</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Утримуйте для решти.</string>
     <string name="card_sheet_hold_finish">Утримуйте, щоб завершити оплату</string>
     <string name="card_sheet_hold_to_pay">Утримуйте, щоб сплатити %1$s</string>
+    <string name="card_sheet_adding_change">Зараховується решта %1$s: %2$s з %3$s</string>
+    <string name="card_sheet_hold_add_change">Утримуйте, щоб зарахувати решту %1$s</string>
+    <string name="card_sheet_keep_holding_adding">Тримайте далі. Зараховується решта %1$s.</string>
+    <string name="card_sheet_paying">Оплата %1$s</string>
+    <string name="card_sheet_paying_over_limit">Оплата %1$s. Понад ліміт за дотик</string>
+    <string name="card_sheet_paying_over_limit_times">Оплата %1$s. Понад ліміт за дотик ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Прикладіть, щоб повернути підписи.</string>
     <string name="card_sheet_not_tapped">Картку не прикладено.</string>
     <string name="card_sheet_nothing_changed">На картці нічого не змінено.</string>

@@ -1,16 +1,13 @@
 package io.islandbitcoin.foxy.seed
 
-import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.islandbitcoin.foxy.FoxyLang
@@ -21,26 +18,24 @@ import io.islandbitcoin.foxy.debug.Log
  * seedShow: the words behind TAP TO REVEAL, the verify quiz, and BACKED UP
  * (SeedScreens.swift `SeedShowController`). The words are not drawn at all
  * until the tap, not only veiled; the quiz's tiles are the words scrambled, so
- * they are behind the same tap (L3). DELETE ALL DATA takes a long press, and
- * erases nothing here: the screen closes and the page asks twice before
- * seedWipe asks Android for the device owner.
+ * they are behind the same tap (L3). While the words are hidden, an eye struck
+ * through sits on them and the one button at the foot says TAP TO REVEAL; once
+ * they are shown it says VERIFY WORDS ([WordsReveal]: a double tap stops at the
+ * words). The title sits in the back button's row. DELETE ALL DATA is not on
+ * this screen: it is in the page's SETTINGS, and nothing here can ask for it
+ * (iOS 15aed91c, be5a173d, 14a33466).
  *
- * Its answer, once it is gone: whether the quiz was finished, whether DELETE
- * ALL DATA was held, whether the words were revealed.
+ * Its answer, once it is gone: whether the quiz was finished, whether the words
+ * were revealed.
  */
 class ShowWordsActivity : SeedScreenActivity() {
     private enum class Stage { WORDS, QUIZ, BACKED_UP }
 
-    companion object {
-        /** DELETE ALL DATA is held this long. */
-        const val HOLD_MS = 1_200L
-    }
-
     private lateinit var session: SeedScreenHost.Show
     private lateinit var quiz: SeedQuiz
     private var stage = Stage.WORDS
-    private var deleteAsked = false
-    private var revealed = false
+    private val reveal = WordsReveal { android.os.SystemClock.uptimeMillis() }
+    private val revealed: Boolean get() = reveal.revealed
     private lateinit var page: LinearLayout
     private var quizSubtitle: TextView? = null
     private var slots: FlowLayout? = null
@@ -71,9 +66,8 @@ class ShowWordsActivity : SeedScreenActivity() {
 
     override fun close() {
         val verified = quiz.isComplete
-        val delete = deleteAsked
         val shown = revealed
-        finish { session.done(verified, delete, shown) }
+        finish { session.done(verified, shown) }
     }
 
     /** Back from the quiz is back to the words, with what was tapped kept; from the words or BACKED UP it leaves. */
@@ -86,27 +80,18 @@ class ShowWordsActivity : SeedScreenActivity() {
         build()
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     private fun buildWords() {
-        val verify = SeedStyle.primaryButton(this, getString(R.string.seed_verify_words))
-        verify.setOnClickListener { show(Stage.QUIZ) }
-        val delete = Button(this).apply {
-            isAllCaps = false
-            stateListAnimator = null
-            text = getString(R.string.seed_hold_to_delete)
-            setTextColor(SeedStyle.RED)
-            SeedType.DELETE.on(this)
-            background = SeedStyle.rounded(this@ShowWordsActivity, SeedStyle.withAlpha(SeedStyle.RED, 0.1), 28f, SeedStyle.withAlpha(SeedStyle.RED, 0.5), 1.5f)
-            contentDescription = getString(R.string.seed_hold_to_delete_hint)
+        // one button at the foot: TAP TO REVEAL while the words are hidden, VERIFY WORDS once they are shown
+        val next = SeedStyle.primaryButton(this, getString(if (revealed) R.string.seed_verify_words else R.string.seed_tap_to_reveal))
+        next.setOnClickListener {
+            when (reveal.press()) {
+                WordsReveal.Press.REVEALED -> build()
+                WordsReveal.Press.IGNORED -> Unit
+                WordsReveal.Press.VERIFY -> show(Stage.QUIZ)
+            }
         }
-        holdToDelete(delete)
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        buttons.addView(verify)
-        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, SeedStyle.dp(this, 56f))
-        lp.topMargin = SeedStyle.dp(this, 12f)
-        buttons.addView(delete, lp)
-        val stack = column(page, buttons)
-        spaced(stack, SeedStyle.title(this, getString(R.string.seed_your_phrase)), 10f)
+        // the title in the back button's row, no longer under it
+        val stack = column(page, next, SeedStyle.title(this, getString(R.string.seed_your_phrase)))
         spaced(stack, SeedStyle.body(this, getString(R.string.seed_your_phrase_body)), 16f)
         val englishNotice = FoxyLang.seedWordsAreEnglishNotice(this)
         if (englishNotice.isNotEmpty()) {
@@ -134,31 +119,7 @@ class ShowWordsActivity : SeedScreenActivity() {
             rowLp.bottomMargin = SeedStyle.dp(this, 9f)
             grid.addView(row, rowLp)
         }
-        stack.addView(veiled(grid))
-    }
-
-    /** DELETE ALL DATA: a tap in passing does nothing; held for [HOLD_MS], the screen closes with the ask. */
-    @SuppressLint("ClickableViewAccessibility")
-    private fun holdToDelete(button: Button) {
-        val held = Runnable {
-            if (deleteAsked) return@Runnable
-            deleteAsked = true
-            button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            close()
-        }
-        button.setOnTouchListener { v, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    v.postDelayed(held, HOLD_MS)
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.removeCallbacks(held)
-            }
-            false
-        }
-        // a screen reader's long press does the same
-        button.setOnLongClickListener { true }
-        button.setOnClickListener { }
+        stack.addView(veiled(grid, icon = true))
     }
 
     private fun wordCell(i: Int): View {
@@ -196,33 +157,50 @@ class ShowWordsActivity : SeedScreenActivity() {
         return cell
     }
 
-    /** TAP TO REVEAL over `content`, until it is tapped once for the screen. What is under it is stand-ins, never the words. */
-    private fun veiled(content: View): View {
+    /**
+     * TAP TO REVEAL over `content`, until it is tapped once for the screen. What is under it is stand-ins, never the
+     * words. `icon`: the pill holds an eye struck through in place of the words TAP TO REVEAL, which the screen's own
+     * button then says (the words' screen, iOS be5a173d); the quiz's veil keeps its words. The shade and the tap are the same.
+     */
+    private fun veiled(content: View, icon: Boolean = false): View {
         if (revealed) return content
         val box = FrameLayout(this)
         box.addView(content)
         val shade = View(this).apply { background = SeedStyle.rounded(this@ShowWordsActivity, Color.argb(200, 10, 10, 10), 15f) }
         box.addView(shade, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val pill = TextView(this).apply {
-            text = getString(R.string.seed_tap_to_reveal)
-            setTextColor(SeedStyle.INK)
-            SeedType.REVEAL.on(this)
-            gravity = Gravity.CENTER
-            background = SeedStyle.rounded(this@ShowWordsActivity, Color.argb(158, 0, 0, 0), 24f, SeedStyle.ink(0.16))
-            setPadding(SeedStyle.dp(this@ShowWordsActivity, 24f), 0, SeedStyle.dp(this@ShowWordsActivity, 24f), 0)
+        if (icon) {
+            // the icon in a round pill, 56 dp
+            val eye = ImageView(this).apply {
+                setImageResource(R.drawable.ic_eye_off)
+                scaleType = ImageView.ScaleType.CENTER
+                background = SeedStyle.rounded(this@ShowWordsActivity, Color.argb(158, 0, 0, 0), 28f, SeedStyle.ink(0.16))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val side = SeedStyle.dp(this, 56f)
+            box.addView(eye, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
+        } else {
+            val pill = TextView(this).apply {
+                text = getString(R.string.seed_tap_to_reveal)
+                setTextColor(SeedStyle.INK)
+                SeedType.REVEAL.on(this)
+                gravity = Gravity.CENTER
+                background = SeedStyle.rounded(this@ShowWordsActivity, Color.argb(158, 0, 0, 0), 24f, SeedStyle.ink(0.16))
+                setPadding(SeedStyle.dp(this@ShowWordsActivity, 24f), 0, SeedStyle.dp(this@ShowWordsActivity, 24f), 0)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            box.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, SeedStyle.dp(this, 48f), Gravity.CENTER))
         }
-        box.addView(pill, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, SeedStyle.dp(this, 48f), Gravity.CENTER))
         val veil = View(this).apply {
             contentDescription = getString(R.string.seed_tap_to_reveal_label)
             isClickable = true
-            setOnClickListener { reveal() }
+            setOnClickListener { revealWords() }
         }
         box.addView(veil, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         return box
     }
 
-    private fun reveal() {
-        revealed = true
+    private fun revealWords() {
+        reveal.reveal()
         build()
     }
 
@@ -287,7 +265,7 @@ class ShowWordsActivity : SeedScreenActivity() {
         done.setOnClickListener {
             val verified = quiz.isComplete
             val shown = revealed
-            finish { session.done(verified, false, shown) }
+            finish { session.done(verified, shown) }
         }
         val holder = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

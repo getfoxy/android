@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12個のリカバリー単語は常に英語です。</string>
     <string name="seed_no_screen_lock">この端末には画面ロックが設定されていないため、端末を手に取った人なら誰でもこの画面を開けます。「設定」で画面ロックを設定すると、Foxyが先に認証を求めるようになります。</string>
     <string name="seed_verify_words">単語を確認</string>
-    <string name="seed_hold_to_delete">長押しですべてのデータを削除</string>
-    <string name="seed_hold_to_delete_hint">長押ししてこの端末からウォレットを消去</string>
     <string name="seed_tap_to_reveal">タップして表示</string>
     <string name="seed_tap_to_reveal_label">タップして表示</string>
     <string name="seed_verify">確認</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">残りは長押ししてください。</string>
     <string name="card_sheet_hold_finish">長押しして支払いを完了</string>
     <string name="card_sheet_hold_to_pay">長押しして%1$sを支払う</string>
+    <string name="card_sheet_adding_change">おつり%1$sを追加中（%3$s個中%2$s個目）</string>
+    <string name="card_sheet_hold_add_change">長押しして%1$sのおつりを追加</string>
+    <string name="card_sheet_keep_holding_adding">そのまま長押ししてください。おつり%1$sを追加中です。</string>
+    <string name="card_sheet_paying">%1$sを支払い中</string>
+    <string name="card_sheet_paying_over_limit">%1$sを支払い中。1回あたりの上限を超過</string>
+    <string name="card_sheet_paying_over_limit_times">%1$sを支払い中。1回あたりの上限を超過 ×%2$s</string>
     <string name="card_sheet_put_back_signatures">かざして署名を戻します。</string>
     <string name="card_sheet_not_tapped">カードはかざされませんでした。</string>
     <string name="card_sheet_nothing_changed">カードには何も変更していません。</string>

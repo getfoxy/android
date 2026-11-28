@@ -72,6 +72,49 @@ class CardSheetLinesTest {
         assertTrue(checked > 700)
     }
 
+    /**
+     * iOS 76377ef8's hold-through lines (the card held after SIGN while the mint swaps, then the change written in the
+     * same session): six joined lines, longest template first as iOS reads them, each in the 35 packs as iOS has it
+     * (fixtures/ios-native-lines-76377ef8.json, from iOS's Localizable.strings at 76377ef8).
+     */
+    @Test
+    fun theHoldThroughLinesCarryTheirValuesLongestTemplateFirst() {
+        assertEquals(R.string.card_sheet_paying to listOf("$10.00"), FoxyLang.cardSheetLine("Paying $10.00"))
+        assertEquals(R.string.card_sheet_paying_over_limit to listOf("$10.00"), FoxyLang.cardSheetLine("Paying $10.00. Over per tap limit"))
+        assertEquals(R.string.card_sheet_paying_over_limit_times to listOf("$10.00", "3"),
+            FoxyLang.cardSheetLine("Paying $10.00. Over per tap limit \u00d73"))
+        assertEquals(R.string.card_sheet_hold_add_change to listOf("$0.53"), FoxyLang.cardSheetLine("Hold to add $0.53 change"))
+        assertEquals(R.string.card_sheet_keep_holding_adding to listOf("$0.53"), FoxyLang.cardSheetLine("Keep holding. Adding $0.53 change."))
+        assertEquals(R.string.card_sheet_adding_change to listOf("$0.53", "2", "5"), FoxyLang.cardSheetLine("Adding $0.53 change: 2 of 5"))
+        assertEquals(R.string.card_sheet_hold_to_pay to listOf("5,000 sats"), FoxyLang.cardSheetLine("Hold to pay 5,000 sats"))
+        assertEquals("still a line of its own", R.string.card_sheet_keep_holding to emptyList<String>(), FoxyLang.cardSheetLine("Keep holding."))
+        assertNull("no amount, no line", FoxyLang.cardSheetLine("Paying "))
+        // the order iOS tries them in: the most words between the values first
+        val order = FoxyLang.CARD_SHEET_PATTERNS.map { it.first }
+        assertTrue(order.indexOf("Paying {0}. Over per tap limit ×{1}") < order.indexOf("Paying {0}. Over per tap limit"))
+        assertTrue(order.indexOf("Paying {0}. Over per tap limit") < order.indexOf("Paying {0}"))
+        assertEquals(7, order.size)
+    }
+
+    @Test
+    fun everyPackHasIOSsWordsForTheHoldThroughLines() {
+        val lines = TestSupport.fixture("ios-native-lines-76377ef8.json") as Map<String, Map<String, String>>
+        assertEquals(6, lines.size)
+        var checked = 0
+        for (code in FoxyLang.SUPPORTED_CODES) {
+            val pack = parse(File(res, FoxyLang.androidResDir(code) + "/strings.xml"))
+            for ((name, byLang) in lines) {
+                val want = Normalizer.normalize(byLang.getValue(code), Normalizer.Form.NFC)
+                assertEquals("$code/$name", want, unescape(pack.getValue(name)))
+                // the values as Android's: {0} is %1$s, {1} %2$s, {2} %3$s, each kept
+                val template = byLang.getValue("ios")
+                for (k in 0..2) assertEquals("$code/$name {$k}", template.contains("{$k}"), want.contains("%${k + 1}\$s"))
+                checked++
+            }
+        }
+        assertEquals(35 * 6, checked)
+    }
+
     private val ANDROID_ENGLISH = setOf(
         "card_sheet_done_see_screen", "card_sheet_pin_needed", "card_sheet_limit_reached", "card_sheet_payment_failed",
         "card_sheet_tap_behind", "card_sheet_tap_again", "card_sheet_wrong_pin", "card_sheet_reading", "card_sheet_see_screen",

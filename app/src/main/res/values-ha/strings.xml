@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Kalmomin farfaɗowa 12 koyaushe suna cikin Turanci.</string>
     <string name="seed_no_screen_lock">Wannan wayar ba ta da makullin allo, don haka duk wanda ya ɗauke ta zai iya buɗe wannan allon. Saita ɗaya a Saituna zai sa Foxy ya buƙace shi da farko.</string>
     <string name="seed_verify_words">TABBATAR DA KALMOMI</string>
-    <string name="seed_hold_to_delete">DANNA KA RIƘE DON GOGE DUKAN BAYANAI</string>
-    <string name="seed_hold_to_delete_hint">Danna ka riƙe don goge wannan walat daga waya</string>
     <string name="seed_tap_to_reveal">DANNA DON BAYYANAWA</string>
     <string name="seed_tap_to_reveal_label">Danna don bayyanawa</string>
     <string name="seed_verify">TABBATAR</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Riƙe don sauran.</string>
     <string name="card_sheet_hold_finish">Riƙe don kammala biya</string>
     <string name="card_sheet_hold_to_pay">Riƙe don biya %1$s</string>
+    <string name="card_sheet_adding_change">Ana saka canji %1$s: %2$s daga %3$s</string>
+    <string name="card_sheet_hold_add_change">Riƙe don saka canjin %1$s</string>
+    <string name="card_sheet_keep_holding_adding">Ci gaba da riƙewa. Ana saka canji %1$s.</string>
+    <string name="card_sheet_paying">Ana biyan %1$s</string>
+    <string name="card_sheet_paying_over_limit">Ana biyan %1$s. Fiye da iyaka ta kowace taɓawa</string>
+    <string name="card_sheet_paying_over_limit_times">Ana biyan %1$s. Fiye da iyaka ta kowace taɓawa ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Taɓa don mayar da sa hannu.</string>
     <string name="card_sheet_not_tapped">Ba a taɓa katin ba.</string>
     <string name="card_sheet_nothing_changed">Ba a canja komai a kan kati ba.</string>

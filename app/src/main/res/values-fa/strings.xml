@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 کلمه بازیابی همیشه به زبان انگلیسی هستند.</string>
     <string name="seed_no_screen_lock">این گوشی قفل صفحه ندارد، بنابراین هر کس گوشی را بردارد می‌تواند این صفحه را باز کند. تعیین قفل صفحه در تنظیمات باعث می‌شود Foxy ابتدا آن را بخواهد.</string>
     <string name="seed_verify_words">تایید کلمات</string>
-    <string name="seed_hold_to_delete">برای حذف همه داده‌ها نگه دارید</string>
-    <string name="seed_hold_to_delete_hint">برای پاک کردن این کیف پول از گوشی لمس کنید و نگه دارید</string>
     <string name="seed_tap_to_reveal">برای نمایش بزنید</string>
     <string name="seed_tap_to_reveal_label">برای نمایش بزنید</string>
     <string name="seed_verify">تایید</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">برای بقیه نگه دارید.</string>
     <string name="card_sheet_hold_finish">برای تمام کردن پرداخت نگه دارید</string>
     <string name="card_sheet_hold_to_pay">برای پرداخت %1$s نگه دارید</string>
+    <string name="card_sheet_adding_change">در حال افزودن باقی‌مانده %1$s: %2$s از %3$s</string>
+    <string name="card_sheet_hold_add_change">برای افزودن باقی‌مانده %1$s نگه دارید</string>
+    <string name="card_sheet_keep_holding_adding">نگه دارید. در حال افزودن باقی‌مانده %1$s.</string>
+    <string name="card_sheet_paying">در حال پرداخت %1$s</string>
+    <string name="card_sheet_paying_over_limit">در حال پرداخت %1$s. بیش از محدودیت هر نزدیک‌کردن</string>
+    <string name="card_sheet_paying_over_limit_times">در حال پرداخت %1$s. بیش از محدودیت هر نزدیک‌کردن ×%2$s</string>
     <string name="card_sheet_put_back_signatures">برای برگرداندن امضاها بزنید.</string>
     <string name="card_sheet_not_tapped">کارت نزدیک نشد.</string>
     <string name="card_sheet_nothing_changed">چیزی روی کارت تغییر نکرد.</string>

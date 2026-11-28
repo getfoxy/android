@@ -112,14 +112,31 @@ abstract class SeedScreenActivity : ComponentActivity() {
         one.gone(if (shown) ({ destroying = true; close() }) else null)
     }
 
-    /** A back button at the top, a scrolling column under it, and `bottom` pinned below it. */
-    protected fun column(into: LinearLayout, bottom: android.view.View?): LinearLayout {
+    /**
+     * A back button at the top, a scrolling column under it, and `bottom` pinned below it. `title`, where given, sits in
+     * the back button's row, centred on the screen on one line, clear of the back button and as far from the other edge
+     * (SeedScreens.swift `column(in:bottom:floor:title:)`, iOS 15aed91c).
+     */
+    protected fun column(into: LinearLayout, bottom: android.view.View?, title: android.widget.TextView? = null): LinearLayout {
         val pad = SeedStyle.dp(this, 22f)
         val back = SeedStyle.backButton(this)
         back.setOnClickListener { backTapped() }
         val top = FrameLayout(this)
         top.setPadding(pad, SeedStyle.dp(this, 8f), pad, SeedStyle.dp(this, 6f))
         top.addView(back, FrameLayout.LayoutParams(back.layoutParams.width, back.layoutParams.height, Gravity.START or Gravity.CENTER_VERTICAL))
+        if (title != null) {
+            title.maxLines = 1
+            title.gravity = Gravity.CENTER
+            // iOS: one line, shrinking to 0.6 of the title's size rather than wrapping
+            val size = SeedType.TITLE.sizeSp.toInt()
+            title.setAutoSizeTextTypeUniformWithConfiguration(size * 6 / 10, size, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, back.layoutParams.height, Gravity.CENTER)
+            // clear of the back button (its width and 8 dp), and as far from the other edge
+            val clear = back.layoutParams.width + SeedStyle.dp(this, 8f)
+            lp.marginStart = clear
+            lp.marginEnd = clear
+            top.addView(title, lp)
+        }
         into.addView(top)
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val stack = LinearLayout(this).apply {
@@ -156,7 +173,8 @@ abstract class SeedScreenActivity : ComponentActivity() {
  * thread only.
  */
 object SeedScreenHost {
-    class Show(val words: List<String>, val verify: Boolean, val passcodeSet: Boolean, val done: (Boolean, Boolean, Boolean) -> Unit)
+    /** [done] is (verified, revealed): nothing on the words' screen asks for DELETE ALL DATA (iOS 14a33466). */
+    class Show(val words: List<String>, val verify: Boolean, val passcodeSet: Boolean, val done: (Boolean, Boolean) -> Unit)
     class Enter(val wordlist: List<String>, val done: (String?) -> Unit)
 
     /** A screen asked for and not opened yet. */
@@ -208,7 +226,7 @@ object SeedScreenHost {
     private fun answerClosed(session: Any?) {
         if (waiting === session) waiting = null
         when (session) {
-            is Show -> session.done(false, false, false)
+            is Show -> session.done(false, false)
             is Enter -> session.done(null)
         }
     }

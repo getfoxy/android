@@ -502,7 +502,7 @@ class WebHost(
 
     override fun deviceOwnerApproves(reason: String): Boolean = services.auth.ownerApproves(reason)
 
-    override fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean, Boolean) -> Unit): Boolean {
+    override fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean) -> Unit): Boolean {
         if (!usable()) return false
         return SeedScreenHost.showWords(activity, SeedScreenHost.Show(words, verify, services.auth.passcodeSet, done))
     }

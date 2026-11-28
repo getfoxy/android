@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Die 12 herstelwoorde is altyd in Engels.</string>
     <string name="seed_no_screen_lock">Hierdie foon het geen skermslot nie, so enigiemand wat dit optel kan hierdie skerm oopmaak. As jy een in Instellings stel, sal Foxy eers daarvoor vra.</string>
     <string name="seed_verify_words">VERIFIEER WOORDE</string>
-    <string name="seed_hold_to_delete">HOU IN OM ALLE DATA UIT TE VEE</string>
-    <string name="seed_hold_to_delete_hint">Raak en hou om hierdie beursie van die foon uit te vee</string>
     <string name="seed_tap_to_reveal">TIK OM TE WYS</string>
     <string name="seed_tap_to_reveal_label">Tik om te wys</string>
     <string name="seed_verify">VERIFIEER</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Hou vir die res.</string>
     <string name="card_sheet_hold_finish">Hou om klaar te betaal</string>
     <string name="card_sheet_hold_to_pay">Hou om %1$s te betaal</string>
+    <string name="card_sheet_adding_change">Laai %1$s kleingeld: %2$s van %3$s</string>
+    <string name="card_sheet_hold_add_change">Hou om %1$s kleingeld by te voeg</string>
+    <string name="card_sheet_keep_holding_adding">Hou aan hou. Laai %1$s kleingeld.</string>
+    <string name="card_sheet_paying">Betaal %1$s</string>
+    <string name="card_sheet_paying_over_limit">Betaal %1$s. Oor die per-tik-limiet</string>
+    <string name="card_sheet_paying_over_limit_times">Betaal %1$s. Oor die per-tik-limiet ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Tik om handtekeninge terug te sit.</string>
     <string name="card_sheet_not_tapped">Die kaart is nie getik nie.</string>
     <string name="card_sheet_nothing_changed">Niks is op die kaart verander nie.</string>

@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 slov pro obnovení je vždy v angličtině.</string>
     <string name="seed_no_screen_lock">Tento telefon nemá zámek obrazovky, takže kdokoli ho vezme do ruky, může otevřít tuto obrazovku. Když zámek nastavíte v Nastavení, Foxy si ho vyžádá jako první.</string>
     <string name="seed_verify_words">OVĚŘIT SLOVA</string>
-    <string name="seed_hold_to_delete">PODRŽTE PRO SMAZÁNÍ VŠECH DAT</string>
-    <string name="seed_hold_to_delete_hint">Podržením smažete tuto peněženku z telefonu</string>
     <string name="seed_tap_to_reveal">KLEPNUTÍM ODKRYJETE</string>
     <string name="seed_tap_to_reveal_label">Klepnutím odkryjete</string>
     <string name="seed_verify">OVĚŘIT</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Držte kartu pro zbytek.</string>
     <string name="card_sheet_hold_finish">Držte, aby se platba dokončila</string>
     <string name="card_sheet_hold_to_pay">Držte a zaplaťte %1$s</string>
+    <string name="card_sheet_adding_change">Přidávání drobných %1$s: %2$s z %3$s</string>
+    <string name="card_sheet_hold_add_change">Držte a přidejte %1$s drobných</string>
+    <string name="card_sheet_keep_holding_adding">Držte dál. Přidávání drobných %1$s.</string>
+    <string name="card_sheet_paying">Placení %1$s</string>
+    <string name="card_sheet_paying_over_limit">Placení %1$s. Nad limitem na přiložení</string>
+    <string name="card_sheet_paying_over_limit_times">Placení %1$s. Nad limitem na přiložení ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Přiložte, aby se vrátily podpisy.</string>
     <string name="card_sheet_not_tapped">Karta nebyla přiložena.</string>
     <string name="card_sheet_nothing_changed">Na kartě nebylo nic změněno.</string>

@@ -81,14 +81,16 @@ class SeedBridgeP3Test {
     @Test
     fun theWordsGoToTheScreenAndOnlyTheAnswerToThePage() {
         assertNull(vault.write(TestSupport.SAVED))
-        host.showWordsAnswer = Triple(true, false, true)
+        host.showWordsAnswer = true to true
         send("""{"action":"seedShow","id":"s1","verify":true}""")
         assertEquals(listOf(TestSupport.SAVED.split(" ") to true), host.shownWords)
-        assertEquals(mapOf("verified" to true, "delete" to false, "revealed" to true), json("s1"))
-        host.showWordsAnswer = Triple(false, true, false)
+        // iOS 14a33466: the answer carries no "delete"; nothing on the words' screen asks for DELETE ALL DATA
+        assertEquals(mapOf("verified" to true, "revealed" to true), json("s1"))
+        host.showWordsAnswer = false to false
         send("""{"action":"seedShow","id":"s2"}""")
         assertEquals("verify is false unless asked", false, host.shownWords[1].second)
-        assertEquals(mapOf("verified" to false, "delete" to true, "revealed" to false), json("s2"))
+        assertEquals(mapOf("verified" to false, "revealed" to false), json("s2"))
+        assertFalse("no delete in any answer", json("s2").containsKey("delete"))
     }
 
     private fun assertNull(value: Any?) = org.junit.Assert.assertNull(value)
@@ -101,7 +103,7 @@ class SeedBridgeP3Test {
         host.showWordsAnswer = null
         send("""{"action":"seedShow","id":"b"}""")
         assertEquals(Triple("b", null, SeedBridge.NO_PRESENTER), reply("b"))
-        host.showWordsAnswer = Triple(true, false, true)
+        host.showWordsAnswer = true to true
         keys.failGet = true
         send("""{"action":"seedShow","id":"c"}""")
         assertEquals(Triple("c", null, "the seed could not be read"), reply("c"))
@@ -114,7 +116,7 @@ class SeedBridgeP3Test {
         assertEquals(Triple("e", null, SeedBridge.PAUSED), reply("e"))
         now += 1
         send("""{"action":"seedShow","id":"f"}""")
-        assertEquals(mapOf("verified" to true, "delete" to false, "revealed" to true), json("f"))
+        assertEquals(mapOf("verified" to true, "revealed" to true), json("f"))
     }
 
     @Test
@@ -128,7 +130,7 @@ class SeedBridgeP3Test {
         assertEquals(Triple("c", null, SeedBridge.BUSY_SCREEN), reply("c"))
         assertEquals(1, host.shownWords.size)
         host.answerScreens()
-        assertEquals(mapOf("verified" to true, "delete" to false, "revealed" to true), json("a"))
+        assertEquals(mapOf("verified" to true, "revealed" to true), json("a"))
         send("""{"action":"seedEnter","id":"d"}""")
         assertEquals("free again", 1, host.enterScreens)
     }
@@ -157,7 +159,7 @@ class SeedBridgeP3Test {
         send("""{"action":"seedShow","id":"a"}""")
         send("""{"action":"seedEnter","id":"x"}""")
         bridge.seedChanged()
-        assertEquals(mapOf("verified" to false, "delete" to false, "revealed" to false), json("a"))
+        assertEquals(mapOf("verified" to false, "revealed" to false), json("a"))
         assertEquals("busy while it was up", Triple("x", null, SeedBridge.BUSY_SCREEN), reply("x"))
         host.holdScreens = false
         host.enterWordsAnswer = null
