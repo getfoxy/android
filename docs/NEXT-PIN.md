@@ -1,10 +1,11 @@
 # The build-4 re-pin (done) and what the next one needs
 
-Android is pinned to iOS **build 4**, `build3/trunk` at **71b3c35f** (`core/PIN`; the repository named stays getfoxy/iOS):
-76377ef8 plus the fixes from iOS's first full check of it. iOS's second full check was running when this pin was made; if
-it forces a fix, the main session sends the commit to re-pin to. **71b3c35f is not yet on github.com/getfoxy/iOS** (the keeper has not pushed build 4 there), so
-CI's fetch of the pin fails until that push: nothing here can be checked by CI before it. Everything below was run
-against a local clone read with `git show` only. If iOS moves again before TestFlight, repeat the steps below.
+Android is pinned to iOS **build 4 as published**, getfoxy/iOS `main` at **c493417f** ("Build 28", 28 Nov; `core/PIN`).
+Its page is byte for byte 71b3c35f's, the commit this branch was built and checked against: before pushing, iOS reworded
+two commit messages and replayed the history after them, so 71b3c35f's content is d735de04 on GitHub, and c493417f adds
+only the build number in project.yml. The page hash is unchanged (4e0064f0…fc93). The iOS commits named below (d0deb8bb,
+850dad5f, acba4461, 76377ef8, 71b3c35f and those of the iOS branches) are the local ids of that work; their content is in
+getfoxy/iOS's history under new ids. CI fetches the pin from github.com/getfoxy/iOS.
 
 **71b3c35f over 76377ef8 (27 Nov, night):** page only. A PIN can reach only the card it was typed for, never a
 drop-off's card (fcDpTake, fcPayRun; Android has no copy of either, so the page carries it); HISTORY's status words are
@@ -86,7 +87,7 @@ What this pin found and did:
 
 ## Not done: nothing is left waiting for the next pin
 
-Nothing is waiting. If iOS build 4 moves past 71b3c35f before TestFlight, that commit is the next re-pin.
+Nothing is waiting. The next re-pin is iOS's next build.
 
 ## The build-3 re-pin (kept)
 

@@ -23,7 +23,7 @@ which CI fetches).
 **Counts:** 106 actions and 2 actionless messages the page
 posts (the native store's `storePut` among them, phase STORE); 37 pushes and reads native makes into the running page
 plus 17 scripts and globals it injects before the page runs (54 native → page items); 162
-contract entries in all. Every entry cites the pinned commit (iOS build 4's final commit, 71b3c35f), the eight STORE
+contract entries in all. Every entry cites the pinned commit (iOS build 4's final commit, c493417f, Build 28), the eight STORE
 entries included. `pasteStart` and `pasteStop` (with the pushes `_pasted` and `_pasteAgain`) are gone: iOS build 4 took
 its paste control away, and every PASTE reads through `clipboard`.
 
@@ -1254,7 +1254,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Native:** Reads the clipboard, text only; a seed phrase, or text shaped like one written down (SeedPhraseShape: ten list words within any forty, in columns, under labels, mistyped), reads as empty (SeedPasteboard.forPage). Every PASTE reads through it since the paste control went (iOS 36b8a82b, where iOS asks Allow Paste each time; Android asks nothing). Read only with Foxy in front and nothing of Foxy's over the page, one at a time, and answered empty for 2 s after an empty read; an ask made while Foxy is not yet in front again (the biometric prompt going) waits for it, 3 s at most, and is asked again (ClipboardAsk, iOS 0ca5c88d). Android: in front is the activity started with its window focused, the one time Android 10+ hands an app the clipboard.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — text (the clipboard text, "" when empty or when it is a seed phrase)
   The text is the clipboard text, "" when empty or when it is a seed phrase.
-- **Timing:** Page gives up after 60 s with "" (CLIPBOARD_WAIT_MS at iOS 71b3c35f, long enough for iOS's Allow Paste); a held ask is answered within 3 s.
+- **Timing:** Page gives up after 60 s with "" (CLIPBOARD_WAIT_MS at iOS c493417f, long enough for iOS's Allow Paste); a held ask is answered within 3 s.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:487`, `Foxy/Bridge/FoxyBridge.swift:947-963`, `Foxy/Bridge/FoxyBridge.swift:1846-1868`, `Foxy/Keychain/PagePasteGuard.swift:216`, `Foxy/Keychain/PagePasteGuard.swift:229`, `Foxy/Bridge/SeedPasteboard.swift:99`
 
 #### `copy` — P3
