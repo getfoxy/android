@@ -370,8 +370,9 @@ class FoxyLangTest {
     fun allThirtyFiveStringResourcePacksMatchKeysPlaceholdersAndEscaping() {
         val enFile = File(res, "values/strings.xml")
         val en = parseStrings(enFile)
-        // 162 less the paste button's (iOS 36b8a82b), and nine card sheet lines of iOS build 4 (3a68270b)
-        assertEquals("values/strings.xml has 170 keys", 170, en.size)
+        // 162 less the paste button's (iOS 36b8a82b), and nine card sheet lines of iOS build 4 (3a68270b); then the six
+        // hold-through card sheet lines (iOS 76377ef8) in, and the words screen's two HOLD TO DELETE lines out (iOS 15aed91c)
+        assertEquals("values/strings.xml has 174 keys", 174, en.size)
         assertEquals("The 12 recovery words are always in English.", en["seed_words_always_english"])
 
         val placeholder = Regex("""%(?:\d+\$)?[sd]|%%""")
