@@ -487,8 +487,14 @@ test('several Ecash IDs (iOS build 2): each ID asked by its index, and a listen 
   await flow({ seed: true, tor: 'up', storage: STORAGE, nostrDeaf: true }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
-    // MY ECASH ID twice: a fresh ID at each visit, each its own index, each asked of native by it
+    // MY ECASH ID twice. Since iOS build 4 (a3b0e29e) the same ID is shown until it is paid or named, so the first is marked
+    // paid in the page's store between the visits, as iOS's own tests do (tests/cashu-ids.js `paidLast`): then a fresh ID,
+    // its own index, each asked of native by it
     const first = await W.cashuIdNext();
+    assert.equal((await W.cashuIdNext()).index, first.index, 'the same ID until it is paid or named');
+    const st = JSON.parse(s.window.FoxyStore.getItem('foxy.cid.ids'));
+    st.rows[st.next - 1] = Object.assign({}, st.rows[st.next - 1] || {}, { p: Date.now() });
+    s.window.FoxyStore.setItem('foxy.cid.ids', JSON.stringify(st));
     const second = await W.cashuIdNext();
     assert.notEqual(first.index, second.index, 'a fresh index at each visit');
     assert.notEqual(first.id, second.id, 'each index its own ID');

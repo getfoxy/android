@@ -1,11 +1,21 @@
 # The build-4 re-pin (done) and what the next one needs
 
-Android is pinned to iOS **build 4's final commit**, `build3/trunk` at **acba4461** (also named
-`build4/final-candidate-2026-11-27`; `core/PIN`; the repository named stays getfoxy/iOS). iOS's full check passed there
-(27 Nov, 12:08) and it is on the keeper's phones. **acba4461 is not yet on github.com/getfoxy/iOS** (the keeper has not
-pushed build 4 there), so CI's fetch of the pin fails until that push: nothing here can be checked by CI before it.
-Everything below was run against a local clone read with `git show` only. If iOS moves again before TestFlight, repeat
-the steps below for the new commit.
+Android is pinned to iOS **build 4 as merged**, `build3/trunk` at **76377ef8** (`core/PIN`; the repository named stays
+getfoxy/iOS). iOS's full check of it was running when this pin was made; if it forces a fix, the main session sends the
+commit to re-pin to. **76377ef8 is not yet on github.com/getfoxy/iOS** (the keeper has not pushed build 4 there), so
+CI's fetch of the pin fails until that push: nothing here can be checked by CI before it. Everything below was run
+against a local clone read with `git show` only. If iOS moves again before TestFlight, repeat the steps below.
+
+**76377ef8 over acba4461 (27 Nov, evening):** native: the BACKUP words screen (SeedScreens.swift: the eye, TAP TO REVEAL
+at the foot, no route to the delete prompts, `seedShow` answers no `delete`) and six card-sheet lines (`pat.g.`), ported on
+`ab4/g-native` with the hold-through check. Page: the change tap's amount, one tap for payment and change (hold-through),
+no PIN just for change, offline change drop-off, set-up without the per-second limit, Deposit from afar and Drop Off IDs
+on (CARD_DELIVERY), drop-off pickup rules, the receive, MY ECASH ID, HISTORY, SEND, cards and backup screens, fuller
+top-ups. contract.json: 150 refs moved by git's line mapping, 4 by their token, none lost; no entry added or removed
+(106 actions). iOS's fixtures did not change; tests/harness.js changed only in its fake mint (NUT-09), which the
+conformance suite does not use. The money, tap and seed-order vectors were made again (only their source line moved).
+One flow followed the page: MY ECASH ID shows the same ID until it is paid or named (iOS a3b0e29e), so the several-IDs
+flow marks the first paid before asking the next, as iOS's tests/cashu-ids.js does. Conformance 125 of 125.
 
 **acba4461 over 850dad5f (27 Nov):** its native changes were ported on their own branches (the card sheet's opening
 and a queued card command after a new look, B4-H02; the tap receiver's own didAdd, M02; a Nostr receive key kept while
@@ -70,7 +80,7 @@ What this pin found and did:
 
 ## Not done: nothing is left waiting for the next pin
 
-Nothing is waiting. If iOS build 4 moves past acba4461 before TestFlight, that commit is the next re-pin.
+Nothing is waiting. If iOS build 4 moves past 76377ef8 before TestFlight, that commit is the next re-pin.
 
 ## The build-3 re-pin (kept)
 
