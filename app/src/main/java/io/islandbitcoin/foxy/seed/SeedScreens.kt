@@ -231,3 +231,40 @@ class RetryPause(private val spanMs: Long) {
         since = now
     }
 }
+
+/**
+ * The words' one button (SeedScreens.swift `SeedShowController.buildWords`, iOS be5a173d and 14a33466): TAP TO REVEAL
+ * while the words are hidden, which does what tapping the hidden words does, and VERIFY WORDS once they are shown. A
+ * second press within [PAUSE_MS] of the reveal is the same press, not a VERIFY WORDS, so a double tap on TAP TO REVEAL
+ * stops at the words. [now] is the clock in ms (a test moves it). Main thread only.
+ */
+class WordsReveal(private val now: () -> Long) {
+    enum class Press { REVEALED, IGNORED, VERIFY }
+
+    companion object {
+        /** iOS `revealPause`, 0.6 s. */
+        const val PAUSE_MS = 600L
+    }
+
+    var revealed = false
+        private set
+    private var revealedAt: Long? = null
+
+    /** The hidden words tapped, or TAP TO REVEAL pressed: the words are drawn from now on. */
+    fun reveal() {
+        if (revealed) return
+        revealed = true
+        revealedAt = now()
+    }
+
+    /** The foot's button pressed: what it does now. */
+    fun press(): Press {
+        if (!revealed) {
+            reveal()
+            return Press.REVEALED
+        }
+        val at = revealedAt
+        if (at != null && now() - at < PAUSE_MS) return Press.IGNORED
+        return Press.VERIFY
+    }
+}

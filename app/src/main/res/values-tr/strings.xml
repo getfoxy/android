@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 kurtarma kelimesi her zaman İngilizcedir.</string>
     <string name="seed_no_screen_lock">Bu telefonda ekran kilidi yok, bu yüzden eline alan herkes bu ekranı açabilir. Ayarlar\'dan ekran kilidi belirlemeniz Foxy\'nin önce bunu sormasını sağlar.</string>
     <string name="seed_verify_words">KELİMELERİ DOĞRULA</string>
-    <string name="seed_hold_to_delete">TÜM VERİLERİ SİLMEK İÇİN BASILI TUTUN</string>
-    <string name="seed_hold_to_delete_hint">Bu cüzdanı telefondan silmek için basılı tutun</string>
     <string name="seed_tap_to_reveal">GÖRMEK İÇİN DOKUNUN</string>
     <string name="seed_tap_to_reveal_label">Görmek için dokunun</string>
     <string name="seed_verify">DOĞRULA</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Kalanı için basılı tutun.</string>
     <string name="card_sheet_hold_finish">Ödemeyi bitirmek için basılı tutun</string>
     <string name="card_sheet_hold_to_pay">%1$s ödemek için basılı tutun</string>
+    <string name="card_sheet_adding_change">%1$s para üstü ekleniyor: %3$s içinden %2$s</string>
+    <string name="card_sheet_hold_add_change">%1$s para üstü eklemek için basılı tutun</string>
+    <string name="card_sheet_keep_holding_adding">Basılı tutmaya devam edin. %1$s para üstü ekleniyor.</string>
+    <string name="card_sheet_paying">%1$s ödeniyor</string>
+    <string name="card_sheet_paying_over_limit">%1$s ödeniyor. Yaklaştırma başına limit aşıldı</string>
+    <string name="card_sheet_paying_over_limit_times">%1$s ödeniyor. Yaklaştırma başına limit aşıldı ×%2$s</string>
     <string name="card_sheet_put_back_signatures">İmzaları geri koymak için yaklaştırın.</string>
     <string name="card_sheet_not_tapped">Kart yaklaştırılmadı.</string>
     <string name="card_sheet_nothing_changed">Kartta hiçbir şey değiştirilmedi.</string>

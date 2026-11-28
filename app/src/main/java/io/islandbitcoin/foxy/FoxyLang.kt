@@ -285,9 +285,21 @@ object FoxyLang {
         )
     }
 
-    /** The page's joined lines on the card sheet (iOS `pat.g.<English>`), the English template with its values as {0}. */
-    private val CARD_SHEET_PATTERNS: List<Pair<String, Int>> by lazy {
-        listOf("Hold to pay {0}" to R.string.card_sheet_hold_to_pay)
+    /**
+     * The page's joined lines on the card sheet (iOS `pat.g.<English>`), the English template with its values as {0}:
+     * the hold-through lines of iOS 76377ef8 too. Tried longest first, as iOS sorts its table (the most words between
+     * the values, then by name), so "Paying {0}. Over per tap limit" is never read as "Paying {0}".
+     */
+    internal val CARD_SHEET_PATTERNS: List<Pair<String, Int>> by lazy {
+        listOf(
+            "Hold to pay {0}" to R.string.card_sheet_hold_to_pay,
+            "Adding {0} change: {1} of {2}" to R.string.card_sheet_adding_change,
+            "Hold to add {0} change" to R.string.card_sheet_hold_add_change,
+            "Keep holding. Adding {0} change." to R.string.card_sheet_keep_holding_adding,
+            "Paying {0}" to R.string.card_sheet_paying,
+            "Paying {0}. Over per tap limit" to R.string.card_sheet_paying_over_limit,
+            "Paying {0}. Over per tap limit ×{1}" to R.string.card_sheet_paying_over_limit_times,
+        ).sortedWith(compareByDescending<Pair<String, Int>> { templatePieces(it.first).joinToString("").length }.thenBy { it.first })
     }
 
     /** A card sheet line's string and the values it carries, or null for a line Foxy has no translation of (shown as it is). */

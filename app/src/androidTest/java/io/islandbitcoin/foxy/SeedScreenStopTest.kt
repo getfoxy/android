@@ -40,9 +40,9 @@ class SeedScreenStopTest {
         Phone.assumeUnlocked()
         val words = "legal winner thank year wave sausage worth useful legal winner thank yellow".split(" ")
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            val answer = AtomicReference<Triple<Boolean, Boolean, Boolean>?>(null)
+            val answer = AtomicReference<Pair<Boolean, Boolean>?>(null)
             s.onActivity { a ->
-                assertTrue(SeedScreenHost.showWords(a, SeedScreenHost.Show(words, false, true) { v, d, r -> answer.set(Triple(v, d, r)) }))
+                assertTrue(SeedScreenHost.showWords(a, SeedScreenHost.Show(words, false, true) { v, r -> answer.set(v to r) }))
             }
             assertTrue("the screen opened", waitFor(5_000) { SeedScreenHost.shown is ShowWordsActivity })
             val screen = SeedScreenHost.shown!!
@@ -53,7 +53,7 @@ class SeedScreenStopTest {
             instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             assertTrue("put away: the screen finished", waitFor(10_000) { screen.isDestroyed })
             assertTrue("and answered", waitFor(5_000) { answer.get() != null })
-            assertEquals("as closed: not verified, nothing asked, nothing revealed", Triple(false, false, false), answer.get())
+            assertEquals("as closed: not verified, nothing revealed", false to false, answer.get())
             assertNull(SeedScreenHost.shown)
         }
     }

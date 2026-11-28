@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Ke-12 kata pemulihan selalu dalam bahasa Inggris.</string>
     <string name="seed_no_screen_lock">Ponsel ini tidak memiliki kunci layar, jadi siapa pun yang memegangnya bisa membuka layar ini. Mengatur kunci layar di Pengaturan membuat Foxy memintanya terlebih dahulu.</string>
     <string name="seed_verify_words">VERIFIKASI KATA</string>
-    <string name="seed_hold_to_delete">TAHAN UNTUK HAPUS SEMUA DATA</string>
-    <string name="seed_hold_to_delete_hint">Sentuh dan tahan untuk menghapus dompet ini dari ponsel</string>
     <string name="seed_tap_to_reveal">KETUK UNTUK MELIHAT</string>
     <string name="seed_tap_to_reveal_label">Ketuk untuk melihat</string>
     <string name="seed_verify">VERIFIKASI</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Tahan untuk sisanya.</string>
     <string name="card_sheet_hold_finish">Tahan untuk menyelesaikan pembayaran</string>
     <string name="card_sheet_hold_to_pay">Tahan untuk membayar %1$s</string>
+    <string name="card_sheet_adding_change">Menambah kembalian %1$s: %2$s dari %3$s</string>
+    <string name="card_sheet_hold_add_change">Tahan untuk menambah kembalian %1$s</string>
+    <string name="card_sheet_keep_holding_adding">Terus tahan. Menambah kembalian %1$s.</string>
+    <string name="card_sheet_paying">Membayar %1$s</string>
+    <string name="card_sheet_paying_over_limit">Membayar %1$s. Melebihi batas per tempel</string>
+    <string name="card_sheet_paying_over_limit_times">Membayar %1$s. Melebihi batas per tempel ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Tempel untuk mengembalikan tanda tangan.</string>
     <string name="card_sheet_not_tapped">Kartu tidak ditempel.</string>
     <string name="card_sheet_nothing_changed">Tidak ada yang diubah di kartu.</string>

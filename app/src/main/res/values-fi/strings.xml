@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 palautussanaa ovat aina englanniksi.</string>
     <string name="seed_no_screen_lock">Tässä puhelimessa ei ole näyttölukitusta, joten kuka tahansa puhelimen ottava voi avata tämän näytön. Kun asetat lukituksen Asetuksissa, Foxy pyytää sitä ensin.</string>
     <string name="seed_verify_words">VAHVISTA SANAT</string>
-    <string name="seed_hold_to_delete">PIDÄ PAINETTUNA: POISTA KAIKKI</string>
-    <string name="seed_hold_to_delete_hint">Poista tämä lompakko puhelimesta pitämällä painettuna</string>
     <string name="seed_tap_to_reveal">NAPAUTA PALJASTAAKSESI</string>
     <string name="seed_tap_to_reveal_label">Napauta paljastaaksesi</string>
     <string name="seed_verify">VAHVISTA</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Pidä paikallaan loppuun asti.</string>
     <string name="card_sheet_hold_finish">Pidä paikallaan maksun viimeistelemiseksi</string>
     <string name="card_sheet_hold_to_pay">Pidä paikallaan maksaaksesi %1$s</string>
+    <string name="card_sheet_adding_change">Lisätään vaihtorahaa %1$s: %2$s/%3$s</string>
+    <string name="card_sheet_hold_add_change">Pidä paikallaan lisätäksesi %1$s vaihtorahaa</string>
+    <string name="card_sheet_keep_holding_adding">Pidä paikallaan. Lisätään vaihtorahaa %1$s.</string>
+    <string name="card_sheet_paying">Maksetaan %1$s</string>
+    <string name="card_sheet_paying_over_limit">Maksetaan %1$s. Yli kosketuskohtaisen rajan</string>
+    <string name="card_sheet_paying_over_limit_times">Maksetaan %1$s. Yli kosketuskohtaisen rajan ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Napauta laittaaksesi allekirjoitukset takaisin.</string>
     <string name="card_sheet_not_tapped">Korttia ei kosketettu puhelimeen.</string>
     <string name="card_sheet_nothing_changed">Kortilla ei muutettu mitään.</string>

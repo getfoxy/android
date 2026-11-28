@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">كلمات الاسترداد الـ 12 تكون دائماً باللغة الإنجليزية.</string>
     <string name="seed_no_screen_lock">لا يوجد قفل شاشة لهذا الهاتف، لذا يمكن لأي شخص يمسكه فتح هذه الشاشة. تعيين قفل شاشة في الإعدادات يجعل Foxy يطلبه أولاً.</string>
     <string name="seed_verify_words">التحقق من الكلمات</string>
-    <string name="seed_hold_to_delete">اضغط مطولاً لحذف جميع البيانات</string>
-    <string name="seed_hold_to_delete_hint">المس مطولاً لمسح هذه المحفظة من الهاتف</string>
     <string name="seed_tap_to_reveal">اضغط للإظهار</string>
     <string name="seed_tap_to_reveal_label">اضغط للإظهار</string>
     <string name="seed_verify">تحقق</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">اضغط باستمرار للباقي.</string>
     <string name="card_sheet_hold_finish">اضغط باستمرار لإنهاء الدفع</string>
     <string name="card_sheet_hold_to_pay">اضغط باستمرار لدفع %1$s</string>
+    <string name="card_sheet_adding_change">جارٍ إضافة باقٍ قدره %1$s: %2$s من %3$s</string>
+    <string name="card_sheet_hold_add_change">اضغط باستمرار لإضافة الباقي %1$s</string>
+    <string name="card_sheet_keep_holding_adding">واصل الضغط. جارٍ إضافة باقٍ قدره %1$s.</string>
+    <string name="card_sheet_paying">جارٍ دفع %1$s</string>
+    <string name="card_sheet_paying_over_limit">جارٍ دفع %1$s. فوق حد التقريب</string>
+    <string name="card_sheet_paying_over_limit_times">جارٍ دفع %1$s. فوق حد التقريب ×%2$s</string>
     <string name="card_sheet_put_back_signatures">قرّب لإعادة التوقيعات.</string>
     <string name="card_sheet_not_tapped">لم تُقرَّب البطاقة.</string>
     <string name="card_sheet_nothing_changed">لم يتغير شيء على البطاقة.</string>

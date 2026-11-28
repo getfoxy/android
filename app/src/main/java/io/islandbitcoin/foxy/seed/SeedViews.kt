@@ -65,9 +65,6 @@ class SeedType(val sizeSp: Float, val weight: Int, val kern: Float = 0f) {
         /** `veil`: `spaced("TAP TO REVEAL", size: 16, kern: 0.7)`, heavy. */
         val REVEAL = SeedType(16f, HEAVY, 0.7f)
 
-        /** `spaced("HOLD TO DELETE ALL DATA", size: 15, kern: 1)`, heavy. */
-        val DELETE = SeedType(15f, HEAVY, 1f)
-
         /** The restore screen's suggestions (SeedScreens.swift:1567): 17 semibold. */
         val SUGGESTION = SeedType(17f, SEMIBOLD)
     }

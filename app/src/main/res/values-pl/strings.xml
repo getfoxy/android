@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 słów odzyskiwania jest zawsze w języku angielskim.</string>
     <string name="seed_no_screen_lock">Ten telefon nie ma blokady ekranu, więc każdy, kto go weźmie do ręki, może otworzyć ten ekran. Ustawienie blokady w Ustawieniach sprawi, że Foxy najpierw o nią poprosi.</string>
     <string name="seed_verify_words">ZWERYFIKUJ SŁOWA</string>
-    <string name="seed_hold_to_delete">PRZYTRZYMAJ, ABY USUNĄĆ DANE</string>
-    <string name="seed_hold_to_delete_hint">Dotknij i przytrzymaj, aby usunąć ten portfel z telefonu</string>
     <string name="seed_tap_to_reveal">STUKNIJ, ABY ODSŁONIĆ</string>
     <string name="seed_tap_to_reveal_label">Stuknij, aby odsłonić</string>
     <string name="seed_verify">ZWERYFIKUJ</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Przytrzymaj, aby dokończyć.</string>
     <string name="card_sheet_hold_finish">Przytrzymaj, aby dokończyć płatność</string>
     <string name="card_sheet_hold_to_pay">Przytrzymaj, aby zapłacić %1$s</string>
+    <string name="card_sheet_adding_change">Dodawanie reszty %1$s: %2$s z %3$s</string>
+    <string name="card_sheet_hold_add_change">Przytrzymaj, aby dodać %1$s reszty</string>
+    <string name="card_sheet_keep_holding_adding">Trzymaj dalej. Dodawanie reszty %1$s.</string>
+    <string name="card_sheet_paying">Płacenie %1$s</string>
+    <string name="card_sheet_paying_over_limit">Płacenie %1$s. Ponad limit na zbliżenie</string>
+    <string name="card_sheet_paying_over_limit_times">Płacenie %1$s. Ponad limit na zbliżenie ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Przyłóż, aby zwrócić podpisy.</string>
     <string name="card_sheet_not_tapped">Nie przyłożono karty.</string>
     <string name="card_sheet_nothing_changed">Nic nie zmieniono na karcie.</string>

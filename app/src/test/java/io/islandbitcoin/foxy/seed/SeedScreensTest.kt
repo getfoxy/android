@@ -255,4 +255,47 @@ class SeedScreensTest {
         assertFalse(pause.refuses(then + 10_000))
         assertFalse("a clock set back does not refuse for good", pause.refuses(then - 60_000))
     }
+
+    // MARK: The words' one button (iOS be5a173d, 14a33466: SeedScreenTests' double tap)
+
+    @Test
+    fun aDoubleTapOnTapToRevealStopsAtTheWords() {
+        var now = 1_000L
+        val reveal = WordsReveal { now }
+        assertFalse(reveal.revealed)
+        assertEquals("TAP TO REVEAL shows the words", WordsReveal.Press.REVEALED, reveal.press())
+        assertTrue(reveal.revealed)
+        now += 200
+        assertEquals("the second tap of a double tap is the same press", WordsReveal.Press.IGNORED, reveal.press())
+        now += WordsReveal.PAUSE_MS - 201
+        assertEquals("still within 0.6 s of the reveal", WordsReveal.Press.IGNORED, reveal.press())
+        now += 1
+        assertEquals("then the button is VERIFY WORDS", WordsReveal.Press.VERIFY, reveal.press())
+        assertEquals(600L, WordsReveal.PAUSE_MS)
+    }
+
+    @Test
+    fun theHiddenWordsTappedRevealAsTheButtonDoes() {
+        var now = 5_000L
+        val reveal = WordsReveal { now }
+        reveal.reveal()
+        assertTrue(reveal.revealed)
+        assertEquals("the button pressed at once after the words were tapped waits too", WordsReveal.Press.IGNORED, reveal.press())
+        now += WordsReveal.PAUSE_MS
+        assertEquals(WordsReveal.Press.VERIFY, reveal.press())
+        reveal.reveal()
+        assertEquals("a second reveal does not start the pause again", WordsReveal.Press.VERIFY, reveal.press())
+    }
+
+    @Test
+    fun theWordsScreenHasNoDeleteAndItsTitleIsInTheBackButtonsRow() {
+        val src = java.io.File(System.getProperty("foxy.mainSrc") ?: "src/main/java", "io/islandbitcoin/foxy/seed/ShowWordsActivity.kt").readText()
+        for (gone in listOf("seed_hold_to_delete", "deleteAsked", "HOLD_MS", "setOnLongClickListener")) {
+            assertFalse("no $gone on the words' screen", src.contains(gone))
+        }
+        assertTrue("the title goes to column(), in the back button's row",
+            src.contains("column(page, next, SeedStyle.title(this, getString(R.string.seed_your_phrase)))"))
+        assertTrue("the words' veil holds the eye struck through", src.contains("veiled(grid, icon = true)"))
+        assertTrue("one answer shape: (verified, revealed)", src.contains("session.done(verified, shown)"))
+    }
 }

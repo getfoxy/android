@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Les 12 mots de récupération sont toujours en anglais.</string>
     <string name="seed_no_screen_lock">Ce téléphone n\'a pas de verrouillage d\'écran : quiconque le prend peut ouvrir cet écran. En définir un dans Paramètres oblige Foxy à le demander d\'abord.</string>
     <string name="seed_verify_words">VÉRIFIER LES MOTS</string>
-    <string name="seed_hold_to_delete">MAINTENIR POUR TOUT EFFACER</string>
-    <string name="seed_hold_to_delete_hint">Maintenez appuyé pour effacer ce portefeuille du téléphone</string>
     <string name="seed_tap_to_reveal">TOUCHER POUR AFFICHER</string>
     <string name="seed_tap_to_reveal_label">Toucher pour afficher</string>
     <string name="seed_verify">VÉRIFIER</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Maintenez pour le reste.</string>
     <string name="card_sheet_hold_finish">Maintenez pour finir de payer</string>
     <string name="card_sheet_hold_to_pay">Maintenez pour payer %1$s</string>
+    <string name="card_sheet_adding_change">Ajout de %1$s de monnaie : %2$s sur %3$s</string>
+    <string name="card_sheet_hold_add_change">Maintenez pour ajouter %1$s de monnaie</string>
+    <string name="card_sheet_keep_holding_adding">Continuez de maintenir. Ajout de %1$s de monnaie.</string>
+    <string name="card_sheet_paying">Paiement de %1$s</string>
+    <string name="card_sheet_paying_over_limit">Paiement de %1$s. Au-dessus du plafond par contact</string>
+    <string name="card_sheet_paying_over_limit_times">Paiement de %1$s. Au-dessus du plafond par contact ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Approchez pour remettre les signatures.</string>
     <string name="card_sheet_not_tapped">La carte n\'a pas été approchée.</string>
     <string name="card_sheet_nothing_changed">Rien n\'a été modifié sur la carte.</string>

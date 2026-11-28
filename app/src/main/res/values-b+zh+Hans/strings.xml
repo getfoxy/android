@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12 个恢复助记词始终为英语。</string>
     <string name="seed_no_screen_lock">此手机未设置屏幕锁定，任何拿到手机的人都可以打开此界面。在“设置”中设置屏幕锁定后，Foxy 会先要求验证。</string>
     <string name="seed_verify_words">验证助记词</string>
-    <string name="seed_hold_to_delete">长按以删除所有数据</string>
-    <string name="seed_hold_to_delete_hint">长按以从此手机抹除此钱包</string>
     <string name="seed_tap_to_reveal">轻点显示</string>
     <string name="seed_tap_to_reveal_label">轻点显示</string>
     <string name="seed_verify">验证</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">按住以继续。</string>
     <string name="card_sheet_hold_finish">按住以完成付款</string>
     <string name="card_sheet_hold_to_pay">按住以支付 %1$s</string>
+    <string name="card_sheet_adding_change">正在充入找零 %1$s：第 %2$s 笔，共 %3$s 笔</string>
+    <string name="card_sheet_hold_add_change">按住以充入 %1$s 找零</string>
+    <string name="card_sheet_keep_holding_adding">请继续按住。正在充入找零 %1$s。</string>
+    <string name="card_sheet_paying">正在支付 %1$s</string>
+    <string name="card_sheet_paying_over_limit">正在支付 %1$s。超过单次贴卡限额</string>
+    <string name="card_sheet_paying_over_limit_times">正在支付 %1$s。超过单次贴卡限额 ×%2$s</string>
     <string name="card_sheet_put_back_signatures">贴卡以放回签名。</string>
     <string name="card_sheet_not_tapped">没有贴卡。</string>
     <string name="card_sheet_nothing_changed">卡片上没有任何更改。</string>

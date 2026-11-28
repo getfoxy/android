@@ -655,6 +655,61 @@ class NfcCardLinkTest {
         assertEquals("once", 1, gone)
     }
 
+    /**
+     * iOS 76377ef8's hold-through: after SIGN the page keeps the card held while the mint swaps (3 s typical, at most
+     * 8 s), then writes the change in the same session (about 0.5 s a piece), asking cardAgain if the card moved. With a
+     * card in hand nothing on Android's side runs out: no timer is armed (the minute's wait for a card ends at the
+     * connect, and a test build's sheet line arms its own only once the session ends), reader mode's presence check only
+     * asks whether the card is still there (ReaderModeRadio.PRESENCE_CHECK_MS), and IsoDep's timeout is one command's.
+     * Putting Foxy away still ends it, as iOS's wentAway. This held before 76377ef8: pinned, nothing changed.
+     */
+    @Test
+    fun aCardHeldThroughTheMintsSwapStaysInHandUntilFoxyIsPutAway() {
+        for (clocked in listOf(false, true)) {
+            val main = FakeMain()
+            val radio = FakeRadio()
+            val sheet = FakeSheet()
+            val link = NfcCardLink(radio, sheet, main, Executor { it.run() }, clocked = clocked, closer = Executor { it.run() })
+            var gone = 0
+            val found = ArrayList<CardLinkError?>()
+            val progress = ArrayList<String>()
+            link.onGone = { gone++ }
+            link.onProgress = { stage, text -> progress.add("$stage: $text") }
+            link.begin("Hold your card") { found.add(it) }
+            main.drain()
+            val tag = FakeTag()
+            radio.hold(tag)
+            main.drain()
+            var signed: ByteArray? = null
+            link.send(CardGate.bytes("8053000000")!!) { a, _ -> signed = a }
+            main.drain()
+            assertEquals("9000", CardGate.hex(signed!!))
+            // the mint's swap, up to 8.5 s, then a piece about every 0.5 s: nothing armed can end the session meanwhile
+            assertTrue("clocked=$clocked: no timer while a card is in hand", main.armed().isEmpty())
+            link.say("Keep holding. Adding $0.53 change.")
+            val pieces = 12
+            val answers = ArrayList<ByteArray?>()
+            repeat(pieces) { link.send(CardGate.bytes("8054000000")!!) { a, _ -> answers.add(a) } }
+            main.drain()
+            assertEquals(pieces, answers.filterNotNull().size)
+            assertTrue(main.armed().isEmpty())
+            assertFalse("still in hand", tag.closed)
+            assertEquals(0, gone)
+            assertEquals("told once, at the connect", listOf<CardLinkError?>(null), found)
+            assertTrue(sheet.up)
+            assertEquals("show: Keep holding. Adding $0.53 change.", sheet.said.last())
+            // one command may wait far longer than a piece; a card moved is looked for again for a minute
+            assertTrue(ReaderModeRadio.TRANSCEIVE_MS >= 2_000)
+            assertTrue(NfcCardLink.WAIT_MS > 8_500 + 500L * pieces)
+            // put away (as iOS's wentAway): the card is let go and the page hears it lost
+            link.putAway()
+            assertTrue(tag.closed)
+            assertEquals(1, gone)
+            assertEquals("lost: the session was cancelled", progress.last())
+            assertEquals("dismiss", sheet.said.last())
+        }
+    }
+
     /** An io thread as an ExecutorService shuts down: work already queued still runs, new work is refused. */
     private class ShutIo : Executor {
         val queued = ArrayDeque<Runnable>()

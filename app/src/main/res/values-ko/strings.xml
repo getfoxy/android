@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">12개 복구 단어는 항상 영어입니다.</string>
     <string name="seed_no_screen_lock">이 휴대폰에 화면 잠금이 설정되어 있지 않아 기기를 잡는 누구나 이 화면을 열 수 있습니다. 설정에서 화면 잠금을 설정하면 Foxy가 먼저 인증을 확인합니다.</string>
     <string name="seed_verify_words">단어 확인</string>
-    <string name="seed_hold_to_delete">길게 눌러 모든 데이터 삭제</string>
-    <string name="seed_hold_to_delete_hint">길게 눌러 이 휴대폰에서 지갑 삭제</string>
     <string name="seed_tap_to_reveal">탭하여 보기</string>
     <string name="seed_tap_to_reveal_label">탭하여 보기</string>
     <string name="seed_verify">검증</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">나머지는 계속 대고 계세요.</string>
     <string name="card_sheet_hold_finish">결제를 마치려면 계속 대고 계세요</string>
     <string name="card_sheet_hold_to_pay">%1$s 결제하려면 계속 대고 계세요</string>
+    <string name="card_sheet_adding_change">거스름돈 %1$s 추가 중: %3$s개 중 %2$s번째</string>
+    <string name="card_sheet_hold_add_change">%1$s 거스름돈을 추가하려면 계속 대고 계세요</string>
+    <string name="card_sheet_keep_holding_adding">계속 대고 계세요. 거스름돈 %1$s 추가 중입니다.</string>
+    <string name="card_sheet_paying">%1$s 결제 중</string>
+    <string name="card_sheet_paying_over_limit">%1$s 결제 중. 1회 태그 한도 초과</string>
+    <string name="card_sheet_paying_over_limit_times">%1$s 결제 중. 1회 태그 한도 초과 ×%2$s</string>
     <string name="card_sheet_put_back_signatures">태그하여 서명을 되돌리세요.</string>
     <string name="card_sheet_not_tapped">카드를 태그하지 않았습니다.</string>
     <string name="card_sheet_nothing_changed">카드에서 바뀐 것이 없습니다.</string>

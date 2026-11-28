@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">ពាក្យស្ដារទាំង 12 តែងតែជាភាសាអង់គ្លេសជានិច្ច។</string>
     <string name="seed_no_screen_lock">ទូរស័ព្ទនេះមិនមានការចាក់សោអេក្រង់ទេ ដូច្នេះអ្នកណាដែលកាន់ទូរស័ព្ទនេះក៏អាចបើកអេក្រង់នេះបានដែរ។ ការកំណត់ការចាក់សោអេក្រង់ក្នុងការកំណត់នឹងធ្វើឱ្យ Foxy សួររកវាជាមុនសិន។</string>
     <string name="seed_verify_words">ផ្ទៀងផ្ទាត់ពាក្យ</string>
-    <string name="seed_hold_to_delete">ចុចសង្កត់ដើម្បីលុបទិន្នន័យទាំងអស់</string>
-    <string name="seed_hold_to_delete_hint">ចុចសង្កត់ដើម្បីលុបកាបូបនេះចេញពីទូរស័ព្ទ</string>
     <string name="seed_tap_to_reveal">ប៉ះដើម្បីបង្ហាញ</string>
     <string name="seed_tap_to_reveal_label">ប៉ះដើម្បីបង្ហាញ</string>
     <string name="seed_verify">ផ្ទៀងផ្ទាត់</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">សូមកាន់សម្រាប់ផ្នែកដែលនៅសល់។</string>
     <string name="card_sheet_hold_finish">សូមកាន់ដើម្បីបង់ឱ្យចប់</string>
     <string name="card_sheet_hold_to_pay">កាន់ដើម្បីបង់ %1$s</string>
+    <string name="card_sheet_adding_change">កំពុងបញ្ចូលប្រាក់អាប់ %1$s: %2$s នៃ %3$s</string>
+    <string name="card_sheet_hold_add_change">កាន់ដើម្បីបញ្ចូលប្រាក់អាប់ %1$s</string>
+    <string name="card_sheet_keep_holding_adding">សូមបន្តកាន់។ កំពុងបញ្ចូលប្រាក់អាប់ %1$s។</string>
+    <string name="card_sheet_paying">កំពុងបង់ %1$s</string>
+    <string name="card_sheet_paying_over_limit">កំពុងបង់ %1$s។ លើសកម្រិតកំណត់ក្នុងមួយការប៉ះ</string>
+    <string name="card_sheet_paying_over_limit_times">កំពុងបង់ %1$s។ លើសកម្រិតកំណត់ក្នុងមួយការប៉ះ ×%2$s</string>
     <string name="card_sheet_put_back_signatures">ប៉ះដើម្បីដាក់ហត្ថលេខាត្រឡប់វិញ។</string>
     <string name="card_sheet_not_tapped">កាតមិនត្រូវបានប៉ះទេ។</string>
     <string name="card_sheet_nothing_changed">គ្មានអ្វីត្រូវបានប្ដូរលើកាតទេ។</string>

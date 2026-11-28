@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Le 12 parole di recupero sono sempre in inglese.</string>
     <string name="seed_no_screen_lock">Questo telefono non ha un blocco schermo, quindi chiunque lo prenda può aprire questa schermata. Impostarne uno in Impostazioni fa sì che Foxy lo richieda prima.</string>
     <string name="seed_verify_words">VERIFICA PAROLE</string>
-    <string name="seed_hold_to_delete">TIENI PREMUTO PER CANCELLARE TUTTO</string>
-    <string name="seed_hold_to_delete_hint">Tieni premuto per cancellare questo portafoglio dal telefono</string>
     <string name="seed_tap_to_reveal">TOCCA PER MOSTRARE</string>
     <string name="seed_tap_to_reveal_label">Tocca per mostrare</string>
     <string name="seed_verify">VERIFICA</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Tieni premuto per il resto.</string>
     <string name="card_sheet_hold_finish">Tieni premuto per finire di pagare</string>
     <string name="card_sheet_hold_to_pay">Tieni premuto per pagare %1$s</string>
+    <string name="card_sheet_adding_change">Aggiunta di %1$s di resto: %2$s di %3$s</string>
+    <string name="card_sheet_hold_add_change">Tieni premuto per aggiungere %1$s di resto</string>
+    <string name="card_sheet_keep_holding_adding">Continua a tenere premuto. Aggiunta di %1$s di resto.</string>
+    <string name="card_sheet_paying">Pagamento di %1$s</string>
+    <string name="card_sheet_paying_over_limit">Pagamento di %1$s. Oltre il limite per tap</string>
+    <string name="card_sheet_paying_over_limit_times">Pagamento di %1$s. Oltre il limite per tap ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Avvicina per rimettere le firme.</string>
     <string name="card_sheet_not_tapped">La carta non è stata avvicinata.</string>
     <string name="card_sheet_nothing_changed">Non è stato cambiato nulla sulla carta.</string>

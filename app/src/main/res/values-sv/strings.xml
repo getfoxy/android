@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">De 12 återställningsorden är alltid på engelska.</string>
     <string name="seed_no_screen_lock">Den här telefonen har inget skärmlås, så vem som helst som tar upp den kan öppna den här skärmen. Om du ställer in ett i Inställningar kommer Foxy att begära det först.</string>
     <string name="seed_verify_words">VERIFIERA ORD</string>
-    <string name="seed_hold_to_delete">HÅLL INNE FÖR ATT RADERA ALLT</string>
-    <string name="seed_hold_to_delete_hint">Håll nedtryckt för att radera den här plånboken från telefonen</string>
     <string name="seed_tap_to_reveal">TRYCK FÖR ATT VISA</string>
     <string name="seed_tap_to_reveal_label">Tryck för att visa</string>
     <string name="seed_verify">VERIFIERA</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Håll för resten.</string>
     <string name="card_sheet_hold_finish">Håll för att slutföra betalningen</string>
     <string name="card_sheet_hold_to_pay">Håll för att betala %1$s</string>
+    <string name="card_sheet_adding_change">Laddar %1$s i växel: %2$s av %3$s</string>
+    <string name="card_sheet_hold_add_change">Håll för att lägga till %1$s i växel</string>
+    <string name="card_sheet_keep_holding_adding">Fortsätt hålla. Laddar %1$s i växel.</string>
+    <string name="card_sheet_paying">Betalar %1$s</string>
+    <string name="card_sheet_paying_over_limit">Betalar %1$s. Över gränsen per blippning</string>
+    <string name="card_sheet_paying_over_limit_times">Betalar %1$s. Över gränsen per blippning ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Blippa för att lägga tillbaka signaturer.</string>
     <string name="card_sheet_not_tapped">Kortet blippades inte.</string>
     <string name="card_sheet_nothing_changed">Inget ändrades på kortet.</string>

@@ -1073,8 +1073,8 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "seedShow", id, verify }`
 - **Payload:** `verify`: boolean
 - **Called from:** `Web/foxy-wallet.js:53352`
-- **Native:** Native screen showing the words (behind biometric/device credential), with the verify quiz when verify=true. Answers only whether the quiz was finished, whether delete was asked, whether the words were revealed. One seed screen at a time; none within 10 s of a cancelled read. A cancelled/closed screen answers {"verified": false}.
-- **Reply:** FoxyWallet._scanResult(id, text, error) — json {verified: boolean, delete: boolean?, revealed: boolean?}
+- **Native:** Native screen showing the words (behind biometric/device credential), with the verify quiz when verify=true. Answers only whether the quiz was finished and whether the words were revealed; no delete (DELETE ALL DATA is in the page's SETTINGS, iOS 14a33466). One seed screen at a time; none within 10 s of a cancelled read. A cancelled/closed screen answers {"verified": false}.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — json {verified: boolean, revealed: boolean?}
 - **Errors:** "a seed screen is already open"; "try again in a moment"; "no seed"; "the seed could not be read"; "Nothing to present the screen from."
 - **Timing:** Page waits 30 min (PERSON_MS).
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:515`, `Foxy/Bridge/NativeSeedBridge.swift:1008-1061`
@@ -2326,7 +2326,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `p2pkReserve` | page → native | action | P1 | `count`: integer | json {start: integer, next: integer, pubkeys: string[]} | Foxy/Bridge/FoxyBridge.swift:504 |
 | `p2pkPubkeys` | page → native | action | P1 | `start`: integer, `count`: integer | json {start: integer, next: integer, pubkeys: string[]} | Foxy/Bridge/FoxyBridge.swift:505 |
 | `p2pkKey` | page → native | action | P1 | `index`: integer | json {index: integer, privkey: string, pubkey: string} | Foxy/Bridge/FoxyBridge.swift:506 |
-| `seedShow` | page → native | action | P3 | `verify`: boolean | json {verified: boolean, delete: boolean?, revealed: boolean?} | Foxy/Bridge/FoxyBridge.swift:515 |
+| `seedShow` | page → native | action | P3 | `verify`: boolean | json {verified: boolean, revealed: boolean?} | Foxy/Bridge/FoxyBridge.swift:515 |
 | `seedEnter` | page → native | action | P3 | — | json {candidate: string} | Foxy/Bridge/FoxyBridge.swift:516 |
 | `seedAdopt` | page → native | action | P3 | `candidate`: string, `counters`: object?, `reach`: object? | json {adopted: boolean, same: boolean?} | Foxy/Bridge/FoxyBridge.swift:517 |
 | `seedCandidateForget` | page → native | action | P3 | `candidate`: string | json {forgotten: boolean} | Foxy/Bridge/FoxyBridge.swift:518 |

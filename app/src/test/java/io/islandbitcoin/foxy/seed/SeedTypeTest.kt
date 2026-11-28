@@ -35,7 +35,6 @@ class SeedTypeTest {
         check("cell number: 14 bold", SeedType.CELL_NUMBER, 14f, 700, 0f)
         check("cell word: 20 bold", SeedType.CELL_WORD, 20f, 700, 0f)
         check("TAP TO REVEAL: spaced(size: 16, kern: 0.7)", SeedType.REVEAL, 16f, 800, 0.7f)
-        check("HOLD TO DELETE ALL DATA: spaced(size: 15, kern: 1)", SeedType.DELETE, 15f, 800, 1f)
         check("suggestion: 17 semibold", SeedType.SUGGESTION, 17f, 600, 0f)
     }
 

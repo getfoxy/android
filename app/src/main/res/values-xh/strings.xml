@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Amagama ali-12 okubuyisela ahlala esesiNgesini.</string>
     <string name="seed_no_screen_lock">Le fowuni ayinaso isitshixo seskrini, ngoko nabani na oyithathayo angavula esi skrini. Ukuseta esinye kwiZicwangciso kwenza i-Foxy isicele kuqala.</string>
     <string name="seed_verify_words">QINISEKISA AMAGAMA</string>
-    <string name="seed_hold_to_delete">BAMBA UCIME YONKE IDATHA</string>
-    <string name="seed_hold_to_delete_hint">Chukumisa ubambe ukuze ucime esi sipaji efowunini</string>
     <string name="seed_tap_to_reveal">COFA UBONISE</string>
     <string name="seed_tap_to_reveal_label">Cofa ubonise</string>
     <string name="seed_verify">QINISEKISA</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Bamba ukuze kuphele.</string>
     <string name="card_sheet_hold_finish">Bamba ukugqiba ukuhlawula</string>
     <string name="card_sheet_hold_to_pay">Bamba ukuhlawula %1$s</string>
+    <string name="card_sheet_adding_change">Kufakwa itshintshi le-%1$s: %2$s kwezi-%3$s</string>
+    <string name="card_sheet_hold_add_change">Bamba ukufaka itshintshi ye-%1$s</string>
+    <string name="card_sheet_keep_holding_adding">Qhubeka ubambe. Kufakwa itshintshi le-%1$s.</string>
+    <string name="card_sheet_paying">Kuhlawulwa i-%1$s</string>
+    <string name="card_sheet_paying_over_limit">Kuhlawulwa i-%1$s. Ingaphezu komda wenkofo nganye</string>
+    <string name="card_sheet_paying_over_limit_times">Kuhlawulwa i-%1$s. Ingaphezu komda wenkofo nganye ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Cofa ukubuyisa iisayini.</string>
     <string name="card_sheet_not_tapped">Ikhadi alicofwanga.</string>
     <string name="card_sheet_nothing_changed">Akukho nto itshintshiweyo ekhadini.</string>

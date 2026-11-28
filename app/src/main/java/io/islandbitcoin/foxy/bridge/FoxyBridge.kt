@@ -113,8 +113,8 @@ interface PageHost {
     /** The device owner, asked by Android after a seed alert's yes (M8); true on a phone with no screen lock. Blocks: never on the main thread. */
     fun deviceOwnerApproves(reason: String): Boolean = false
 
-    /** Foxy's SHOW WORDS screen; `done(verified, deleteAsked, revealed)` once it is gone. False with nothing to present it from. */
-    fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean, Boolean) -> Unit): Boolean = false
+    /** Foxy's SHOW WORDS screen; `done(verified, revealed)` once it is gone. False with nothing to present it from. */
+    fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean) -> Unit): Boolean = false
 
     /** Foxy's ENTER WORDS screen; `done(phrase)` (null when closed) once it is gone. False with nothing to present it from. */
     fun enterWords(wordlist: List<String>, done: (String?) -> Unit): Boolean = false

@@ -28,8 +28,6 @@
     <string name="seed_words_always_english">Die 12 Wiederherstellungswörter sind immer auf Englisch.</string>
     <string name="seed_no_screen_lock">Dieses Telefon hat keine Bildschirmsperre, sodass jeder, der es in die Hand nimmt, diesen Bildschirm öffnen kann. Wenn du in den Einstellungen eine festlegst, fragt Foxy zuerst danach.</string>
     <string name="seed_verify_words">WÖRTER PRÜFEN</string>
-    <string name="seed_hold_to_delete">HALTEN, UM ALLE DATEN ZU LÖSCHEN</string>
-    <string name="seed_hold_to_delete_hint">Gedrückt halten, um diese Wallet vom Telefon zu löschen</string>
     <string name="seed_tap_to_reveal">ZUM ANZEIGEN TIPPEN</string>
     <string name="seed_tap_to_reveal_label">Zum Anzeigen tippen</string>
     <string name="seed_verify">PRÜFEN</string>
@@ -171,6 +169,12 @@
     <string name="card_sheet_hold_rest">Halten für den Rest.</string>
     <string name="card_sheet_hold_finish">Halten, um die Zahlung abzuschließen</string>
     <string name="card_sheet_hold_to_pay">Halten, um %1$s zu zahlen</string>
+    <string name="card_sheet_adding_change">%1$s Wechselgeld wird geladen: %2$s von %3$s</string>
+    <string name="card_sheet_hold_add_change">Halten, um %1$s Wechselgeld aufzuladen</string>
+    <string name="card_sheet_keep_holding_adding">Weiter halten. %1$s Wechselgeld wird geladen.</string>
+    <string name="card_sheet_paying">%1$s wird gezahlt</string>
+    <string name="card_sheet_paying_over_limit">%1$s wird gezahlt. Über dem Limit pro Tap</string>
+    <string name="card_sheet_paying_over_limit_times">%1$s wird gezahlt. Über dem Limit pro Tap ×%2$s</string>
     <string name="card_sheet_put_back_signatures">Tippen, um Signaturen zurückzulegen.</string>
     <string name="card_sheet_not_tapped">Die Karte wurde nicht angehalten.</string>
     <string name="card_sheet_nothing_changed">An der Karte wurde nichts geändert.</string>
