@@ -126,6 +126,8 @@ abstract class SeedScreenActivity : ComponentActivity() {
         top.addView(back, FrameLayout.LayoutParams(back.layoutParams.width, back.layoutParams.height, Gravity.START or Gravity.CENTER_VERTICAL))
         if (title != null) {
             title.maxLines = 1
+            // still too long at 0.6 of its size (a long word on a narrow phone): cut with an ellipsis, not mid-word (review L1)
+            title.ellipsize = android.text.TextUtils.TruncateAt.END
             title.gravity = Gravity.CENTER
             // iOS: one line, shrinking to 0.6 of the title's size rather than wrapping
             val size = SeedType.TITLE.sizeSp.toInt()
