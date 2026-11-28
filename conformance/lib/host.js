@@ -381,7 +381,7 @@ function makeHost(o) {
     },
     p2pkPubkeys: (m) => J({ start: m.start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(m.start + i)) }),
     p2pkKey: (m) => J({ index: m.index, privkey: privOf(m.index).toString('hex'), pubkey: pubOf(m.index) }),
-    seedShow: () => J({ verified: true, delete: false, revealed: true }),
+    seedShow: () => J({ verified: true, revealed: true }),
     seedEnter: () => {
       const c = crypto.randomBytes(16).toString('hex');
       state.candidates.add(c);
