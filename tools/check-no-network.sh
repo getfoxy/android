@@ -121,7 +121,7 @@ isa="$(grep -rnE --include='*.kt' --include='*.java' --include='*.kts' 'InetSock
       if (index(text, "InetSocketAddress") > 0) print }' || true)"
 if [ -n "$isa" ]; then report "InetSocketAddress (made with a name, it looks the name up)" "$isa"; fi
 rule "a process or a socket bound to a network, or service discovery" 'NsdManager|bindProcessToNetwork|setProcessDefaultNetwork|bindSocket\('
-rule "a process started (it can reach the network itself)" 'ProcessBuilder|getRuntime\(\)\.exec\(' "$networkTests" 'test/java/io/islandbitcoin/foxy/web/NoWebRtcGuardTest.kt' 'test/java/io/islandbitcoin/foxy/ReleaseBuildTest.kt'
+rule "a process started (it can reach the network itself)" 'ProcessBuilder|getRuntime\(\)\.exec\(' "$networkTests" 'test/java/io/islandbitcoin/foxy/web/NoWebRtcGuardTest.kt' 'test/java/io/islandbitcoin/foxy/web/PagePasteGuardTest.kt' 'test/java/io/islandbitcoin/foxy/ReleaseBuildTest.kt'
 # a JavaScript `new WebSocket(` inside a test's page script is the page's attempt, not a socket of the app's;
 # Socks5SocketFactory is Foxy's own SOCKS-to-Tor factory, named (not opened) in network/
 rule "sockets" '(^|[^A-Za-z])(Server|SSL)?Socket\(|DatagramSocket|SocketChannel|(^|[^A-Za-z0-9])(SSL)?SocketFactory' "$socks" "$listener" "$networkTests" "$cardsim" "$cardTests" "$inbox" "$relaySocket" "$routeHttp"
