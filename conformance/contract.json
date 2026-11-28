@@ -1781,7 +1781,7 @@
       "note": "the clipboard text, \"\" when empty or when it is a seed phrase"
     },
     "behaviour": "Reads the clipboard, text only; a seed phrase, or text shaped like one written down (SeedPhraseShape: ten list words within any forty, in columns, under labels, mistyped), reads as empty (SeedPasteboard.forPage). Every PASTE reads through it since the paste control went (iOS 36b8a82b, where iOS asks Allow Paste each time; Android asks nothing). Read only with Foxy in front and nothing of Foxy's over the page, one at a time, and answered empty for 2 s after an empty read; an ask made while Foxy is not yet in front again (the biometric prompt going) waits for it, 3 s at most, and is asked again (ClipboardAsk, iOS 0ca5c88d). Android: in front is the activity started with its window focused, the one time Android 10+ hands an app the clipboard.",
-    "timing": "Page gives up after 60 s with \"\" (CLIPBOARD_WAIT_MS at iOS 76377ef8, long enough for iOS's Allow Paste); a held ask is answered within 3 s.",
+    "timing": "Page gives up after 60 s with \"\" (CLIPBOARD_WAIT_MS at iOS 71b3c35f, long enough for iOS's Allow Paste); a held ask is answered within 3 s.",
     "pageRef": [
       "Web/foxy-wallet.js:66385@action: 'clipboard'"
     ],

@@ -1,10 +1,16 @@
 # The build-4 re-pin (done) and what the next one needs
 
-Android is pinned to iOS **build 4 as merged**, `build3/trunk` at **76377ef8** (`core/PIN`; the repository named stays
-getfoxy/iOS). iOS's full check of it was running when this pin was made; if it forces a fix, the main session sends the
-commit to re-pin to. **76377ef8 is not yet on github.com/getfoxy/iOS** (the keeper has not pushed build 4 there), so
+Android is pinned to iOS **build 4**, `build3/trunk` at **71b3c35f** (`core/PIN`; the repository named stays getfoxy/iOS):
+76377ef8 plus the fixes from iOS's first full check of it. iOS's second full check was running when this pin was made; if
+it forces a fix, the main session sends the commit to re-pin to. **71b3c35f is not yet on github.com/getfoxy/iOS** (the keeper has not pushed build 4 there), so
 CI's fetch of the pin fails until that push: nothing here can be checked by CI before it. Everything below was run
 against a local clone read with `git show` only. If iOS moves again before TestFlight, repeat the steps below.
+
+**71b3c35f over 76377ef8 (27 Nov, night):** page only. A PIN can reach only the card it was typed for, never a
+drop-off's card (fcDpTake, fcPayRun; Android has no copy of either, so the page carries it); HISTORY's status words are
+translated before the time is prefixed. tests/flashcard-card.js changed only a comment of its 3.2 model, which Android's
+stand-in does not have. contract.json: every ref the same (4 found by their token), 106 actions; vectors made again
+(only their source line moved). Conformance 125 of 125.
 
 **76377ef8 over acba4461 (27 Nov, evening):** native: the BACKUP words screen (SeedScreens.swift: the eye, TAP TO REVEAL
 at the foot, no route to the delete prompts, `seedShow` answers no `delete`) and six card-sheet lines (`pat.g.`), ported on
@@ -80,7 +86,7 @@ What this pin found and did:
 
 ## Not done: nothing is left waiting for the next pin
 
-Nothing is waiting. If iOS build 4 moves past 76377ef8 before TestFlight, that commit is the next re-pin.
+Nothing is waiting. If iOS build 4 moves past 71b3c35f before TestFlight, that commit is the next re-pin.
 
 ## The build-3 re-pin (kept)
 
