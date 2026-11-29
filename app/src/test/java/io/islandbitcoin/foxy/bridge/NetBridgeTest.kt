@@ -33,6 +33,8 @@ class NetBridgeTest {
     private var unprotected = false
     private var restarts = mutableListOf<String>()
     private var routeOpen = true
+    /** Route as in "continue without Tor": an .onion is refused, a clear host is sent. */
+    private var refuseOnions = false
     private val approvals = HostApprovals(TextStore.Memory(), TextStore.Memory(), prompts)
     private val env = NetEnvironment(
         torRunning = { tor },
@@ -45,7 +47,7 @@ class NetBridgeTest {
         approvals = approvals,
         prompts = prompts,
         send = { r, c, d ->
-            if (!routeOpen) {
+            if (!routeOpen || (refuseOnions && r.url.host.endsWith(".onion"))) {
                 null
             } else {
                 sent.add(Sent(r, c, d))
@@ -140,7 +142,8 @@ class NetBridgeTest {
         assertEquals(NetBridge.RETRY_AFTER_MS, timers.single().first)
         timers.single().second()
         assertEquals(2, sent.size)
-        assertTrue("the same request, on the same circuit", sent[1].request === first.request && sent[1].circuit == first.circuit)
+        // (a request the page sent with no circuit of its own is asked again on a fresh one: REL-CONN-54, MintRequestRetryTest)
+        assertTrue("the same request, on a fresh circuit", sent[1].request === first.request && sent[1].circuit != first.circuit)
         sent[1].done(RouteAnswer.Failed(IOException("refused"), beforeRequest = true, dialled = 9051))
         assertEquals(1, timers.size)
         assertEquals(Triple("r", null, "Foxy's private connection was rebuilt mid-request. Try again."), replies.single())
@@ -308,6 +311,26 @@ class NetBridgeTest {
         assertEquals("the source still asking is called off", listOf(sent[2].request), cancelled)
     }
 
+    /** FOXY-MED-87, REL-CONN-10: with Tor off, the onion source is skipped and the clear sources still give the price. */
+    @Test
+    fun withTorOffTheOnionSourceIsSkippedAndTheClearOnesAnswer() {
+        unprotected = true
+        refuseOnions = true
+        net.handle("price", "p", emptyMap())
+        assertEquals(listOf("api.kraken.com", "www.bitstamp.net"), sent.map { it.request.url.host })
+        sent[0].done(RouteAnswer.Done(200, """{"result":{"XXBTZUSD":{"c":["65000.5","0.1"]}}}""".toByteArray(), sent[0].request.url))
+        assertEquals(Triple("p", "65000.5", null), replies.single())
+    }
+
+    @Test
+    fun aWalkWhoseEverySourceIsRefusedSaysRoutesWords() {
+        unprotected = true
+        routeOpen = false
+        net.handle("price", "p", emptyMap())
+        assertTrue(sent.isEmpty())
+        assertEquals(Triple("p", "", Route.REFUSAL), replies.single())
+    }
+
     @Test
     fun aDollarPaymentNeedsTwoSourcesWithinTwoPercent() {
         tor = true
@@ -363,5 +386,71 @@ class NetBridgeTest {
         assertEquals((1_790_000_000L - 1_461L * 86_400).toString(), u.queryParameter("since"))
         assertNull(NetBridge.candleRows("not json"))
         assertNull(NetBridge.candleRows("""{"error":["EGeneral"]}"""))
+    }
+
+    /** The route, to a page that may have started after it last changed: until the page takes it, then not again until the next page. */
+    @Test
+    fun aPageIsGivenTheRouteUntilItTakesItAndTheNextPageAgain() {
+        host.readAnswer = "false"
+        net.tellPageTheRoute()
+        assertEquals("a page with no wallet yet is given it", 1, host.reads.size)
+        host.readAnswer = null
+        net.tellPageTheRoute()
+        assertEquals("and again when it said nothing", 2, host.reads.size)
+        host.readAnswer = "true"
+        net.tellPageTheRoute()
+        net.tellPageTheRoute()
+        net.tellPageTheRoute()
+        assertEquals("once taken, not again for every screen it draws", 3, host.reads.size)
+        net.pageStarted()
+        net.tellPageTheRoute()
+        net.tellPageTheRoute()
+        assertEquals("the next page is given it, once", 4, host.reads.size)
+        assertTrue(host.reads.all { it.contains("window.FoxyWallet._privacy(" + env.snapshot()) })
+        assertTrue("nothing is pushed by it", host.evaluated.isEmpty())
+    }
+
+    /** Audit 2026-11-23: a header value the HTTP client would throw on (on the main thread) is never passed on. */
+    @Test
+    fun onlyPrintableHeaderValuesArePassed() {
+        val given = mapOf("Content-Type" to "application/json\u0000", "Accept" to "text/plain\u00e9", "accept" to "a\tb")
+        assertEquals(mapOf("accept" to "a\tb", "Content-Type" to "application/json"), NetBridge.passedHeaders(given, hasBody = true))
+        assertEquals(mapOf("Content-Type" to "text/x"), NetBridge.passedHeaders(mapOf("Content-Type" to "text/x"), hasBody = true))
+        assertEquals(emptyMap<String, String>(), NetBridge.passedHeaders(mapOf("Accept" to "x\ny"), hasBody = false))
+    }
+
+    /** iOS Build 29's `mintStop`: the GETs still out on one circuit are stopped and answered; a POST never is. */
+    @Test
+    fun mintStopStopsOnlyTheGetsStillOutOnItsCircuit() {
+        tor = true
+        val x = "0123456789abcdef"; val y = "fedcba9876543210"
+        mint("g1", """{"url":"https://mint.minibits.cash/Bitcoin/v1/keys","circuit":"$x"}""")
+        mint("g2", """{"url":"https://mint.minibits.cash/Bitcoin/v1/keysets","circuit":"$x"}""")
+        mint("g3", """{"url":"https://mint.minibits.cash/Bitcoin/v1/info","circuit":"$y"}""")
+        mint("p1", """{"url":"https://mint.minibits.cash/Bitcoin/v1/swap","method":"POST","circuit":"$x","body":"{}"}""")
+        assertEquals(4, sent.size)
+        net.handle("mintStop", "s", body("""{"circuit":"$x"}"""))
+        assertEquals("the two GETs on that circuit were cancelled, nothing else",
+            listOf("/Bitcoin/v1/keys", "/Bitcoin/v1/keysets"), cancelled.map { it.url.encodedPath }.sorted())
+        assertEquals(Triple("s", "2", null), replies.last())
+        assertEquals(setOf("g1", "g2"), replies.filter { it.third?.endsWith("was not waited for: it was stopped.") == true }.map { it.first }.toSet())
+        // a stopped question's own late answer says nothing more; the others answer as ever
+        val before = replies.size
+        sent[0].done(RouteAnswer.Done(200, "{}".toByteArray(), sent[0].request.url))
+        assertEquals(before, replies.size)
+        sent[2].done(RouteAnswer.Done(200, "{}".toByteArray(), sent[2].request.url))
+        sent[3].done(RouteAnswer.Done(200, "{}".toByteArray(), sent[3].request.url))
+        assertEquals(listOf("g3", "p1"), replies.drop(before).map { it.first })
+        // answered questions are off the list: stopping again stops nothing
+        net.handle("mintStop", "s2", body("""{"circuit":"$y"}"""))
+        assertEquals(Triple("s2", "0", null), replies.last())
+    }
+
+    @Test
+    fun mintStopRefusesWhatIsNotACircuit() {
+        for (bad in listOf("""{}""", """{"circuit":"short"}""", """{"circuit":"0123456789ABCDEF"}""", """{"circuit":5}""")) {
+            net.handle("mintStop", "s", body(bad))
+            assertEquals(Triple("s", null, "That is not a circuit."), replies.last())
+        }
     }
 }

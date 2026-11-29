@@ -138,6 +138,57 @@ class TapSession(
     /** What has arrived of a payment that is coming in parts. */
     private var gathered = ByteArray(0)
 
+    /*
+     * How far the conversation has got, on this side: what each sealed kind is
+     * held to ([expected]). Every sealed message needs the agreed keys and the
+     * running counter, but those say nothing of order: change with no payment,
+     * or a result before the payment went, would reach the page as if they
+     * belonged (iOS 288fb87a, red team 2026-11-23, TapSession.received).
+     */
+    private var offerSent = false
+    private var offerHeard = false
+    private var paymentSent = false
+    private var paymentHeard = false
+    private var resultHeard = false
+    private var changeSent = false
+
+    /**
+     * Whether a sealed kind is one this side can hear now, by where the conversation has got. The payer hears the offer once
+     * and before it pays; terms and a person deciding any time after the offer (a late invoice comes as terms with no quote,
+     * ask-first and a dollar price make several rounds, the price card is a person deciding before the payment; terms are
+     * never money, the page checks each one), a person deciding no more once the result is in; the result only after its
+     * payment went, and once; change only after its payment went. The receiver hears a quote and a payment (its size and
+     * parts too) only after its offer went and before a payment arrived; a change receipt only after its change went. A
+     * repeat asked for needs only the keys: it repeats what this side sealed, if anything (iOS 288fb87a, 2b86491a).
+     */
+    private fun expected(kind: Kind): Boolean = when (role) {
+        Role.PAYER -> when (kind) {
+            Kind.OFFER -> !offerHeard && !paymentSent
+            // terms after the payment are opened (their place in the count is taken) and dropped below, never a stop
+            Kind.TERMS -> offerHeard
+            Kind.ASKING -> offerHeard && !resultHeard
+            Kind.RESULT -> paymentSent && !resultHeard
+            Kind.CHANGE -> paymentSent
+            else -> true
+        }
+        Role.RECEIVER -> when (kind) {
+            Kind.QUOTE, Kind.PAYMENT_SIZE, Kind.PAYMENT_PART, Kind.PAYMENT -> offerSent && !paymentHeard
+            Kind.CHANGE_TAKEN -> changeSent
+            else -> true
+        }
+    }
+
+    /*
+     * The sealed frames this side has opened lately, by their hash, so the same bytes again are known for a repeat.
+     *
+     * M12 ("say that again") makes the receiver send, byte for byte, what it sealed from the count the payer had opened
+     * when it asked; an answer that crossed the question comes twice. The second copy would not open under the next
+     * count, the session stopped, and a stop on a link lets the link go, so change still to come was cut off (iOS
+     * 1d81ecc9, review of 2026-11-23). Only an exact copy of a frame opened here passes, with nothing done: anything else
+     * out of place still stops.
+     */
+    private val openedLately = ArrayList<ByteArray>()
+
     /** What this receiver has sealed since the payment arrived, with each one's counter, to be said again (M12). */
     private val repeatable = ArrayList<Pair<ULong, ByteArray>>()
 
@@ -150,6 +201,24 @@ class TapSession(
 
     /** The four digits, once there are any. */
     val code: String? get() = keys?.code
+
+    /**
+     * This side's key and nonce have gone out: in the hello at the receiver, in
+     * the reveal at the payer. From then on the other phone can work out the
+     * four digits this side would show.
+     */
+    var keyGiven = false
+        private set
+
+    /** The four digits have reached this side's screen: the link at the receiver, the offer at the payer. */
+    var codeShown = false
+        private set
+
+    /**
+     * This side's key went out and no code reached this screen: a try at the
+     * four digits that no person saw ([TapGuesses]).
+     */
+    val codeUnseen: Boolean get() = keyGiven && !codeShown
 
     /** The frames sealed under [counter] or later, oldest first. */
     fun framesSince(counter: ULong): List<ByteArray> = repeatable.filter { it.first >= counter }.map { it.second }
@@ -164,11 +233,30 @@ class TapSession(
 
     /** One message off the wire. */
     fun received(body: ByteArray): Step {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(body)
+        if (keys != null && openedLately.any { it.contentEquals(digest) }) {
+            note("a message already opened came again; nothing to do")
+            return Step.Waiting
+        }
+        val before = heardCounter
+        val step = opened(body)
+        if (heardCounter > before) {
+            openedLately.add(digest)
+            if (openedLately.size > OPENED_KEPT) openedLately.removeAt(0)
+        }
+        return step
+    }
+
+    private fun opened(body: ByteArray): Step {
         val first = body.firstOrNull()?.toInt()?.and(0xff) ?: return Step.Stop("a message of no kind Foxy knows")
         val kind = Kind.of(first) ?: return Step.Stop("a message of no kind Foxy knows")
         val rest = body.copyOfRange(1, body.size)
+        // a sealed kind that does not belong where the conversation is: the link stops, as for any message out of place
+        if (keys != null && !expected(kind)) return Step.Stop("a ${kind.swiftName} out of order")
         return when {
             role == Role.RECEIVER && kind == Kind.COMMIT -> {
+                // one promise a handshake, whatever its shape: this receiver's key and nonce have gone out against the first
+                if (theirCommit.isNotEmpty() || keyGiven) return Step.Stop("a second promise")
                 // a promise with no version in front of it is a Foxy from before one was sent
                 if (rest.size == 32) {
                     note("handshake: the payer is a Foxy from before the version was sent")
@@ -183,10 +271,13 @@ class TapSession(
                 if (rest.size != 1 + 32) return Step.Stop("a promise of the wrong size")
                 theirCommit = rest.copyOfRange(1, rest.size)
                 note("handshake: a payer promised a key")
+                keyGiven = true
                 Step.Send(frame(Kind.HELLO, byteArrayOf(TapCrypto.VERSION.toByte()) + publicKey + myNonce))
             }
 
             role == Role.PAYER && kind == Kind.HELLO -> {
+                // one hello a handshake: this payer's key and nonce went out in answer to the first, and the keys stay as agreed
+                if (keys != null || keyGiven) return Step.Stop("a second hello")
                 // an older receiver stops at this phone's promise and never says hello; kept for the one that does
                 if (rest.size == 32 + TapCrypto.NONCE_LENGTH) {
                     note("handshake: the receiver is a Foxy from before the version was sent")
@@ -202,10 +293,13 @@ class TapSession(
                 val theirNonce = rest.copyOfRange(33, rest.size)
                 if (!settle(theirKey, theirNonce, publicKey, myNonce)) return Step.Stop("that key is not a key")
                 note("handshake: keys agreed")
+                keyGiven = true
                 Step.Send(frame(Kind.REVEAL, publicKey + myNonce))
             }
 
             role == Role.RECEIVER && kind == Kind.REVEAL -> {
+                // one reveal a handshake: the keys are agreed once
+                if (keys != null) return Step.Stop("a second reveal")
                 if (rest.size != 32 + TapCrypto.NONCE_LENGTH) return Step.Stop("a reveal of the wrong size")
                 val p = rest.copyOfRange(0, 32)
                 val np = rest.copyOfRange(32, rest.size)
@@ -215,6 +309,7 @@ class TapSession(
                 }
                 if (!settle(publicKey, myNonce, p, np)) return Step.Stop("that key is not a key")
                 note("handshake: keys agreed, the code is on screen")
+                codeShown = true
                 Step.Linked(keys?.code ?: "")
             }
 
@@ -230,6 +325,7 @@ class TapSession(
                     "a payment arrived, sealed (${rest.size} bytes on the wire" +
                         (if (whole.size > b.size) ", ${whole.size} in all" else "") + ")",
                 )
+                paymentHeard = true
                 Step.Payment(joined)
             }
 
@@ -260,6 +356,8 @@ class TapSession(
                     ?: return Step.Stop("an offer that would not open")
                 heardCounter++
                 note("the offer arrived, sealed (${rest.size} bytes on the wire)")
+                offerHeard = true
+                codeShown = true
                 Step.Offer(text, k.code)
             }
 
@@ -303,6 +401,12 @@ class TapSession(
                 val text = openBody(rest, k.receiverToPayer, k, first)?.let(::utf8)
                     ?: return Step.Stop("terms that would not open")
                 heardCounter++
+                /* terms are before the payment: once it went they are dropped, not heard, and the link goes on (outside red
+                 * team 2; iOS review of rt2, REVIEW-rt2-ios-native) */
+                if (paymentSent) {
+                    note("terms after the payment went; dropped")
+                    return Step.Waiting
+                }
                 note("they agreed the price; the request arrived, sealed (${rest.size} bytes on the wire)")
                 Step.Terms(text)
             }
@@ -320,6 +424,7 @@ class TapSession(
                 val text = openBody(rest, k.receiverToPayer, k, first)?.let(::utf8)
                     ?: return Step.Stop("a result that would not open")
                 heardCounter++
+                resultHeard = true
                 note("the receiver answered")
                 Step.Result(text)
             }
@@ -340,7 +445,7 @@ class TapSession(
             note("the offer is too big to hand over (${text.toByteArray(Charsets.UTF_8).size} bytes)")
             return null
         }
-        return sealed(Kind.OFFER, padded, k.receiverToPayer)
+        return sealed(Kind.OFFER, padded, k.receiverToPayer)?.also { offerSent = true }
     }
 
     /** M10: the payer's price, and the sats it makes of the dollar amount. */
@@ -372,7 +477,7 @@ class TapSession(
             return null
         }
         note("handing the payment over, padded to ${padded.size} bytes")
-        return sealed(Kind.PAYMENT, padded, k.payerToReceiver)
+        return sealed(Kind.PAYMENT, padded, k.payerToReceiver)?.also { paymentSent = true }
     }
 
     /** The same payment as the messages it takes: one, or parts and a last. */
@@ -396,6 +501,7 @@ class TapSession(
             at = end
         }
         note("handing the payment over, ${body.size} bytes in ${frames.size} parts")
+        paymentSent = true
         return frames
     }
 
@@ -434,18 +540,22 @@ class TapSession(
 
     /**
      * M7: the change owed. One size whenever it fits; change that does not fit
-     * goes in whole blocks, as a payment does, rather than not at all.
+     * goes in whole blocks, as a payment does, rather than not at all. Eleven
+     * blocks at most, as one part of a payment is: twelve sealed is past what
+     * the payer takes in one message, so change that large is refused here,
+     * before it takes a place in the count.
      */
     fun sealChange(text: String): ByteArray? {
         val k = keys
         if (role != Role.RECEIVER || k == null) return null
         val body = text.toByteArray(Charsets.UTF_8)
-        val padded = TapCrypto.pad(body, TapCrypto.CHANGE_SIZE) ?: TapCrypto.padPayment(body) ?: run {
+        val blocks = if (body.size <= TapCrypto.PART_BODY) TapCrypto.padPayment(body) else null
+        val padded = TapCrypto.pad(body, TapCrypto.CHANGE_SIZE) ?: blocks ?: run {
             note("the change is too big to hand over (${body.size} bytes)")
             return null
         }
         if (padded.size != TapCrypto.CHANGE_SIZE) note("the change is large, so it goes in ${padded.size} bytes")
-        return sealed(Kind.CHANGE, padded, k.receiverToPayer)
+        return sealed(Kind.CHANGE, padded, k.receiverToPayer)?.also { changeSent = true }
     }
 
     /** M9: a person on this phone is being asked about the payment. */
@@ -479,6 +589,9 @@ class TapSession(
     }
 
     // MARK: the small print
+
+    /** How many messages this side has sealed: each takes its place in the count, given back never. */
+    val sealedCount: ULong get() = sentCounter
 
     private fun sealed(kind: Kind, padded: ByteArray, key: ByteArray): ByteArray? {
         val k = keys ?: return null
@@ -515,6 +628,9 @@ class TapSession(
     }
 
     companion object {
+        /** How many opened frames are remembered, to know a repeat ([received]). */
+        private const val OPENED_KEPT = 32
+
         /** Whether a byte is the kind of a message that carries payment. */
         fun carriesPayment(kind: Int?): Boolean = kind == Kind.PAYMENT.byte || kind == Kind.PAYMENT_PART.byte
 

@@ -362,11 +362,26 @@
       finish();
     }
     // keep going through the burst and the hold; end() stops us
-    if (running) requestAnimationFrame(frame);
+    if (running) rafId = requestAnimationFrame(frame);
+  }
+
+  /* One frame loop and one hold at a time (red team 2026-11-23): a begin() during a run added a second loop beside the
+   * first, and a begin() inside complete()'s hold had the old hold end the new send's overlay, whose confirmation then
+   * never came. `rafId`: the loop's next frame. `hold`: complete()'s pending hand-back, { timer, done }. */
+  var rafId = 0;
+  var hold = null;
+  function startLoop() {
+    if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+    running = true; last = performance.now(); rafId = requestAnimationFrame(frame);
   }
 
   var FoxyProgress = {
     begin: function () {
+      // the send before, still in its hold: handed back now, and its end() is not run over this one
+      if (hold) { var was = hold; hold = null; clearTimeout(was.timer); if (typeof was.done === 'function') { try { was.done(); } catch (e) {} } }
+      // and its frame loop stopped, so this one is the only one
+      if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+      rafId = 0;
       foxTailing = false;
       foxTailFrom = 0;
       build();   // rebuilds if the last run tore it down
@@ -385,12 +400,16 @@
       root.style.opacity = '1';
       root.style.visibility = 'visible';
       root.style.display = 'block';
-      if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+      startLoop();
       this.stage('start');
     },
 
     stage: function (name) {
       if (!root) this.begin();
+      /* A stage that arrives after end() (a send's answer landing after it went pending, or after the backstop) is for an
+       * overlay that is gone: it ran a hidden frame loop, about 58 a second, until the next send (red team 2026-11-22
+       * FST-H1). */
+      if (!nodes) return;
       var pct = LADDER[name];
       if (pct == null) return;
       console.log('[foxy] stage', name, '-> target', pct, '(showing', Math.round(value) + '%)');
@@ -402,7 +421,7 @@
       for (var i = 0; i < steps.length; i++) if (steps[i] > pct) { next = steps[i]; break; }
       // stop a little short of the next milestone so it can only go forwards
       ceiling = Math.max(pct, (next == null ? 100 : next) - 3);
-      if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+      if (!running) startLoop();
     },
 
     // fires once the finish animation starts; if it has already fired, runs now
@@ -417,22 +436,31 @@
     // than running its own timer, so the confirmation cannot arrive early.
     complete: function (done, holdMs) {
       var self = this;
-      var hold = typeof holdMs === 'number' ? holdMs : FADE_MS;
+      var holdFor = typeof holdMs === 'number' ? holdMs : FADE_MS;
+      // an overlay already ended has nothing to drive to 100: the caller is handed back at once, never left waiting
+      if (root && !nodes) { if (typeof done === 'function') done(); return; }
       self.stage('done');
       self.whenFull(function () {
-        console.log('[foxy] burst fired, holding', hold, 'ms');
-        setTimeout(function () {
+        console.log('[foxy] burst fired, holding', holdFor, 'ms');
+        var mine = { timer: 0, done: done };
+        hold = mine;
+        mine.timer = setTimeout(function () {
+          // a begin() since has handed this back already, and the overlay is the next send's
+          if (hold !== mine) return;
+          hold = null;
           // by now the burst has faded to nothing on screen
           console.log('[foxy] burst faded out, showing confirmation');
           if (typeof done === 'function') done();
           self.end();
-        }, hold);
+        }, holdFor);
       });
     },
 
     end: function () {
       console.log('[foxy] overlay end (removed)');
       running = false;
+      if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+      rafId = 0;
       if (!root) return;
       // Taken out of the document, not just hidden. display:none left a frame
       // where the burst was still composited over the confirmation.

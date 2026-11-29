@@ -1,11 +1,17 @@
 package io.islandbitcoin.foxy.bridge
 
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.keychain.BIP39
+import io.islandbitcoin.foxy.keychain.Bytes
+import io.islandbitcoin.foxy.keychain.CashuID
 import io.islandbitcoin.foxy.keychain.CardOwner
+import io.islandbitcoin.foxy.keychain.CardOwnerC
 import io.islandbitcoin.foxy.keychain.CounterRules
 import io.islandbitcoin.foxy.keychain.NUT13
 import io.islandbitcoin.foxy.keychain.P2PK
+import io.islandbitcoin.foxy.keychain.RestoreWindow
 import io.islandbitcoin.foxy.keychain.SeedActions
 import io.islandbitcoin.foxy.keychain.SeedEnvironment
 import io.islandbitcoin.foxy.keychain.SeedCandidates
@@ -41,6 +47,10 @@ class SeedBridge(
     private val resolve: (id: String, text: String?, error: String?) -> Unit,
     private val host: PageHost? = null,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** The keeper's yeses and the card's own answers in a session (cardOwnerApprove, cardOwnerSign), shared with the card session. */
+    private val cardGate: CardOwnerGate = CardOwnerGate(CardKept.Memory(), clock),
+    /** Where the screen lock is asked after a card question's yes: its own thread, so it holds up no counter the seed executor is reserving. */
+    private val cardOwnerExecutor: Executor = Executor { r -> Thread(r, "foxy-card-owner").start() },
 ) {
     sealed class Check<out T> {
         data class Ok<T>(val value: T) : Check<T>()
@@ -64,10 +74,29 @@ class SeedBridge(
         /**
          * A card's owner key (ENG-666): its public half, and signatures for a fixed list
          * of labels ([CardOwner]). Seed actions, on the seed executor, as iOS has them
-         * in `nativeSeedActions`; served from P3 on. The card's time needs no seed and
-         * is FoxyBridge's (`cardTime`).
+         * in `nativeSeedActions`; served from P3 on. (The card's signed time,
+         * `cardTime`, went with Build 26.)
          */
-        val CARD_ACTIONS = setOf("cardOwnerKey", "cardOwnerSign")
+        val CARD_ACTIONS = setOf("cardOwnerKey", "cardOwnerSign", "cardOwnerApprove", "cardOwnerC")
+
+        /**
+         * The Ecash ID's keys and signatures (CashuID): seed actions, on the seed
+         * executor, as iOS has them in `nativeSeedActions`; served from P3 on. The
+         * inbox's three are [CashuIdBridge]'s.
+         */
+        val CASHU_ID_ACTIONS = setOf("cashuIdPublic", "cashuIdSign", "cashuIdSignUnblinded", "cashuIdTag", "cashuIdEphemeral")
+
+        /** A card question with no answer by then is a no (NativeSeedBridge.swift `cardOwnerAnswerWait`). */
+        const val CARD_OWNER_ANSWER_WAIT_MS = 50_000L
+
+        /** Another card question is still up (NativeSeedBridge.swift `cardOwnerBusy`). */
+        const val CARD_OWNER_BUSY = "Another change to a card is still waiting for an answer. Nothing was changed."
+
+        /** Any card question, refused for a while after a no (NativeSeedBridge.swift `cardOwnerPaused`, Build 27: every card question). */
+        const val CARD_OWNER_PAUSED = "A change to a card was just turned down. Try again in a moment. Nothing was changed."
+
+        /** After a card question answered no (or not at all), every card question is refused this long (`cardOwnerPause`). */
+        const val CARD_OWNER_PAUSE_MS = CardOwner.PAUSE_MS
 
         const val BUSY_SCREEN = "a seed screen is already open"
         const val PAUSED = "try again in a moment"
@@ -89,8 +118,13 @@ class SeedBridge(
         const val DELETE_TITLE = "Delete this wallet's seed?"
         const val DELETE_MESSAGE = "The twelve words are removed from this phone, with everything else Foxy holds. Only a written copy of them can bring the money back."
 
+        /** seedMigrate's alert, before words an older Foxy kept in its page are saved where no seed is saved (iOS migrateSeedTitle). */
+        const val MIGRATE_TITLE = "Save this wallet's seed?"
+        const val MIGRATE_MESSAGE = "An older Foxy on this phone kept this wallet's words in the app. Save them only if you made this wallet yourself. Whoever gave you a wallet's words can take everything it receives."
+
         /** What Android says when it asks for the device owner after the alert's yes (M8). */
         const val REPLACE_REASON = "Replace this wallet's seed"
+        const val MIGRATE_REASON = "Save this wallet's seed"
         const val DELETE_REASON = "Delete this wallet's seed"
 
         /**
@@ -98,8 +132,25 @@ class SeedBridge(
          * saying nothing else will be asked: there is nothing to ask there, so the
          * change goes ahead on the alert alone (a deliberate decision, as iOS).
          */
-        fun noPasscodeNote(message: String, what: String, passcodeSet: Boolean): String =
-            if (passcodeSet) message else "$message This phone has no screen lock, so nothing else will be asked before the seed is $what."
+        fun noPasscodeNote(message: String, what: String, passcodeSet: Boolean): String {
+            if (passcodeSet) return message
+            val note = when (what) {
+                "replaced" -> FoxyLang.string(
+                    R.string.seed_no_lock_replaced,
+                    "This phone has no screen lock, so nothing else will be asked before the seed is replaced.",
+                )
+                "deleted" -> FoxyLang.string(
+                    R.string.seed_no_lock_deleted,
+                    "This phone has no screen lock, so nothing else will be asked before the seed is deleted.",
+                )
+                "saved" -> FoxyLang.string(
+                    R.string.seed_no_lock_saved,
+                    "This phone has no screen lock, so nothing else will be asked before the seed is saved.",
+                )
+                else -> "This phone has no screen lock, so nothing else will be asked before the seed is $what."
+            }
+            return "$message $note"
+        }
 
         /** seedAdopt and seedCandidateForget {candidate}: a non-empty string of at most 64 bytes. */
         fun candidateCheck(body: Map<String, Any?>): Check<String> {
@@ -117,6 +168,8 @@ class SeedBridge(
         const val LARGEST_SECRETS_BATCH = 1000
         const val MOST_MIGRATE_BYTES = 1000
         const val BUSY = "Another change to the seed is still waiting. Nothing was changed."
+        /** seedAdopt's answer when something was thrown part way: not on the page's before-the-write list. */
+        const val ADOPT_STOPPED = "the change to the seed stopped part way"
 
         /**
          * A JavaScript number that is a whole number JavaScript holds exactly. Not a
@@ -221,6 +274,27 @@ class SeedBridge(
             return Check.Ok(out)
         }
 
+        /** The most ids seedAdopt's `counters` (or `reach`) may name before anything is merged (iOS b19/money, review N8). */
+        const val MOST_ADOPT_COUNTERS_READ = 4096
+
+        /**
+         * seedAdopt's {counters: {id: n}} (NativeSeedBridge.swift `seedAdoptCountersCheck`): an object of at most
+         * [MOST_ADOPT_COUNTERS_READ] entries, every id a 00 or 01 hex keyset id and every value a safe integer, or it is
+         * refused; then one per slot and the [CounterRules.MOST_KEYSETS] highest ([RestoreWindow.countersBySlot]), so more
+         * ids than that never refuse the adoption. `reach` is checked the same way, handed in under `counters`.
+         */
+        fun seedAdoptCountersCheck(body: Map<String, Any?>): Check<Map<String, Long>> {
+            val given = body["counters"] as? Map<*, *> ?: return Check.Refuse("bad request")
+            if (given.size > MOST_ADOPT_COUNTERS_READ) return Check.Refuse("bad request")
+            val out = HashMap<String, Long>()
+            for ((id, value) in given) {
+                val k = keyset(id) ?: return Check.Refuse("bad request")
+                val n = counterValue(value) ?: return Check.Refuse("bad request")
+                out[k.first] = maxOf(out[k.first] ?: 0, n)
+            }
+            return Check.Ok(RestoreWindow.countersBySlot(out, CounterRules.MOST_KEYSETS))
+        }
+
         /**
          * cardOwnerKey {key}: a card's compressed public key, 66 hex characters (either
          * case) for 33 bytes that start 02 or 03. Nothing is read until it has passed
@@ -240,6 +314,84 @@ class SeedBridge(
         fun cardOwnerSignCheck(body: Map<String, Any?>): Check<CardOwner.SignRequest> {
             val request = CardOwner.signRequest(body) ?: return Check.Refuse("bad request")
             return Check.Ok(request)
+        }
+
+        /**
+         * Which of this phone's IDs an Ecash ID action is about: a whole number below
+         * 2^31, and 0 when the page names none (every request made before there were
+         * several IDs). Null for anything else.
+         */
+        fun cashuIdIndex(value: Any?): Long? {
+            if (value == null) return 0
+            val n = exactInteger(value) ?: return null
+            return if (n >= 0 && n < CashuID.INDEX_LIMIT) n else null
+        }
+
+        /** A compressed point as the page hands one over: 66 hex characters (either case), 02 or 03 first. The curve is the seed's question. */
+        fun pointText(value: Any?): ByteArray? {
+            val text = value as? String ?: return null
+            if (text.length != 66) return null
+            val bytes = Bytes.fromHex(text) ?: return null
+            return if (CashuID.isPoint(bytes)) bytes else null
+        }
+
+        /** cashuIdPublic {index?}. */
+        fun cashuIdPublicCheck(body: Map<String, Any?>): Check<Long> =
+            cashuIdIndex(body["index"])?.let { Check.Ok(it) } ?: Check.Refuse("bad request")
+
+        /**
+         * cashuIdSign {pieces: [{secret, e}], index?}: 1 to 100 pieces, each a NUT-10
+         * P2PK secret of at most 1,024 characters that does not ask for SIG_ALL, with
+         * the E it carried as a point. Whether each is locked to this ID's blinding by
+         * its E is the seed's question (CashuID.sign), asked after.
+         */
+        fun cashuIdSignCheck(body: Map<String, Any?>): Check<SeedActions.CashuIdSignRequest> {
+            val list = body["pieces"] as? List<*> ?: return Check.Refuse("bad request")
+            if (list.isEmpty() || list.size > CashuID.MOST_SECRETS) return Check.Refuse("bad request")
+            val pieces = ArrayList<CashuID.Piece>()
+            for (item in list) {
+                val piece = item as? Map<*, *> ?: return Check.Refuse("bad request")
+                val secret = piece["secret"] as? String ?: return Check.Refuse("bad request")
+                if (CashuID.lockOf(secret) == null) return Check.Refuse("bad request")
+                val e = pointText(piece["e"]) ?: return Check.Refuse("bad request")
+                pieces.add(CashuID.Piece(secret, e))
+            }
+            val index = cashuIdIndex(body["index"]) ?: return Check.Refuse("bad request")
+            return Check.Ok(SeedActions.CashuIdSignRequest(pieces, index))
+        }
+
+        /** cashuIdSignUnblinded {secrets, index?}: 1 to 100 NUT-10 P2PK secrets that do not ask for SIG_ALL. */
+        fun cashuIdSignUnblindedCheck(body: Map<String, Any?>): Check<SeedActions.CashuIdSignUnblindedRequest> {
+            val list = body["secrets"] as? List<*> ?: return Check.Refuse("bad request")
+            if (list.isEmpty() || list.size > CashuID.MOST_SECRETS) return Check.Refuse("bad request")
+            val secrets = ArrayList<String>()
+            for (item in list) {
+                val secret = item as? String ?: return Check.Refuse("bad request")
+                if (CashuID.lockOf(secret) == null) return Check.Refuse("bad request")
+                secrets.add(secret)
+            }
+            val index = cashuIdIndex(body["index"]) ?: return Check.Refuse("bad request")
+            return Check.Ok(SeedActions.CashuIdSignUnblindedRequest(secrets, index))
+        }
+
+        /** cashuIdTag {peer, e, index?}: two points, the other wallet's ID and the E the tag is bound to. */
+        fun cashuIdTagCheck(body: Map<String, Any?>): Check<SeedActions.CashuIdTagRequest> {
+            val peer = pointText(body["peer"]) ?: return Check.Refuse("bad request")
+            val e = pointText(body["e"]) ?: return Check.Refuse("bad request")
+            val index = cashuIdIndex(body["index"]) ?: return Check.Refuse("bad request")
+            return Check.Ok(SeedActions.CashuIdTagRequest(peer, e, index))
+        }
+
+        /**
+         * cashuIdEphemeral {to, index, locktime}: the receiver's ID as a point (`to`, not
+         * `id`, which names the request), the payment's index below 2^32 and its
+         * locktime in whole seconds.
+         */
+        fun cashuIdEphemeralCheck(body: Map<String, Any?>): Check<SeedActions.CashuIdEphemeralRequest> {
+            val id = pointText(body["to"]) ?: return Check.Refuse("bad request")
+            val index = exactInteger(body["index"])?.takeIf { it in 0..0xFFFF_FFFFL } ?: return Check.Refuse("bad request")
+            val locktime = exactInteger(body["locktime"])?.takeIf { it >= 0 } ?: return Check.Refuse("bad request")
+            return Check.Ok(SeedActions.CashuIdEphemeralRequest(id, index, locktime))
         }
 
         /** seedMigrate {words}: a BIP-39 phrase, one string or an array, joined with single spaces. */
@@ -269,10 +421,13 @@ class SeedBridge(
      */
     private val showPause = RetryPause(SHOW_PAUSE_MS)
 
+    /** After a card question answered no: one asked in the dialog alone waits (NativeSeedBridge.swift `cardOwnerPause`). Main thread. */
+    private val cardOwnerPause = RetryPause(CARD_OWNER_PAUSE_MS)
+
     /** The seed screens, one at a time, none while a native question is up. Main thread. */
     private val screens = ScreenQueue({ host?.alertShowing() ?: false }, { ms, r -> host?.later(ms) { r() } })
 
-    fun handles(action: String) = action in ACTIONS || action in P3_ACTIONS || action in CARD_ACTIONS
+    fun handles(action: String) = action in ACTIONS || action in P3_ACTIONS || action in CARD_ACTIONS || action in CASHU_ID_ACTIONS
 
     /** Foxy went away, the page went, or the seed changed: every seed screen closes, and those waiting are answered as closed. Main thread. */
     fun closeScreens() {
@@ -301,7 +456,21 @@ class SeedBridge(
                 }
                 if (!beginSeedChange(id)) return
                 executor.execute {
-                    val reply = guarded { SeedActions.migrate(phrase, environment()) }
+                    // FOXY-HIGH-24: a write asks first, as seedAdopt and iOS do; a compare asks nothing
+                    val reply = guarded {
+                        val env = environment()
+                        SeedActions.migrate(phrase, env) {
+                            val asked = Prompt(
+                                FoxyLang.string(R.string.seed_migrate_title, MIGRATE_TITLE),
+                                noPasscodeNote(FoxyLang.string(R.string.seed_migrate_message, MIGRATE_MESSAGE), "saved", env.passcodeSet()),
+                                FoxyLang.string(R.string.common_cancel, "Cancel"),
+                                FoxyLang.string(R.string.seed_migrate_confirm, "Save"),
+                                destructive = true,
+                            )
+                            // a yes in an alert is one tap from a lure: the device owner too, asked by Android
+                            confirmAndWait(asked) && (host?.deviceOwnerApproves(MIGRATE_REASON) ?: false)
+                        }
+                    }
                     endSeedChange(id, reply)
                 }
             }
@@ -327,8 +496,15 @@ class SeedBridge(
             "seedWipe" -> seedWipe(id)
             "seedProtection" -> onSeedQueue(id) { SeedActions.protection(it) }
             "seedProtect" -> run(id, protectCheck(body)) { mode, env -> SeedActions.setProtection(env, mode) }
-            "cardOwnerKey" -> run(id, cardOwnerKeyCheck(body)) { key, env -> SeedActions.cardOwnerKey(key, env) }
-            "cardOwnerSign" -> run(id, cardOwnerSignCheck(body)) { request, env -> SeedActions.cardOwnerSign(request, env) }
+            "cardOwnerKey" -> cardOwnerKey(id, body)
+            "cardOwnerSign" -> cardOwnerSign(id, body)
+            "cardOwnerApprove" -> cardOwnerApprove(id, body)
+            "cardOwnerC" -> cardOwnerC(id, body)
+            "cashuIdPublic" -> run(id, cashuIdPublicCheck(body)) { index, env -> SeedActions.cashuIdPublic(env, index) }
+            "cashuIdSign" -> run(id, cashuIdSignCheck(body)) { r, env -> SeedActions.cashuIdSign(r.pieces, r.index, env) }
+            "cashuIdSignUnblinded" -> run(id, cashuIdSignUnblindedCheck(body)) { r, env -> SeedActions.cashuIdSignUnblinded(r.secrets, r.index, env) }
+            "cashuIdTag" -> run(id, cashuIdTagCheck(body)) { r, env -> SeedActions.cashuIdTag(r.peer, r.e, r.index, env) }
+            "cashuIdEphemeral" -> run(id, cashuIdEphemeralCheck(body)) { r, env -> SeedActions.cashuIdEphemeral(r.id, r.index, r.locktime, env) }
             else -> resolve(id, null, "Unknown action: $action")
         }
     }
@@ -348,11 +524,11 @@ class SeedBridge(
     }
 
     /** No action may leave a request unanswered: anything thrown is a fixed refusal, never its message. */
-    private fun guarded(action: () -> SeedReply): SeedReply = try {
+    private fun guarded(failed: String = "the seed could not be read", action: () -> SeedReply): SeedReply = try {
         action()
     } catch (e: Throwable) {
         Log.line("[foxy] seed action failed (${e.javaClass.simpleName})")
-        SeedReply.refuse("the seed could not be read")
+        SeedReply.refuse(failed)
     }
 
     /** One seed change at a time: a second, while one waits, is refused rather than stacked. */
@@ -367,21 +543,192 @@ class SeedBridge(
 
     /** The change is over: the next may begin, and then the page hears. */
     private fun endSeedChange(id: String, reply: SeedReply) {
+        // a card's owner keys noted for the old seed are not the new one's (outside red team 2, B3-H7)
+        if (reply.error == null) cardGate.seedChanged()
         seedChanging.set(false)
         resolve(id, reply.text, reply.error)
     }
 
+    // MARK: A card's owner commands (Build 26: NativeSeedBridge.swift `handleCardOwnerSign`, `handleCardOwnerApprove`)
+
+    /**
+     * {key} → {"pub"}: the owner public key for the card at `key`, 130 hex characters; the private half is derived from
+     * the seed and never leaves. The key answered is noted for the card ([CardOwnerGate.noteOwnerKey]) before the page
+     * hears it: a claim is this phone's only where it gives the card that key (CardOwner.claimIsOurs, iOS 8e70e8d6, B3-H7).
+     */
+    private fun cardOwnerKey(id: String, body: Map<String, Any?>) {
+        val key = when (val c = cardOwnerKeyCheck(body)) {
+            is Check.Refuse -> return resolve(id, null, c.why)
+            is Check.Ok -> c.value
+        }
+        executor.execute {
+            val reply = guarded { SeedActions.cardOwnerKey(key, environment()) }
+            CardOwner.ownerKeyAnswered(reply.text)?.let { cardGate.noteOwnerKey(key, it) }
+            resolve(id, reply.text, reply.error)
+        }
+    }
+
+    /**
+     * {key, label, nonce, value, refundIndex?} → {"sig"}. Load, which is every top-up,
+     * signs with no yes, but only for the card held in a session open now, as it gave its
+     * key in this tap ([CardOwnerGate.loadSigns], iOS 64b732e3). Every other label signs only by [CardOwnerGate.allows]:
+     * against the keeper's yes given before the card was held up ([cardOwnerApprove]),
+     * which it uses up, or by the rules that need none (a rate with the card's own
+     * figures, a card's first limits, a record at the card's own mint and unit, a
+     * lift's put-back). A new owner key that is no key is refused before anything else;
+     * a record's refund key is checked to be this phone's (SeedActions.cardOwnerSign).
+     * Nothing is asked during the tap. Anything else is [CardOwner.DECLINED].
+     */
+    private fun cardOwnerSign(id: String, body: Map<String, Any?>) {
+        val request = when (val c = cardOwnerSignCheck(body)) {
+            is Check.Refuse -> return resolve(id, null, c.why)
+            is Check.Ok -> c.value
+        }
+        if (request.label == CardOwner.Label.LOAD) {
+            /* a load is signed only for the card held, in a session open now, as it gave its key in this tap: never for a key and
+             * nonce with no card in the field (iOS 64b732e3, red team 2026-11-22 M5); read on the main thread, as the rule is */
+            val load = Runnable {
+                if (!cardGate.loadSigns(request)) {
+                    Log.line("[foxy] card: load not signed: it is not for the card held in an open session")
+                    resolve(id, null, CardOwner.DECLINED)
+                } else {
+                    onSeedQueue(id) { SeedActions.cardOwnerSign(request, it) }
+                }
+            }
+            val h = host
+            return if (h == null) load.run() else h.post(load)
+        }
+        // a new owner key that is no key is refused before anything else
+        if (request.label == CardOwner.Label.SET_OWNER && !CardOwner.isOwnerKey(request.value)) return resolve(id, null, "bad request")
+        val decide = Runnable {
+            if (!cardGate.allows(request)) {
+                resolve(id, null, CardOwner.DECLINED)
+            } else {
+                onSeedQueue(id) { SeedActions.cardOwnerSign(request, it) }
+            }
+        }
+        // on the main thread, where the card's answers are carried (CardBridge), so the rule reads them in order
+        val h = host
+        if (h == null) decide.run() else h.post(decide)
+    }
+
+    /**
+     * {key, pinKey, pinSig} → {"envelope", "check"}, or {key, c} → {"n"}: the card's c from the words (CardOwnerC.kt),
+     * only for the card held, as it gave its key in this tap (GET_KEY): s is sealed to that card's own PIN key, whose
+     * signature by the card key [CardOwnerC.cRequest] checks, so s is never sealed to a key the page chose. {key, n} →
+     * {"c"}: the c of an n, with no card (a phone restored from the words). s is never answered. Refused with "bad
+     * request" before the seed is read (NativeSeedBridge.swift `handleCardOwnerC`, Build 27).
+     */
+    private fun cardOwnerC(id: String, body: Map<String, Any?>) {
+        val request = CardOwnerC.cRequest(body) ?: return resolve(id, null, "bad request")
+        val decide = Runnable {
+            if (request.needsCard && cardGate.seen.key?.contentEquals(request.card) != true) {
+                Log.line("[foxy] card: its c not worked out: it is not for the card held, as it gave its key in this tap")
+                resolve(id, null, "bad request")
+            } else {
+                onSeedQueue(id) { SeedActions.cardOwnerC(request, it) }
+            }
+        }
+        // on the main thread, where the card's answers are carried (CardBridge)
+        val h = host
+        if (h == null) decide.run() else h.post(decide)
+    }
+
+    /**
+     * {label, …} → {"approved": true}, or [CardOwner.DECLINED]: the keeper's yes to one
+     * owner's command, asked at the screen where it begins and before the card session
+     * (CardOwner.approval for what each label names). The phone's own dialog, its words
+     * built from what the approval holds (CardOwner.question); then, for set-owner,
+     * set-card, change-pin and reset, the screen lock asked fresh (a prompt of its own,
+     * never the seed's key already opened); set-limit asks the dialog alone. Every card question's
+     * yes takes no tap for a moment after it is up, and none is asked for 10 seconds after any card
+     * question was answered no (CardOwner.armAfter, pausedAfterNo; iOS Build 27). One question
+     * at a time, and no answer in 50 seconds is a no. A yes lasts for the next card session
+     * or 90 seconds, whichever ends first; a move (`keep`) is kept on the phone for its
+     * card until the card takes the record it signs.
+     */
+    private fun cardOwnerApprove(id: String, body: Map<String, Any?>) {
+        val approval = CardOwner.approval(body, cardGate.now())
+        val question = approval?.let { CardOwner.question(it) }
+        if (approval == null || question == null) return resolve(id, null, "bad request")
+        // nothing to ask on is no yes
+        val h = host ?: return resolve(id, null, CardOwner.DECLINED)
+        h.post {
+            if (cardGate.asking) {
+                Log.line("[foxy] card: a question refused; another is still waiting for an answer")
+                return@post resolve(id, null, CARD_OWNER_BUSY)
+            }
+            // any card question, just after one was answered no: a page cannot put it straight back up
+            if (CardOwner.pausedAfterNo(question) && cardOwnerPause.refuses(cardGate.now())) {
+                Log.line("[foxy] card: a question refused; a change to a card was just turned down")
+                return@post resolve(id, null, CARD_OWNER_PAUSED)
+            }
+            cardGate.asking = true
+            // a yes is for the page that asked: one that has started loading again since is given none
+            val page = cardGate.page
+            val answered = AtomicBoolean(false)
+            val finish: (Boolean) -> Unit = { yes ->
+                h.post {
+                    cardGate.asking = false
+                    // a no, or no answer, or the screen lock not given: the dialog alone is not asked again for a moment
+                    if (!yes) cardOwnerPause.start(cardGate.now())
+                    // the command's own yes, and its lift's where it named one (CardOwner.split); a move the
+                    // phone could not keep is no yes, so the page is never told approved for a yes not held
+                    if (yes && cardGate.page == page && cardGate.approved(approval)) {
+                        resolve(id, SeedActions.json(mapOf("approved" to true)), null)
+                    } else {
+                        resolve(id, null, CardOwner.DECLINED)
+                    }
+                }
+            }
+            // its yes takes no tap until the dialog has been up a moment (Prompt.armAfterMs)
+            val prompt = Prompt(
+                question.title,
+                question.message,
+                FoxyLang.string(R.string.common_cancel, "Cancel"),
+                question.yes,
+                destructive = true,
+                armAfterMs = CardOwner.armAfter(question),
+            )
+            val cancel = h.ask(prompt) { yes ->
+                // a late tap after the 50 seconds counts for nothing
+                if (!answered.compareAndSet(false, true)) return@ask
+                Log.line("[foxy] card: \"${question.title}\" answered ${if (yes) question.yes else "Cancel"}")
+                when {
+                    !yes -> finish(false)
+                    !question.askOwner -> finish(true)
+                    // the screen lock, now, asked fresh: not the seed's key already opened, nor an unlock still warm
+                    else -> cardOwnerExecutor.execute {
+                        val owner = try {
+                            h.deviceOwnerApproves(question.reason)
+                        } catch (e: Throwable) {
+                            Log.line("[foxy] card: the screen lock could not be asked (${e.javaClass.simpleName})")
+                            false
+                        }
+                        finish(owner)
+                    }
+                }
+            }
+            h.later(CARD_OWNER_ANSWER_WAIT_MS) {
+                if (!answered.compareAndSet(false, true)) return@later
+                Log.line("[foxy] card: no answer in ${CARD_OWNER_ANSWER_WAIT_MS / 1000}s, taken as no")
+                cancel()
+                finish(false)
+            }
+        }
+    }
+
     // MARK: The seed's own screens (P3)
 
-    private fun verified(v: Boolean, delete: Boolean? = null, revealed: Boolean? = null): String =
+    /** The answer carries no `delete`: nothing on the words' screen asks for DELETE ALL DATA (iOS 14a33466). */
+    private fun verified(v: Boolean, revealed: Boolean? = null): String =
         SeedActions.json(buildMap {
             put("verified", v)
-            if (delete != null) put("delete", delete)
             if (revealed != null) put("revealed", revealed)
         })
 
     /**
-     * {verify} → {"verified", "delete", "revealed"} once the screen is closed
+     * {verify} → {"verified", "revealed"} once the screen is closed
      * (NativeSeedBridge.swift `handleSeedShow`). The words are read on the seed
      * executor, under the device protection's prompt, and go only to the
      * screen. Refused while a seed screen waits or is open, and for 10 s after
@@ -423,8 +770,8 @@ class SeedBridge(
                         resolve(id, null, "the seed could not be read")
                         return@post finished()
                     }
-                    val shown = h.showWords(words, verify) { done, deleteAsked, revealed ->
-                        resolve(id, verified(done, deleteAsked, revealed), null)
+                    val shown = h.showWords(words, verify) { done, revealed ->
+                        resolve(id, verified(done, revealed), null)
                         finished()
                     }
                     if (!shown) {
@@ -482,12 +829,38 @@ class SeedBridge(
             is Check.Ok -> c.value
         }
         if (candidate !in environment().candidates) return resolve(id, null, "unknown candidate")
+        /* The counters the page's scans proved, where it sends them: what the phone raises to (review R6). A key that is
+         * there with anything but an object (null included, as WebKit's NSNull is there) is refused, as on iOS. */
+        var counters: Map<String, Long>? = null
+        if (body.containsKey("counters")) {
+            when (val c = seedAdoptCountersCheck(body)) {
+                is Check.Refuse -> return resolve(id, null, c.why)
+                is Check.Ok -> counters = c.value
+            }
+        }
+        // how far the page's walks proved each keyset is the mint's own: what the reach is raised to (review X1)
+        var reach: Map<String, Long>? = null
+        if (body.containsKey("reach")) {
+            when (val r = seedAdoptCountersCheck(mapOf("counters" to body["reach"]))) {
+                is Check.Refuse -> return resolve(id, null, r.why)
+                is Check.Ok -> reach = r.value
+            }
+        }
         if (!beginSeedChange(id)) return
         executor.execute {
-            val reply = guarded {
+            /* Something thrown part way may have come after the vault's write: never answered with a refusal the page
+             * takes as "before the write" (SeedActions.ADOPT_REFUSED_BEFORE_WRITE, which holds "the seed could not be
+             * read"), so the page keeps every proof it holds for the old seed (iOS round 3, H1-bis). */
+            val reply = guarded(ADOPT_STOPPED) {
                 val env = environment()
-                SeedActions.adopt(candidate, env) {
-                    val asked = Prompt(REPLACE_TITLE, noPasscodeNote(REPLACE_MESSAGE, "replaced", env.passcodeSet()), "Cancel", "Replace", destructive = true)
+                SeedActions.adopt(candidate, env, counters, reach) {
+                    val asked = Prompt(
+                        FoxyLang.string(R.string.seed_replace_title, REPLACE_TITLE),
+                        noPasscodeNote(FoxyLang.string(R.string.seed_replace_message, REPLACE_MESSAGE), "replaced", env.passcodeSet()),
+                        FoxyLang.string(R.string.common_cancel, "Cancel"),
+                        FoxyLang.string(R.string.seed_replace_confirm, "Replace"),
+                        destructive = true,
+                    )
                     // a yes a pasted lure led someone to is not enough: the device owner, asked by Android (M8)
                     confirmAndWait(asked) && (host?.deviceOwnerApproves(REPLACE_REASON) ?: false)
                 }
@@ -506,14 +879,27 @@ class SeedBridge(
     private fun seedWipe(id: String) {
         val h = host ?: return resolve(id, null, "Nothing was erased.")
         if (!beginSeedChange(id)) return
-        val asked = Prompt(DELETE_TITLE, noPasscodeNote(DELETE_MESSAGE, "deleted", environment().passcodeSet()), "Cancel", "Delete", destructive = true)
+        val asked = Prompt(
+            FoxyLang.string(R.string.seed_delete_title, DELETE_TITLE),
+            noPasscodeNote(FoxyLang.string(R.string.seed_delete_message, DELETE_MESSAGE), "deleted", environment().passcodeSet()),
+            FoxyLang.string(R.string.common_cancel, "Cancel"),
+            FoxyLang.string(R.string.seed_delete_confirm, "Delete"),
+            destructive = true,
+        )
         h.ask(asked) { yes ->
             if (!yes) return@ask endSeedChange(id, SeedReply.refuse("Nothing was erased."))
             executor.execute {
-                // the words are recoverable only from paper once they are gone: the device owner too, as for a replace
-                if (!h.deviceOwnerApproves(DELETE_REASON)) return@execute endSeedChange(id, SeedReply.refuse("Nothing was erased."))
-                val reply = guarded { SeedActions.wipe(environment()) }
-                endSeedChange(id, reply)
+                // the seed change always ends, whatever throws: a throw left seedChanging set, and every seed change BUSY until restart (audit 2026-11-23)
+                var reply = SeedReply.refuse("Nothing was erased.")
+                try {
+                    // the words are recoverable only from paper once they are gone: the device owner too, as for a replace
+                    if (h.deviceOwnerApproves(DELETE_REASON)) reply = guarded { SeedActions.wipe(environment()) }
+                } catch (e: RuntimeException) {
+                    // only the owner's question can throw here (guarded catches the wipe's own): nothing was erased
+                    Log.line("[foxy] seed wipe: the owner's question failed (${e.javaClass.simpleName}); nothing erased")
+                } finally {
+                    endSeedChange(id, reply)
+                }
             }
         }
     }

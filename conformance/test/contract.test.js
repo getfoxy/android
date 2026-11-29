@@ -22,7 +22,15 @@ const ROOT = path.join(__dirname, '..', '..');
 const WEB = path.join(ROOT, 'core', 'web');
 const IOS = process.env.FOXY_IOS_REF || '';
 
-const PHASES = new Set(['P1', 'P2', 'P3', 'LATER']);
+const PHASES = new Set(['P1', 'P2', 'P3', 'LATER', 'STORE']);
+/* Phase STORE: the native store's own doors (webstore/). The pinned page asks for .store.js and posts storePut through
+ * Web/foxy-store.js, and iOS serves them at the pin, so these entries cite the pin like every other. This build keeps
+ * the store asleep (webstore/StoreHost.WAKES): no `.store.js` is served, the page's store object is plain localStorage,
+ * and none of these is ever posted or pushed (store-asleep.test.js). */
+/* An entry marked `nextPin` (an iOS commit) is native work built ahead of the page that uses it: its refs are that
+ * commit's, and the checks that hold the contract to the pinned page and the pinned iOS source pass over it until the
+ * re-pin takes the field away (docs/NEXT-PIN.md). */
+const atPin = (e) => !(e && e.nextPin);
 const KINDS = { 'page->native': new Set(['action', 'message']), 'native->page': new Set(['push', 'global', 'script', 'read']) };
 const FORMATS = new Set(['text', 'json', 'json-array', 'json-or-text', 'status-body', 'none']);
 
@@ -43,6 +51,7 @@ test('contract.json: an array of entries, each with what docs/BRIDGE.md promises
     if (e.reply.json) validateSchema(e.reply.json);
     if (e.reply.items && typeof e.reply.items === 'object') validateSchema(e.reply.items);
     assert.ok(Array.isArray(e.iosRef) && e.iosRef.length > 0, e.name + ' names where iOS does it');
+    assert.ok(!('after' in e), e.name + ': every entry cites the pin now, none points after it');
     if (e.kind === 'action') {
       assert.equal(e.payloadSchema.fields.action, 'string', e.name + ' carries action');
       assert.equal(e.payloadSchema.fields.id, 'string', e.name + ' carries id');
@@ -81,9 +90,10 @@ test('contract.json: every iOS file:line is real at the pinned commit', (t) => {
 function pageActions() {
   const found = new Map();
   const add = (name, where) => { if (!found.has(name)) found.set(name, where); };
-  for (const f of ['foxy-wallet.js', 'foxy-tor-gate.js', 'foxy-send-progress.js', 'foxy-receive-progress.js', 'foxy-move-progress.js', 'index.html']) {
+  for (const f of ['foxy-store.js', 'foxy-wallet.js', 'foxy-tor-gate.js', 'foxy-send-progress.js', 'foxy-receive-progress.js', 'foxy-move-progress.js', 'index.html']) {
     const src = fs.readFileSync(path.join(WEB, f), 'utf8');
-    for (const m of src.matchAll(/(?:bridgeAsk|nativeJson|bridgeSeed)\(\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
+    // tillAsk posts {action, id: the cashier code's id} (08d-till.js), the code's id standing for the request's
+    for (const m of src.matchAll(/(?:bridgeAsk|nativeJson|bridgeSeed|tillAsk)\(\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
     for (const m of src.matchAll(/(?:bridgeAsk|nativeJson)\(\s*[A-Za-z_]+\s*\?\s*'([A-Za-z][A-Za-z0-9]*)'\s*:\s*'([A-Za-z][A-Za-z0-9]*)'/g)) { add(m[1], f); add(m[2], f); }
     for (const m of src.matchAll(/action:\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
   }
@@ -95,24 +105,31 @@ test('the page asks for nothing the contract does not list', () => {
   const actions = new Set(CONTRACT.filter((e) => e.kind === 'action').map((e) => e.name));
   // what the page names but refuses itself, never posting it (bridgeSeed's WORD_ACTIONS)
   const refusedByPage = new Set(['seedRead', 'seedWrite', 'seedDelete', 'seedSecrets']);
+  // `{ action: 'main', ms }` in foxy-store.js is the slowest step's label in its status, not a message (Build 27)
+  refusedByPage.add('main');
   const missing = [...asked.keys()].filter((a) => !actions.has(a) && !refusedByPage.has(a));
   assert.deepEqual(missing, [], 'posted by the page and not in contract.json');
+  for (const a of ['pasteStart', 'pasteStop']) assert.ok(!actions.has(a), a + ' is gone from the contract (iOS build 4 took them away)');
   assert.ok(asked.size > 50, 'the page scan found ' + asked.size + ' actions');
 });
 
 test('every action in the contract is one the page asks for, or says why not', () => {
   const asked = pageActions();
-  const unasked = CONTRACT.filter((e) => e.kind === 'action' && !asked.has(e.name)).map((e) => e.name);
-  // isDebug: served by iOS, asked by nobody at the pinned commit (the page reads window.FOXY_DEBUG)
-  assert.deepEqual(unasked, ['isDebug']);
+  const unasked = CONTRACT.filter((e) => e.kind === 'action' && atPin(e) && !asked.has(e.name)).map((e) => e.name);
+  // the store's own batch is posted by the page's store object, only when native gave it a store (Web/foxy-store.js)
+  assert.equal(asked.get('storePut'), 'foxy-store.js', 'storePut is the store object\'s alone');
+  // isDebug: served by iOS, asked by nobody at the pinned commit (the page reads window.FOXY_DEBUG);
+  // captured: served by iOS, asked by nobody since the page's capture code went (iOS 0b5044bc, CAP-M3)
+  assert.deepEqual(unasked, ['isDebug', 'captured']);
   for (const name of unasked) assert.deepEqual(CONTRACT.find((e) => e.name === name).pageRef, [], name + ' has no caller to cite');
 });
 
 test('the two actionless messages are the ones the shipped page posts', () => {
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
-  assert.match(html, /postMessage\(\{ haptic: kind \}\)/);
-  assert.match(html, /postMessage\(\{ haptic: 'pulse' \}\)/);
-  assert.match(html, /bridge\.foxy\.postMessage\(payload\)/);
+  // through the page's store object, the one place a message is posted (Web/foxy-store.js `post`)
+  assert.match(html, /FoxyStore\.post\(\{ haptic: kind \}\)/);
+  assert.match(html, /FoxyStore\.post\(\{ haptic: 'pulse' \}\)/);
+  assert.match(html, /FoxyStore\.post\(payload\)/);
   assert.deepEqual(CONTRACT.filter((e) => e.kind === 'message').map((e) => e.name).sort(), ['haptic', 'username']);
 });
 
@@ -120,13 +137,29 @@ test('every push the contract names is defined by the shipped page', () => {
   const wallet = fs.readFileSync(path.join(WEB, 'foxy-wallet.js'), 'utf8');
   const gate = fs.readFileSync(path.join(WEB, 'foxy-tor-gate.js'), 'utf8');
   const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+  const store = fs.readFileSync(path.join(WEB, 'foxy-store.js'), 'utf8');
   // Pushes the app puts on the wallet at boot rather than the wallet declaring them
   // (build/app/06-wallet-boot-and-restore.js), each with the assignment index.html ships.
-  const SET_BY_APP = { _cardTapped: /W\._cardTapped = \(\) => this\.cardTapped\(\);/ };
-  for (const e of CONTRACT.filter((x) => x.kind === 'push' || x.kind === 'read')) {
+  const SET_BY_APP = {
+    _cardTapped: /W\._cardTapped = \(kind, key\) => this\.cardTapped\(kind, key\);/,
+    _cardTagKeys: /W\._cardTagKeys = \(\) => this\.cardTagKeys\(\);/,
+    _arrived: /W\._arrived = \(kind, code\) => this\.arrived\(kind, code\);/,
+  };
+  for (const e of CONTRACT.filter((x) => (x.kind === 'push' || x.kind === 'read') && atPin(x))) {
     if (e.name in SET_BY_APP) {
       assert.match(html, SET_BY_APP[e.name], e.name + ' is put on FoxyWallet by the app in index.html');
       assert.ok(!new RegExp('\\n    ' + e.name + ': ').test(wallet), e.name + ' is not also a member in foxy-wallet.js: take it off SET_BY_APP');
+      continue;
+    }
+    // pushes iOS still makes, guarded, onto a member the page no longer has (each says why)
+    if (e.notInPage) {
+      assert.ok(!new RegExp('\\n    ' + e.name + ': ').test(wallet), e.name + ' is a member again: take notInPage off');
+      assert.deepEqual(e.pageRef, [], e.name + ' has no member to cite');
+      continue;
+    }
+    // the store's pushes are its page object's (Web/foxy-store.js), not the wallet's
+    if (e.phase === 'STORE') {
+      assert.ok(new RegExp('\\n    ' + e.name + ': ').test(store), e.name + ' is a FoxyStore member in foxy-store.js');
       continue;
     }
     assert.ok(new RegExp('\\n    ' + e.name + ': ').test(wallet), e.name + ' is a FoxyWallet member in foxy-wallet.js');
@@ -136,12 +169,16 @@ test('every push the contract names is defined by the shipped page', () => {
   }
   assert.match(gate, /window\.__foxyBluetoothAnswer = function/);
   assert.match(wallet, /window\.__foxyUptime/);
+  // the globals the page defines or reads that Build 26 added: the keyboard's (the app's, while it watches), and two a debug build sets
+  assert.match(html, /window\.__foxyKeyboard = \(h\) =>/);
+  assert.match(wallet, /window\.__foxyRequestIdHosts/);
+  assert.match(wallet, /win\.__foxyFirstDepth/);
 });
 
 test('against the iOS source: the contract lists exactly the actions FoxyBridge.handlers serves', { skip: !IOS && 'FOXY_IOS_REF not set' }, () => {
   const swift = execFileSync('git', ['-C', IOS, 'show', pin().commit + ':Foxy/Bridge/FoxyBridge.swift'], { encoding: 'utf8' });
   const served = [...swift.matchAll(/"([A-Za-z][A-Za-z0-9]*)": FoxyBridge\.([A-Za-z][A-Za-z0-9]*),/g)].map((m) => m[1]).sort();
-  const listed = CONTRACT.filter((e) => e.kind === 'action').map((e) => e.name).sort();
+  const listed = CONTRACT.filter((e) => e.kind === 'action' && atPin(e)).map((e) => e.name).sort();
   assert.deepEqual(listed, served);
   const seed = execFileSync('git', ['-C', IOS, 'show', pin().commit + ':Foxy/Bridge/NativeSeedBridge.swift'], { encoding: 'utf8' });
   const seedActions = [...(/nativeSeedActions: Set<String> = \[([^\]]*)\]/.exec(seed) || ['', ''])[1].matchAll(/"([A-Za-z0-9]+)"/g)].map((m) => m[1]);

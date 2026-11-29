@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arabic (ar) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">إلغاء</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">المدفوعات</string>
+    <string name="notify_channel_description">دفعة أُرسلت أو استُلمت أثناء فتح Foxy. لا يُعرض أي مبلغ على الإطلاق.</string>
+    <string name="notify_sent">تم إرسال الدفعة</string>
+    <string name="notify_received">تم استلام الدفعة</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">وجّه الكاميرا نحو الرمز</string>
+    <string name="scan_cancel">إلغاء</string>
+    <string name="scan_progress">جارٍ المسح ⁦%1$d%%⁩\nأبقِ الكاميرا موجهة نحو الرمز</string>
+    <string name="scan_animated_unread">تعذرت قراءة ذلك الرمز المتحرك. ثبّت الكاميرا عليه للمحاولة مجدداً.</string>
+    <string name="scan_live_progress">جارٍ المسح\nأبقِ الكاميرا موجهة نحو الرمز</string>
+    <string name="scan_live_unread">تعذرت قراءة ذلك الرمز.\nثبّت الكاميرا عليه للمحاولة مجدداً.</string>
+    <string name="scan_prompt_token">امسح رمز ecash</string>
+    <string name="scan_prompt_mint">امسح عنوان المينت</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">على هذا الهاتف · وليس على صفحة الويب</string>
+    <string name="seed_back">رجوع</string>
+    <string name="seed_your_phrase">عبارة الاسترداد الخاصة بك</string>
+    <string name="seed_your_phrase_body">هذه الكلمات الـ 12 تستعيد كل شيء على أي محفظة Cashu. من يمتلكها يمتلك أموالك. اكتبها على ورقة، ولا تصوّرها أبداً ولا تحفظها على حاسوب.</string>
+    <string name="seed_words_always_english">كلمات الاسترداد الـ 12 تكون دائماً باللغة الإنجليزية.</string>
+    <string name="seed_no_screen_lock">لا يوجد قفل شاشة لهذا الهاتف، لذا يمكن لأي شخص يمسكه فتح هذه الشاشة. تعيين قفل شاشة في الإعدادات يجعل Foxy يطلبه أولاً.</string>
+    <string name="seed_verify_words">التحقق من الكلمات</string>
+    <string name="seed_tap_to_reveal">اضغط للإظهار</string>
+    <string name="seed_tap_to_reveal_label">اضغط للإظهار</string>
+    <string name="seed_verify">تحقق</string>
+    <string name="seed_verify_body">اضغط على الكلمات الـ 12 بالترتيب الصحيح.</string>
+    <string name="seed_wrong_word">هذه ليست الكلمة رقم %1$d. ابدأ من جديد.</string>
+    <string name="seed_backed_up">تم النسخ الاحتياطي</string>
+    <string name="seed_backed_up_body">احفظ هذه الكلمات الـ 12 في مكان آمن. فهي الطريق الوحيد للعودة.</string>
+    <string name="seed_done">تم</string>
+    <string name="seed_restore">استعادة محفظة</string>
+    <string name="seed_look_for_balances">البحث عن الأرصدة</string>
+    <string name="seed_word_label">الكلمة %1$d</string>
+    <string name="seed_key_delete">حذف حرف</string>
+    <string name="seed_word_invalid">الكلمة رقم %1$d ليست ضمن كلمات الاسترداد الـ 2048.</string>
+    <string name="seed_phrase_invalid">هذه الكلمات الـ 12 ليست عبارة استرداد صالحة. تحقق من كل كلمة.</string>
+    <string name="seed_enter_ready">تم إدخال الكلمات الـ 12. ابحث عن الأرصدة ثم اضغط على مينت.</string>
+    <string name="seed_enter_prompt">اكتب الكلمات الـ 12 من محفظتك الأخرى.</string>
+    <string name="seed_paste_refusal">تم نسخ هذه الكلمات داخل Foxy. اكتب أو الصق كلمات كتبتها بنفسك.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">هل تريد استبدال عبارة استرداد هذه المحفظة؟</string>
+    <string name="seed_replace_message">استبدلها فقط بكلمات كتبتها بنفسك. أي شخص أعطاك هذه الكلمات يمكنه أخذ كل ما تستلمه هذه المحفظة.</string>
+    <string name="seed_replace_confirm">استبدال</string>
+    <string name="seed_replace_reason">استبدال عبارة استرداد هذه المحفظة</string>
+    <string name="seed_delete_title">هل تريد حذف عبارة استرداد هذه المحفظة؟</string>
+    <string name="seed_delete_message">ستُزال الكلمات الـ 12 من هذا الهاتف مع كل ما يحتفظ به Foxy. فقط نسخة مكتوبة منها يمكنها استعادة الأموال.</string>
+    <string name="seed_delete_confirm">حذف</string>
+    <string name="seed_delete_reason">حذف عبارة استرداد هذه المحفظة</string>
+    <string name="seed_migrate_title">هل تريد حفظ عبارة استرداد هذه المحفظة؟</string>
+    <string name="seed_migrate_message">احتفظ إصدار أقدم من Foxy على هذا الهاتف بكلمات هذه المحفظة داخل التطبيق. احفظها فقط إذا كنت قد أنشأت هذه المحفظة بنفسك. من أعطاك كلمات محفظة يمكنه أخذ كل ما يصل إليها.</string>
+    <string name="seed_migrate_confirm">حفظ</string>
+    <string name="seed_migrate_reason">حفظ عبارة استرداد هذه المحفظة</string>
+    <string name="seed_no_lock_replaced">لا يوجد قفل شاشة لهذا الهاتف، لذا لن يُطلب أي شيء آخر قبل استبدال عبارة الاسترداد.</string>
+    <string name="seed_no_lock_deleted">لا يوجد قفل شاشة لهذا الهاتف، لذا لن يُطلب أي شيء آخر قبل حذف عبارة الاسترداد.</string>
+    <string name="seed_no_lock_saved">لا يوجد قفل شاشة لهذا الهاتف، لذا لن يُطلب أي شيء آخر قبل حفظ عبارة الاسترداد.</string>
+    <string name="seed_vault_open_reason">فتح محفظتك</string>
+    <string name="seed_vault_show_reason">إظهار عبارة استرداد محفظتك</string>
+    <string name="seed_vault_save_reason">حفظ عبارة استرداد محفظتك</string>
+    <string name="seed_vault_guard_on_reason">تفعيل قفل الشاشة لحماية محفظتك</string>
+    <string name="seed_vault_guard_off_reason">إزالة قفل الشاشة عن محفظتك</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">فتح قفل Foxy</string>
+    <string name="bio_leave_pos">الخروج من وضع POS</string>
+    <string name="bio_open_till">لفتح الصندوق</string>
+    <string name="bio_close_till">لإغلاق الصندوق</string>
+    <string name="bio_cashier_codes">لعرض رموز أمناء الصندوق</string>
+    <string name="bio_till_new_mint">لتشغيل صندوق على مينت جديد</string>
+    <string name="bio_add_mint">لإضافة مينت</string>
+    <string name="bio_add_this_mint">لإضافة هذا المينت</string>
+    <string name="bio_use_this_mint">لاستخدام هذا المينت</string>
+    <string name="bio_keep_new_mint">للاحتفاظ به في مينت جديد</string>
+    <string name="bio_set_pin">لتعيين PIN</string>
+    <string name="bio_change_pin">لتغيير رمز PIN الخاص بك</string>
+    <string name="bio_ecash_ids">لعرض معرّفات Ecash ID الخاصة بك</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">هل تسمح لتطبيق Foxy بالاتصال بـ ⁦%1$s⁩؟</string>
+    <string name="host_allow_message">لم يتصل Foxy بهذا العنوان من قبل. يحدث ذلك عند إضافة مينت أو استلام رمز منه أو الدفع إلى عنوان Lightning أو دفع طلب يذكر موقع ويب. إذا لم تقم للتو بأحد هذه الإجراءات، فاضغط على «عدم السماح». السماح به يسمح أيضاً بالنطاقات الفرعية مثل ⁦pay.%1$s⁩.</string>
+    <string name="host_allow_yes">سماح</string>
+    <string name="host_allow_no">عدم السماح</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">هل تريد المتابعة بدون Tor؟</string>
+    <string name="tor_unprotected_message">سيرى المينت وأي شخص تدفع له عنوان IP لهذا الهاتف. يواصل Foxy محاولة الاتصال بـ Tor وينتقل إليه فور نجاح الاتصال.</string>
+    <string name="tor_unprotected_no">البقاء محمياً</string>
+    <string name="tor_unprotected_yes">المتابعة بدون Tor</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">البطاقة التي يبدأ مفتاحها بـ ⁦%1$s⁩.</string>
+    <string name="card_next_held">البطاقة التالية التي تقرّبها من هذا الهاتف.</string>
+    <string name="card_lift_words">يُرفع حدها مؤقتاً للمبلغ المسحوب منها، ثم يعود كما كان.</string>
+    <string name="card_lift_title">هل تريد رفع حد هذه البطاقة مؤقتاً؟</string>
+    <string name="card_lift_message">يُرفع حدها مؤقتاً لهذا السحب لتوقيع المبلغ كاملاً، ثم يعود كما كان.</string>
+    <string name="card_lift_yes">رفع الحد</string>
+    <string name="card_rate_title">هل تريد تغيير سعر Bitcoin لهذه البطاقة؟</string>
+    <string name="card_rate_no_limit_change">لن تتغير حدودها.</string>
+    <string name="card_rate_words">ستحتسب عملة Bitcoin واحدة بقيمة ⁦%1$s⁩ عند فحص أي دفعة مقارنة بحدودها.</string>
+    <string name="card_change_yes">تغيير</string>
+    <string name="card_limits_title">هل تريد تغيير حدود هذه البطاقة؟</string>
+    <string name="card_limit_day_name">حدها اليومي</string>
+    <string name="card_limit_tap_name">حدها للدفعة الواحدة</string>
+    <string name="card_limit_nopin_name">حدها المسموح دون PIN</string>
+    <string name="card_limits_default_name">حدودها</string>
+    <string name="card_limit_day_changes">يتغير حدها اليومي إلى ⁦%1$s⁩.</string>
+    <string name="card_limit_tap_changes">يتغير حدها للدفعة الواحدة إلى ⁦%1$s⁩.</string>
+    <string name="card_limit_nopin_changes">يتغير حدها المسموح دون PIN إلى ⁦%1$s⁩.</string>
+    <string name="card_limit_pays_without_phone">تدفع البطاقة هذا المبلغ دون هذا الهاتف.</string>
+    <string name="card_limit_off_one">سيُزال %1$s: بلا حد، ما يسمح للبطاقة بدفع أي مبلغ دون هذا الهاتف.</string>
+    <string name="card_limit_off_many">ستتم إزالة %1$s: بلا حد، ما يسمح للبطاقة بدفع أي مبلغ دون هذا الهاتف.</string>
+    <string name="card_list_two">%1$s و%2$s</string>
+    <string name="card_list_three">%1$s و%2$s و%3$s</string>
+    <string name="card_pin_title">هل تريد تغيير رمز PIN لهذه البطاقة؟</string>
+    <string name="card_pin_message">سيصبح رمز PIN الخاص بها هو الرمز المكوّن من %1$d أرقام الذي كتبته للتو على هذا الهاتف، وسيتوقف الرمز الحالي عن العمل.</string>
+    <string name="card_pin_yes">تغيير رمز PIN</string>
+    <string name="card_pin_reason">تغيير رمز PIN للبطاقة</string>
+    <string name="card_owner_title">هل تريد نقل ملكية هذه البطاقة إلى محفظة أخرى؟</string>
+    <string name="card_owner_message">منذ ذلك الحين ستقبل الأوامر فقط من المحفظة التي يبدأ مفتاحها بـ ⁦%1$s⁩، وليس من هذا الهاتف بعد الآن.</string>
+    <string name="card_owner_yes">التنازل عنها</string>
+    <string name="card_owner_reason">نقل ملكية بطاقة إلى محفظة أخرى</string>
+    <string name="card_move_title">هل تريد نقل هذه البطاقة إلى مينت آخر؟</string>
+    <string name="card_move_message">ستحمل %1$s لدى ⁦%2$s⁩، وتعود الأموال التي لا تستطيع إنفاقها إلى مفتاح هذا الهاتف.</string>
+    <string name="card_move_yes">نقل</string>
+    <string name="card_move_reason">نقل بطاقة إلى مينت آخر</string>
+    <string name="card_mint_unreadable">مينت لا يستطيع هذا الهاتف قراءته</string>
+    <string name="card_unit_bitcoin">Bitcoin</string>
+    <string name="card_unit_dollars">الدولار</string>
+    <string name="card_unit_current">العملة التي تحملها</string>
+    <string name="card_reset_title">هل تريد إعادة تعيين هذه البطاقة؟</string>
+    <string name="card_reset_message">تعود كما كانت بمفتاح جديد، ولا يعود هذا الهاتف مالكاً لها.</string>
+    <string name="card_reset_yes">إعادة تعيين</string>
+    <string name="card_reset_reason">إعادة تعيين بطاقة</string>
+    <string name="card_give_up_title">هل تريد التخلي عن باقي هذه البطاقة؟</string>
+    <string name="card_give_up_message">سيتم التخلي نهائياً عن الباقي المستحق ضمن الفتح %1$d.</string>
+    <string name="card_give_up_yes">تخلٍّ</string>
+    <string name="card_give_up_reason">التخلي عن باقي بطاقة</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">جاهز للمسح</string>
+    <string name="card_sheet_begin">قرّب البطاقة من خلف الهاتف</string>
+    <string name="card_sheet_tap_behind">قرّب خلف الهاتف.</string>
+    <string name="card_sheet_again">قرّب البطاقة هنا مجدداً</string>
+    <string name="card_sheet_one_card">قرّب بطاقة واحدة من خلف الهاتف</string>
+    <string name="card_sheet_reading">جارٍ قراءة البطاقة</string>
+    <string name="card_sheet_put_away">تم نقل Foxy إلى الخلفية</string>
+    <string name="card_sheet_see_screen">انظر إلى الشاشة.</string>
+    <string name="card_sheet_done_see_screen">تم. انظر إلى الشاشة.</string>
+    <string name="card_sheet_done">تم</string>
+    <string name="card_sheet_pin_needed">أدخل PIN البطاقة على الشاشة.</string>
+    <string name="card_sheet_limit_reached">بلغت الحد. أدخل PIN على الشاشة.</string>
+    <string name="card_sheet_wrong_pin">PIN خاطئ. حاول مرة أخرى على الشاشة.</string>
+    <string name="card_sheet_tap_again">قرّب البطاقة مرة أخرى.</string>
+    <string name="card_sheet_payment_failed">لم تتم الدفعة.</string>
+    <string name="card_sheet_taken_away">تم إبعاد البطاقة بسرعة كبيرة.</string>
+    <string name="card_sheet_failed">لم ينجح ذلك</string>
+    <string name="card_sheet_cancelled">تم الإلغاء</string>
+    <string name="card_sheet_asking_mint">جارٍ سؤال المينت</string>
+    <string name="card_sheet_keep_holding">واصل الضغط.</string>
+    <string name="card_sheet_putting_change">جارٍ إعادة الباقي إلى البطاقة</string>
+    <string name="card_sheet_hold_rest">اضغط باستمرار للباقي.</string>
+    <string name="card_sheet_hold_finish">اضغط باستمرار لإنهاء الدفع</string>
+    <string name="card_sheet_hold_to_pay">اضغط باستمرار لدفع %1$s</string>
+    <string name="card_sheet_adding_change">جارٍ إضافة باقٍ قدره %1$s: %2$s من %3$s</string>
+    <string name="card_sheet_hold_add_change">اضغط باستمرار لإضافة الباقي %1$s</string>
+    <string name="card_sheet_keep_holding_adding">واصل الضغط. جارٍ إضافة باقٍ قدره %1$s.</string>
+    <string name="card_sheet_paying">جارٍ دفع %1$s</string>
+    <string name="card_sheet_paying_over_limit">جارٍ دفع %1$s. فوق حد التقريب</string>
+    <string name="card_sheet_paying_over_limit_times">جارٍ دفع %1$s. فوق حد التقريب ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">قرّب لإعادة التوقيعات.</string>
+    <string name="card_sheet_not_tapped">لم تُقرَّب البطاقة.</string>
+    <string name="card_sheet_nothing_changed">لم يتغير شيء على البطاقة.</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">استخدم إصدار آخر من Foxy هذا الهاتف بعد هذا الإصدار، والأموال التي استلمها موجودة في مخزن منفصل.\n\nتم الاحتفاظ بكليهما كما هما تماماً. لم يُرسل شيء. لا تمسح أي شيء؛ اطلب المساعدة قبل المتابعة.</string>
+    <string name="store_stop_seed_changed">كلمات المحفظة الموجودة على هذا الهاتف لا تطابق الكلمات التي أُنشئ بها مخزنها.\n\nتم الاحتفاظ بكليهما كما هما تماماً. لم يُرسل شيء. استعد المحفظة بكلماتك أو اطلب المساعدة.</string>
+    <string name="store_stop_seed_unknown">يجب على Foxy التحقق من أن كلمات المحفظة على هذا الهاتف هي نفسها التي أُنشئ بها مخزنها.\n\nلم يُرسل شيء. اضغط على «تحقق» ووافق، تماماً كما تفعل عند الدفع.</string>
+    <string name="store_stop_cannot_open">تعذر على Foxy فتح محفظته المحفوظة.\n\nلم يتغير أو يُحذف شيء. أغلق Foxy وافتحه مجدداً.</string>
+    <string name="store_stop_old_words">لا يزال هذا الهاتف يحتفظ بكلمات محفظة من إصدار أقدم من Foxy في المخزن الذي كان يستخدمه ذلك الإصدار.\n\nلم يُنقل أو يُرسل أو يتغير شيء. ثبّت الإصدار السابق وافتحه مرة واحدة لينقل الكلمات إلى الهاتف، ثم ثبّت هذا الإصدار مجدداً.</string>
+    <string name="store_stop_newer">استخدم إصدار أحدث من Foxy هذا الهاتف، ولا يستطيع هذا الإصدار قراءة مخزنه.\n\nلم يُرسل أو يتغير شيء. ثبّت أحدث إصدار من Foxy لفتح هذه المحفظة.</string>
+    <string name="store_stop_damaged">تعذر على Foxy قراءة مخزنه على هذا الهاتف. استعد المحفظة باستخدام كلماتك.\n\nلم يُرسل شيء، وتم الإبقاء على المخزن التالف على الهاتف.</string>
+    <string name="store_stop_check">تحقق</string>
+    <string name="store_stop_start_empty">البدء بمحفظة فارغة</string>
+    <string name="store_stop_check_failed">تعذرت قراءة الكلمات، لذا لم يُفتح شيء. إذا لم يكن لهذا الهاتف قفل شاشة، فعيّن واحداً في الإعدادات ثم اضغط على «تحقق».</string>
+    <string name="store_stop_start_empty_read_failed">تعذرت قراءة الكلمات، لذا لم يتغير شيء. اضغط على «البدء بمحفظة فارغة» للمحاولة مجدداً.</string>
+    <string name="store_stop_start_empty_failed">تعذر إتمام «البدء بمحفظة فارغة» الآن. أغلق Foxy وافتحه مجدداً لإكماله.</string>
+    <string name="store_stop_confirm_title">هل تريد البدء بمحفظة فارغة؟</string>
+    <string name="store_stop_confirm_message">يبقى المخزن الذي تعذر استخدامه جانباً على هذا الهاتف. سيفتح Foxy كأنه على هاتف جديد، ويمكنك استعادة أموالك بكلماتك.</string>
+    <string name="store_stop_confirm_yes">البدء بمحفظة فارغة</string>
+</resources>

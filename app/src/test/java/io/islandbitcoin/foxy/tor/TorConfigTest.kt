@@ -138,13 +138,18 @@ class TorConfigTest {
     }
 
     @Test
-    fun theSnapshotHasTheTenFieldsThePageReads() {
+    fun theSnapshotHasTheElevenFieldsThePageReads() {
         @Suppress("UNCHECKED_CAST")
         val s = io.islandbitcoin.foxy.bridge.Json.parse(Snapshot.json("up", 100, true, false, TorTransport.OBFS4, false, true, "wifi")) as Map<String, Any?>
-        assertEquals(setOf("tor", "progress", "everUp", "unprotected", "transport", "orbot", "firstSetup", "vpn", "orbotKey", "network"), s.keys)
+        assertEquals(setOf("tor", "progress", "everUp", "unprotected", "transport", "orbot", "firstSetup", "vpn", "orbotKey", "captive", "network"), s.keys)
         assertEquals("obfs4", s["transport"])
         assertEquals("none", s["orbot"])
         assertEquals(false, s["orbotKey"])
+        // the Wi-Fi sign-in flag: false unless Android said so, and carried as a boolean when it did
+        assertEquals(false, s["captive"])
+        @Suppress("UNCHECKED_CAST")
+        val c = io.islandbitcoin.foxy.bridge.Json.parse(Snapshot.json("connecting", 0, false, false, TorTransport.DIRECT, false, false, "wifi", captive = true)) as Map<String, Any?>
+        assertEquals(true, c["captive"])
         // with no Tor it is the snapshot P1 answered (the contract's privacy stub), keys in any order
         val stub = TestSupport.contractEntries().single { it["name"] == "privacy" }["p1"] as Map<*, *>
         assertEquals(io.islandbitcoin.foxy.bridge.Json.parse(stub["text"] as String), io.islandbitcoin.foxy.bridge.Json.parse(Snapshot.noTor()))

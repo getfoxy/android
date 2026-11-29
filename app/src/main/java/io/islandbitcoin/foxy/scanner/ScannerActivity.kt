@@ -2,6 +2,7 @@ package io.islandbitcoin.foxy.scanner
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -22,6 +23,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.bridge.PlatformRules
 import io.islandbitcoin.foxy.debug.Log
@@ -45,6 +47,17 @@ class ScannerActivity : ComponentActivity() {
         /** The one scan waiting for its answer. Main thread. */
         private var pending: ((String?, String?) -> Unit)? = null
 
+        /** Whether the scanner the pending scan asked for has opened ([onCreate]). Main thread. */
+        private var opened = false
+
+        /**
+         * A scanner asked for that has not opened in this long is answered cancelled (as SeedScreenHost's OPEN_WAIT_MS),
+         * audit 2026-11-23: one that never opened left every later scan, share and export refused until Foxy restarted.
+         */
+        const val OPEN_WAIT_MS = 2_000L
+
+        private val main by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
         /**
          * Opens the scanner from `from`; `done(text, null)` or `done(null, why)`
          * once it is gone. False when a scanner is already open or there is
@@ -53,12 +66,20 @@ class ScannerActivity : ComponentActivity() {
         fun start(from: Activity, prompt: String, done: (String?, String?) -> Unit): Boolean {
             if (pending != null || from.isFinishing || from.isDestroyed) return false
             pending = done
+            opened = false
             try {
                 from.startActivity(Intent(from, ScannerActivity::class.java).putExtra(PROMPT, prompt))
             } catch (e: RuntimeException) {
                 pending = null
                 return false
             }
+            main.postDelayed({
+                if (pending === done && !opened) {
+                    Log.line("[foxy] scanner: it did not open in ${OPEN_WAIT_MS / 1000}s; the scan is cancelled")
+                    pending = null
+                    done(null, PlatformRules.SCAN_CANCELLED)
+                }
+            }, OPEN_WAIT_MS)
             return true
         }
 
@@ -76,15 +97,21 @@ class ScannerActivity : ComponentActivity() {
     private val session = ScanSession({ SystemClock.elapsedRealtime() }, live = false)
     private val decoder by lazy { QrDecoder() }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(FoxyLang.localizedContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        opened = true
         if (savedInstanceState != null || pending == null) {
             super.finish()
             return
         }
         val prompt = intent.getStringExtra(PROMPT)?.takeIf { it in PlatformRules.SCANNER_PROMPTS } ?: ""
         val root = FrameLayout(this)
+        root.layoutDirection = FoxyLang.layoutDirection()
         root.setBackgroundColor(Color.BLACK)
         preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
         root.addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -99,7 +126,7 @@ class ScannerActivity : ComponentActivity() {
         }
         root.addView(aim, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
         label = TextView(this).apply {
-            text = prompt.ifEmpty { getString(R.string.scan_point_at_code) }
+            text = FoxyLang.localizeScannerPrompt(this@ScannerActivity, prompt).ifEmpty { getString(R.string.scan_point_at_code) }
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             gravity = Gravity.CENTER
@@ -201,6 +228,8 @@ class ScannerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!finished) answer(null, PlatformRules.SCAN_CANCELLED)
+        // stopped with the screen off: Foxy is put away now, as MainActivity's stop decides (FOXY-HIGH-27)
+        io.islandbitcoin.foxy.web.PutAway.anActivityStopped()
     }
 
     override fun onDestroy() {

@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Finnish (fi) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Peruuta</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Maksut</string>
+    <string name="notify_channel_description">Maksu, joka lähetetään tai vastaanotetaan Foxyn ollessa auki. Summaa ei koskaan näytetä.</string>
+    <string name="notify_sent">Maksu lähetetty</string>
+    <string name="notify_received">Maksu vastaanotettu</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Kohdista koodiin</string>
+    <string name="scan_cancel">Peruuta</string>
+    <string name="scan_progress">SKANNATAAN %1$d%%\nPidä kamera koodin päällä</string>
+    <string name="scan_animated_unread">Animoitua koodia ei voitu lukea. Yritä uudelleen pitämällä kameraa sen päällä.</string>
+    <string name="scan_live_progress">SKANNATAAN\nPidä kamera koodin päällä</string>
+    <string name="scan_live_unread">Koodia ei voitu lukea.\nYritä uudelleen pitämällä kameraa sen päällä.</string>
+    <string name="scan_prompt_token">Skannaa ecash-token</string>
+    <string name="scan_prompt_mint">Skannaa mintin osoite</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">Tässä puhelimessa · ei verkkosivulla</string>
+    <string name="seed_back">Takaisin</string>
+    <string name="seed_your_phrase">SIEMENLAUSEESI</string>
+    <string name="seed_your_phrase_body">Nämä kaksitoista sanaa palauttavat kaiken missä tahansa Cashu-lompakossa. Kuka tahansa, jolla ne ovat, omistaa rahasi. Kirjoita ne paperille, älä koskaan ota niistä kuvaa tai tallenna niitä tietokoneelle.</string>
+    <string name="seed_words_always_english">12 palautussanaa ovat aina englanniksi.</string>
+    <string name="seed_no_screen_lock">Tässä puhelimessa ei ole näyttölukitusta, joten kuka tahansa puhelimen ottava voi avata tämän näytön. Kun asetat lukituksen Asetuksissa, Foxy pyytää sitä ensin.</string>
+    <string name="seed_verify_words">VAHVISTA SANAT</string>
+    <string name="seed_tap_to_reveal">NAPAUTA PALJASTAAKSESI</string>
+    <string name="seed_tap_to_reveal_label">Napauta paljastaaksesi</string>
+    <string name="seed_verify">VAHVISTA</string>
+    <string name="seed_verify_body">Napauta kaksitoista sanaa oikeassa järjestyksessä.</string>
+    <string name="seed_wrong_word">Se ei ole sana %1$d. Aloita alusta.</string>
+    <string name="seed_backed_up">VARMUUSKOPIOITU</string>
+    <string name="seed_backed_up_body">Säilytä nämä kaksitoista sanaa turvallisessa paikassa. Ne ovat ainoa tie takaisin.</string>
+    <string name="seed_done">VALMIS</string>
+    <string name="seed_restore">PALAUTA LOMPAKKO</string>
+    <string name="seed_look_for_balances">ETSI SALDOJA</string>
+    <string name="seed_word_label">Sana %1$d</string>
+    <string name="seed_key_delete">Poista kirjain</string>
+    <string name="seed_word_invalid">Sana %1$d ei kuulu 2048 siemensanaan.</string>
+    <string name="seed_phrase_invalid">Nämä kaksitoista sanaa eivät ole kelvollinen siemenlause. Tarkista jokainen sana.</string>
+    <string name="seed_enter_ready">Kaksitoista sanaa syötetty. Etsi saldoja ja napauta sitten mintiä.</string>
+    <string name="seed_enter_prompt">Kirjoita toisen lompakkosi kaksitoista sanaa.</string>
+    <string name="seed_paste_refusal">Nämä sanat kopioitiin Foxyn sisällä. Kirjoita tai liitä itse ylös kirjoittamasi sanat.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Korvataanko tämän lompakon siemenlause?</string>
+    <string name="seed_replace_message">Korvaa se vain itse ylös kirjoittamillasi sanoilla. Kuka tahansa, joka antoi sinulle nämä sanat, voi viedä kaiken, mitä tämä lompakko vastaanottaa.</string>
+    <string name="seed_replace_confirm">Korvaa</string>
+    <string name="seed_replace_reason">Korvaa tämän lompakon siemenlause</string>
+    <string name="seed_delete_title">Poistetaanko tämän lompakon siemenlause?</string>
+    <string name="seed_delete_message">Kaksitoista sanaa poistetaan tästä puhelimesta yhdessä kaiken muun Foxyn säilyttämän tiedon kanssa. Vain ylös kirjoitettu kopio voi palauttaa rahat.</string>
+    <string name="seed_delete_confirm">Poista</string>
+    <string name="seed_delete_reason">Poista tämän lompakon siemenlause</string>
+    <string name="seed_migrate_title">Tallennetaanko tämän lompakon siemenlause?</string>
+    <string name="seed_migrate_message">Vanhempi Foxy tässä puhelimessa säilytti tämän lompakon sanoja sovelluksessa. Tallenna ne vain, jos loit tämän lompakon itse. Kuka tahansa, joka antoi sinulle lompakon sanat, voi viedä kaiken, mitä se vastaanottaa.</string>
+    <string name="seed_migrate_confirm">Tallenna</string>
+    <string name="seed_migrate_reason">Tallenna tämän lompakon siemenlause</string>
+    <string name="seed_no_lock_replaced">Tässä puhelimessa ei ole näyttölukitusta, joten mitään muuta ei kysytä ennen siemenlauseen korvaamista.</string>
+    <string name="seed_no_lock_deleted">Tässä puhelimessa ei ole näyttölukitusta, joten mitään muuta ei kysytä ennen siemenlauseen poistamista.</string>
+    <string name="seed_no_lock_saved">Tässä puhelimessa ei ole näyttölukitusta, joten mitään muuta ei kysytä ennen siemenlauseen tallentamista.</string>
+    <string name="seed_vault_open_reason">Avaa lompakkosi</string>
+    <string name="seed_vault_show_reason">Näytä lompakkosi siemenlause</string>
+    <string name="seed_vault_save_reason">Tallenna lompakkosi siemenlause</string>
+    <string name="seed_vault_guard_on_reason">Suojaa lompakkosi näyttölukituksella</string>
+    <string name="seed_vault_guard_off_reason">Poista näyttölukitus lompakostasi</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Avaa Foxy</string>
+    <string name="bio_leave_pos">Poistu POS-tilasta</string>
+    <string name="bio_open_till">Kassan avaamiseksi</string>
+    <string name="bio_close_till">Kassan sulkemiseksi</string>
+    <string name="bio_cashier_codes">Kassakoodien näyttämiseksi</string>
+    <string name="bio_till_new_mint">Kassan käyttämiseksi uudessa mintissä</string>
+    <string name="bio_add_mint">Mintin lisäämiseksi</string>
+    <string name="bio_add_this_mint">Tämän mintin lisäämiseksi</string>
+    <string name="bio_use_this_mint">Tämän mintin käyttämiseksi</string>
+    <string name="bio_keep_new_mint">Säilyttämiseksi uudessa mintissä</string>
+    <string name="bio_set_pin">PIN-koodin asettamiseksi</string>
+    <string name="bio_change_pin">PIN-koodisi vaihtamiseksi</string>
+    <string name="bio_ecash_ids">Ecash ID -tunnustesi näkemiseksi</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Sallitaanko Foxyn yhdistää osoitteeseen %1$s?</string>
+    <string name="host_allow_message">Foxy ei ole aiemmin ottanut yhteyttä tähän osoitteeseen. Näin tapahtuu, kun lisäät mintin, vastaanotat siitä tokenin, maksat Lightning-osoitteeseen tai maksat pyynnön, joka mainitsee verkkosivuston. Jos et juuri tehnyt mitään näistä, napauta Älä salli. Salliminen sallii myös sen alla olevat osoitteet, kuten pay.%1$s.</string>
+    <string name="host_allow_yes">Salli</string>
+    <string name="host_allow_no">Älä salli</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Jatketaanko ilman Toria?</string>
+    <string name="tor_unprotected_message">Mint ja jokainen, jolle maksat, näkee tämän puhelimen IP-osoitteen. Foxy yrittää edelleen yhdistää Toriin ja vaihtaa siihen heti yhteyden muodostuttua.</string>
+    <string name="tor_unprotected_no">Pysy suojattuna</string>
+    <string name="tor_unprotected_yes">Jatka ilman Toria</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Kortti, jonka avain alkaa merkeillä %1$s.</string>
+    <string name="card_next_held">Seuraava tähän puhelimeen tuotava kortti.</string>
+    <string name="card_lift_words">Sen raja poistetaan tilapäisesti kortilta nostettavaa summaa varten ja palautetaan sitten ennalleen.</string>
+    <string name="card_lift_title">Poistetaanko tämän kortin raja tilapäisesti?</string>
+    <string name="card_lift_message">Sen raja poistetaan tilapäisesti tätä nostoa varten, jotta se allekirjoittaa koko summan, ja palautetaan sitten ennalleen.</string>
+    <string name="card_lift_yes">Poista raja</string>
+    <string name="card_rate_title">Muutetaanko tämän kortin Bitcoin-hintaa?</string>
+    <string name="card_rate_no_limit_change">Sen rajat eivät muutu.</string>
+    <string name="card_rate_words">Se laskee yhden bitcoinin arvoksi %1$s tarkistaessaan maksua rajojaan vasten.</string>
+    <string name="card_change_yes">Muuta</string>
+    <string name="card_limits_title">Muutetaanko tämän kortin rajoja?</string>
+    <string name="card_limit_day_name">sen päiväraja</string>
+    <string name="card_limit_tap_name">sen maksukohtainen raja</string>
+    <string name="card_limit_nopin_name">sen PIN-kooditon raja</string>
+    <string name="card_limits_default_name">sen rajat</string>
+    <string name="card_limit_day_changes">Sen päivärajaksi asetetaan %1$s.</string>
+    <string name="card_limit_tap_changes">Sen maksukohtaiseksi rajaksi asetetaan %1$s.</string>
+    <string name="card_limit_nopin_changes">Sen PIN-koodittomaksi rajaksi asetetaan %1$s.</string>
+    <string name="card_limit_pays_without_phone">Kortti voi maksaa sen verran ilman tätä puhelinta.</string>
+    <string name="card_limit_off_one">%1$s poistetaan: ei rajaa, joten kortilla voi maksaa minkä tahansa summan ilman tätä puhelinta.</string>
+    <string name="card_limit_off_many">%1$s poistetaan: ei rajaa, joten kortilla voi maksaa minkä tahansa summan ilman tätä puhelinta.</string>
+    <string name="card_list_two">%1$s ja %2$s</string>
+    <string name="card_list_three">%1$s, %2$s ja %3$s</string>
+    <string name="card_pin_title">Vaihdetaanko tämän kortin PIN?</string>
+    <string name="card_pin_message">Sen PIN-koodiksi tulee juuri tähän puhelimeen syötetty %1$d-numeroinen PIN, ja nykyinen PIN lakkaa toimimasta.</string>
+    <string name="card_pin_yes">Vaihda PIN</string>
+    <string name="card_pin_reason">Vaihda kortin PIN</string>
+    <string name="card_owner_title">Luovutetaanko tämä kortti toiselle lompakolle?</string>
+    <string name="card_owner_message">Tästä eteenpäin se ottaa komentoja vain lompakolta, jonka avain alkaa merkeillä %1$s, eikä enää tältä puhelimelta.</string>
+    <string name="card_owner_yes">Luovuta kortti</string>
+    <string name="card_owner_reason">Luovuta kortti toiselle lompakolle</string>
+    <string name="card_move_title">Siirretäänkö tämä kortti toiseen mintiin?</string>
+    <string name="card_move_message">Se säilyttää %1$s mintissä %2$s, ja rahat, joita se ei voi käyttää, palaavat tämän puhelimen omalle avaimelle.</string>
+    <string name="card_move_yes">Siirrä</string>
+    <string name="card_move_reason">Siirrä kortti toiseen mintiin</string>
+    <string name="card_mint_unreadable">(jota tämä puhelin ei pysty lukemaan)</string>
+    <string name="card_unit_bitcoin">bitcoinia</string>
+    <string name="card_unit_dollars">dollareita</string>
+    <string name="card_unit_current">nykyistä valuuttaansa</string>
+    <string name="card_reset_title">Nollataanko tämä kortti?</string>
+    <string name="card_reset_message">Se palautuu tehdasasetuksiin uudella avaimella, eikä tämä puhelin enää omista sitä.</string>
+    <string name="card_reset_yes">Nollaa</string>
+    <string name="card_reset_reason">Nollaa kortti</string>
+    <string name="card_give_up_title">Luovutaanko tämän kortin vaihtorahasta?</string>
+    <string name="card_give_up_message">Avauksen %1$d vaihtorahasta luovutaan pysyvästi.</string>
+    <string name="card_give_up_yes">Luovu</string>
+    <string name="card_give_up_reason">Luovu kortin vaihtorahasta</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Valmis skannaamaan</string>
+    <string name="card_sheet_begin">Pidä korttia puhelimen takaosaa vasten</string>
+    <string name="card_sheet_tap_behind">Kosketa kortilla puhelimen takaosaa.</string>
+    <string name="card_sheet_again">Pidä korttia tässä uudelleen</string>
+    <string name="card_sheet_one_card">Pidä yhtä korttia puhelimen takaosaa vasten</string>
+    <string name="card_sheet_reading">Luetaan korttia</string>
+    <string name="card_sheet_put_away">Foxy siirrettiin taustalle</string>
+    <string name="card_sheet_see_screen">Katso näyttöä.</string>
+    <string name="card_sheet_done_see_screen">Valmis. Katso näyttöä.</string>
+    <string name="card_sheet_done">Valmis</string>
+    <string name="card_sheet_pin_needed">Syötä kortin PIN näytöllä.</string>
+    <string name="card_sheet_limit_reached">Raja täynnä. Syötä PIN näytöllä.</string>
+    <string name="card_sheet_wrong_pin">Väärä PIN. Yritä uudelleen näytöllä.</string>
+    <string name="card_sheet_tap_again">Kosketa kortilla uudelleen.</string>
+    <string name="card_sheet_payment_failed">Maksu ei mennyt läpi.</string>
+    <string name="card_sheet_taken_away">Kortti siirrettiin pois liian aikaisin.</string>
+    <string name="card_sheet_failed">Se ei onnistunut</string>
+    <string name="card_sheet_cancelled">Peruutettu</string>
+    <string name="card_sheet_asking_mint">Kysytään mintiltä</string>
+    <string name="card_sheet_keep_holding">Pidä paikallaan.</string>
+    <string name="card_sheet_putting_change">Pannaan vaihtorahaa takaisin kortille</string>
+    <string name="card_sheet_hold_rest">Pidä paikallaan loppuun asti.</string>
+    <string name="card_sheet_hold_finish">Pidä paikallaan maksun viimeistelemiseksi</string>
+    <string name="card_sheet_hold_to_pay">Pidä paikallaan maksaaksesi %1$s</string>
+    <string name="card_sheet_adding_change">Lisätään vaihtorahaa %1$s: %2$s/%3$s</string>
+    <string name="card_sheet_hold_add_change">Pidä paikallaan lisätäksesi %1$s vaihtorahaa</string>
+    <string name="card_sheet_keep_holding_adding">Pidä paikallaan. Lisätään vaihtorahaa %1$s.</string>
+    <string name="card_sheet_paying">Maksetaan %1$s</string>
+    <string name="card_sheet_paying_over_limit">Maksetaan %1$s. Yli kosketuskohtaisen rajan</string>
+    <string name="card_sheet_paying_over_limit_times">Maksetaan %1$s. Yli kosketuskohtaisen rajan ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">Napauta laittaaksesi allekirjoitukset takaisin.</string>
+    <string name="card_sheet_not_tapped">Korttia ei kosketettu puhelimeen.</string>
+    <string name="card_sheet_nothing_changed">Kortilla ei muutettu mitään.</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Toinen Foxy-versio on käyttänyt tätä puhelinta tämän version jälkeen, ja sen vastaanottamat rahat ovat erillisessä tietovarastossa.\n\nMolemmat säilytetään täsmälleen ennallaan. Mitään ei lähetetty. Älä poista mitään; pyydä apua ennen jatkamista.</string>
+    <string name="store_stop_seed_changed">Tässä puhelimessa olevat lompakon sanat eivät ole samat kuin ne, joilla sen tietovarasto luotiin.\n\nMolemmat säilytetään täsmälleen ennallaan. Mitään ei lähetetty. Palauta sanoillasi tai pyydä apua.</string>
+    <string name="store_stop_seed_unknown">Foxyn täytyy tarkistaa, että tässä puhelimessa olevat lompakon sanat vastaavat sen tietovaraston luomisessa käytettyjä sanoja.\n\nMitään ei lähetetty. Napauta TARKISTA ja hyväksy, aivan kuten maksaessasi.</string>
+    <string name="store_stop_cannot_open">Foxy ei voinut avata tallennettua lompakkoa.\n\nMitään ei muutettu tai poistettu. Sulje Foxy ja avaa se uudelleen.</string>
+    <string name="store_stop_old_words">Tässä puhelimessa on yhä vanhemman Foxy-version lompakon sanoja kyseisen version käyttämässä tietovarastossa.\n\nMitään ei siirretty, lähetetty tai muutettu. Asenna edellinen versio ja avaa se kerran, jotta se siirtää sanat puhelimeen, ja asenna sitten tämä versio uudelleen.</string>
+    <string name="store_stop_newer">Uudempi Foxy-versio on käyttänyt tätä puhelinta, eikä tämä versio pysty lukemaan sen tietovarastoa.\n\nMitään ei lähetetty tai muutettu. Avaa tämä lompakko asentamalla uusin Foxy.</string>
+    <string name="store_stop_damaged">Foxy ei voinut lukea tietovarastoaan tässä puhelimessa. Palauta sanoillasi.\n\nMitään ei lähetetty, ja vioittunut tietovarasto säilytetään puhelimessa.</string>
+    <string name="store_stop_check">TARKISTA</string>
+    <string name="store_stop_start_empty">ALOITA TYHJÄNÄ</string>
+    <string name="store_stop_check_failed">Sanoja ei voitu lukea, joten mitään ei avattu. Jos puhelimessa ei ole näyttölukitusta, aseta se Asetuksissa. Napauta sitten TARKISTA.</string>
+    <string name="store_stop_start_empty_read_failed">Sanoja ei voitu lukea, joten mitään ei muutettu. Yritä uudelleen napauttamalla ALOITA TYHJÄNÄ.</string>
+    <string name="store_stop_start_empty_failed">ALOITA TYHJÄNÄ -toimintoa ei voitu suorittaa nyt. Sulje Foxy ja avaa se uudelleen, niin se valmistuu.</string>
+    <string name="store_stop_confirm_title">Aloitetaanko tyhjällä lompakolla?</string>
+    <string name="store_stop_confirm_message">Tietovarasto, jota ei voitu käyttää, jää syrjään tähän puhelimeen. Foxy avautuu sitten kuin uudessa puhelimessa, ja voit palauttaa rahasi sanoillasi.</string>
+    <string name="store_stop_confirm_yes">Aloita tyhjänä</string>
+</resources>

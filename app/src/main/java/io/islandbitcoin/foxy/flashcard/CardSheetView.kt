@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.OnBackPressedDispatcher
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 
 /**
@@ -71,6 +72,13 @@ class CardSheetView(
 
     override fun dismiss() = remove()
 
+    /** What waits for this sheet to be off the screen ([CardSheet.whenGone]). */
+    private var goneActions = ArrayList<() -> Unit>()
+
+    override fun whenGone(action: () -> Unit) {
+        if (root == null) action() else goneActions.add(action)
+    }
+
     private fun closing(next: CardSheetModel?) {
         if (next == null) return
         cancel = null
@@ -90,6 +98,7 @@ class CardSheetView(
     private fun build() {
         val ink = Color.rgb(245, 241, 236)
         val scrim = FrameLayout(context).apply {
+            layoutDirection = FoxyLang.layoutDirection()
             setBackgroundColor(Color.argb(140, 0, 0, 0))
             isClickable = true
             isFocusable = false
@@ -123,7 +132,7 @@ class CardSheetView(
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         val c = Button(context).apply {
-            text = CardSheetModel.CANCEL
+            text = FoxyLang.string(context, R.string.common_cancel)
             isAllCaps = false
             stateListAnimator = null
             setTextColor(ink)
@@ -154,8 +163,8 @@ class CardSheetView(
 
     private fun render(next: CardSheetModel) {
         model = next
-        title?.text = next.title
-        line?.text = next.line
+        title?.text = FoxyLang.localizeCardSheet(context, next.title)
+        line?.text = FoxyLang.localizeCardSheet(context, next.line)
         line?.setTextColor(if (next.mark == CardSheetModel.Mark.FAILED) Color.rgb(255, 92, 92) else Color.rgb(245, 241, 236))
         mark?.setImageResource(
             when (next.mark) {
@@ -179,5 +188,8 @@ class CardSheetView(
         line = null
         cancelButton = null
         model = null
+        val waiting = goneActions
+        goneActions = ArrayList()
+        waiting.forEach { it() }
     }
 }

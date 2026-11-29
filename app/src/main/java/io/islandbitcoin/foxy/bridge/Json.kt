@@ -24,8 +24,17 @@ object Json {
      * whitespace, is refused.
      */
     @Throws(Malformed::class)
-    fun parse(text: String): Any? {
-        val p = Parser(text)
+    fun parse(text: String): Any? = parse(text, strict = false)
+
+    /**
+     * As [parse], and an object that names a key twice is refused, at any depth (RT-X1): the delivery rules check one copy
+     * and the wire carried both, so a second copy hid whatever it held from the check.
+     */
+    @Throws(Malformed::class)
+    fun parseStrict(text: String): Any? = parse(text, strict = true)
+
+    private fun parse(text: String, strict: Boolean): Any? {
+        val p = Parser(text, strict)
         p.space()
         val value = p.value(0)
         p.space()
@@ -33,7 +42,7 @@ object Json {
         return value
     }
 
-    private class Parser(val s: String) {
+    private class Parser(val s: String, val strict: Boolean = false) {
         var i = 0
 
         fun space() {
@@ -73,6 +82,7 @@ object Json {
                 if (i >= s.length || s[i] != ':') throw Malformed("expected ':'")
                 i++
                 space()
+                if (strict && out.containsKey(k)) throw Malformed("a key named twice")
                 out[k] = value(depth + 1)
                 space()
                 if (i >= s.length) throw Malformed("end of text in an object")
@@ -223,5 +233,73 @@ object Json {
             }
             else -> throw IllegalArgumentException("not a JSON value: ${value::class.java.name}")
         }
+    }
+
+    /**
+     * A value as it goes on the wire to another Foxy (RT-X1): keys sorted, no space, and only the escapes JSON needs (no
+     * `<`, `>`, `&`, U+2028 or U+2029 escapes, which grew a body up to six times past its checked size). A [Double] is
+     * written whole where it is a whole number below 2^53 (an amount), else as a finite number (a till's `rate`); a lone
+     * surrogate as its `\u` escape, as JSON.stringify writes it. Anything else, NaN and the infinities included, throws.
+     */
+    fun writeWire(value: Any?): String = StringBuilder().also { wire(value, it) }.toString()
+
+    private fun wire(value: Any?, out: StringBuilder) {
+        when (value) {
+            null -> out.append("null")
+            is String -> wireString(value, out)
+            is Boolean -> out.append(if (value) "true" else "false")
+            is Int, is Long -> out.append(value.toString())
+            is Double -> {
+                require(value.isFinite()) { "not a JSON number: $value" }
+                if (value == Math.floor(value) && Math.abs(value) < 9_007_199_254_740_992.0) out.append(value.toLong().toString())
+                else out.append(value.toString())
+            }
+            is Map<*, *> -> {
+                out.append('{')
+                val keys = value.keys.map { it as String }.sorted()
+                keys.forEachIndexed { n, k ->
+                    if (n > 0) out.append(',')
+                    wireString(k, out)
+                    out.append(':')
+                    wire(value[k], out)
+                }
+                out.append('}')
+            }
+            is List<*> -> {
+                out.append('[')
+                value.forEachIndexed { n, v ->
+                    if (n > 0) out.append(',')
+                    wire(v, out)
+                }
+                out.append(']')
+            }
+            else -> throw IllegalArgumentException("not a JSON value: ${value::class.java.name}")
+        }
+    }
+
+    private fun wireString(value: String, out: StringBuilder) {
+        out.append('"')
+        var i = 0
+        while (i < value.length) {
+            val c = value[i]
+            when {
+                c == '"' -> out.append("\\\"")
+                c == '\\' -> out.append("\\\\")
+                c == '\n' -> out.append("\\n")
+                c == '\r' -> out.append("\\r")
+                c == '\t' -> out.append("\\t")
+                c == '\b' -> out.append("\\b")
+                c == '\u000C' -> out.append("\\f")
+                c.code < 0x20 -> out.append("\\u%04x".format(c.code))
+                Character.isHighSurrogate(c) && i + 1 < value.length && Character.isLowSurrogate(value[i + 1]) -> {
+                    out.append(c).append(value[i + 1])
+                    i++
+                }
+                Character.isSurrogate(c) -> out.append("\\u%04x".format(c.code))
+                else -> out.append(c)
+            }
+            i++
+        }
+        out.append('"')
     }
 }

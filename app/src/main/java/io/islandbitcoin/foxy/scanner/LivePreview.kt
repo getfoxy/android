@@ -22,6 +22,7 @@ import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 import java.util.concurrent.ExecutorService
@@ -112,6 +113,7 @@ class LivePreview(private val activity: ComponentActivity, private val container
         val w = minOf(width - (40 * density).toInt(), (300 * density).toInt())
         val h = minOf(height - (24 * density).toInt(), (190 * density).toInt())
         shade.layoutParams = FrameLayout.LayoutParams(maxOf(w, 1), maxOf(h, 1), Gravity.CENTER)
+        shade.layoutDirection = FoxyLang.layoutDirection()
         shade.visibility = View.GONE
         this.onCode = onCode
         // each pane starts over: an animated code half read for the last one is not this one's
@@ -187,8 +189,8 @@ class LivePreview(private val activity: ComponentActivity, private val container
                 Log.line("[scan] handing the page a code, ${next.text.length} chars")
                 onCode?.invoke(next.text)
             }
-            is ScanSession.Next.Progress -> say(next.percent, activity.getString(R.string.scan_live_progress))
-            ScanSession.Next.Rejected -> say(null, activity.getString(R.string.scan_live_unread))
+            is ScanSession.Next.Progress -> say(next.percent, FoxyLang.string(activity, R.string.scan_live_progress))
+            ScanSession.Next.Rejected -> say(null, FoxyLang.string(activity, R.string.scan_live_unread))
         }
     }
 

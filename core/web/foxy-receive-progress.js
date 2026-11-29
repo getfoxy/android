@@ -74,6 +74,10 @@
     ].join('');
   }
 
+  function tx(s) {
+    return (typeof s === 'string' && typeof window !== 'undefined' && window.FoxyI18n) ? window.FoxyI18n.tx(s) : s;
+  }
+
   function el(style, html) {
     var d = document.createElement('div');
     d.style.cssText = style;
@@ -143,11 +147,11 @@
     var words = el('position:relative;z-index:4;margin-top:auto;'
       + 'padding:0 28px calc(64px + env(safe-area-inset-bottom));text-align:center');
     var head = el('font-size:26px;font-weight:800;letter-spacing:-0.01em;color:' + INK);
-    head.textContent = title || 'VERIFYING ECASH';
+    head.textContent = tx(title || 'VERIFYING ECASH');
     words.appendChild(head);
     var sub = el('margin-top:8px;font-size:17px;font-weight:500;line-height:1.4;'
       + 'color:rgba(246,250,252,.6)');
-    sub.textContent = 'Checking it with the mint over Tor.';
+    sub.textContent = tx('Checking it with the mint over Tor.');
     words.appendChild(sub);
     root.appendChild(words);
 
@@ -159,11 +163,11 @@
     clearTimeout(slowT);
     slowT = setTimeout(function () {
       if (root !== mine) return;
-      sub.textContent = 'Still waiting for the mint to answer.';
+      sub.textContent = tx('Still waiting for the mint to answer.');
       var stop = el('margin:18px auto 0;height:50px;max-width:260px;border-radius:25px;'
         + 'border:1.5px solid rgba(246,250,252,.7);display:flex;align-items:center;justify-content:center;'
         + 'font-size:15px;font-weight:800;letter-spacing:.06em;cursor:pointer;color:' + INK);
-      stop.textContent = 'STOP WAITING';
+      stop.textContent = tx('STOP WAITING');
       stop.addEventListener('click', function () {
         var go = window.__foxyStopWaiting;
         FoxyReceiving.end();

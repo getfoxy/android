@@ -15,7 +15,7 @@ dialog, to continue without Tor for the session.
 
 | Path | What |
 |---|---|
-| `core/web/` | the iOS app's `Web/` directory, unmodified, at the commit in `core/PIN` |
+| `core/web/` | the iOS app's `Web/` directory, unmodified, at the commit in `core/PIN` (getfoxy/iOS `ca41d6c`, Build 27; what the Kotlin app does not do yet is LATER below; the page runs on the native store alone, which this build wakes) |
 | `core/PIN`, `core/SHA256SUMS`, `core/UPSTREAM-LICENSE` | where it came from, the sha256 of every file (in the iOS page-hash order, so `sha256(SHA256SUMS)` is the hash the app's menu shows), and the upstream licence |
 | `tools/sync-core.sh <commit> [repo]` | re-import `core/web` from an iOS commit and regenerate the pins |
 | `tools/verify-core.sh [--against <ios-clone>]` | fail if any file in `core/web` differs from `SHA256SUMS`, is missing, extra or a link |
@@ -65,6 +65,13 @@ Dependencies are pinned to exact versions in `gradle/libs.versions.toml` and by
 SHA-256 in `gradle/verification-metadata.xml`, checked strictly on every build;
 after changing a pin, regenerate it on macOS and on Linux:
 `./gradlew --write-verification-metadata sha256 help testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest`.
+Tor comes as Guardian Project's prebuilt `tor-android` AAR, so its hash alone
+would only prove it has not changed since it was first downloaded:
+`tools/verify-tor-android.sh` also checks the AAR, its .pom and .module against
+Guardian Project's OpenPGP signatures, made by the key pinned in
+`gradle/signatures/` (the key, where it came from, and its fingerprint are in the
+script). After moving the `torAndroid` pin, run `tools/verify-tor-android.sh --fetch`
+and commit the new signatures; `tools/verify-tor-android.test.sh` checks the check.
 
 CI (`.github/workflows/ci.yml`) runs the core and conformance checks, with the
 iOS repository fetched at the pinned commit, and the app's checks and builds,
@@ -77,5 +84,5 @@ on every push and pull request.
 | **P0** | the contract, the pinned core, the conformance suite |
 | **P1** shell | Kotlin app: WebView at the asset origin with no network, the bridge and shim, lifecycle, seed and counters in the Keystore, the field log; every network action refused |
 | **P2** Tor (this) | tor-android + IPtProxy, `Route` over OkHttp through Tor's SOCKS port, mint/price/chart requests, the Tor gate, host approvals, continue-without-Tor |
-| **P3** platform | scanner (CameraX + zxing-cpp), clipboard and share, notifications, haptics, biometrics, native seed screens: the first build for a phone; the NFC card's owner key and signed time (ENG-666) and its session over reader mode with Foxy's own card sheet (ENG-667), and a card held to the phone opening Foxy (`_cardTapped`, ENG-668); tap to pay's receiving side, a GATT server with the Bluetooth question, shake to TAP and the screen turned (ENG-670), and its paying side, a BLE scan and GATT client (ENG-671); the onion inbox and post, payment requests paid phone to phone over Tor (ENG-672); Nostr, payment requests paid over NIP-17 gift wraps to relays reached through Tor, and a key per request listening for them (ENG-677) |
-| **LATER** | Orbot (`orbotRefresh`, `orbotAccess`: answered by their stubs only) |
+| **P3** platform | scanner (CameraX + zxing-cpp), clipboard and share, notifications, haptics, biometrics, native seed screens: the first build for a phone; the NFC card's owner key (ENG-666; the signed time it served left iOS with Build 26) and its session over reader mode with Foxy's own card sheet (ENG-667), and a card held to the phone opening Foxy (`_cardTapped`, ENG-668); tap to pay's receiving side, a GATT server with the Bluetooth question, shake to TAP and the screen turned (ENG-670), and its paying side, a BLE scan and GATT client (ENG-671); the onion inbox and post, payment requests paid phone to phone over Tor (ENG-672); Nostr, payment requests paid over NIP-17 gift wraps to relays reached through Tor, and a key per request listening for them (ENG-677); and from Build 26, new circuits when a return's requests go unanswered (`torRebuild`: SIGNAL NEWNYM once per return, then Tor's network off and on) and a payment posted to a request's https address, over Tor only (`httpsPost`); the keeper's yes in a native dialog before an owner's command reaches a card, every owner's signature but a load held to it (`cardOwnerApprove`), a card's load in batches (`cardSendMany`) and a text saved as a file where the person chooses (`exportText`); the Ecash ID, a name a person gives out to be paid at: its keys from the words, its signatures, and its inboxes on the day's drop keys, the ANY WALLET keys and a restore's copies, over Nostr through Tor (eight actions and three pushes) |
+| **LATER** | Orbot (`orbotRefresh`, `orbotAccess`); and what else getfoxy/iOS added up to Build 26: the fifteen-day reminder, the till (four actions and a push), `_shaken`, `_arrived`. Each action is answered by its contract stub until it is built (docs/ANDROID-MAPPING.md, "Build 26: not on Android yet") |

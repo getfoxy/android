@@ -119,6 +119,10 @@
     ].join('');
   }
 
+  function tx(s) {
+    return (typeof window !== 'undefined' && window.FoxyI18n) ? window.FoxyI18n.tx(s) : s;
+  }
+
   function el(style, html) {
     var d = document.createElement('div');
     d.style.cssText = style;
@@ -204,8 +208,8 @@
 
     scaler.appendChild(glow(122));
     scaler.appendChild(glow(372));
-    scaler.appendChild(bank(132, o.from || 'THEIR MINT'));
-    scaler.appendChild(bank(382, o.to || 'YOUR MINT'));
+    scaler.appendChild(bank(132, o.from || tx('THEIR MINT')));
+    scaler.appendChild(bank(382, o.to || tx('YOUR MINT')));
 
     var frag = document.createDocumentFragment();
     // 1 · their ecash falls into their mint
@@ -240,7 +244,7 @@
     var words = el('position:relative;z-index:4;margin-top:auto;'
       + 'padding:0 28px calc(40px + env(safe-area-inset-bottom));text-align:center');
     headEl = el('font-size:24px;font-weight:800;letter-spacing:-0.01em;color:' + INK);
-    headEl.textContent = title || 'MOVING ECASH TO YOUR MINT';
+    headEl.textContent = tx(title || 'MOVING ECASH TO YOUR MINT');
     words.appendChild(headEl);
     root.appendChild(words);
 
@@ -270,7 +274,7 @@
     /* The same animation, different words: the move is priced and then made,
      * and the picture is the same picture. */
     retitle: function (title) {
-      if (headEl && title) headEl.textContent = title;
+      if (headEl && title) headEl.textContent = tx(title);
       return !!headEl;
     },
     end: function (now) {

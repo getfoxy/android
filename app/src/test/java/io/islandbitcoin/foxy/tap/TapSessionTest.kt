@@ -4,6 +4,7 @@ import io.islandbitcoin.foxy.tap.TapSession.Role
 import io.islandbitcoin.foxy.tap.TapSession.Step
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -72,6 +73,19 @@ class TapSessionTest {
         assertNull("a quote is one result's size", payer.sealQuote("x".repeat(253)))
     }
 
+    /** Terms after the payer paid are dropped, not a stop; the result after them still opens (iOS review of rt2). */
+    @Test
+    fun termsAfterThePaymentAreDroppedAndTheLinkGoesOn() {
+        val service = TapCrypto.newService()
+        val payer = payer(service)
+        val receiver = receiver(service)
+        expect<Step.Linked>(linked(payer, receiver), "not linked")
+        expect<Step.Offer>(payer.received(receiver.sealOffer("{\"v\":2,\"req\":\"creqAabcdefghijklmnop\"}")!!), "no offer")
+        expect<Step.Payment>(receiver.received(payer.sealPayment("{\"proofs\":[{\"amount\":21}]}")!!), "no payment")
+        assertEquals("dropped", Step.Waiting, payer.received(receiver.sealTerms("{\"v\":2}")!!))
+        assertEquals("{\"ok\":true}", expect<Step.Result>(payer.received(receiver.sealResult("{\"ok\":true}")!!), "no result").text)
+    }
+
     @Test
     fun aPayerThatWasAwayHearsItAgain() {
         val service = TapCrypto.newService()
@@ -97,6 +111,12 @@ class TapSessionTest {
         val now = expect<Step.Again>(receiver.received(payer.sealAgain()!!), "no second repeat request").from
         assertTrue("a payer that has heard everything is told nothing twice", receiver.framesSince(now).isEmpty())
         assertNull("and a receiver cannot ask", receiver.sealAgain())
+    }
+
+    /** The offer and a payment across, so what comes after a payment (the result, change) is in its place. */
+    private fun paid(payer: TapSession, receiver: TapSession) {
+        expect<Step.Offer>(payer.received(receiver.sealOffer("{\"v\":2,\"req\":\"creqA\"}")!!), "no offer")
+        expect<Step.Payment>(receiver.received(payer.sealPayment("{\"proofs\":[]}")!!), "no payment")
     }
 
     private fun paidPair(): Pair<TapSession, TapSession> {
@@ -139,12 +159,51 @@ class TapSessionTest {
         expect<Step.Stop>(p2.received(r2.sealResult("{\"ok\":true}")!!), "a result opened with a message missing before it")
     }
 
+    /**
+     * The same message twice is not opened twice: it is the receiver saying again what it said already (an M12 that
+     * crossed the answer it asked for), so it is let pass with nothing done, and the link stays up. It stopped the link,
+     * and since a stop on a link lets the link go, change still to come was cut off (iOS 1d81ecc9, review of 2026-11-23).
+     */
     @Test
     fun aMessageAlreadyOpenedIsNotOpenedAgain() {
         val (payer, receiver) = paidPair()
         val m6 = receiver.sealResult("{\"ok\":true}")!!
         expect<Step.Result>(payer.received(m6), "no result")
-        expect<Step.Stop>(payer.received(m6), "the same result opened twice")
+        assertEquals("the same result twice", Step.Waiting, payer.received(m6))
+    }
+
+    /** After M12 the receiver repeats what it sealed, and a result the payer had opened already comes again ahead of the change. */
+    @Test
+    fun aRepeatedResultAfterAskingAgainLeavesTheChangeToArrive() {
+        val (payer, receiver) = paidPair()
+        val m6 = receiver.sealResult("{\"ok\":true}")!!
+        expect<Step.Result>(payer.received(m6), "no result")
+        val m7 = receiver.sealChange("cashuBchange")!!
+        // M12 asked before the result was opened, so it asks from the result on
+        expect<Step.Again>(receiver.received(payer.sealAgain()!!), "no repeat request")
+        val repeated = receiver.framesSince(0u)
+        assertEquals(2, repeated.size)
+        assertArrayEquals(m6, repeated[0])
+        assertArrayEquals(m7, repeated[1])
+        assertEquals("the repeated result stopped the link", Step.Waiting, payer.received(repeated[0]))
+        assertEquals("cashuBchange", expect<Step.Change>(payer.received(repeated[1]), "no change after the repeat").text)
+        assertEquals("the repeated change stopped the link", Step.Waiting, payer.received(m7))
+        assertEquals(Step.ChangeTaken, receiver.received(payer.sealChangeTaken()!!))
+    }
+
+    /** Only an exact repeat passes: a frame changed by one byte, or one the session never opened, still stops it. */
+    @Test
+    fun onlyAnExactRepeatPasses() {
+        val (payer, receiver) = paidPair()
+        val m6 = receiver.sealResult("{\"ok\":true}")!!
+        expect<Step.Result>(payer.received(m6), "no result")
+        val bent = m6.copyOf()
+        bent[bent.size - 1] = (bent[bent.size - 1].toInt() xor 0x01).toByte()
+        expect<Step.Stop>(payer.received(bent), "a changed copy passed")
+        val (p2, r2) = paidPair()
+        val other = r2.sealResult("{\"ok\":true}")!!
+        expect<Step.Result>(p2.received(other), "no result")
+        expect<Step.Stop>(payer.received(other), "another link's frame passed")
     }
 
     @Test
@@ -254,8 +313,174 @@ class TapSessionTest {
         val payer = payer(service)
         val receiver = receiver(service)
         linked(payer, receiver)
+        // change comes back for a payment that went (TapOrderTest)
+        paid(payer, receiver)
         val big = "cashuB" + "y".repeat(3000)
         assertEquals(big, expect<Step.Change>(payer.received(receiver.sealChange(big)!!), "no change").text)
+    }
+
+    /**
+     * Change is sealed only in a size the payer's radio takes whole: eleven
+     * blocks at most, framed as the link frames it and read by the payer's own
+     * assembler. One byte more is refused before it is sealed, so it takes no
+     * place in the count and the next message on the link still opens.
+     */
+    @Test
+    fun changeAtTheElevenBlockBoundary() {
+        val service = TapCrypto.newService()
+        val payer = payer(service)
+        val receiver = receiver(service)
+        linked(payer, receiver)
+        paid(payer, receiver)
+
+        val most = "cashuB" + "z".repeat(TapCrypto.PART_BODY - 6)
+        assertEquals(TapCrypto.PART_BODY, most.toByteArray(Charsets.UTF_8).size)
+        val m7 = receiver.sealChange(most) ?: return fail("change of eleven blocks was refused")
+        assertTrue("sealed past what the payer takes", m7.size <= TapProtocol.MAX_PAYMENT)
+        // across as the link frames it: two bytes of length, then the message
+        val arrived = TapProtocol.Bytes().add(TapProtocol.framed(m7)!!) as? TapProtocol.Bytes.Result.Done
+            ?: return fail("the payer's radio refused the change")
+        assertEquals(most, expect<Step.Change>(payer.received(arrived.body), "no change").text)
+
+        // one byte more would pad to twelve blocks: refused, and the link still carries the next message
+        assertNull("change past eleven blocks was sealed", receiver.sealChange(most + "z"))
+        assertNull("the largest twelve-block change was sealed", receiver.sealChange("q".repeat(49_148)))
+        val m6 = receiver.sealResult("{\"ok\":true}")!!
+        expect<Step.Result>(payer.received(m6), "a refused change moved the count")
+    }
+
+    /**
+     * One promise a handshake. A second one, after this receiver's key and
+     * nonce have gone out, stops the link: whether it is another key's or the
+     * same bytes said again.
+     */
+    @Test
+    fun aSecondPromiseStopsTheLink() {
+        val service = TapCrypto.newService()
+        val payer = payer(service)
+        val receiver = receiver(service)
+        val first = expect<Step.Send>(payer.begin(), "a payer that does not speak first").bytes
+        expect<Step.Send>(receiver.received(first), "the first promise was not answered")
+
+        // a key chosen after the receiver's was seen, promised late
+        val late = payer(service)
+        val second = byteArrayOf(0x01, TapCrypto.VERSION.toByte()) + TapCrypto.commitment(late.publicKey, TapCrypto.randomNonce())
+        val why = expect<Step.Stop>(receiver.received(second), "a second promise took the first one's place").why
+        assertTrue(why, why.contains("second promise"))
+
+        // and the same promise said twice is a second one all the same
+        val again = receiver(service)
+        expect<Step.Send>(again.received(first), "the first promise was not answered")
+        expect<Step.Stop>(again.received(first), "the same promise twice was answered twice")
+
+        // nor does a late promise get in once the keys are agreed
+        val p = payer(service)
+        val r = receiver(service)
+        expect<Step.Linked>(linked(p, r), "no link")
+        val code = r.code
+        expect<Step.Stop>(r.received(second), "a promise after the link was answered")
+        assertEquals("the agreed keys stay as they were", code, r.code)
+
+        // and a second promise in the shape an older Foxy sends is a second promise too
+        val third = receiver(service)
+        expect<Step.Send>(third.received(first), "the first promise was not answered")
+        val oldShape = byteArrayOf(0x01) + TapCrypto.commitment(late.publicKey, TapCrypto.randomNonce())
+        val old = expect<Step.Stop>(third.received(oldShape), "a second promise in the older shape was not stopped").why
+        assertTrue(old, old.contains("second promise"))
+    }
+
+    /**
+     * One hello a handshake, at the payer (TapSessionTests.swift
+     * `testASecondHelloStopsThePayer`). Its key and nonce went out in its
+     * reveal, so a hello after that comes from a phone that has seen them: the
+     * payer stops, keeps the keys it agreed, and opens nothing sealed under any other.
+     */
+    @Test
+    fun aSecondHelloStopsThePayer() {
+        val service = TapCrypto.newService()
+        val payer = payer(service)
+        val receiver = receiver(service)
+        // COMMIT, HELLO, REVEAL
+        val commit = expect<Step.Send>(payer.begin(), "a payer that does not speak first").bytes
+        val hello = expect<Step.Send>(receiver.received(commit), "the promise was not answered").bytes
+        val reveal = expect<Step.Send>(payer.received(hello), "the hello was not answered").bytes
+        val agreed = payer.code
+        assertNotNull(agreed)
+
+        // another phone answers the same promise, sees the same reveal, and sends its hello second
+        val other = receiver(service)
+        val otherHello = expect<Step.Send>(other.received(commit), "no hello to send").bytes
+        expect<Step.Linked>(other.received(reveal), "the other phone did not link")
+        // HELLO
+        val why = expect<Step.Stop>(payer.received(otherHello), "the payer took a second hello").why
+        assertTrue(why, why.contains("second hello"))
+        assertEquals("a second hello changed the code", agreed, payer.code)
+        val offer = other.sealOffer("{\"v\":2,\"inv\":\"lnbc1\"}")!!
+        assertTrue("the payer opened an offer sealed under a second hello", payer.received(offer) !is Step.Offer)
+
+        // HELLO, HELLO: the same hello twice is a second one all the same
+        val payer2 = payer(service)
+        val receiver2 = receiver(service)
+        val hello2 = expect<Step.Send>(receiver2.received(expect<Step.Send>(payer2.begin(), "no promise").bytes), "no hello").bytes
+        expect<Step.Send>(payer2.received(hello2), "the first hello was not answered")
+        expect<Step.Stop>(payer2.received(hello2), "the same hello twice was answered twice")
+
+        // and one in the shape an older Foxy sends is stopped, not read as another version
+        val payer3 = payer(service)
+        val receiver3 = receiver(service)
+        val hello3 = expect<Step.Send>(receiver3.received(expect<Step.Send>(payer3.begin(), "no promise").bytes), "no hello").bytes
+        expect<Step.Send>(payer3.received(hello3), "the first hello was not answered")
+        val oldShape = byteArrayOf(0x02) + hello3.copyOfRange(2, hello3.size)
+        val old = expect<Step.Stop>(payer3.received(oldShape), "a second hello in the older shape was not stopped").why
+        assertTrue(old, old.contains("second hello"))
+    }
+
+    /**
+     * A session says when its key has gone out with no code on its own screen:
+     * from the hello at the receiver and the reveal at the payer, until the link
+     * at the receiver and the offer at the payer.
+     */
+    @Test
+    fun aSessionSaysWhenItsKeyWentOutAndNoCodeWasShown() {
+        val service = TapCrypto.newService()
+        val payer = payer(service)
+        val receiver = receiver(service)
+        assertFalse(payer.codeUnseen)
+        assertFalse(receiver.codeUnseen)
+        val commit = expect<Step.Send>(payer.begin(), "no promise").bytes
+        assertFalse("a promise gives no key away", payer.codeUnseen)
+        val hello = expect<Step.Send>(receiver.received(commit), "no hello").bytes
+        assertTrue("the receiver's key went out in its hello", receiver.codeUnseen)
+        val reveal = expect<Step.Send>(payer.received(hello), "no reveal").bytes
+        assertTrue("the payer's key went out in its reveal", payer.codeUnseen)
+        expect<Step.Linked>(receiver.received(reveal), "not linked")
+        assertFalse("the receiver's code is on its screen", receiver.codeUnseen)
+        assertTrue("the payer shows its code with the offer", payer.codeUnseen)
+        expect<Step.Offer>(payer.received(receiver.sealOffer("{\"v\":2,\"inv\":\"lnbc1\"}")!!), "no offer")
+        assertFalse("the payer's code is on its screen", payer.codeUnseen)
+
+        // a receiver asked by a payer of another version gives nothing away
+        val other = receiver(service)
+        expect<Step.OtherVersion>(other.received(byteArrayOf(0x01, (TapCrypto.VERSION + 1).toByte()) + ByteArray(32)), "not told apart")
+        assertFalse(other.codeUnseen)
+        // nor a payer that hears another version's hello
+        val p2 = payer(service)
+        p2.begin()
+        p2.received(byteArrayOf(0x02, (TapCrypto.VERSION + 1).toByte()))
+        assertFalse(p2.codeUnseen)
+    }
+
+    /** One reveal a handshake, at the receiver: the same key shown twice links nothing again. */
+    @Test
+    fun aSecondRevealStopsTheReceiver() {
+        val service = TapCrypto.newService()
+        val payer = payer(service)
+        val receiver = receiver(service)
+        val hello = expect<Step.Send>(receiver.received(expect<Step.Send>(payer.begin(), "no promise").bytes), "no hello").bytes
+        val reveal = expect<Step.Send>(payer.received(hello), "no reveal").bytes
+        expect<Step.Linked>(receiver.received(reveal), "the receiver did not link")
+        val why = expect<Step.Stop>(receiver.received(reveal), "a second reveal was taken").why
+        assertTrue(why, why.contains("second reveal"))
     }
 
     @Test
@@ -362,8 +587,10 @@ class TapSessionTest {
         expect<Step.Offer>(payer.received(receiver.sealOffer("{\"v\":2,\"req\":\"creqA\"}")!!), "no offer")
         val asked = payer.sealAgain()!!
         assertEquals(0x0C.toByte(), asked[0])
-        asked[0] = 0x08
-        val why = expect<Step.Stop>(receiver.received(asked), "a question relabelled as a receipt for change was believed").why
+        // on the air it becomes "this many bytes are coming" (a kind the receiver expects here, so it is the seal that
+        // refuses it, not the order)
+        asked[0] = 0x0E
+        val why = expect<Step.Stop>(receiver.received(asked), "a question relabelled as a payment's size was believed").why
         assertTrue(why, why.contains("would not open"))
     }
 

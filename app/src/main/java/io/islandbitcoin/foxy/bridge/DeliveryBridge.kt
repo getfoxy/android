@@ -6,9 +6,11 @@ import io.islandbitcoin.foxy.network.InboxAnswer
 import io.islandbitcoin.foxy.network.MintCircuit
 import io.islandbitcoin.foxy.network.OnionInbox
 import io.islandbitcoin.foxy.network.OnionPost
+import io.islandbitcoin.foxy.nostr.Bech32
 import io.islandbitcoin.foxy.nostr.NostrAddress
 import io.islandbitcoin.foxy.nostr.NostrCrypto
 import io.islandbitcoin.foxy.nostr.NostrDelivery
+import io.islandbitcoin.foxy.nostr.RelayConnect
 
 /**
  * What the onion actions need from the rest of the app, passed in so the JVM
@@ -39,7 +41,30 @@ class DeliveryEnvironment(
      * One [NostrDelivery.send]: `done` on the main thread. Unset, no relay is
      * reached ([NostrDelivery] with no way out), as on a phone without Tor.
      */
-    val nostrSend: (payload: String, target: String, done: (NostrDelivery.Result) -> Unit) -> Unit = NO_RELAY,
+    val nostrSend: (payload: String, target: String, relays: List<String>, done: (NostrDelivery.Result) -> Unit) -> Unit = NO_RELAY,
+    /**
+     * A socket to one relay, for the Ecash ID's inboxes (CashuIdBridge): a WebSocket
+     * over Tor on the phone (RouteSocket), null when none can be opened. Unset,
+     * none can, as on a phone without Tor.
+     */
+    val relays: RelayConnect = { _, _, _ -> null },
+    /**
+     * One [OnionPost.open]: the way to a request's onion opened ahead of its payment (`onionOpen`); `opened` on the main
+     * thread, once. Null where nothing was opened (`opened` has been told why). Unset, nothing is, as on a phone without Tor.
+     */
+    val open: (url: String, circuit: String, opened: (OnionPost.Failure?) -> Unit) -> OnionPost.Ahead? = { _, _, opened ->
+        opened(OnionPost.Failure.NoTor)
+        null
+    },
+    /**
+     * One [OnionPost.send] handed the way opened ahead for it (`onionPost`'s `warm`); `done` from any thread. Unset, the
+     * way is let go and the payment goes as [post] sends it.
+     */
+    val postOn: (url: String, body: ByteArray, circuit: String, timeoutMs: Long, warm: OnionPost.Ahead, done: (OnionPost.Result) -> Unit) -> Unit =
+        { url, body, circuit, timeoutMs, warm, done ->
+            warm.drop("no way ahead on this host")
+            post(url, body, circuit, timeoutMs, done)
+        },
 ) {
     companion object {
         /** No Tor: no address is made and no post leaves. What a host with nothing wired answers. */
@@ -51,8 +76,8 @@ class DeliveryEnvironment(
         )
 
         /** A delivery that reaches no relay: every socket refused, as Route refuses one without Tor. */
-        private val NO_RELAY: (String, String, (NostrDelivery.Result) -> Unit) -> Unit = { payload, target, done ->
-            NostrDelivery(connect = { _, _, _ -> null }, main = { it.run() }, after = { _, _ -> }).send(payload, target, done)
+        private val NO_RELAY: (String, String, List<String>, (NostrDelivery.Result) -> Unit) -> Unit = { payload, target, relays, done ->
+            NostrDelivery(connect = { _, _, _ -> null }, main = { it.run() }, after = { _, _ -> }).send(payload, target, relays, done)
         }
     }
 
@@ -89,7 +114,10 @@ class DeliveryEnvironment(
  *
  * Paying: `onionPost` sends a payment to another phone's onion address
  * ([OnionPost]), `nostrSend` to the relays a request's nprofile names
- * ([NostrDelivery]). Everything here is Tor only.
+ * ([NostrDelivery]). Everything here is Tor only. Since iOS a09bf299 the way
+ * to the receiver's onion is opened ahead of the payment (`onionOpen`, Tor's
+ * CONNECT alone), handed to it by name (`onionPost`'s `warm`) or let go with
+ * nothing sent (`onionDrop`, Foxy put away, or its life over).
  *
  * Put away, every address of this phone's ends, the spare, the retiring ones
  * and the Nostr key too ([closeForBackground]), before Tor comes off the
@@ -107,21 +135,36 @@ class DeliveryBridge(
 ) {
     companion object {
         /** And `inboxAnswer`, which [InboxAnswers] answers for this bridge and [TapBridge] alike. */
-        val ACTIONS = setOf("inboxOpen", "inboxClose", InboxAnswers.ACTION, "onionPost", "nostrSend")
+        val ACTIONS = setOf("inboxOpen", "inboxClose", InboxAnswers.ACTION, "onionPost", "onionOpen", "onionDrop", "nostrSend")
 
         const val NO_ADDRESS = "No address: Tor is not ready."
         const val NO_ONION = "No onion address: Tor is not ready."
-        const val TOO_LARGE = "That payment is too large to send."
+        const val TOO_LARGE = DeliveryRules.TOO_LARGE
         const val NO_NOSTR_ADDRESS = "That request names no Nostr address."
-        const val TOO_LARGE_FOR_NOSTR = "That payment is too large to send over Nostr."
+        const val TOO_LARGE_FOR_NOSTR = DeliveryRules.TOO_LARGE_FOR_NOSTR
         const val NOSTR_FAILED = "The payment could not be sent over Nostr."
         const val NO_RELAY_TOOK_IT = "No relay took the payment: "
+
+        /** `onionOpen` with no name, or one that is not 8 to 64 lower-case hex characters (FoxyBridge+Delivery.swift `handleOnionOpen`). */
+        const val NO_WAY_NAME = "That way has no name."
+
+        /** The longest address `onionOpen` reads, in characters (FoxyBridge+Delivery.swift `handleOnionOpen`). */
+        const val LONGEST_WAY_URL = 512
+
+        /** At most this many ways opened ahead at once: a page that asks for more lets the oldest go first. */
+        const val MOST_WAYS = 2
+
+        /** iOS's words where a request names relays but none Foxy will open a socket to (NostrDelivery.relays: ws://, an IP, a LAN name, a malformed .onion). */
+        const val NO_RELAY_ALLOWED = "That request names no relay Foxy can reach."
 
         /** How long a payment's answer key is kept: past the inbox's own 100 s, after which it answered 504. */
         const val ANSWER_KEPT_MS = 110_000L
 
         /** The longest hold `inboxClose` honours, in seconds. */
         const val MOST_HOLD_S = 180.0
+
+        /** The most Nostr keys kept listening after their request closed (REL-CONN-27): each is up to four Tor sockets. */
+        const val MOST_NOSTR_RETIRING = 3
 
         /** `hold`, in seconds, within 0..180 (FoxyBridge+Delivery.swift `handleInboxClose`). */
         fun holdSeconds(hold: Any?): Double {
@@ -153,6 +196,9 @@ class DeliveryBridge(
     /** Addresses the screen finished with that still answer, because a payment may be on its way. */
     private val retiring = mutableListOf<Inbox>()
 
+    /** Nostr keys of closed requests, still listening for their hold (REL-CONN-27); at most [MOST_NOSTR_RETIRING]. Main thread. */
+    private val retiringNostr = mutableListOf<NostrAddress>()
+
     /** Put away: no address is made until Foxy is back. */
     private var away = false
 
@@ -167,6 +213,8 @@ class DeliveryBridge(
             "inboxClose" -> inboxClose(id, body)
             InboxAnswers.ACTION -> answers.handle(id, body)
             "onionPost" -> onionPost(id, body)
+            "onionOpen" -> onionOpen(id, body)
+            "onionDrop" -> onionDrop(id, body)
             "nostrSend" -> nostrSend(id, body)
             else -> resolve(id, null, "Unknown action: $action")
         }
@@ -178,6 +226,14 @@ class DeliveryBridge(
     internal val spareInbox: Inbox? get() = spare
     internal val openInbox: Inbox? get() = inbox
     internal val retiringInboxes: List<Inbox> get() = retiring.toList()
+    internal val retiringNostrInboxes: List<NostrAddress> get() = retiringNostr.toList()
+    internal val waysAhead: Map<String, OnionPost.Ahead> get() = warms.toMap()
+
+    /**
+     * The ways to a receiver's onion opened ahead of its payment, by the page's name for each, waiting for their payment
+     * (`onionOpen`; FoxyBridge.swift `warmOnions`). Main thread.
+     */
+    private val warms = LinkedHashMap<String, OnionPost.Ahead>()
 
     // MARK: The warm spare
 
@@ -224,15 +280,21 @@ class DeliveryBridge(
      */
     fun closeForBackground() {
         away = true
+        // and the ways to other phones opened ahead of a payment: nothing sent on them, nothing of them kept
+        dropWays("Foxy is leaving the foreground")
         spare?.close()
         spare = null
-        nostr?.close()
-        nostr = null
         retiring.forEach { it.close() }
         retiring.clear()
-        if (inbox == null) return
+        // the onion before the key: closing the key answers an open still waiting, which must find its onion gone (RT-AND3)
+        val hadInbox = inbox != null
         inbox?.close()
         inbox = null
+        nostr?.close()
+        nostr = null
+        retiringNostr.forEach { it.close() }
+        retiringNostr.clear()
+        if (!hadInbox) return
         /* The onion's answers go with its address. A tap's does not
          * (FoxyBridge+Delivery.swift `closeInboxForBackground`, `tapAnswerKeys`):
          * the payer deletes its only copy of a tap payment on this answer, and
@@ -265,8 +327,12 @@ class DeliveryBridge(
      * "nostr": "nprofile1..."}` (FoxyBridge+Delivery.swift `answerInboxOpen`):
      * either may be missing, the page leaves out what it did not get.
      */
-    private fun answerInboxOpen(id: String, onion: String?) {
+    private fun answerInboxOpen(id: String, onion: String?, of: Inbox? = null) {
         openNostrInbox { nprofile ->
+            /* the onion is still the one the request is paid to: one closed or replaced while Nostr was opened (a second
+             * open, Foxy put away) is answered as closed, never handed to the page (iOS 9274f963, red team 2026-11-23) */
+            // and none while Foxy is put away: closeForBackground ends the onion a moment after the key (RT-AND3)
+            if (away || (of != null && (inbox !== of || !of.isOpen))) return@openNostrInbox resolve(id, null, NO_ONION)
             val parts = mutableListOf<String>()
             if (!onion.isNullOrEmpty()) parts.add("\"onion\":" + FoxyBridge.literal(onion))
             if (nprofile != null) parts.add("\"nostr\":" + FoxyBridge.literal(nprofile))
@@ -284,6 +350,20 @@ class DeliveryBridge(
         nostr?.let { open ->
             val nprofile = open.nprofile
             if (open.isOpen && nprofile != null) return done(nprofile)
+            /* every relay in its wait to be asked again: the same key, its relays asked again now, never closed here. Closing
+             * it wiped the key an earlier code still names, and a payment sent to it in those seconds was stranded at the
+             * relays (iOS 3da10900, outside audit B4-H04) */
+            if (open.waitsForARelay && nprofile != null) {
+                open.routeCameBack()
+                return done(nprofile)
+            }
+            /* still opening: this request waits for that open's answer, never names a key no relay has taken yet (a key
+             * every relay then refused is zeroed while its QR is up) and never closes it to start four more sockets
+             * (neon audit 2026-11-25, FOXY-HIGH-21, REL-CONN-26) */
+            nostrWaiting?.let { waiting ->
+                waiting.add(done)
+                return
+            }
         }
         nostr?.close()
         nostr = null
@@ -294,22 +374,31 @@ class DeliveryBridge(
             null
         } ?: return done(null)
         nostr = made
+        val waiting = mutableListOf(done)
+        nostrWaiting = waiting
+        fun answer(nprofile: String?) {
+            if (nostrWaiting === waiting) nostrWaiting = null
+            waiting.toList().also { waiting.clear() }.forEach { it(nprofile) }
+        }
         made.open { ok ->
             if (nostr !== made || away) {
                 made.close()
-                return@open done(null)
+                return@open answer(null)
             }
             val nprofile = made.nprofile
             if (!ok || nprofile == null) {
                 nostr = null
                 made.close()
                 Log.line("[foxy] nostr inbox: no relay would listen; the request goes without it")
-                return@open done(null)
+                return@open answer(null)
             }
             Log.line("[foxy] nostr inbox open, a key made for this request only")
-            done(nprofile)
+            answer(nprofile)
         }
     }
+
+    /** The answers waiting on the Nostr key's open, while [nostr] is still opening (FOXY-HIGH-21). Main thread. */
+    private var nostrWaiting: MutableList<(String?) -> Unit>? = null
 
     /**
      * A payment that came over Nostr. Nobody to answer: the payer published and
@@ -330,7 +419,7 @@ class DeliveryBridge(
         if (away) return resolve(id, null, NO_ONION)
         inbox?.let { open ->
             val url = open.url
-            if (open.isOpen && url != null && current(inboxGeneration)) return answerInboxOpen(id, url)
+            if (open.isOpen && url != null && current(inboxGeneration)) return answerInboxOpen(id, url, open)
         }
         // a spare made under a Tor daemon that has since ended is no address: replaced, below or by warmSpare
         spare?.let { old ->
@@ -348,8 +437,9 @@ class DeliveryBridge(
                 inbox = ready
                 inboxGeneration = spareGeneration
                 spare = null
-                Log.line("[foxy] onion inbox handed the spare, already published")
-                answerInboxOpen(id, url)
+                // "already published" was said of any spare Tor had given an address; Tor's own word is said now (OnionInbox.publishedWords)
+                Log.line("[foxy] onion inbox handed the spare, ${ready.publishedWords}")
+                answerInboxOpen(id, url, ready)
                 warmSpare()
                 return
             }
@@ -365,7 +455,7 @@ class DeliveryBridge(
                 made.close()
                 return@open resolve(id, null, NO_ONION)
             }
-            answerInboxOpen(id, url)
+            answerInboxOpen(id, url, made)
         }
     }
 
@@ -391,9 +481,22 @@ class DeliveryBridge(
             inbox?.close()
         }
         inbox = null
-        // the key dies with the request it was made for (NostrInbox)
-        nostr?.close()
+        /* The key dies with the request it was made for (NostrInbox), but not before the hold: a payer of another wallet
+         * publishes to it and walks away, and a key closed at once lost that payment (neon audit 2026-11-25, REL-CONN-27).
+         * At most MOST_NOSTR_RETIRING are kept, the oldest closed first. */
+        val key = nostr
         nostr = null
+        // and one whose relays are all in their wait: its code is out, and its wraps wait at the relays (B4-H04)
+        if (key != null && hold > 0 && (key.isOpen || key.waitsForARelay)) {
+            retiringNostr.add(key)
+            while (retiringNostr.size > MOST_NOSTR_RETIRING) retiringNostr.removeAt(0).close()
+            Log.line("[foxy] nostr inbox kept listening for ${hold.toInt()}s: a payment may be on its way")
+            env.after((hold * 1000).toLong()) {
+                if (retiringNostr.remove(key)) key.close()
+            }
+        } else {
+            key?.close()
+        }
         resolve(id, "ok", null)
         // the next receive should not wait for Tor to publish either
         warmSpare()
@@ -419,8 +522,13 @@ class DeliveryBridge(
     private fun onionPost(id: String, body: Map<String, Any?>) {
         val url = body["url"] as? String ?: return resolve(id, null, OnionPost.Failure.NotOnion.text)
         val payment = (body["body"] as? String ?: "").toByteArray(Charsets.UTF_8)
-        if (payment.isEmpty() || payment.size > OnionInbox.LARGEST_PAYMENT) return resolve(id, null, TOO_LARGE)
-        env.post(url, payment, MintCircuit.label(body["circuit"]), postCeilingMs(body["timeout"])) { result ->
+        // no dialog (every first payment between two Foxys would have one): one payment, as the receiver reads one, and
+        // nothing else, no larger than its inbox takes (DeliveryRules, iOS ecc4d0c3, red team 2026-11-22 NET-H2), each
+        // field held to its shape (iOS B3-H11, AND-H12)
+        DeliveryRules.onionPaymentProblem(payment)?.let { return resolve(id, null, it) }
+        // and only what a payment holds goes: made again from it, anything else the page put in it left out (iOS F9, d86041bf)
+        val sent = DeliveryRules.onionPaymentBody(payment) ?: return resolve(id, null, DeliveryRules.NOT_A_PAYMENT)
+        val answered: (OnionPost.Result) -> Unit = { result ->
             when (result) {
                 is OnionPost.Result.Done -> resolve(id, "${result.status}\n" + result.body, null)
                 is OnionPost.Result.Failed -> {
@@ -429,6 +537,63 @@ class DeliveryBridge(
                 }
             }
         }
+        val circuit = MintCircuit.label(body["circuit"])
+        val ceiling = postCeilingMs(body["timeout"])
+        // the way to their phone opened at PAY (`onionOpen`), handed over once: where it is no longer good, a new stream on its circuit
+        val warm = (body["warm"] as? String)?.let { warms.remove(it) }
+        if (warm != null) env.postOn(url, sent, circuit, ceiling, warm, answered) else env.post(url, sent, circuit, ceiling, answered)
+    }
+
+    // MARK: onionOpen, onionDrop
+
+    /**
+     * {url, warm}: the way to the receiver's onion opened the moment the pay screen offers PAY or PAY is pressed, beside
+     * the mint's work, so that the payment finds Tor's rendezvous with their phone made (FoxyBridge+Delivery.swift
+     * `handleOnionOpen`). Only the CONNECT: nothing of the payment goes, and the receiver's phone sees a connection that
+     * sends nothing until it does. Handed to the payment by its name (`onionPost`'s `warm`), or let go with nothing sent
+     * (`onionDrop`), and let go by itself after [OnionPost.WARM_LIFE_MS]. Answers "connected" or why not; the payment goes
+     * either way, as it always did. Tor only, an onion only, a fresh circuit; none while Foxy is put away.
+     */
+    private fun onionOpen(id: String, body: Map<String, Any?>) {
+        val url = (body["url"] as? String)?.takeIf { it.length <= LONGEST_WAY_URL } ?: return resolve(id, null, OnionPost.Failure.NotOnion.text)
+        val name = (body["warm"] as? String)?.takeIf { n -> n.length in 8..64 && n.all { it in '0'..'9' || it in 'a'..'f' } }
+            ?: return resolve(id, null, NO_WAY_NAME)
+        // put away: nothing new leaves (Route's door), and the ways that were open have been let go
+        if (away) return resolve(id, null, OnionPost.Failure.NoTor.text)
+        // one at a time per name, and only a few at all: a page that asked for more lets the oldest go first
+        warms.remove(name)?.drop("opened again under its name")
+        if (warms.size >= MOST_WAYS) {
+            warms.minByOrNull { it.value.openedAtMs }?.key?.let { oldest -> warms.remove(oldest)?.drop("too many opened ahead") }
+        }
+        val began = OnionPost.now()
+        val made = env.open(url, MintCircuit.label(null)) { failure ->
+            val ms = OnionPost.now() - began
+            if (failure != null) {
+                Log.line("[foxy] onion open ahead: not connected after $ms ms ($failure)")
+                resolve(id, null, failure.text)
+            } else {
+                Log.line("[foxy] onion open ahead: connected to their phone in $ms ms, waiting for the payment")
+                resolve(id, "connected", null)
+            }
+        } ?: return
+        warms[name] = made
+        // let go by itself, nothing sent, if no payment comes for it (its own clock ends the connection; this the entry)
+        env.after(OnionPost.WARM_LIFE_MS + 5_000) {
+            if (warms[name] === made) warms.remove(name)?.drop("no payment came for it")
+        }
+    }
+
+    /** {warm}: a way opened ahead let go with nothing sent: the payment failed, or was stopped, before it was made. */
+    private fun onionDrop(id: String, body: Map<String, Any?>) {
+        (body["warm"] as? String)?.let { warms.remove(it) }?.drop("the payment did not come to it")
+        resolve(id, "ok", null)
+    }
+
+    /** Every way opened ahead let go, nothing sent: Foxy leaving the foreground, as it ends the addresses. Main thread. */
+    private fun dropWays(why: String) {
+        val all = warms.values.toList()
+        warms.clear()
+        all.forEach { it.drop(why) }
     }
 
     // MARK: nostrSend
@@ -441,10 +606,19 @@ class DeliveryBridge(
     private fun nostrSend(id: String, body: Map<String, Any?>) {
         val target = (body["target"] as? String)?.takeIf { it.isNotEmpty() } ?: return resolve(id, null, NO_NOSTR_ADDRESS)
         val payload = body["body"] as? String ?: ""
-        if (payload.isEmpty() || payload.toByteArray(Charsets.UTF_8).size > NostrCrypto.LONGEST_MESSAGE / 2) {
-            return resolve(id, null, TOO_LARGE_FOR_NOSTR)
-        }
-        env.nostrSend(payload, target) { result ->
+        /* No dialog for the body (every first payment between two Foxys would have one): one of the messages the page
+         * sends, each held to its shape, no larger than the page ever sends (DeliveryRules, NET-H2; iOS B3-H11, AND-H12).
+         * The relays are every one the request names, nothing asked (keeper, 2026-11-26), as on iOS, as NostrDelivery.relays
+         * keeps them: wss public names and v3 onions only, at most three hosts Foxy does not ship, each over Tor on its own
+         * circuit. */
+        DeliveryRules.nostrProblem(payload)?.let { return resolve(id, null, it) }
+        // what goes is the page's text as checked: no key twice, its shape held (RT-X1; not rewritten, iOS review of rt2)
+        val sent = DeliveryRules.nostrBody(payload) ?: return resolve(id, null, DeliveryRules.NOT_A_NOSTR_MESSAGE)
+        // an address that does not read names none here, and NostrDelivery refuses it as before; one that names relays, but
+        // none Foxy will open a socket to (ws://, an IP, a LAN name, a malformed .onion), sends nothing
+        val listed = Bech32.nprofile(target)?.relays ?: emptyList()
+        if (listed.isNotEmpty() && NostrDelivery.relays(listed).isEmpty()) return resolve(id, null, NO_RELAY_ALLOWED)
+        env.nostrSend(sent, target, listed) { result ->
             when (result) {
                 is NostrDelivery.Result.Sent -> {
                     val o = result.outcome

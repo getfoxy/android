@@ -1,10 +1,12 @@
 package io.islandbitcoin.foxy.seed
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -12,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import io.islandbitcoin.foxy.FoxyLang
 import io.islandbitcoin.foxy.debug.Log
 import java.lang.ref.WeakReference
 
@@ -28,8 +31,11 @@ import java.lang.ref.WeakReference
  * in the Intent: the words never pass through Android's system server.
  */
 abstract class SeedScreenActivity : ComponentActivity() {
-    private var answer: (() -> Unit)? = null
-    private var answered = false
+    private val one = OneAnswer()
+    /** It took its state and showed it: it owes the queue an answer ([OneAnswer]). */
+    private var shown = false
+    /** onDestroy is asking its close for the answer: the activity is going already, and is not finished again. */
+    private var destroying = false
     protected lateinit var root: LinearLayout
         private set
 
@@ -42,6 +48,10 @@ abstract class SeedScreenActivity : ComponentActivity() {
     /** The back button: leaves the screen, unless a screen has somewhere of its own to go back to first. */
     open fun backTapped() = close()
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(FoxyLang.localizedContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
@@ -53,13 +63,24 @@ abstract class SeedScreenActivity : ComponentActivity() {
             return
         }
         SeedScreenHost.opened(this)
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = FoxyLang.layoutDirection()
+        }
+        /* Red team A6: the words are hidden from every accessibility service that is not an accessibility tool (a
+         * screen reader the person turned on is one; an app that only asked for the permission to read screens is
+         * not), on every view of the screen (API 34+); and no touch is taken while another app's window covers it. */
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            root.setAccessibilityDataSensitive(android.view.View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+        }
+        root.filterTouchesWhenObscured = true
         root.addView(SeedStyle.nativeBar(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         setContentView(root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = backTapped()
         })
         build()
+        shown = true
         // felt as the screen opens (L8)
         root.performHapticFeedback(io.islandbitcoin.foxy.web.Haptics.constant("success"))
     }
@@ -73,12 +94,13 @@ abstract class SeedScreenActivity : ComponentActivity() {
             Log.line("[foxy] a seed screen was left; closed")
             close()
         }
+        // stopped with the screen off: Foxy is put away now, as MainActivity's stop decides (FOXY-HIGH-27)
+        io.islandbitcoin.foxy.web.PutAway.anActivityStopped()
     }
 
     /** Takes the screen down, then answers once it is gone. Only the first call counts. */
     protected fun finish(answer: () -> Unit) {
-        if (this.answer != null || answered) return
-        this.answer = answer
+        if (!one.set(answer) || destroying) return
         currentFocus?.clearFocus()
         super.finish()
     }
@@ -86,20 +108,37 @@ abstract class SeedScreenActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         SeedScreenHost.gone(this)
-        if (!answered) {
-            answered = true
-            answer?.invoke()
-        }
+        // finished some other way than its own finish: its close gives the answer, so the queue never waits on it (FOXY-MED-93)
+        one.gone(if (shown) ({ destroying = true; close() }) else null)
     }
 
-    /** A back button at the top, a scrolling column under it, and `bottom` pinned below it. */
-    protected fun column(into: LinearLayout, bottom: android.view.View?): LinearLayout {
+    /**
+     * A back button at the top, a scrolling column under it, and `bottom` pinned below it. `title`, where given, sits in
+     * the back button's row, centred on the screen on one line, clear of the back button and as far from the other edge
+     * (SeedScreens.swift `column(in:bottom:floor:title:)`, iOS 15aed91c).
+     */
+    protected fun column(into: LinearLayout, bottom: android.view.View?, title: android.widget.TextView? = null): LinearLayout {
         val pad = SeedStyle.dp(this, 22f)
         val back = SeedStyle.backButton(this)
         back.setOnClickListener { backTapped() }
         val top = FrameLayout(this)
         top.setPadding(pad, SeedStyle.dp(this, 8f), pad, SeedStyle.dp(this, 6f))
-        top.addView(back)
+        top.addView(back, FrameLayout.LayoutParams(back.layoutParams.width, back.layoutParams.height, Gravity.START or Gravity.CENTER_VERTICAL))
+        if (title != null) {
+            title.maxLines = 1
+            // still too long at 0.6 of its size (a long word on a narrow phone): cut with an ellipsis, not mid-word (review L1)
+            title.ellipsize = android.text.TextUtils.TruncateAt.END
+            title.gravity = Gravity.CENTER
+            // iOS: one line, shrinking to 0.6 of the title's size rather than wrapping
+            val size = SeedType.TITLE.sizeSp.toInt()
+            title.setAutoSizeTextTypeUniformWithConfiguration(size * 6 / 10, size, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, back.layoutParams.height, Gravity.CENTER)
+            // clear of the back button (its width and 8 dp), and as far from the other edge
+            val clear = back.layoutParams.width + SeedStyle.dp(this, 8f)
+            lp.marginStart = clear
+            lp.marginEnd = clear
+            top.addView(title, lp)
+        }
         into.addView(top)
         val scroll = ScrollView(this).apply { isFillViewport = true }
         val stack = LinearLayout(this).apply {
@@ -136,7 +175,8 @@ abstract class SeedScreenActivity : ComponentActivity() {
  * thread only.
  */
 object SeedScreenHost {
-    class Show(val words: List<String>, val verify: Boolean, val passcodeSet: Boolean, val done: (Boolean, Boolean, Boolean) -> Unit)
+    /** [done] is (verified, revealed): nothing on the words' screen asks for DELETE ALL DATA (iOS 14a33466). */
+    class Show(val words: List<String>, val verify: Boolean, val passcodeSet: Boolean, val done: (Boolean, Boolean) -> Unit)
     class Enter(val wordlist: List<String>, val done: (String?) -> Unit)
 
     /** A screen asked for and not opened yet. */
@@ -188,7 +228,7 @@ object SeedScreenHost {
     private fun answerClosed(session: Any?) {
         if (waiting === session) waiting = null
         when (session) {
-            is Show -> session.done(false, false, false)
+            is Show -> session.done(false, false)
             is Enter -> session.done(null)
         }
     }

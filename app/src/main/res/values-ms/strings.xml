@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Malay (ms) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Batal</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Bayaran</string>
+    <string name="notify_channel_description">Bayaran yang dihantar atau diterima semasa Foxy dibuka. Tiada amaun dipaparkan sama sekali.</string>
+    <string name="notify_sent">Bayaran dihantar</string>
+    <string name="notify_received">Bayaran diterima</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Halakan pada kod</string>
+    <string name="scan_cancel">Batal</string>
+    <string name="scan_progress">MENGIMBAS %1$d%%\nHalakan kamera pada kod</string>
+    <string name="scan_animated_unread">Kod beranimasi itu tidak dapat dibaca. Kekalkan kamera padanya untuk mencuba lagi.</string>
+    <string name="scan_live_progress">MENGIMBAS\nHalakan kamera pada kod</string>
+    <string name="scan_live_unread">Kod itu tidak dapat dibaca.\nKekalkan kamera padanya untuk mencuba lagi.</string>
+    <string name="scan_prompt_token">Imbas token ecash</string>
+    <string name="scan_prompt_mint">Imbas alamat mint</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">Pada telefon ini · bukan halaman web</string>
+    <string name="seed_back">Kembali</string>
+    <string name="seed_your_phrase">FRASA BENIH ANDA</string>
+    <string name="seed_your_phrase_body">Dua belas perkataan ini memulihkan semuanya pada mana-mana dompet Cashu. Sesiapa yang memilikinya memiliki wang anda. Catatkannya di atas kertas, jangan sekali-kali mengambil gambarnya atau menyimpannya pada komputer.</string>
+    <string name="seed_words_always_english">12 perkataan pemulihan sentiasa dalam bahasa Inggeris.</string>
+    <string name="seed_no_screen_lock">Telefon ini tiada kunci skrin, jadi sesiapa yang mengambilnya boleh membuka skrin ini. Menetapkan kunci skrin dalam Tetapan menjadikan Foxy memintanya terlebih dahulu.</string>
+    <string name="seed_verify_words">SAHKAN PERKATAAN</string>
+    <string name="seed_tap_to_reveal">KETIK UNTUK DEDAHKAN</string>
+    <string name="seed_tap_to_reveal_label">Ketik untuk dedahkan</string>
+    <string name="seed_verify">SAHKAN</string>
+    <string name="seed_verify_body">Ketik dua belas perkataan itu mengikut urutan.</string>
+    <string name="seed_wrong_word">Itu bukan perkataan ke-%1$d. Mula semula.</string>
+    <string name="seed_backed_up">DISANDARKAN</string>
+    <string name="seed_backed_up_body">Simpan dua belas perkataan itu di tempat yang selamat. Ia satu-satunya jalan kembali.</string>
+    <string name="seed_done">SELESAI</string>
+    <string name="seed_restore">PULIHKAN DOMPET</string>
+    <string name="seed_look_for_balances">CARI BAKI</string>
+    <string name="seed_word_label">Perkataan %1$d</string>
+    <string name="seed_key_delete">Padam aksara</string>
+    <string name="seed_word_invalid">Perkataan %1$d bukan salah satu daripada 2048 perkataan benih.</string>
+    <string name="seed_phrase_invalid">Dua belas perkataan ini bukan frasa benih yang sah. Semak setiap satunya.</string>
+    <string name="seed_enter_ready">Dua belas perkataan dimasukkan. Cari baki, kemudian ketik satu mint.</string>
+    <string name="seed_enter_prompt">Taip dua belas perkataan daripada dompet lain anda.</string>
+    <string name="seed_paste_refusal">Perkataan ini disalin dari dalam Foxy. Taip atau tampal perkataan yang anda catat sendiri.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Ganti frasa benih dompet ini?</string>
+    <string name="seed_replace_message">Hanya gantikannya dengan perkataan yang anda catat sendiri. Sesiapa yang memberi anda perkataan ini boleh mengambil segala wang yang diterima dompet ini.</string>
+    <string name="seed_replace_confirm">Ganti</string>
+    <string name="seed_replace_reason">Ganti frasa benih dompet ini</string>
+    <string name="seed_delete_title">Padam frasa benih dompet ini?</string>
+    <string name="seed_delete_message">Dua belas perkataan itu dialih keluar daripada telefon ini bersama semua data lain yang disimpan Foxy. Hanya salinan bertulis dapat memulihkan wang anda.</string>
+    <string name="seed_delete_confirm">Padam</string>
+    <string name="seed_delete_reason">Padam frasa benih dompet ini</string>
+    <string name="seed_migrate_title">Simpan frasa benih dompet ini?</string>
+    <string name="seed_migrate_message">Versi Foxy lebih lama pada telefon ini menyimpan perkataan dompet ini dalam aplikasi. Simpannya hanya jika anda sendiri mencipta dompet ini. Sesiapa yang memberi anda perkataan dompet boleh mengambil segala wang yang diterimanya.</string>
+    <string name="seed_migrate_confirm">Simpan</string>
+    <string name="seed_migrate_reason">Simpan frasa benih dompet ini</string>
+    <string name="seed_no_lock_replaced">Telefon ini tiada kunci skrin, jadi tiada pengesahan lain akan diminta sebelum frasa benih digantikan.</string>
+    <string name="seed_no_lock_deleted">Telefon ini tiada kunci skrin, jadi tiada pengesahan lain akan diminta sebelum frasa benih dipadamkan.</string>
+    <string name="seed_no_lock_saved">Telefon ini tiada kunci skrin, jadi tiada pengesahan lain akan diminta sebelum frasa benih disimpan.</string>
+    <string name="seed_vault_open_reason">Buka dompet anda</string>
+    <string name="seed_vault_show_reason">Tunjukkan frasa benih dompet anda</string>
+    <string name="seed_vault_save_reason">Simpan frasa benih dompet anda</string>
+    <string name="seed_vault_guard_on_reason">Aktifkan kunci skrin untuk dompet anda</string>
+    <string name="seed_vault_guard_off_reason">Alih keluar kunci skrin daripada dompet anda</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Buka kunci Foxy</string>
+    <string name="bio_leave_pos">Keluar mod POS</string>
+    <string name="bio_open_till">Untuk membuka kaunter tunai</string>
+    <string name="bio_close_till">Untuk menutup kaunter tunai</string>
+    <string name="bio_cashier_codes">Untuk menunjukkan kod juruwang</string>
+    <string name="bio_till_new_mint">Untuk mengendalikan kaunter tunai di mint baharu</string>
+    <string name="bio_add_mint">Untuk menambah mint</string>
+    <string name="bio_add_this_mint">Untuk menambah mint ini</string>
+    <string name="bio_use_this_mint">Untuk menggunakan mint ini</string>
+    <string name="bio_keep_new_mint">Untuk menyimpannya di mint baharu</string>
+    <string name="bio_set_pin">Untuk menetapkan PIN</string>
+    <string name="bio_change_pin">Untuk menukar PIN anda</string>
+    <string name="bio_ecash_ids">Untuk melihat Ecash ID anda</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Benarkan Foxy menghubungi %1$s?</string>
+    <string name="host_allow_message">Foxy belum pernah menghubungi alamat ini sebelum ini. Ini berlaku semasa anda menambah mint, menerima token daripada mint, membayar alamat Lightning, atau membayar permintaan yang menamakan laman web. Jika anda tidak baru sahaja melakukannya, ketik Jangan Benarkan. Membenarkannya turut membenarkan subdomain seperti pay.%1$s.</string>
+    <string name="host_allow_yes">Benarkan</string>
+    <string name="host_allow_no">Jangan Benarkan</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Teruskan tanpa Tor?</string>
+    <string name="tor_unprotected_message">Mint dan sesiapa yang anda bayar akan melihat alamat IP telefon ini. Foxy terus mencuba Tor dan bertukar kepadanya sebaik bersambung.</string>
+    <string name="tor_unprotected_no">Kekal dilindungi</string>
+    <string name="tor_unprotected_yes">Teruskan tanpa Tor</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Kad yang kuncinya bermula dengan %1$s.</string>
+    <string name="card_next_held">Kad seterusnya yang didekatkan pada telefon ini.</string>
+    <string name="card_lift_words">Hadnya ditarik balik sementara untuk wang yang dikeluarkan daripadanya, kemudian dikembalikan seperti asal.</string>
+    <string name="card_lift_title">Tarik balik had kad ini?</string>
+    <string name="card_lift_message">Hadnya ditarik balik sementara untuk pengeluaran ini supaya ia menandatangani keseluruhan amaun, kemudian dikembalikan seperti asal.</string>
+    <string name="card_lift_yes">Tarik balik had</string>
+    <string name="card_rate_title">Tukar harga Bitcoin kad ini?</string>
+    <string name="card_rate_no_limit_change">Hadnya tidak akan berubah.</string>
+    <string name="card_rate_words">Ia akan mengira satu bitcoin sebagai %1$s semasa menyemak bayaran terhadap hadnya.</string>
+    <string name="card_change_yes">Tukar</string>
+    <string name="card_limits_title">Tukar had kad ini?</string>
+    <string name="card_limit_day_name">had hariannya</string>
+    <string name="card_limit_tap_name">hadnya bagi satu bayaran</string>
+    <string name="card_limit_nopin_name">hadnya tanpa PIN</string>
+    <string name="card_limits_default_name">had-hadnya</string>
+    <string name="card_limit_day_changes">Had hariannya ditukar kepada %1$s.</string>
+    <string name="card_limit_tap_changes">Hadnya bagi satu bayaran ditukar kepada %1$s.</string>
+    <string name="card_limit_nopin_changes">Hadnya tanpa PIN ditukar kepada %1$s.</string>
+    <string name="card_limit_pays_without_phone">Kad boleh membayar sebanyak itu tanpa telefon ini.</string>
+    <string name="card_limit_off_one">Akan ditarik balik: %1$s — tiada had, jadi kad boleh membayar sebarang amaun di situ tanpa telefon ini.</string>
+    <string name="card_limit_off_many">Akan ditarik balik: %1$s — tiada had, jadi kad boleh membayar sebarang amaun di situ tanpa telefon ini.</string>
+    <string name="card_list_two">%1$s dan %2$s</string>
+    <string name="card_list_three">%1$s, %2$s dan %3$s</string>
+    <string name="card_pin_title">Tukar PIN kad ini?</string>
+    <string name="card_pin_message">PIN kad menjadi PIN %1$d digit yang baru ditaip pada telefon ini, dan PIN semasanya berhenti berfungsi.</string>
+    <string name="card_pin_yes">Tukar PIN</string>
+    <string name="card_pin_reason">Tukar PIN kad</string>
+    <string name="card_owner_title">Serahkan kad ini kepada dompet lain?</string>
+    <string name="card_owner_message">Mulai saat itu ia hanya menerima arahan daripada dompet yang kuncinya bermula dengan %1$s, dan bukan lagi daripada telefon ini.</string>
+    <string name="card_owner_yes">Serahkan</string>
+    <string name="card_owner_reason">Serahkan kad kepada dompet lain</string>
+    <string name="card_move_title">Pindahkan kad ini ke mint lain?</string>
+    <string name="card_move_message">Ia akan menyimpan %1$s di %2$s, dan wang yang tidak dapat dibelanjakan akan kembali kepada kunci telefon ini sendiri.</string>
+    <string name="card_move_yes">Pindah</string>
+    <string name="card_move_reason">Pindahkan kad ke mint lain</string>
+    <string name="card_mint_unreadable">mint yang tidak dapat dibaca oleh telefon ini</string>
+    <string name="card_unit_bitcoin">bitcoin</string>
+    <string name="card_unit_dollars">dolar</string>
+    <string name="card_unit_current">mata wang yang disimpannya</string>
+    <string name="card_reset_title">Tetap semula kad ini?</string>
+    <string name="card_reset_message">Ia kembali kepada keadaan asal dengan kunci baharu, dan telefon ini tidak lagi memilikinya.</string>
+    <string name="card_reset_yes">Tetap semula</string>
+    <string name="card_reset_reason">Tetap semula kad</string>
+    <string name="card_give_up_title">Lepaskan wang baki kad ini?</string>
+    <string name="card_give_up_message">Wang baki yang terhutang di bawah pembukaan %1$d dilepaskan selama-lamanya.</string>
+    <string name="card_give_up_yes">Lepaskan</string>
+    <string name="card_give_up_reason">Lepaskan wang baki kad</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Sedia untuk Mengimbas</string>
+    <string name="card_sheet_begin">Sentuhkan kad ke bahagian belakang telefon</string>
+    <string name="card_sheet_tap_behind">Sentuh di belakang telefon.</string>
+    <string name="card_sheet_again">Sentuhkan kad di sini semula</string>
+    <string name="card_sheet_one_card">Sentuhkan satu kad ke bahagian belakang telefon</string>
+    <string name="card_sheet_reading">Membaca kad</string>
+    <string name="card_sheet_put_away">Foxy dialihkan ke latar belakang</string>
+    <string name="card_sheet_see_screen">Lihat skrin.</string>
+    <string name="card_sheet_done_see_screen">Selesai. Lihat skrin.</string>
+    <string name="card_sheet_done">Selesai</string>
+    <string name="card_sheet_pin_needed">Masukkan PIN kad pada skrin.</string>
+    <string name="card_sheet_limit_reached">Had dicapai. Masukkan PIN pada skrin.</string>
+    <string name="card_sheet_wrong_pin">PIN salah. Cuba lagi pada skrin.</string>
+    <string name="card_sheet_tap_again">Sentuh kad sekali lagi.</string>
+    <string name="card_sheet_payment_failed">Bayaran tidak berjaya.</string>
+    <string name="card_sheet_taken_away">Kad dialihkan terlalu awal.</string>
+    <string name="card_sheet_failed">Itu tidak berjaya</string>
+    <string name="card_sheet_cancelled">Dibatalkan</string>
+    <string name="card_sheet_asking_mint">Menanya mint</string>
+    <string name="card_sheet_keep_holding">Terus tahan.</string>
+    <string name="card_sheet_putting_change">Meletakkan wang baki semula pada kad</string>
+    <string name="card_sheet_hold_rest">Tahan untuk selebihnya.</string>
+    <string name="card_sheet_hold_finish">Tahan untuk selesai membayar</string>
+    <string name="card_sheet_hold_to_pay">Tahan untuk membayar %1$s</string>
+    <string name="card_sheet_adding_change">Memuatkan wang baki %1$s: %2$s daripada %3$s</string>
+    <string name="card_sheet_hold_add_change">Tahan untuk menambah wang baki %1$s</string>
+    <string name="card_sheet_keep_holding_adding">Terus tahan. Memuatkan wang baki %1$s.</string>
+    <string name="card_sheet_paying">Membayar %1$s</string>
+    <string name="card_sheet_paying_over_limit">Membayar %1$s. Melebihi had setiap sentuhan</string>
+    <string name="card_sheet_paying_over_limit_times">Membayar %1$s. Melebihi had setiap sentuhan ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">Sentuh untuk meletakkan semula tandatangan.</string>
+    <string name="card_sheet_not_tapped">Kad tidak disentuh.</string>
+    <string name="card_sheet_nothing_changed">Tiada apa-apa diubah pada kad.</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Versi Foxy lain telah menggunakan telefon ini selepas versi ini, dan wang yang diterimanya berada dalam storan berasingan.\n\nKedua-duanya dikekalkan tepat seperti sedia ada. Tiada apa yang dihantar. Jangan padam apa-apa; minta bantuan sebelum meneruskan.</string>
+    <string name="store_stop_seed_changed">Perkataan dompet pada telefon ini bukan perkataan yang digunakan untuk membina storannya.\n\nKedua-duanya dikekalkan tepat seperti sedia ada. Tiada apa yang dihantar. Pulihkan dengan perkataan anda, atau minta bantuan.</string>
+    <string name="store_stop_seed_unknown">Foxy mesti menyemak bahawa perkataan dompet pada telefon ini sepadan dengan yang digunakan untuk membina storannya.\n\nTiada apa yang dihantar. Ketik SEMAK dan luluskan, seperti semasa anda membayar.</string>
+    <string name="store_stop_cannot_open">Foxy tidak dapat membuka dompet yang tersimpan.\n\nTiada apa yang diubah atau dipadamkan. Tutup Foxy dan bukanya semula.</string>
+    <string name="store_stop_old_words">Telefon ini masih menyimpan perkataan dompet daripada versi Foxy yang lebih lama, dalam storan yang disimpan oleh versi itu.\n\nTiada apa yang dipindahkan, dihantar atau diubah. Pasang versi sebelumnya dan bukanya sekali supaya perkataan itu dipindahkan ke telefon, kemudian pasang versi ini semula.</string>
+    <string name="store_stop_newer">Versi Foxy yang lebih baharu telah menggunakan telefon ini, dan versi ini tidak dapat membaca storannya.\n\nTiada apa yang dihantar atau diubah. Pasang Foxy versi terbaharu untuk membuka dompet ini.</string>
+    <string name="store_stop_damaged">Foxy tidak dapat membaca storannya pada telefon ini. Pulihkan dengan perkataan anda.\n\nTiada apa yang dihantar, dan storan yang rosak kekal disimpan pada telefon.</string>
+    <string name="store_stop_check">SEMAK</string>
+    <string name="store_stop_start_empty">MULA KOSONG</string>
+    <string name="store_stop_check_failed">Perkataan tidak dapat dibaca, jadi tiada apa yang dibuka. Jika telefon ini tiada kunci skrin, tetapkan satu dalam Tetapan, kemudian ketik SEMAK.</string>
+    <string name="store_stop_start_empty_read_failed">Perkataan tidak dapat dibaca, jadi tiada apa yang diubah. Ketik MULA KOSONG untuk cuba lagi.</string>
+    <string name="store_stop_start_empty_failed">MULA KOSONG tidak dapat dilakukan sekarang. Tutup Foxy dan bukanya semula untuk menyelesaikannya.</string>
+    <string name="store_stop_confirm_title">Mulakan dengan dompet kosong?</string>
+    <string name="store_stop_confirm_message">Storan yang tidak dapat digunakan kekal diketepikan pada telefon ini. Foxy kemudian dibuka seperti telefon baharu, dan anda memulihkan wang dengan perkataan anda.</string>
+    <string name="store_stop_confirm_yes">Mula kosong</string>
+</resources>

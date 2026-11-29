@@ -5,6 +5,7 @@ import io.islandbitcoin.foxy.TestSupport.ALIASES
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -283,9 +284,9 @@ class CounterStoreTest {
         assertEquals(0x7FFF_FFFEL, fresh.p2pkNext())
         fails<CounterStore.Failure.OutOfRange> { fresh.p2pkReserve(3) }
         assertEquals("a refused reserve moves nothing", 0x7FFF_FFFEL, fresh.p2pkNext())
-        assertEquals(0x7FFF_FFFEL, fresh.p2pkReserve(2))
-        assertEquals(1L shl 31, fresh.p2pkNext())
-        fails<CounterStore.Failure.OutOfRange> { fresh.p2pkReserve(1) }
+        // an index already past what a restore walks hands out nothing more, out loud (FOXY-HIGH-19, iOS pastLockKeys)
+        fails<CounterStore.Failure.PastLockKeys> { fresh.p2pkReserve(2) }
+        assertEquals(0x7FFF_FFFEL, fresh.p2pkNext())
     }
 
     @Test
@@ -336,13 +337,13 @@ class CounterStoreTest {
         assertNull("no file, nothing to move", s.moveAside())
         s.reserve(v00, 0, 9)
         val aside = s.moveAside()!!
-        assertEquals("foxy-counters.replaced.1800000123.json", aside.name)
+        assertEquals("foxy-counters.replaced.1800000123.unknown.json", aside.name)
         assertEquals("kept as it was", mapOf(v00 to 9L), CounterStore.parse(aside.readBytes()))
         assertFalse(File(folder, CounterStore.FILE_NAME).exists())
         assertEquals(emptyMap<String, Long>(), s.snapshot())
         assertEquals("the new seed's counters start at zero", 0L, s.reserve(v00, 0, 1))
         val again = s.moveAside()!!
-        assertEquals("a second change in the same second does not overwrite the first", "foxy-counters.replaced.1800000124.json", again.name)
+        assertEquals("a second change in the same second does not overwrite the first", "foxy-counters.replaced.1800000124.unknown.json", again.name)
         assertEquals(mapOf(v00 to 9L), CounterStore.parse(aside.readBytes()))
         assertEquals(emptyMap<String, Long>(), store().snapshot())
     }
@@ -352,8 +353,8 @@ class CounterStoreTest {
         val s = store(1_800_000_500)
         s.reserve(v00, 0, 3)
         s.p2pkReserve(6)
-        assertEquals("foxy-counters.replaced.1800000500.json", s.moveAside()!!.name)
-        assertEquals(6L, CounterStore.parseP2PK(File(folder, "foxy-p2pk.replaced.1800000500.json").readBytes()))
+        assertEquals("foxy-counters.replaced.1800000500.unknown.json", s.moveAside()!!.name)
+        assertEquals(6L, CounterStore.parseP2PK(File(folder, "foxy-p2pk.replaced.1800000500.unknown.json").readBytes()))
         assertFalse(File(folder, CounterStore.P2PK_FILE_NAME).exists())
         assertEquals(0L, s.p2pkNext())
         assertEquals(0L, s.highestP2PKServed())
@@ -365,7 +366,7 @@ class CounterStoreTest {
         val s = store(1_800_000_600)
         s.p2pkReserve(2)
         assertNull("there was no counter file to return", s.moveAside())
-        assertEquals(2L, CounterStore.parseP2PK(File(folder, "foxy-p2pk.replaced.1800000600.json").readBytes()))
+        assertEquals(2L, CounterStore.parseP2PK(File(folder, "foxy-p2pk.replaced.1800000600.unknown.json").readBytes()))
         assertEquals(0L, s.p2pkNext())
     }
 
@@ -415,5 +416,113 @@ class CounterStoreTest {
         }
         assertEquals(mapOf(v00 to 210L), onDisk())
         assertEquals("memory changes only once the file has", 210L, s.next(v00))
+    }
+
+    // MARK: The record goes ahead of every write (review 2026-11-20 android-2 M2, iOS b21/seed-claim 1da57312)
+
+    private val tagA = "aaaaaaaaaaaaaaaa"
+    private fun record(): Map<*, *> = io.islandbitcoin.foxy.bridge.Json.parse(File(folder, CounterStore.SEED_FILE_NAME).readText()) as Map<*, *>
+    private fun named(name: String) = (record()["files"] as Map<*, *>)[name] as String?
+
+    @Test
+    fun theRecordNamesEachFileAsItLandsBeforeItLands() {
+        val s = store()
+        s.markSeed(tagA)
+        var seenAhead: String? = null
+        AtomicWrite.afterRename = { f ->
+            // the record is renamed before the file it names: when the counter file lands, it already names it
+            if (f.name == CounterStore.FILE_NAME) seenAhead = named(CounterStore.FILE_NAME)
+        }
+        assertEquals(0L, s.reserve(v00, 0, 3))
+        AtomicWrite.afterRename = null
+        val landed = CounterStore.fingerprint(File(folder, CounterStore.FILE_NAME))
+        assertEquals("named before it landed, by the fingerprint it landed with", landed, seenAhead)
+        assertEquals(landed, named(CounterStore.FILE_NAME))
+        assertEquals(0L, s.p2pkReserve(1))
+        assertEquals(CounterStore.fingerprint(File(folder, CounterStore.P2PK_FILE_NAME)), named(CounterStore.P2PK_FILE_NAME))
+        assertEquals("the other file as it is", landed, named(CounterStore.FILE_NAME))
+        assertEquals(tagA, record()["seed"])
+    }
+
+    @Test
+    fun aKillBetweenTheRecordAndTheRenameLeavesTheFileBeforeAndARecordOfTheSameSeed() {
+        val s = store()
+        s.markSeed(tagA)
+        s.reserve(v00, 0, 3)
+        val before = File(folder, CounterStore.FILE_NAME).readBytes()
+        s.fileOp = { op -> if (op == "renamed ${CounterStore.SEED_FILE_NAME}") throw Error("killed") }
+        try { s.reserve(v00, 0, 5); fail("not killed") } catch (_: Error) {}
+        assertTrue("the file is the one before", before.contentEquals(File(folder, CounterStore.FILE_NAME).readBytes()))
+        assertNotEquals(CounterStore.fingerprint(File(folder, CounterStore.FILE_NAME)), named(CounterStore.FILE_NAME))
+        // the next process: same tag, the record brought up to the files, nothing set aside, nothing handed out twice
+        val next = store()
+        next.belongTo(tagA)
+        assertEquals(3L, next.reserve(v00, 0, 1))
+        assertFalse((folder.list() ?: emptyArray()).any { it.contains(".replaced.") })
+    }
+
+    @Test
+    fun aRecordThatCannotBeWrittenRefusesTheWriteAndTheFileStaysAsItWas() {
+        val s = store()
+        s.markSeed(tagA)
+        s.reserve(v00, 0, 3)
+        s.fileOp = { op -> if (op == "write ${CounterStore.SEED_FILE_NAME}") throw java.io.IOException("full") }
+        fails<CounterStore.Failure.Unwritable> { s.reserve(v00, 0, 5) }
+        assertEquals(mapOf(v00 to 3L), onDisk())
+        assertFalse("the temporary file deleted", (folder.list() ?: emptyArray()).any { it.endsWith(".tmp") })
+        // the record as last written is forgotten: the next write writes it again, and names what lands
+        s.fileOp = {}
+        assertEquals(3L, s.reserve(v00, 0, 5))
+        assertEquals(CounterStore.fingerprint(File(folder, CounterStore.FILE_NAME)), named(CounterStore.FILE_NAME))
+    }
+
+    @Test
+    fun aTemporaryFileWhoseFingerprintCannotBeMadeRefusesTheWrite() {
+        val s = store()
+        s.markSeed(tagA)
+        s.reserve(v00, 0, 3)
+        val live = CounterStore.mtime
+        try {
+            CounterStore.mtime = { f -> if (f.name.endsWith(".tmp")) null else live(f) }
+            fails<CounterStore.Failure.Unwritable> { s.reserve(v00, 0, 5) }
+        } finally {
+            CounterStore.mtime = live
+        }
+        assertEquals(mapOf(v00 to 3L), onDisk())
+        assertEquals(CounterStore.fingerprint(File(folder, CounterStore.FILE_NAME)), named(CounterStore.FILE_NAME))
+    }
+
+    @Test
+    fun theOtherFileThatCannotBeReadRefusesTheWrite() {
+        val s = store()
+        s.markSeed(tagA)
+        s.reserve(v00, 0, 3)
+        s.p2pkReserve(1)
+        val index = File(folder, CounterStore.P2PK_FILE_NAME)
+        assertTrue(index.setReadable(false))
+        try {
+            org.junit.Assume.assumeFalse("this user reads unreadable files (root?)", index.canRead())
+            fails<CounterStore.Failure.Unwritable> { s.reserve(v00, 0, 5) }
+            assertEquals(mapOf(v00 to 3L), onDisk())
+        } finally {
+            index.setReadable(true)
+        }
+    }
+
+    @Test
+    fun aRecordThatCannotBeReadNowSkipsTheWriteAhead() {
+        store().markSeed(tagA)
+        val rec = File(folder, CounterStore.SEED_FILE_NAME)
+        val text = rec.readText()
+        assertTrue(rec.setReadable(false))
+        try {
+            org.junit.Assume.assumeFalse("this user reads unreadable files (root?)", rec.canRead())
+            // a store that has not read the record yet, writing without belongTo (as an import before the first use)
+            assertEquals(mapOf(v00 to 7L), store().raise(mapOf(v00 to 7L)))
+            assertEquals(mapOf(v00 to 7L), onDisk())
+        } finally {
+            rec.setReadable(true)
+        }
+        assertEquals("the record untouched", text, rec.readText())
     }
 }

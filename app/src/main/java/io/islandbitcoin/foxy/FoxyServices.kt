@@ -22,6 +22,7 @@ import io.islandbitcoin.foxy.network.HostApprovals
 import io.islandbitcoin.foxy.network.OnionInbox
 import io.islandbitcoin.foxy.network.OnionPost
 import io.islandbitcoin.foxy.network.Route
+import io.islandbitcoin.foxy.network.RouteSocket
 import io.islandbitcoin.foxy.nostr.NostrDelivery
 import io.islandbitcoin.foxy.nostr.NostrInbox
 import io.islandbitcoin.foxy.tor.Tor
@@ -39,8 +40,29 @@ import java.util.concurrent.Executors
  */
 class FoxyServices(context: Context) {
     private val app = context.applicationContext
+
+    init {
+        /* A relay's wraps opened on a thread of their own, one after another, not on the main thread (PERF-APP-05). */
+        val opening = Executors.newSingleThreadExecutor { r -> Thread(r, "foxy-nostr-opening").apply { isDaemon = true } }
+        io.islandbitcoin.foxy.nostr.IdInbox.opening = { opening.execute(it) }
+    }
     val directory = app.noBackupFilesDir
     val flags = Flags(directory)
+
+    /** A card's moves and lifts the keeper said yes to, kept between taps (the bridge's CardOwnerGate). */
+    val cardKept: io.islandbitcoin.foxy.bridge.CardKept = io.islandbitcoin.foxy.bridge.CardKept.Cached(io.islandbitcoin.foxy.bridge.CardKept.Files(directory))
+
+    /** The Keystore key a card's secrets c are sealed with: their own alias, as the host approvals have theirs. */
+    private val cardSecretKeys by lazy { KeystoreSeedKeys(app, CARD_SECRETS_KEY) }
+
+    /**
+     * A card's secrets c (bridge/CardSecrets), one sealed file per card in `noBackupFilesDir`, named by the card's
+     * key: never backed up, gone with the app, as iOS keeps them in the keychain on this device only.
+     */
+    fun cardSecretStore(card: String): io.islandbitcoin.foxy.keychain.TextStore {
+        require(card.length == 66 && card.all { it in '0'..'9' || it in 'a'..'f' }) { "not a card's key" }
+        return SealedFile(directory.resolve("foxy-card-secret-$card.bin"), cardSecretKeys, io.islandbitcoin.foxy.bridge.CardSecrets.account(card))
+    }
 
     private val keyguard = app.getSystemService(KeyguardManager::class.java)
 
@@ -77,11 +99,8 @@ class FoxyServices(context: Context) {
 
     /** The bundled wordlist, only if it is the pinned one. */
     val wordlist: List<String>? by lazy {
-        val list = try {
-            app.assets.open(BIP39.ASSET).use { BIP39.wordlist(it.readBytes()) }
-        } catch (e: Exception) {
-            null
-        }
+        // the app's one read of it, begun as the app started (FoxyApplication, PERF-APP-15); a read here where there is none
+        val list = ((app as? FoxyApplication)?.takeIf { it.wordsBegun }?.words ?: io.islandbitcoin.foxy.keychain.BundledWords(app.assets)).get()
         if (list == null) Log.line("[foxy] bip39: the bundled wordlist is missing or not the pinned list; nothing is made or checked with it")
         list
     }
@@ -123,6 +142,22 @@ class FoxyServices(context: Context) {
         prompts = prompts,
         send = { request, circuit, done -> Route.start(request, circuit, done)?.let { call -> { call.cancel() } } },
         after = after,
+        silentAskings = { count, moneyOut, done -> Tor.silentAskings(count, moneyOut, done) },
+        torComing = { Tor.onItsWay },
+        whenTorUp = { ms, then -> Tor.whenUp(ms, then) },
+    )
+
+    /**
+     * Where an onion inbox listens (red team A5): a unix socket in the app's
+     * own no-backup folder, which no other app can open, then, should that
+     * fail, the loopback port. Sockets a process left behind are swept once.
+     */
+    private val inboxFolder by lazy {
+        java.io.File(app.noBackupFilesDir, "inbox").also { io.islandbitcoin.foxy.network.InboxListener.Unix.sweep(it) }
+    }
+    private val inboxListeners: List<() -> io.islandbitcoin.foxy.network.InboxListener> = listOf(
+        { io.islandbitcoin.foxy.network.InboxListener.Unix.open(inboxFolder) },
+        { io.islandbitcoin.foxy.network.InboxListener.Loopback.open() },
     )
 
     /**
@@ -134,12 +169,59 @@ class FoxyServices(context: Context) {
     fun delivery(main: (Runnable) -> Unit, after: (Long, () -> Unit) -> Unit): DeliveryEnvironment = DeliveryEnvironment(
         torRunning = { Tor.isRunning },
         daemonGeneration = { Tor.daemonGeneration },
-        newInbox = { note, onPayment -> OnionInbox(note, Tor, main, onPayment = onPayment) },
-        post = { url, body, circuit, timeoutMs, done -> OnionPost.send(url, body, circuit, timeoutMs, done = done) },
+        newInbox = { note, onPayment -> OnionInbox(note, Tor, main, listeners = inboxListeners, onPayment = onPayment) },
+        // a payment's answer has its own clock once it went (OnionPost.ANSWER_MS, REL-CONN-29)
+        post = { url, body, circuit, timeoutMs, done -> OnionPost.send(url, body, circuit, timeoutMs, answerMs = OnionPost.ANSWER_MS, done = done) },
         after = after,
-        newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main) },
-        nostrSend = { payload, target, done -> NostrDelivery(main = main, after = after).send(payload, target, done) },
+        // it listens for as long as its code is out: a relay that goes is asked again (REL-CONN-03)
+        newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main, after = after) },
+        nostrSend = { payload, target, relays, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, done) },
+        relays = RouteSocket::start,
+        // the way to a request's onion opened ahead of its payment (onionOpen), and the payment handed to it (onionPost's warm)
+        open = { url, circuit, opened -> OnionPost.open(url, circuit) { f -> main(Runnable { opened(f) }) } },
+        postOn = { url, body, circuit, timeoutMs, warm, done ->
+            OnionPost.send(url, body, circuit, timeoutMs, answerMs = OnionPost.ANSWER_MS, warm = warm as? OnionPost.Warm, done = done)
+        },
     )
+
+    /**
+     * The seed's tag side (webstore/StoreSeedTag over the note beside the vault, StoreSeedNotes), made with the
+     * services whether the native store wakes or sleeps, as iOS installs StoreSeedTag at every launch: every seed file
+     * written or deleted by this build, and every seed read, made, replaced or deleted by the seed's actions, is told to
+     * it, so [SeedEnvironment.currentTag] knows the seed's tag without a prompt (this process's own knowledge, or the
+     * note the seed files' stat vouches for). It reads no seed and asks nothing of its own: it hears only reads made for
+     * something else. The store's side (its link: the file following the seed, a read refused while the file is the
+     * truth, ERASE) is attached only by [wakeStoreSeed] (review 2026-11-20 android-2, M1).
+     */
+    val seedTag: io.islandbitcoin.foxy.webstore.StoreSeedTag = io.islandbitcoin.foxy.webstore.StoreSeedTag(
+        io.islandbitcoin.foxy.webstore.StoreSeedNotes(
+            vault.seedFiles,
+            directory.resolve(io.islandbitcoin.foxy.webstore.StoreSeedNotes.NOTE_NAME),
+            io.islandbitcoin.foxy.webstore.StoreSeedNotes::liveStat,
+        ),
+    ).also { tag ->
+        tag.log = { line -> Log.line("[foxy] store: $line") }
+        vault.seedItemWritten = { words -> tag.writtenWords(words) }
+        vault.seedItemDeleted = { tag.deleted() }
+        vault.seedTagInForce = { t -> tag.written(t) }
+    }
+
+    /**
+     * The native store's view of the seed: [seedTag], once a page that asks for the store first loads; from then on the
+     * file follows the seed too. Null while the store sleeps (the pinned page).
+     */
+    @Volatile var storeSeedTag: io.islandbitcoin.foxy.webstore.StoreSeedTag? = null
+        private set
+    @Volatile private var storeSeedLink: io.islandbitcoin.foxy.webstore.StoreSeedLink? = null
+
+    /** The store's seed side, made once per process. Main thread. */
+    fun wakeStoreSeed(): io.islandbitcoin.foxy.webstore.StoreSeedLink {
+        storeSeedLink?.let { return it }
+        val link = io.islandbitcoin.foxy.webstore.StoreSeedLink.of(seedTag)
+        storeSeedTag = seedTag
+        storeSeedLink = link
+        return link
+    }
 
     fun environment(): SeedEnvironment = SeedEnvironment(
         savedSeed = { vault.seedForSecrets() },
@@ -149,7 +231,9 @@ class FoxyServices(context: Context) {
         delete = { vault.delete() },
         protection = { vault.protection() },
         setProtection = { vault.setProtection(it) },
+        resetProtection = { vault.resetProtection() },
         wordsForScreen = { vault.wordsForScreen() },
+        seedLockRemoved = { vault.lockRemoved() },
         unlock = { reason, credential -> vault.unlock(reason, credential) },
         counters = counters,
         candidates = candidates,
@@ -159,6 +243,16 @@ class FoxyServices(context: Context) {
         closeMigrationWindow = { migrationWindow.close(it) },
         flags = flags,
         passcodeSet = { keyguard?.isDeviceSecure ?: true },
+        // a seed read for something else is heard (never read for this alone); the store, awake, hears it through its link
+        seedSeen = { seed -> seedTag.seenSeed(seed) },
+        seedRefused = storeSeedTag?.let { tag -> { seed -> tag.refusesSeed(seed) } },
+        // the seed's tag when known without a prompt (docs/SEED-ADOPT-ORDER.md, settleCounters and seedWipe's settle)
+        currentTag = { seedTag.current() },
+        seedChanged = { seed ->
+            seedTag.changedSeed(seed)
+            // the seed deleted is ERASE: the store's files set aside go with the wallet (only a store that woke has any)
+            if (seed == null && storeSeedLink != null) io.islandbitcoin.foxy.webstore.StoreHost.current?.erased()
+        },
     )
 
     companion object {
@@ -167,5 +261,6 @@ class FoxyServices(context: Context) {
 
         /** The host approvals' Keystore key, apart from the seed's. */
         const val HOSTS_KEY = "foxy.hosts.v1"
+        const val CARD_SECRETS_KEY = "foxy.card.secrets.v1"
     }
 }

@@ -14,7 +14,8 @@ const NOT_PAYABLE = 'Not something a payer could pay.';
 
 const END = '(?:\\r\\n|[\\n\\r\\u0085\\u2028\\u2029])?$';
 const INVOICE_SHAPE = new RegExp('^ln[a-z0-9]+1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]+' + END);
-const REQUEST_SHAPE = new RegExp('^creq[A-Za-z0-9_=+/-]{16,}' + END);
+// creqA, or creqB in either case (CREQB1, creqb1), and nothing else, as TapRules.kt since iOS a09bf299 (review R1)
+const REQUEST_SHAPE = new RegExp('^(?:creq[AB]|CREQB1|creqb1)[A-Za-z0-9_=+/-]{15,}' + END);
 
 const bytes = (s) => Buffer.byteLength(s, 'utf8');
 

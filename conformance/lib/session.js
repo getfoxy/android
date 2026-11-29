@@ -21,8 +21,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function boot(o) {
   const opts = o || {};
   const host = makeHost(opts);
+  /* The native store's file (Build 27: the wallet's only store). The page's starting keys go in it, as the app's
+   * launch brings an older version's store in; o.store: false loads a page with no store given (it refuses to start). */
+  const file = opts.store === false ? null : (opts.store instanceof Map ? opts.store : new Map(Object.entries(opts.storage || {})));
+  host.file = file;
   const page = loadPage({
-    storage: opts.storage,
+    storage: file ? undefined : opts.storage,
+    store: file,
+    web: opts.web,
     postMessage: (m, w) => host.postMessage(m, w),
     beforeScripts: (w) => {
       host.window = w;
@@ -30,6 +36,10 @@ async function boot(o) {
       w.__foxyUptime = { s: 1000, p: 0 };
       w.__foxyClock24 = true;
       w.__foxyPageHash = opts.pageHash || '';
+      /* window.__foxyLaunch as Android sets it (web/LaunchFacts.kt): fixed and frozen before any page script. No beta on
+       * Android; Bluetooth not yet answered on a fresh install with no grant (o.launch to say otherwise). */
+      const launch = Object.assign({ beta: false, betaSeen: false, bluetooth: 'notDetermined' }, opts.launch || {});
+      Object.defineProperty(w, '__foxyLaunch', { value: Object.freeze(launch), writable: false, configurable: false, enumerable: true });
       if (opts.beforeScripts) opts.beforeScripts(w);
     },
   });
@@ -45,7 +55,7 @@ async function boot(o) {
     W._routeWaitMs = 0;
     W._keysetCheckDelay = [0, 0];
   }
-  if (w.CashuTS && w.CashuTS.createNewMintKeys) host.mint = fakeMint(w, { p2pk: !!opts.p2pk });
+  if (w.CashuTS && w.CashuTS.createNewMintKeys) host.mint = fakeMint(w, { p2pk: !!opts.p2pk, nut17: !!opts.nut17 });
   // _privacy is a P2 push: a P1 host has no route to report
   if (opts.phase !== 'P1') host.push('_privacy', snapshot(host.state));
   const s = {

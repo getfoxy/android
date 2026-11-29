@@ -38,28 +38,55 @@ object ClipboardFilter {
     /** The reply to `copy` with nothing to copy (contract `copy` errors). */
     const val NOTHING_TO_COPY = "nothing to copy"
 
+    /**
+     * The most a copy carries (audit 2026-11-23): Android's clipboard goes through one binder call, which throws on the main
+     * thread past about 1 MB (two bytes a character) and ended Foxy. A token of a hundred pieces is about 90,000.
+     */
+    const val MOST_COPY_CHARS = 400_000
+    const val TOO_LONG_TO_COPY = "too long to copy"
+
+    /**
+     * The most checksums [holdsSeedPhrase] works out before it takes the text for one that holds a phrase (audit 2026-11-23):
+     * a clipboard of hundreds of KB of list words cost 5 checks a word on the main thread. A note, or a phrase in one, takes
+     * a few hundred.
+     */
+    const val MOST_CHECKS = 20_000
+
     private val LENGTHS = listOf(12, 15, 18, 21, 24)
 
     /**
      * The words in a text as the restore screen reads a cell
-     * (SeedScreens.swift `SeedEntry.parts`): lowercased, split at anything that
-     * is not a letter a to z.
+     * (SeedScreens.swift `SeedEntry.parts`): in NFKD form first, as BIP-39 reads
+     * the words (a word typed in fullwidth letters is that word; iOS 9b291834,
+     * red team FSV-L2), lowercased, split at anything that is not a letter a to z.
      */
     fun parts(typed: String): List<String> =
-        typed.lowercase(java.util.Locale.ROOT).split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+        java.text.Normalizer.normalize(typed, java.text.Normalizer.Form.NFKD).lowercase(java.util.Locale.ROOT)
+            // a letter with marks on it is one character, and not a to z (as Swift reads "ü" in NFKD form)
+            .replace(MARKED, " ")
+            .split(Regex("[^a-z]+")).filter { it.isNotEmpty() }
+
+    private val MARKED = Regex("\\p{L}\\p{M}+")
 
     /**
      * Whether `text` holds a BIP-39 phrase: 12, 15, 18, 21 or 24 words in a row
      * that are on the list and have a right checksum, read as the restore
      * screen reads words, so a numbered list or a phrase inside a note counts.
+     * Or anything that looks like one written down, loosely ([SeedPhraseShape]:
+     * ten or more list words within any 40, prefixes and words one letter off
+     * counted, in columns, under labels, mistyped or interrupted; iOS 36b8a82b).
      */
     fun holdsSeedPhrase(text: String, wordlist: List<String>): Boolean {
         if (wordlist.size != 2048) return false
+        if (SeedPhraseShape.looksLikeOne(text, wordlist)) return true
         val run = ArrayList<String>()
+        var checks = 0
         fun runHoldsOne(): Boolean {
             for (length in LENGTHS) {
                 if (run.size < length) continue
                 for (start in 0..(run.size - length)) {
+                    // past the budget, taken as holding one: never handed on unread, never a freeze
+                    if (++checks > MOST_CHECKS) return true
                     if (BIP39.isValid(run.subList(start, start + length), wordlist)) return true
                 }
             }

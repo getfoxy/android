@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference
  * ENG-665 on the phone: MainActivity's splash cover (FoxyWebView.swift
  * `addSplash`/`hideSplash`). The intro's still is an ImageView over the web
  * view, the activity's last child and drawn above every sibling, including a
- * view the web host adds later (the paste button, the live pane); the page's
+ * view the web host adds later (the live pane, the card sheet); the page's
  * `covered` takes it down, and it is out of the view tree once the 350 ms
  * fade is over. SplashCoverTest has the latch on the JVM.
  *
@@ -58,7 +58,7 @@ class SplashCoverViewTest {
                 assertSame("added after the web host's views: the container's last child", cover, frame.getChildAt(frame.childCount - 1))
                 assertEquals(ImageView.ScaleType.CENTER_CROP, cover.scaleType)
                 assertNotNull("the still was read from the APK's assets", cover.drawable)
-                // a view the web host adds later (PasteButton, LivePreview) comes after the cover in the tree
+                // a view the web host adds later (LivePreview) comes after the cover in the tree
                 val later = View(a)
                 frame.addView(later)
                 for (i in 0 until frame.childCount) {

@@ -27,8 +27,10 @@ const { check } = require('./schema');
 const TapRules = require('./tap-rules');
 const CardOwner = require('./card-owner');
 const CardHost = require('./card-host');
+const { makeGate } = require('./card-gate');
 const { nprofile, readNprofile } = require('./nprofile');
 const CONTRACT = require('../contract.json');
+const seedCounters = require('./seed-counters');
 
 const BY_NAME = new Map(CONTRACT.map((e) => [e.name, e]));
 
@@ -36,8 +38,10 @@ const BY_NAME = new Map(CONTRACT.map((e) => [e.name, e]));
 const ONION_ID = 'abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd';
 
 /* The relays a Nostr inbox listens on and its nprofile names (NostrInbox.RELAYS, the first four
- * of NostrDelivery.FALLBACK_RELAYS), and the fallbacks a payment goes to when a request names none. */
-const FALLBACK_RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.minibits.cash'];
+ * of NostrDelivery.FALLBACK_RELAYS), and the fallbacks a payment goes to when a request names none:
+ * three since Build 26 (NostrDelivery.swift `fallbackRelays`: nos.lol is gone, Tor's exits could not
+ * reach it). */
+const FALLBACK_RELAYS = ['wss://relay.damus.io', 'wss://relay.primal.net', 'wss://relay.minibits.cash'];
 const INBOX_RELAYS = FALLBACK_RELAYS.slice(0, 4);
 
 /* What the payer hears for the page's word, as InboxAnswers.answerBody writes it:
@@ -61,10 +65,45 @@ function appleJson(text) {
 }
 function answerBody(status, text) { return status === 200 ? '{"ok":true}' : '{"error":' + appleJson(text) + '}'; }
 const ACTIONS = new Map(CONTRACT.filter((e) => e.kind === 'action').map((e) => [e.name, e]));
+
+/* secp256k1, for the Ecash ID's keys (Node's own curve: a public key, and x(d·P) by ECDH). */
+const SECP_N = BigInt('0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141');
+function secpScalar(bytes) {
+  const d = BigInt('0x' + Buffer.from(bytes).toString('hex')) % (SECP_N - 1n) + 1n;
+  return Buffer.from(d.toString(16).padStart(64, '0'), 'hex');
+}
+function secpPublic(d) {
+  const e = crypto.createECDH('secp256k1');
+  e.setPrivateKey(d);
+  return e.getPublicKey(null, 'compressed');
+}
+/* x(d·P) for a compressed point P, or null when P is no point. */
+function secpShared(d, pointHex) {
+  try {
+    const e = crypto.createECDH('secp256k1');
+    e.setPrivateKey(d);
+    return e.computeSecret(Buffer.from(pointHex, 'hex'));
+  } catch (x) { return null; }
+}
+/* A compressed point as the page hands one over: 66 hex, 02 or 03, on the curve (NativeSeedBridge.swift `pointText`). */
+function isPointHex(v) {
+  if (typeof v !== 'string' || !/^0[23][0-9a-fA-F]{64}$/.test(v)) return false;
+  try { crypto.ECDH.convertKey(v.toLowerCase(), 'secp256k1', 'hex', 'hex', 'uncompressed'); return true; } catch (e) { return false; }
+}
+/* A NUT-10 P2PK secret of at most 1,024 characters that does not ask for SIG_ALL (CashuID.lockOf, roughly). */
+function isLockSecret(s) {
+  if (typeof s !== 'string' || !s.length || s.length > 1024) return false;
+  try {
+    const j = JSON.parse(s);
+    if (!Array.isArray(j) || j[0] !== 'P2PK' || !j[1] || !isPointHex(String(j[1].data || ''))) return false;
+    return !(j[1].tags || []).some((t) => Array.isArray(t) && t[0] === 'sigflag' && t[1] === 'SIG_ALL');
+  } catch (e) { return false; }
+}
+const isHex = (v, n) => typeof v === 'string' && new RegExp('^[0-9a-fA-F]{' + n + '}$').test(v);
 const MESSAGES = CONTRACT.filter((e) => e.kind === 'message');
 
-/* The phases in the order Android ships them. */
-const PHASE_ORDER = ['P1', 'P2', 'P3', 'LATER'];
+/* The phases in the order Android ships them; STORE, the native store's own doors, only to a page that asks for .store.js. */
+const PHASE_ORDER = ['P1', 'P2', 'P3', 'LATER', 'STORE'];
 function laterThan(phase, host) {
   const a = PHASE_ORDER.indexOf(phase), b = PHASE_ORDER.indexOf(host);
   if (a < 0 || b < 0) throw new Error('unknown phase: ' + (a < 0 ? phase : host));
@@ -73,7 +112,7 @@ function laterThan(phase, host) {
 
 function snapshot(s) {
   return { tor: s.tor, progress: s.tor === 'up' ? 100 : s.progress, everUp: s.everUp, unprotected: s.unprotected,
-    transport: 'direct', orbot: 'none', firstSetup: false, vpn: false, orbotKey: false, network: 'wifi' };
+    transport: 'direct', orbot: 'none', firstSetup: false, vpn: false, orbotKey: false, captive: false, network: 'wifi' };
 }
 
 /* Is a value plain JSON all the way down (what a string bridge can carry)? */
@@ -97,7 +136,15 @@ function replyProblems(entry, text, error) {
   if (typeof text !== 'string') return ['text is not a string'];
   const parse = () => { try { return JSON.parse(text); } catch (e) { return undefined; } };
   switch (r.format) {
-    case 'text': return r.values && !r.values.includes(text) ? ['"' + text + '" is not one of ' + JSON.stringify(r.values)] : [];
+    case 'text': {
+      /* a value is the text itself, or a shape the contract names in angle brackets: "<32 lowercase hex>" (cardAuthNonce) is
+       * that many lowercase hex digits */
+      const fits = (v) => {
+        const hexOf = /^<(\d+) lowercase hex>$/.exec(v);
+        return hexOf ? new RegExp('^[0-9a-f]{' + hexOf[1] + '}$').test(text) : v === text;
+      };
+      return r.values && !r.values.some(fits) ? ['"' + text + '" is not one of ' + JSON.stringify(r.values)] : [];
+    }
     case 'json': { const j = parse(); return j === undefined ? ['not JSON'] : check(r.json, j); }
     case 'json-array': {
       const j = parse();
@@ -116,6 +163,16 @@ function replyProblems(entry, text, error) {
   }
 }
 
+/* A payment as one Foxy's onion inbox takes it (DeliveryRules.onionPaymentProblem): a JSON object whose `proofs` is 1 to 500
+ * proofs, each with a string id, secret and C. */
+function onionPayment(text) {
+  let o;
+  try { o = JSON.parse(text); } catch (e) { return false; }
+  const proofs = o && !Array.isArray(o) && typeof o === 'object' ? o.proofs : null;
+  return Array.isArray(proofs) && proofs.length >= 1 && proofs.length <= 500
+    && proofs.every((p) => p && typeof p === 'object' && !Array.isArray(p) && typeof p.id === 'string' && typeof p.secret === 'string' && typeof p.C === 'string');
+}
+
 /**
  * makeHost(o)
  *   o.seed      true: a seed is saved (default); false: a fresh install
@@ -131,8 +188,12 @@ function replyProblems(entry, text, error) {
  *               iOS app's table).
  *   o.ownerWords the BIP-39 phrase a card's owner key is derived from while a
  *               seed is saved (default: abandon … about, the first case of the
- *               iOS card-owner vectors); o.nowMs the phone's clock for cardTime
- *               (default: Date.now)
+ *               iOS card-owner vectors)
+ *   o.notifications the phone's notification permission for `reminder`
+ *               (Build 26): 'notDetermined' (default), 'authorized' or 'denied'
+ *   o.website   an https site a payment request names (`httpsPost`, Build 26):
+ *               (url, body) => [status, body] or [status, body, 'redirected'];
+ *               unset, nobody answers
  *   o.card      the card a card session finds (ENG-667): a model of lib/flashcard-card.js
  *               (`makeCard`), or 'away' for a sheet nobody holds a card to; unset, a phone
  *               that cannot read one. Also `host.state.card`, set by a flow once the page
@@ -168,20 +229,33 @@ function makeHost(o) {
   const opts = o || {};
   const state = {
     tor: opts.tor || 'up', progress: 0, everUp: (opts.tor || 'up') === 'up', unprotected: false,
-    seed: opts.seed !== false, counters: new Map(), p2pkNext: 0, candidates: new Set(), migrated: false,
+    // the counters live on the phone, beside the seed: an app updated over its old self keeps them (o.counters)
+    seed: opts.seed !== false, counters: opts.counters || new Map(), p2pkNext: 0, candidates: new Set(), migrated: false,
     protection: 'none', imported: false, notifiedAt: 0, receiverHeld: false,
     bluetooth: opts.bluetooth || 'unsupported', linked: false, offered: '', early: false,
     shakeArmed: false, answers: new Map(), m6: [],
     pay: null, payLinked: false, paySent: [], payM6: JSON.stringify({ ok: true, code: 200 }),
     card: opts.card || null, cardPull: null,
     inbox: null, nostr: null,
+    // Build 26's doors, served as iOS serves them (phase unset) and stubbed on a P3 host
+    tor_return: { lastAsked: 0, rebuiltAt: 0, heard: false, restarted: false, times: [], lastNudge: 0 },
+    notifications: opts.notifications || 'notDetermined', reminderOn: false,
+    exportAnswer: 'saved', cardYes: true,
+    cardSecrets: new Map(),
+    tillKeys: new Map(), tillOpen: new Set(), cid: { open: false, copies: false, days: [], any: [], ids: [] },
   };
   if (!['unsupported', 'allowed', 'off', 'denied'].includes(state.bluetooth)) throw new Error('unknown o.bluetooth: ' + state.bluetooth);
+  /* the phone's counter rules for an adoption (lib/seed-counters.js): served ends per candidate, the reach, the slot merge
+   * and the 256 cap. `o.typedOther`: typed words are another seed's (a replace, which sets the counters aside first);
+   * otherwise they are the saved seed's, as this host derives both alike. */
+  state.seedCounters = seedCounters.makeCounters(state.counters);
   const SEED = crypto.createHash('sha256').update(opts.seedLabel || 'conformance seed').digest();
   const derive = (keysetId, counter, what) =>
     crypto.createHmac('sha256', SEED).update(keysetId + '|' + counter + '|' + what).digest('hex');
   const OWNER_SEED = CardOwner.seedOf(opts.ownerWords || 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
-  const pubOf = (i) => '02' + crypto.createHmac('sha256', SEED).update('p2pk|' + i).digest('hex');
+  /* a lock key and its private half (Build 27: real secp256k1 points, which a Cashu Card of 2.3 checks a record's refund key is) */
+  const privOf = (i) => crypto.createHmac('sha256', SEED).update('p2pk-priv|' + i).digest();
+  const pubOf = (i) => { const e = crypto.createECDH('secp256k1'); e.setPrivateKey(privOf(i)); return e.getPublicKey('hex', 'compressed'); };
 
   const host = {
     state,
@@ -189,12 +263,20 @@ function makeHost(o) {
     mint: null,
     posted: [],          // every message, as carried
     asked: new Map(),    // action/message name -> count
+    cardHeld: false,     // a card session is open (cardBegin to cardEnd, lib/card-host.js)
+    mintWhileHeld: [],   // the path of every mintRequest asked while one was
     violations: [],
     answered: [],        // [name, text, error]
     replyProblems: [],
     pushes: [],
     inboxAnswers: [],    // [status, body] each payer was answered, as Android writes it
     answersAsked: [],    // [answer, status] of every inboxAnswer the page asked, a Nostr payment's "" included
+    exported: [],        // [label, characters] of every text handed to exportText
+    approvals: [],       // every cardOwnerApprove body the keeper said yes to
+    posts: [],           // [url, body] of every httpsPost that reached a website
+    /* the keeper's yeses and the card's own answers, as the phone holds them (lib/card-gate.js: CardOwnerGate.kt,
+     * NativeSeedBridge.swift `cardOwnerAllows`): fed by cardOwnerApprove and the card session, asked by cardOwnerSign */
+    cardGate: makeGate(),
   };
   const violate = (kind, detail) => host.violations.push({ kind, detail: String(detail).slice(0, 400) });
   for (const name of (opts.unknown || [])) {
@@ -228,6 +310,12 @@ function makeHost(o) {
     privacy: () => J(snapshot(state)),
     torRetry: () => J(snapshot(state)),
     unprotected: (m) => { state.unprotected = !!m.on && state.tor !== 'up'; host.push('_privacy', snapshot(state)); return J(snapshot(state)); },
+    /* Build 26 (FoxyBridge.swift `handleTorRebuild`, TorService.silentAskings, TorReturn.Rebuild and Restart): the page's
+     * count of askings unanswered since a return. Armed by host.returned(); any host answering (`host.hostAnswered`)
+     * stops the second stage. */
+    // iOS Build 29: nothing of this host's is ever out to stop
+    mintStop: () => ['0', null],
+    torRebuild: (m) => [torRebuild(Math.max(0, Math.min(Number(m.silent) || 0, 1000))), null],
     orbotRefresh: () => ['none', null],
     orbotAccess: () => ['no', null],
     hostsKnown: () => ['ok', null],
@@ -236,6 +324,8 @@ function makeHost(o) {
     mintRequest: (m) => {
       if (!routeOk()) return NO('Foxy is not connected to Tor.');
       const u = new URL(m.url);
+      // the pickup order (iOS build 2, the keeper's rule of 2026-11-21): the page asks no mint while a card sheet is up
+      if (host.cardHeld) host.mintWhileHeld.push(u.pathname);
       if (/\.onion$/.test(u.hostname) || /^(mempool\.space|blockstream\.info)$/.test(u.hostname)) return ['404\n{}', null];
       if (!host.mint) return ['503\n{"detail":"no mint yet"}', null];
       return [host.mint.handle(m), null];
@@ -270,27 +360,59 @@ function makeHost(o) {
       state.counters.set(k, next);
       return J({ keysetId: k, next });
     },
-    counterSnapshot: () => J({ counters: Object.fromEntries(state.counters) }),
-    restoreSecrets: (m) => J(secrets(String(m.keysetId).toLowerCase(), m.start, m.count)),
+    // (b19/money: the reach, how far adopted words were read, by slot)
+    counterSnapshot: () => J({ counters: Object.fromEntries(state.counters), reach: state.seedCounters.snapshot().reach }),
+    /* typed words only as far as SeedCandidates.serve allows (from 0, 1000 past the furthest served, none past 20,000, at
+     * most 256 slots), and the saved seed only 1000 past the counter or the reach (RestoreWindow.savedSeedAllowed) */
+    restoreSecrets: (m) => {
+      const k = String(m.keysetId).toLowerCase();
+      const start = BigInt(m.start), count = BigInt(m.count);
+      if (typeof m.candidate === 'string') {
+        const why = state.seedCounters.serve(m.candidate, k, start, count);
+        if (why) return NO(why);
+      } else {
+        if (!state.seed) return NO('no seed');
+        if (seedCounters.slot(k) === null || !state.seedCounters.savedSeedAllowed(k, start, count)) return NO('outside the restore window');
+      }
+      return J(secrets(k, m.start, m.count));
+    },
     p2pkReserve: (m) => {
       const start = state.p2pkNext;
       state.p2pkNext += m.count;
       return J({ start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(start + i)) });
     },
     p2pkPubkeys: (m) => J({ start: m.start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(m.start + i)) }),
-    p2pkKey: (m) => J({ index: m.index, privkey: crypto.createHmac('sha256', SEED).update('p2pk-priv|' + m.index).digest('hex'), pubkey: pubOf(m.index) }),
-    seedShow: () => J({ verified: true, delete: false, revealed: true }),
-    seedEnter: () => { const c = crypto.randomBytes(16).toString('hex'); state.candidates.add(c); return J({ candidate: c }); },
-    seedAdopt: (m) => (state.candidates.has(m.candidate) ? J({ adopted: true }) : NO('unknown candidate')),
-    seedCandidateForget: (m) => { state.candidates.delete(m.candidate); return J({ forgotten: true }); },
-    seedWipe: () => { state.counters.clear(); state.seed = true; return J({ wiped: true, created: true }); },
+    p2pkKey: (m) => J({ index: m.index, privkey: privOf(m.index).toString('hex'), pubkey: pubOf(m.index) }),
+    seedShow: () => J({ verified: true, revealed: true }),
+    seedEnter: () => {
+      const c = crypto.randomBytes(16).toString('hex');
+      state.candidates.add(c);
+      state.seedCounters.candidates.set(c, new Map());
+      return J({ candidate: c });
+    },
+    /* SeedBridge.seedAdopt then SeedActions.adopt: `counters` and `reach`, where sent, checked as the phone checks them,
+     * then raised to no further than each slot was served */
+    seedAdopt: (m) => {
+      if (!state.candidates.has(m.candidate)) return NO('unknown candidate');
+      let counters, reach;
+      if ('counters' in m) { counters = seedCounters.adoptCheck(m.counters); if (!counters) return NO('bad request'); }
+      if ('reach' in m) { reach = seedCounters.adoptCheck(m.reach); if (!reach) return NO('bad request'); }
+      const same = !opts.typedOther;
+      try {
+        state.seedCounters.adopt(m.candidate, counters, reach, same);
+      } catch (e) {
+        return NO(same ? String(e.message) : 'the seed was replaced, but its counters could not be raised');
+      }
+      if (!same) state.p2pkNext = 0;
+      return J(same ? { adopted: false, same: true } : { adopted: true });
+    },
+    seedCandidateForget: (m) => { state.candidates.delete(m.candidate); state.seedCounters.candidates.delete(m.candidate); return J({ forgotten: true }); },
+    seedWipe: () => { state.seedCounters.setAside(); state.p2pkNext = 0; state.seed = true; return J({ wiped: true, created: true }); },
     seedProtection: () => J({ mode: state.protection, passcode: true }),
     seedProtect: (m) => { if (m.mode !== 'device' && m.mode !== 'none') return NO('bad request'); state.protection = m.mode; return J({ mode: m.mode }); },
     scan: () => ['cashuBconformance', null],
     previewStart: () => ['ok', null],
     previewStop: () => ['', null],
-    pasteStart: () => ['ok', null],
-    pasteStop: () => ['', null],
     clipboard: () => ['', null],
     copy: (m) => (m.text ? ['ok', null] : NO('nothing to copy')),
     share: (m) => (m.text ? ['ok', null] : NO('Nothing to share.')),
@@ -302,10 +424,53 @@ function makeHost(o) {
     },
     biometric: () => ['yes', null],
     openSettings: () => ['ok', null],
-    openCompany: (m) => (['cashapp', 'strike', 'river', 'flash'].includes(m.which) ? ['ok', null] : NO('Not one of the listed sites.')),
+    openCompany: (m) => (['cashapp', 'strike', 'river', 'flash', 'foxycard'].includes(m.which) ? ['ok', null] : NO('Not one of the listed sites.')),
+    /* Build 26, as iOS answers them (Reminder.swift, TextExport.swift): o.notifications 'notDetermined' (default),
+     * 'authorized' or 'denied'; a person who is asked says yes. */
+    reminder: (m) => {
+      if (m.cancel === true) { state.reminderOn = false; return ['ok', null]; }
+      if (m.days !== 15) return NO('unknown reminder');
+      if (state.notifications === 'authorized') { state.reminderOn = true; return ['ok', null]; }
+      if (state.notifications === 'notDetermined') {
+        if (m.ask === false) return ['needs', null];
+        state.notifications = 'authorized';
+        state.reminderOn = true;
+        return ['ok', null];
+      }
+      state.reminderOn = false;
+      return ['refused', null];
+    },
+    exportText: (m) => {
+      const text = String(m.text || '');
+      if (!text.trim() || [...text].length > 16 * 1024 * 1024) return NO('Nothing to save.');
+      host.exported.push([String(m.label || ''), [...text].length]);
+      return [state.exportAnswer, null];
+    },
+    /* A payment posted to a request's https address (FoxyBridge+Delivery.swift `handleHttpsPost`): https only, as
+     * written (URL(string:) keeps the scheme's case), no user, password or fragment, never an onion, a host every mint
+     * address may be; through the route; never redirected. iOS honours the open connection the person chose; a phased
+     * (Android) host is Tor only (NetBridge.httpsPost, RouteRequest.torOnly), as its onionPost and nostrSend.
+     * o.website(url, body) answers [status, body] or [status, body, 'redirected']; with none nobody answers. */
+    httpsPost: (m) => {
+      let u;
+      if (!/^https:\/\/[^\s\u0000-\u001f\u007f-\uffff]*$/.test(String(m.url))) return NO('That is not an https address.');
+      try { u = new URL(String(m.url)); } catch (e) { return NO('That is not an https address.'); }
+      const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+      if (String(m.url).length > 2048 || u.protocol !== 'https:' || !h || /\.onion$/.test(h) || u.username || u.password || u.hash || String(m.url).includes('#')) return NO('That is not an https address.');
+      if (h === 'localhost' || h.includes(':') || !h.includes('.') || /^[0-9x.]+$/.test(h)
+        || /\.(local|localhost|localdomain|internal|lan|home|home\.arpa|corp)$/.test(h)) return NO('That is not an address Foxy will pay to.');
+      const body = typeof m.body === 'string' ? m.body : '';
+      if (!body || Buffer.byteLength(body, 'utf8') > 256 * 1024) return NO('That payment is too large to send.');
+      if (opts.phase ? state.tor !== 'up' : !routeOk()) return NO('Foxy is not connected to Tor.');
+      if (!opts.website) return NO('Their address could not be reached over Tor.');
+      const got = opts.website(String(m.url), body);
+      if (!got) return NO('Their address could not be reached over Tor.');
+      host.posts.push([String(m.url), body]);
+      return [(got[2] === 'redirected' ? 'redirected ' + got[0] : String(got[0])) + '\n' + (got[1] || ''), null];
+    },
     /* As Android answers them since ENG-672 and ENG-677 (bridge/DeliveryBridge.kt): with Tor
      * up, an onion address and a Nostr key made for the request (an nprofile naming it and
-     * the four relays it listens on), the same ones until they are closed, {"onion","nostr"}
+     * the three relays it listens on), the same ones until they are closed, {"onion","nostr"}
      * in that order, or {"onion"} alone when no relay would listen (o.nostrDeaf); a post only
      * through Tor, only to a v3 onion, delivered to `o.onionPeer`. */
     inboxOpen: () => {
@@ -337,10 +502,35 @@ function makeHost(o) {
     onionPost: (m) => {
       if (state.tor !== 'up') return NO('Foxy is not connected to Tor.');
       if (!/^http:\/\/[a-z2-7]{55}d\.onion(\/[!-~]*)?$/.test(String(m.url))) return NO('That is not an onion address.');
-      if (!m.body) return NO('That payment is too large to send.');
+      if (!m.body || Buffer.byteLength(String(m.body), 'utf8') > 256 * 1024) return NO('That payment is too large to send.');
+      // one payment and nothing else, as the receiver reads one (DeliveryRules.onionPaymentProblem, iOS ecc4d0c3, NET-H2)
+      if (!onionPayment(String(m.body))) return NO('That is not a payment Foxy will send.');
       if (!opts.onionPeer) return NO('Their phone could not be reached over Tor.');
       return opts.onionPeer.deliver(m.url, m.body).then((text) => [text, null]);
     },
+    /* The way to a request's onion opened ahead of its payment (iOS a09bf299, built ahead of the next pin;
+     * DeliveryBridge.onionOpen, OnionPost.open): an address of at most 512 characters, a name of 8 to 64 lower-case hex
+     * characters, an onion address as onionPost takes one, Tor only; "connected" where a peer is there to reach. Nothing
+     * of the payment goes, and the peer is told nothing. `onionDrop` lets one go, "ok" whatever it names. */
+    onionOpen: (m) => {
+      if (typeof m.url !== 'string' || m.url.length > 512) return NO('That is not an onion address.');
+      if (typeof m.warm !== 'string' || !/^[0-9a-f]{8,64}$/.test(m.warm)) return NO('That way has no name.');
+      if (!/^http:\/\/[a-z2-7]{55}d\.onion(\/[!-~]*)?$/.test(m.url)) return NO('That is not an onion address.');
+      if (state.tor !== 'up') return NO('Foxy is not connected to Tor.');
+      if (!opts.onionPeer) return NO('Their phone could not be reached over Tor.');
+      return ['connected', null];
+    },
+    onionDrop: () => ['ok', null],
+    /* The phone's own NUT-17 socket for a mint quote (iOS PERF-APP-06; DeliveryBridge's MintQuoteBridge on Android): a mint's address
+     * and a quote it uses and a circuit's name are strings, Tor only, and the socket is "ok" once opened; `mintQuoteUnsubscribe` lets it
+     * go, "ok" whether or not one was open. What the socket hears is pushed by a flow as `_quotePushed` (host.sockets). */
+    mintQuoteSubscribe: (m) => {
+      if (typeof m.url !== 'string' || typeof m.quote !== 'string' || typeof m.circuit !== 'string') return NO("That is not a quote of a mint Foxy uses.");
+      if (state.tor !== 'up') return NO('Foxy is not connected to Tor.');
+      host.sockets.set(m.quote, m.url);
+      return ['ok', null];
+    },
+    mintQuoteUnsubscribe: (m) => { host.sockets.delete(String(m.quote)); return ['ok', null]; },
     /* As DeliveryBridge.nostrSend and NostrDelivery answer (ENG-677): a target, a body of at
      * most 32767 UTF-8 bytes, an nprofile that reads, and relays that are wss (each once, at
      * most five, the fallbacks when it names none); Tor only. Every relay takes the wrap, as
@@ -357,7 +547,8 @@ function makeHost(o) {
       if (!relays.length) return NO('The payment could not be sent over Nostr.');
       if (state.tor !== 'up') return NO('No relay took the payment: Foxy is not connected to Tor.');
       if (opts.nostrPeer) opts.nostrPeer.deliverNostr(profile.pubkey, body);
-      return [String(relays.length), null];
+      // every relay takes it; iOS answers at the first that does (since Build 26), Android still counts them all
+      return [String(opts.phase ? relays.length : 1), null];
     },
     /* As Android's TapBridge answers (ENG-670; FoxyBridge+Tap.swift `handleTapReceiveStart`,
      * TapLink.swift `cbState`): a non-empty payload TapRules.kt (TapProtocol.isPayload)
@@ -427,10 +618,213 @@ function makeHost(o) {
     /* As Android answers them since ENG-666 (lib/card-owner.js, CardOwner.kt, CardTime.kt):
      * the owner key and signatures from the seed's words, "bad request" for anything but
      * the six labels and their shapes, and the clock signed by the interim time key. */
-    cardOwnerKey: (m) => CardOwner.ownerKey(m, state.seed ? OWNER_SEED : null),
-    cardOwnerSign: (m) => CardOwner.ownerSign(m, state.seed ? OWNER_SEED : null),
-    cardTime: () => CardOwner.cardTime(opts.nowMs ? opts.nowMs() : Date.now()),
+    /* the owner key answered is noted for its card in the gate before the page hears it: a claim is this phone's only where it
+     * gives the card that key (SeedBridge.cardOwnerKey, CardOwnerGate.noteOwnerKey, iOS 8e70e8d6, B3-H7) */
+    cardOwnerKey: (m) => {
+      const answer = CardOwner.ownerKey(m, state.seed ? OWNER_SEED : null);
+      if (answer[0]) {
+        const pub = (() => { try { return JSON.parse(answer[0]).pub; } catch (e) { return null; } })();
+        const key = CardOwner.cardKey(m.key);
+        if (key && typeof pub === 'string' && /^04[0-9a-f]{128}$/.test(pub)) host.cardGate.ownerKey(key.toString('hex'), pub);
+      }
+      return answer;
+    },
+    /* Build 27 (NativeSeedBridge.swift `handleCardOwnerC`; Android: SeedBridge.cardOwnerC, CardOwnerC.kt): a card's c from the
+     * words, the envelope and its check only for the card held, as it gave its key in this tap. */
+    cardOwnerC: (m) => {
+      const key = CardOwner.cardKey(m.key);
+      if (key && m.n === undefined && host.cardGate.seen.key !== key.toString('hex')) return NO('bad request');
+      return CardOwner.ownerCAnswer(m, state.seed ? OWNER_SEED : null);
+    },
+    /* Build 27 (FoxyBridge+Flashcard.swift; Android: bridge/CardSecrets.kt): a card's secrets c, kept on the phone by card. */
+    cardSecretKeep: (m) => {
+      const pt = (v) => typeof v === 'string' && /^0[23][0-9a-f]{64}$/.test(v);
+      if (!pt(m.key) || !(m.refundKey === '' || pt(m.refundKey)) || typeof m.c !== 'string' || !/^[0-9a-f]{64}$/.test(m.c) || /^0+$/.test(m.c)) return NO('bad request');
+      const list = (state.cardSecrets.get(m.key) || []).filter((x) => x.c !== m.c).concat([{ c: m.c, refundKey: m.refundKey }]);
+      if (list.length > 64) return NO('too many secrets kept for that card');
+      state.cardSecrets.set(m.key, list);
+      return J({ kept: true });
+    },
+    cardSecretRead: (m) => {
+      if (typeof m.key !== 'string' || !/^0[23][0-9a-f]{64}$/.test(m.key)) return NO('bad request');
+      return J({ secrets: state.cardSecrets.get(m.key) || [] });
+    },
+    /* Build 26 (NativeSeedBridge.swift `handleCardOwnerSign`, SeedActions.swift `cardOwnerSign`; Android since stage 3:
+     * SeedBridge.cardOwnerSign, CardOwnerGate.kt): a load signs as it always has; a new owner that is no point on P-256
+     * is a bad request; every other label signs only by the owner key's rule (lib/card-gate.js), and a record only
+     * with this phone's lock key at `refundIndex` as its refund key. */
+    cardOwnerSign: (m) => {
+      const r = CardOwner.signRequest(m);
+      if (!r) return NO('bad request');
+      // a load only for the card held, in a session open now (CardOwner.loadSigns, iOS 64b732e3, M5)
+      if (r.label === 'load') {
+        if (!host.cardGate.loadAllows(m)) return NO('Nothing was changed on the card.');
+        return CardOwner.ownerSign(m, state.seed ? OWNER_SEED : null);
+      }
+      if (r.label === 'set-owner' && !CardOwner.isP256(r.value)) return NO('bad request');
+      if (!host.cardGate.allows(m)) return NO('Nothing was changed on the card.');
+      if (r.label === 'set-card') {
+        if (r.refundIndex === undefined) return NO('Nothing was changed on the card.');
+        if (!state.seed) return NO('no seed');
+        if (r.value.subarray(1, 34).toString('hex') !== pubOf(r.refundIndex)) return NO('Nothing was changed on the card.');
+      }
+      return CardOwner.ownerSign(m, state.seed ? OWNER_SEED : null);
+    },
+    /* The keeper's yes before the tap (Build 26, NativeSeedBridge.swift `handleCardOwnerApprove`; Android since stage 3:
+     * SeedBridge.cardOwnerApprove): the shapes CardOwner.approval takes (lib/card-owner.js `approval`), the keeper's
+     * answer in the phone's own dialog (state.cardYes), and the yes kept for the next card session (lib/card-gate.js),
+     * where the owner key's rule holds every signature to it. */
+    cardOwnerApprove: (m) => {
+      if (!CardOwner.approval(m)) return NO('bad request');
+      if (!state.cardYes) return NO('Nothing was changed on the card.');
+      host.approvals.push(m);
+      host.cardGate.approve(m);
+      return J({ approved: true });
+    },
+    /* The Ecash ID (Build 26, NativeSeedBridge.swift and CashuID.swift): the ID key, the delivery and recovery keys and
+     * the paying key are HMACs of this phone's made-up seed, made into secp256k1 keys; the binding is a real BIP-340
+     * signature (the page's own CashuTS signs it, as the page's cidBound checks it), the tag a real x(d·peer), the
+     * base a real HMAC as CashuID.payBase makes it. What the one-time keys sign is made up, as the secrets are. */
+    cashuIdPublic: (m = {}) => {
+      // several IDs (iOS 29f02f26): `index`, a whole number, ID 0 where none is given
+      const index = m.index === undefined ? 0 : m.index;
+      if (!Number.isInteger(index) || index < 0 || index > 0x7fffffff) return NO('bad request');
+      if (!state.seed) return NO('no seed');
+      const k = cid(index);
+      return J({ id: k.id.toString('hex'), nostr: k.nostr.toString('hex'), sig: k.sig(), recovery: k.recovery.toString('hex') });
+    },
+    cashuIdSign: (m) => {
+      const list = Array.isArray(m.pieces) ? m.pieces : [];
+      if (!list.length || list.length > 100 || !list.every((p) => p && isLockSecret(p.secret) && isPointHex(p.e))) return NO('bad request');
+      if (!state.seed) return NO('no seed');
+      return J({ sigs: list.map((p) => madeUp('sign|' + p.secret + '|' + p.e, 64)) });
+    },
+    cashuIdSignUnblinded: (m) => {
+      const list = Array.isArray(m.secrets) ? m.secrets : [];
+      if (!list.length || list.length > 100 || !list.every(isLockSecret)) return NO('bad request');
+      if (!state.seed) return NO('no seed');
+      return J({ sigs: list.map((x) => madeUp('unblinded|' + x, 64)) });
+    },
+    cashuIdTag: (m) => {
+      if (!isPointHex(m.peer) || !isPointHex(m.e)) return NO('bad request');
+      if (!state.seed) return NO('no seed');
+      const x = secpShared(cid().d, m.peer.toLowerCase());
+      if (!x) return NO('That is not a payment to this Ecash ID.');
+      return J({ tag: crypto.createHash('sha256').update(Buffer.concat([Buffer.from('foxy-cashu-id-from-v1'), x, Buffer.from(m.e, 'hex')])).digest('hex') });
+    },
+    cashuIdEphemeral: (m) => {
+      if (!isPointHex(m.to) || !Number.isInteger(m.index) || m.index < 0 || m.index > 0xffffffff
+        || !Number.isInteger(m.locktime) || m.locktime < 0) return NO('bad request');
+      if (!state.seed) return NO('no seed');
+      const msg = Buffer.alloc(12);
+      msg.writeUInt32BE(m.index, 0);
+      msg.writeBigUInt64BE(BigInt(m.locktime), 4);
+      return J({ base: crypto.createHmac('sha256', cid().pay).update(Buffer.concat([Buffer.from('foxy-cashu-id-e-v1'), Buffer.from(m.to, 'hex'), msg])).digest('hex') });
+    },
+    /* Its inbox (FoxyBridge+CashuID.swift): "1" once a relay listens, "0" when none would (o.nostrDeaf); what the relays
+     * hand it is pushed by host.cashuId (below), only while it is open. */
+    cashuIdInboxOpen: (m) => {
+      if (!state.seed) return NO('no seed');
+      state.cid.open = !opts.nostrDeaf;
+      state.cid.days = Array.isArray(m.days) ? m.days : [];
+      // several IDs: [[index, oldest day], …] (CashuIdBridge.listenIds)
+      state.cid.ids = Array.isArray(m.ids) ? m.ids.filter((x) => Array.isArray(x) && x.length === 2 && x.every(Number.isInteger)) : [];
+      state.cid.any = Array.isArray(m.any) ? m.any.filter((x) => /^[0-9a-fA-F]{8}$/.test(String(x))) : [];
+      return [state.cid.open ? '1' : '0', null];
+    },
+    cashuIdCopiesOpen: () => {
+      if (!state.seed) return NO('no seed');
+      state.cid.copies = !opts.nostrDeaf;
+      return [state.cid.copies ? '1' : '0', null];
+    },
+    cashuIdInboxClose: () => { state.cid.open = false; state.cid.copies = false; return ['ok', null]; },
+    /* The till (FoxyBridge+Till.swift): the message's own id is the cashier code's id. */
+    tillKeyMake: (m) => {
+      if (!/^[0-9a-f]{16}$/.test(String(m.id))) return NO('That is not a cashier code.');
+      if (!state.tillKeys.has(m.id)) state.tillKeys.set(m.id, crypto.randomBytes(32).toString('hex'));
+      return [nprofile(state.tillKeys.get(m.id), INBOX_RELAYS), null];
+    },
+    tillKeyDrop: (m) => {
+      if (!/^[0-9a-f]{16}$/.test(String(m.id))) return NO('That is not a cashier code.');
+      state.tillOpen.delete(m.id);
+      state.tillKeys.delete(m.id);
+      return ['ok', null];
+    },
+    tillInboxOpen: (m) => {
+      if (!Array.isArray(m.ids)) return NO('No cashier codes were named.');
+      state.tillOpen = new Set();
+      if (opts.nostrDeaf) return ['0', null];
+      for (const id of m.ids) {
+        if (state.tillOpen.size === 8) break;
+        if (/^[0-9a-f]{16}$/.test(String(id)) && state.tillKeys.has(id)) state.tillOpen.add(id);
+      }
+      return [String(state.tillOpen.size), null];
+    },
+    tillInboxClose: () => { state.tillOpen = new Set(); return ['ok', null]; },
   };
+
+  /* The Ecash ID's keys, made once from this phone's made-up seed: ID 0's as before there were several, each other index's
+   * its own. */
+  const cidKeysAt = new Map();
+  function cid(index = 0) {
+    if (cidKeysAt.has(index)) return cidKeysAt.get(index);
+    const key = (what) => secpScalar(crypto.createHmac('sha256', SEED).update('cashu id|' + (index ? index + '|' : '') + what).digest());
+    const d = key('id'), q = key('delivery'), r = key('recovery');
+    const id = secpPublic(d), nostr = secpPublic(q).subarray(1), recovery = secpPublic(r).subarray(1);
+    const digest = crypto.createHash('sha256').update(Buffer.concat([Buffer.from('foxy-cashu-id-bind-v1'), id, nostr])).digest('hex');
+    const keys = { d, id, nostr, recovery, pay: key('pay'), sig: () => host.window.CashuTS.schnorrSignDigest(digest, d.toString('hex')) };
+    cidKeysAt.set(index, keys);
+    return keys;
+  }
+  const madeUp = (what, bytes) => {
+    let out = Buffer.alloc(0), i = 0;
+    while (out.length < bytes) out = Buffer.concat([out, crypto.createHmac('sha256', SEED).update(what + '|' + (i++)).digest()]);
+    return out.subarray(0, bytes).toString('hex');
+  };
+
+  /* TorReturn's two stages, as TorService.silentAskings answers the page: from launch, at most once a minute, and
+   * inside that minute the second stage decides (build 4, REL-CONN-23). */
+  function torRebuild(silent) {
+    const t = state.tor_return, now = Date.now();
+    if (!(t.lastAsked && now - t.lastAsked < 60000)) {
+      if (silent < 3) return 'counted';
+      if (state.tor !== 'up') return 'no control link';
+      t.lastAsked = now; t.rebuiltAt = now; t.times = []; t.heard = false; t.restarted = false;
+      return 'rebuilding';
+    }
+    if (!t.rebuiltAt) return 'no new circuits asked for on this return';
+    if (t.restarted) return 'already restarted on this return';
+    if (t.heard) return 'a host answered since the return';
+    t.times = t.times.concat(now).filter((x) => now - x <= 20000);
+    if (t.times.length < 3) return 'counted after new circuits';
+    if (t.lastNudge && now - t.lastNudge < 300000) return 'Tor\'s connections started again a moment ago';
+    if (state.tor !== 'up') return 'no control link';
+    t.restarted = true; t.lastNudge = now; t.times = [];
+    return 'restarting';
+  }
+  /* Foxy came back from the background with Tor parked (TorService.resumed): both stages count afresh. */
+  host.returned = () => {
+    const t = state.tor_return;
+    t.rebuiltAt = 0; t.heard = false; t.restarted = false; t.times = [];
+  };
+  /* A host answered through the route, whatever it said (Route.start's `counted`). */
+  host.hostAnswered = () => { state.tor_return.heard = true; state.tor_return.times = []; };
+
+  /* What the relays hand this phone's open inboxes (Build 26): a payment to the Ecash ID (`_cashuIdArrived`), one of its
+   * own copies after a restore (`_cashuIdCopy`), the ANY WALLET requests heard to their end (`_cashuIdAnyHeard`), and a
+   * cashier's payment to a till code (`_tillArrived`). Each only while that inbox is open, as a relay reaches only a
+   * socket that is there; each returns what the page answered, or undefined when nothing was open. */
+  host.cashuId = {
+    arrive: (body) => (state.cid.open ? host.pushAs('_cashuIdArrived', body) : undefined),
+    copy: (body) => (state.cid.copies ? host.pushAs('_cashuIdCopy', body) : undefined),
+    anyHeard: () => (state.cid.open ? host.pushAs('_cashuIdAnyHeard', state.cid.any.join(',')) : undefined),
+    // the IDs whose REQs have all ended at the relay listening, on UTC day `day` (several IDs, CashuIdBridge `_cashuIdHeard`)
+    heard: (day, ids) => host.pushAs('_cashuIdHeard', day, ids),
+  };
+  host.till = { arrive: (id, body) => (state.tillOpen.has(id) ? host.pushAs('_tillArrived', id, body) : undefined) };
+  /* A shake (Build 26, FoxyBridge+Tap.swift `shaken`): TAP while the receive screen armed it, else `_shaken()`. */
+  host.shake = () => (state.shakeArmed ? host.pushAs('_tap', { side: 'receive', stage: 'shake' }) : host.pushAs('_shaken'));
+
   host.answerers = answer;
   /* Every `_tap` pushed through pushAs, its payload as said ({side, stage, …}). */
   host.taps = [];
@@ -458,6 +852,8 @@ function makeHost(o) {
    * contract's push: refused, like `global`, when its phase is later than the host's. */
   let afterReplies = [];
   host.afterReply = (fn) => { afterReplies.push(fn); };
+  /* the mint quotes the phone holds a socket for: quote -> the mint's address (`mintQuoteSubscribe`) */
+  host.sockets = new Map();
   host.pushAs = (name, arg, ...more) => {
     const entry = BY_NAME.get(name);
     if (!entry || entry.kind !== 'push') { violate('unknown', 'native pushes ' + name + ', which is not a push in contract.json'); return undefined; }
@@ -643,6 +1039,34 @@ function makeHost(o) {
       return;
     }
     count(m.action);
+    // the native store's batch (webstore/StoreLink): written to the file, then FoxyStore._durable on a later turn; never
+    // answered. Served whatever the host's phase: from Build 27 the page cannot start without its store.
+    if (m.action === 'storePut') {
+      const p0 = check(entry.payloadSchema, m);
+      if (p0.length) violate('payload', 'storePut: ' + p0.join('; '));
+      if (!host.file) { violate('store', 'a batch posted with no store given'); return; }
+      if (m.gen !== (host.gen || 1)) { violate('store', 'a batch from page ' + m.gen); return; }
+      if (m.seq !== (host.storeSeq || 0) + 1) { violate('store', 'batch ' + m.seq + ' after ' + (host.storeSeq || 0)); return; }
+      host.storeSeq = m.seq;
+      for (const op of m.ops) {
+        if (!Array.isArray(op) || typeof op[0] !== 'string') { violate('store', 'an op that is not [key, value]'); continue; }
+        if (op[1] === null) host.file.delete(op[0]); else host.file.set(op[0], String(op[1]));
+      }
+      const gen = m.gen, seq = m.seq;
+      setTimeout(() => {
+        const w2 = host.window;
+        host.pushes.push('_durable');
+        if (w2 && w2.FoxyStore && typeof w2.FoxyStore._durable === 'function') w2.FoxyStore._durable(gen, seq);
+      }, 0);
+      return;
+    }
+    // the store's stamps on a gated message (w, wg, dl: foxy-store.js `post`), read and taken off by the gate before the
+    // handler sees the message (webstore/StoreLink): each a whole number, wg this page's gen
+    // (a free action is never stamped)
+    if ('wg' in m) {
+      if (!Number.isInteger(m.w) || m.wg !== (host.gen || 1) || !(m.dl === undefined || typeof m.dl === 'number')) violate('store', m.action + ': stamps ' + JSON.stringify([m.w, m.wg, m.dl]));
+      delete m.w; delete m.wg; delete m.dl;
+    }
     // 3. the payload
     const p = check(entry.payloadSchema, m);
     if (p.length) violate('payload', m.action + ': ' + p.join('; ') + ' — ' + JSON.stringify(m).slice(0, 200));
@@ -678,6 +1102,8 @@ function makeHost(o) {
     for (const fn of afterReplies.splice(0)) setTimeout(fn, 0);
   };
 
+  /* the answers themselves, for a test that replays what a lying page would post */
+  host.answer = answer;
   return host;
 }
 

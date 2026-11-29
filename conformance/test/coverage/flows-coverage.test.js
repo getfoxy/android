@@ -22,12 +22,15 @@ const pushesSeen = new Set();
 
 /* Actions no flow posts, each with the reason. Nothing else may be missing. */
 const NOT_EXERCISED = {
+  mintStop: 'iOS Build 29: the card clock asks it only when one header source has beaten another or is past its time (08b-block-headers.js headerStop); no flow races header sources. NetBridgeTest drives the Kotlin',
   isDebug: 'nothing in the page at the pinned commit asks it (it reads window.FOXY_DEBUG)',
+  seedMigrate: 'Build 27: the words an older install kept in the page (foxy.seed.v1) are never given to a page that runs on the native store (foxy-store.js NEVER_COPIED), and the bring-in stops on them (StoreLaunch "oldWords"); checked statically and by flows-p1-p2 (never asked)',
   counterReserveAt: 'a recovery path (reserving a range the mint said was already signed); checked statically',
   p2pkPubkeys: 'scanning for the index a token in hand is locked to; checked statically',
-  p2pkKey: 'opening ecash locked to this phone; checked statically',
   counterAdvance: 'a restore lifting a counter; checked statically',
-  cardTime: 'a card of software 1.14 or before, mid-tap (the ENG-667 flows tap a card of 1.20, which takes block headers)',
+  captured: 'nothing in the page at the pinned commit asks it: iOS 0b5044bc (CAP-M3) took the page\'s capture code out',
+  nameFieldStart: 'NAME CARD\'s keyboard (iOS build 3): the page asks it only with window.webkit.messageHandlers.foxy and on the NAME CARD screen of a card set-up, which no flow reaches; NameFieldTest holds the Kotlin',
+  nameFieldStop: 'as nameFieldStart; NameFieldTest',
 };
 
 test('coverage: every action in the contract was posted by a flow, or is accounted for', (t) => {

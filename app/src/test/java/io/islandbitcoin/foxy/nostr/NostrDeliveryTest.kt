@@ -18,7 +18,15 @@ import org.junit.Test
 @Suppress("UNCHECKED_CAST")
 class NostrDeliveryTest {
     private val relays = FakeRelays()
-    private val delivery = NostrDelivery(relays.connect, relays.main, relays.after)
+    /** What the delivery counts as out, here rather than in Route's own count: a relay a test leaves unanswered never ends. */
+    private var out = 0
+    private val hold: () -> () -> Unit = {
+        out++
+        var once = false
+        val release: () -> Unit = { if (!once) { once = true; out-- } }
+        release
+    }
+    private val delivery = NostrDelivery(relays.connect, relays.main, relays.after, hold = hold)
     private val receiverSecret = NostrCrypto.newKey()
     private val receiver = NostrCrypto.publicKey(receiverSecret)
     private val payment = "{\"id\":\"74134073\",\"mint\":\"https://mint.test\",\"unit\":\"sat\",\"proofs\":[]}"
@@ -27,7 +35,7 @@ class NostrDeliveryTest {
 
     private var result: NostrDelivery.Result? = null
 
-    private fun send(target: String) = delivery.send(payment, target) {
+    private fun send(target: String) = delivery.send(payment, target, null) {
         assertNull("answered once", result)
         result = it
     }
@@ -70,6 +78,45 @@ class NostrDeliveryTest {
         assertEquals(listOf("wss://one.example", "wss://three.example"), sent.outcome.accepted)
         assertEquals(mapOf("wss://two.example" to "blocked: no"), sent.outcome.refused)
         assertTrue("each socket closed once it answered", relays.sockets.all { it.closed })
+    }
+
+    /** REL-CONN-28: two relays taking it is the answer; a dead third is not waited for, but stays counted out. */
+    @Test
+    fun twoRelaysTakingItAnswerWithoutTheDeadOne() {
+        send(profile("wss://one.example", "wss://two.example", "wss://three.example"))
+        val id = wrapId(relays.sockets[0])
+        relays.sockets[0].listener.text("[\"OK\",\"$id\",true,\"\"]")
+        assertNull("one of three is not yet the answer", result)
+        relays.sockets[1].listener.text("[\"OK\",\"$id\",true,\"\"]")
+        val sent = result as NostrDelivery.Result.Sent
+        assertEquals(listOf("wss://one.example", "wss://two.example"), sent.outcome.accepted)
+        assertEquals("the third relay is still being asked, and counted out", 1, out)
+        relays.runTimers()
+        assertEquals("answered once", sent, result)
+        assertEquals(0, out)
+    }
+
+    /** One relay taking it, the others silent: answered at the grace after it, not at their patience. */
+    @Test
+    fun oneRelayTakingItIsTheAnswerAfterTheGrace() {
+        send(profile("wss://one.example", "wss://two.example", "wss://three.example"))
+        val id = wrapId(relays.sockets[0])
+        relays.sockets[0].listener.text("[\"OK\",\"$id\",true,\"\"]")
+        assertNull(result)
+        val grace = relays.timers.single { it.first == NostrDelivery.GRACE_AFTER_FIRST_MS }
+        grace.second()
+        assertEquals(listOf("wss://one.example"), (result as NostrDelivery.Result.Sent).outcome.accepted)
+    }
+
+    /** A NOTICE that says no is the relay's refusal at once; one that says something else is not. */
+    @Test
+    fun aNoticeThatRefusesIsARefusal() {
+        assertEquals("the relay said: rate-limited: slow down", NostrDelivery.reading("[\"NOTICE\",\"rate-limited: slow down\"]", "x"))
+        assertNull(NostrDelivery.reading("[\"NOTICE\",\"welcome\"]", "x"))
+        send(profile("wss://one.example"))
+        relays.sockets[0].listener.text("[\"NOTICE\",\"blocked: not on this relay\"]")
+        val sent = result as NostrDelivery.Result.Sent
+        assertEquals(mapOf("wss://one.example" to "the relay said: blocked: not on this relay"), sent.outcome.refused)
     }
 
     @Test
@@ -130,7 +177,7 @@ class NostrDeliveryTest {
         val d = NostrDelivery({ url, circuit, listener -> relays.connect(url, circuit, listener)?.also { (it as FakeRelays.Relay).takes = false } },
             relays.main, relays.after)
         var got: NostrDelivery.Result? = null
-        d.send(payment, profile("wss://one.example")) { got = it }
+        d.send(payment, profile("wss://one.example"), null) { got = it }
         assertEquals(mapOf("wss://one.example" to "the relay connection closed"), (got as NostrDelivery.Result.Sent).outcome.refused)
     }
 

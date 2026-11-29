@@ -53,8 +53,32 @@ class SeedMigrationWindowTest {
             val file = File(storage, "000003.log")
             file.writeBytes(ByteArray(0))
             assertFalse("an empty file holds nothing", SeedMigrationWindow.pageStorageExists(root))
-            file.writeText("foxy.seed.v1")
+            file.writeBytes(byteArrayOf(1) + "foxy.seed.v1".toByteArray())
             assertTrue(SeedMigrationWindow.pageStorageExists(root))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    /** FOXY-HIGH-24: Chromium's own empty LevelDB, made by a WebView that never ran Foxy's page, opens nothing. */
+    @Test
+    fun anEmptyLevelDbIsNotAnOldInstall() {
+        val root = TestSupport.tempDir("webview-empty")
+        try {
+            val leveldb = File(root, "Default/Local Storage/leveldb").apply { mkdirs() }
+            File(leveldb, "CURRENT").writeText("MANIFEST-000001\n")
+            File(leveldb, "LOG").writeText("2026/11/25-10:00:00.000 1234 Creating DB /data/user/0/x/app_webview/Default/Local Storage/leveldb since it was missing.\n")
+            File(leveldb, "MANIFEST-000001").writeBytes(byteArrayOf(0x56, 0x1f, 0x2b, 0x1a, 0x1a, 0, 1, 1) + "leveldb.BytewiseComparator".toByteArray())
+            File(leveldb, "000003.log").writeBytes(byteArrayOf(0x10, 0, 0, 0, 1) + "META:https://appassets.androidplatform.net".toByteArray())
+            assertFalse(SeedMigrationWindow.pageStorageExists(root))
+            // a Foxy key, in either of Chromium's encodings, under either prefix
+            for (key in listOf(byteArrayOf(1) + "foxy.seed.v1".toByteArray(), byteArrayOf(0) + "flash.seed.v1".toByteArray(Charsets.UTF_16LE))) {
+                File(leveldb, "000005.ldb").writeBytes(byteArrayOf(9, 9) + key + byteArrayOf(7))
+                assertTrue(SeedMigrationWindow.pageStorageExists(root))
+            }
+            // another site's key in the same storage is not Foxy's
+            File(leveldb, "000005.ldb").writeBytes(byteArrayOf(1) + "theme".toByteArray())
+            assertFalse(SeedMigrationWindow.pageStorageExists(root))
         } finally {
             root.deleteRecursively()
         }
@@ -74,7 +98,7 @@ class SeedMigrationWindowTest {
             val dir2 = TestSupport.tempDir("window2")
             val flags2 = Flags(dir2)
             val webview = File(dir2, "app_webview/Default/Local Storage/leveldb").apply { mkdirs() }
-            File(webview, "000003.log").writeText("x")
+            File(webview, "000003.log").writeBytes(byteArrayOf(1) + "foxy.schema".toByteArray())
             val old = SeedMigrationWindow(flags2)
             old.noteLaunch(File(dir2, "app_webview"))
             assertTrue(old.isOpen)

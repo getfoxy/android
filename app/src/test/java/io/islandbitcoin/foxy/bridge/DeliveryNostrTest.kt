@@ -50,7 +50,7 @@ class DeliveryNostrTest {
 
     /**
      * A Nostr key that listens when told, behaving as [NostrInbox] does: open
-     * while its open waits on the relays, and a closed key's open never answered.
+     * only once a relay listens, and a closed key's open never answered.
      */
     inner class StubNostr(val onPayment: (String) -> Unit) : NostrAddress {
         val pubkey: ByteArray = NostrCrypto.publicKey(NostrCrypto.newKey())
@@ -58,7 +58,8 @@ class DeliveryNostrTest {
         var listening = false
         var closed = false
         override val nprofile: String? get() = if (closed) null else Bech32.nprofile(pubkey, NostrInbox.RELAYS.take(4))
-        override val isOpen: Boolean get() = !closed && (listening || opened != null)
+        // open only once a relay listens, as NostrInbox now is (FOXY-HIGH-21)
+        override val isOpen: Boolean get() = !closed && listening
 
         override fun open(done: (Boolean) -> Unit) {
             opened = done
@@ -77,24 +78,35 @@ class DeliveryNostrTest {
         override fun close() {
             closed = true
             listening = false
+            // the real inbox answers an open still waiting no, as it closes (audit 2026-11-23); RT-AND3 runs it at once
+            if (answerOnClose) opened?.let { opened = null; it(false) }
         }
     }
 
     private val inboxes = mutableListOf<OpenInbox>()
+    /** What the bridge asked to run later (DeliveryEnvironment.after), in order. */
+    private val afters = mutableListOf<Pair<Long, () -> Unit>>()
     private val keys = mutableListOf<StubNostr>()
     private var autoListen = true
+    private var answerOnClose = false
     private val sends = mutableListOf<Pair<String, String>>()
+    private val relaysGiven = mutableListOf<List<String>>()
     private var sendAnswer: NostrDelivery.Result =
         NostrDelivery.Result.Sent(NostrDelivery.Outcome(listOf("wss://a.example", "wss://b.example"), mapOf("wss://c.example" to "blocked: no")))
 
+    /** The Tor daemon's generation: one more is a relaunch, which takes every address with the old one. */
+    private var generation = 0
+
     private val env = DeliveryEnvironment(
         torRunning = { true },
+        daemonGeneration = { generation },
         newInbox = { note, _: (String, InboxAnswer) -> Unit -> OpenInbox(note, inboxes.size).also { inboxes.add(it) } },
         post = { _, _, _, _, done -> done(OnionPost.Result.Failed(OnionPost.Failure.NoTor)) },
-        after = { _, _ -> },
+        after = { ms, r -> afters.add(ms to r) },
         newNostrInbox = { onPayment -> StubNostr(onPayment).also { keys.add(it) } },
-        nostrSend = { payload, target, done ->
+        nostrSend = { payload, target, relays, done ->
             sends.add(payload to target)
+            relaysGiven.add(relays)
             done(sendAnswer)
         },
     )
@@ -148,7 +160,7 @@ class DeliveryNostrTest {
         send("""{"action":"inboxOpen","id":"o2"}""")
         assertEquals("the same key while it listens", opened("o1")["nostr"], opened("o2")["nostr"])
         assertEquals(1, keys.size)
-        // its relays stopped listening: a fresh key, the old one closed
+        // its relays stopped listening, and it does not ask them again (a stub: waitsForARelay is false): a fresh key, the old one closed
         keys[0].listening = false
         send("""{"action":"inboxOpen","id":"o3"}""")
         assertEquals(2, keys.size)
@@ -172,18 +184,74 @@ class DeliveryNostrTest {
         assertEquals(keys[1].nprofile, opened("o2")["nostr"])
     }
 
+    /**
+     * FOXY-HIGH-21, REL-CONN-26: a second ask while the key waits on its relays waits for that open's answer. It never
+     * names a key no relay has taken yet (one every relay then refused is zeroed while its QR is up), and never makes a
+     * second key.
+     */
     @Test
-    fun aSecondAskWhileTheKeyWaitsOnItsRelaysNamesThatKeyAtOnce() {
+    fun aSecondAskWhileTheKeyWaitsOnItsRelaysWaitsForThatOpensAnswer() {
         autoListen = false
         send("""{"action":"inboxOpen","id":"o1"}""")
-        // the page's 25 s ran out before the relays answered, and it asks again: the waiting key is named at once, as on iOS
+        // the page's 25 s ran out before the relays answered, and it asks again
         send("""{"action":"inboxOpen","id":"o2"}""")
         assertEquals("no second key", 1, keys.size)
         assertFalse(keys[0].closed)
-        assertEquals(keys[0].nprofile, opened("o2")["nostr"])
-        assertTrue("the first still waits", replies().none { it.first == "o1" })
+        assertTrue("neither is answered before a relay listens", replies().none { it.first == "o1" || it.first == "o2" })
         keys[0].listen(true)
-        assertEquals("and the first is answered with the same key", keys[0].nprofile, opened("o1")["nostr"])
+        assertEquals("both answered with the one key", keys[0].nprofile, opened("o1")["nostr"])
+        assertEquals(keys[0].nprofile, opened("o2")["nostr"])
+    }
+
+    @Test
+    fun aKeyEveryRelayRefusedIsNamedToNoAskWaitingOnIt() {
+        autoListen = false
+        send("""{"action":"inboxOpen","id":"o1"}""")
+        send("""{"action":"inboxOpen","id":"o2"}""")
+        keys[0].listen(false)
+        assertTrue(keys[0].closed)
+        for (id in listOf("o1", "o2")) {
+            assertNull("$id: no dead key named", opened(id)["nostr"])
+            assertNotEquals(null, opened(id)["onion"])
+        }
+    }
+
+    /**
+     * The onion an answer names is still the one the request is paid to: one replaced while the Nostr key waited on its
+     * relays (here a Tor relaunch and a second ask) is answered as no onion, never handed to the page (iOS 9274f963, red team
+     * 2026-11-23).
+     */
+    @Test
+    fun anOnionReplacedWhileNostrOpenedIsNeverHandedToThePage() {
+        autoListen = false
+        send("""{"action":"inboxOpen","id":"o1"}""")
+        assertTrue(replies().none { it.first == "o1" })
+        generation += 1
+        send("""{"action":"inboxOpen","id":"o2"}""")
+        assertEquals("a new onion for the new daemon", 2, inboxes.size)
+        assertTrue(inboxes[0].closed)
+        keys[0].listen(true)
+        // the second ask waited for the key's open (FOXY-HIGH-21), and names its own onion
+        assertEquals(inboxes[1].url, opened("o2")["onion"])
+        assertEquals("the first ask, its onion gone, is told there is none", Triple("o1", null, DeliveryBridge.NO_ONION), reply("o1"))
+        assertTrue("the dead onion named nowhere", host.evaluated.none { it.contains(inboxes[0].url) })
+    }
+
+    /**
+     * RT-AND3: Foxy put away while the Nostr key waits on its relays. Closing the key answers its open at once, while the
+     * onion was still open and still the one on screen; the answer named that onion, which the put-away closed a moment
+     * later. Put away is now answered as no onion, and the onion is closed before the key.
+     */
+    @Test
+    fun anOnionClosedByAPutAwayWhileNostrOpenedIsNeverHandedToThePage() {
+        autoListen = false
+        answerOnClose = true
+        send("""{"action":"inboxOpen","id":"o1"}""")
+        assertTrue(replies().none { it.first == "o1" })
+        bridge.letGo()
+        assertTrue(inboxes[0].closed)
+        assertEquals("put away: told there is none", Triple("o1", null, DeliveryBridge.NO_ONION), reply("o1"))
+        assertTrue("the dead onion named nowhere", host.evaluated.none { it.contains(inboxes[0].url) })
     }
 
     @Test
@@ -238,7 +306,7 @@ class DeliveryNostrTest {
         val payment = """{"id":"8c0e1f22","mint":"https://mint.test","unit":"sat","proofs":[]}"""
         val line = "[\"EVENT\",\"${inbox!!.subscription}\"," + NostrEvent.json(NostrEvent.giftWrapped(payment, pubkey)) + "]"
         relays.sockets[0].listener.text(line)
-        relays.sockets[3].listener.text(line)
+        relays.sockets[2].listener.text(line)
         assertEquals("once, though two relays sent it", listOf(listOf(payment, "")), paid())
         // the request ends: the key and every socket with it
         b.onMessage("""{"action":"inboxClose","id":"r2","hold":0}""", true, FoxyBridge.ORIGIN)
@@ -249,7 +317,7 @@ class DeliveryNostrTest {
     /**
      * A slow link, through the real inbox: the page asks again (and again)
      * before any relay is up. Every ask is answered, all with the one key, and
-     * only the first key's four sockets are ever opened.
+     * only the first key's three sockets (one per relay) are ever opened.
      */
     @Test
     fun retriesBeforeAnyRelayListensAreAllAnsweredWithTheOneRealKey() {
@@ -268,24 +336,123 @@ class DeliveryNostrTest {
         b.onMessage("""{"action":"inboxOpen","id":"r2"}""", true, FoxyBridge.ORIGIN)
         b.onMessage("""{"action":"inboxOpen","id":"r3"}""", true, FoxyBridge.ORIGIN)
         assertEquals("one key", 1, made.size)
-        assertEquals("four sockets, never torn down and remade", 4, relays.sockets.size)
+        assertEquals("three sockets, one per relay, never torn down and remade", 3, relays.sockets.size)
         assertTrue(relays.sockets.none { it.closed })
         val nprofile = made[0].nprofile!!
-        assertEquals(nprofile, opened("r2")["nostr"])
-        assertEquals(nprofile, opened("r3")["nostr"])
+        assertTrue("none answered before a relay listens (FOXY-HIGH-21)", replies().none { it.first in setOf("r1", "r2", "r3") })
         relays.sockets[1].listener.opened()
-        assertEquals("the first ask answered too, with the same key", nprofile, opened("r1")["nostr"])
-        assertEquals(4, relays.sockets.size)
+        for (id in listOf("r1", "r2", "r3")) assertEquals("$id answered with the one key", nprofile, opened(id)["nostr"])
+        assertEquals(3, relays.sockets.size)
+    }
+
+    /** The real inbox, asking its relays again ([NostrInbox]'s `after`), behind the bridge: what the phone wires. */
+    private inner class Reconnecting {
+        val relays = FakeRelays()
+        val made = mutableListOf<NostrInbox>()
+        val holds = mutableListOf<Pair<Long, () -> Unit>>()
+        val bridge = FoxyBridge(host, { seeds }, Executor { it.run() }, isDebug = false, deliveryEnvironment = DeliveryEnvironment(
+            torRunning = { true },
+            newInbox = { note, _ -> OpenInbox(note, 0) },
+            post = { _, _, _, _, _ -> },
+            after = { ms, r -> holds.add(ms to r) },
+            newNostrInbox = { onPayment -> NostrInbox(onPayment, relays.connect, relays.main, relays.after).also { made.add(it) } },
+        ))
+
+        fun send(json: String) = bridge.onMessage(json, true, FoxyBridge.ORIGIN)
+
+        /** A request whose key every relay listened on, then every relay went (the network lost, a handoff): each in its wait. */
+        fun everyRelayGoneAfterListening(): String {
+            send("""{"action":"inboxOpen","id":"r1"}""")
+            relays.sockets.toList().forEach { it.listener.opened() }
+            val named = opened("r1")["nostr"]!!
+            relays.sockets.toList().forEach { it.listener.ended("The network connection was lost.") }
+            assertFalse("no relay listens", made.single().isOpen)
+            assertTrue("each relay waits to be asked again", relays.timers.size == relays.sockets.size)
+            return named
+        }
+
+        /** A payer of another wallet paid [nprofile] over Nostr: a relay back hands the wrap over on `socket`. */
+        fun wrapArrives(nprofile: String, socket: FakeRelays.Relay, payment: String) {
+            val pubkey = Bech32.nprofile(nprofile)!!.pubkey
+            socket.listener.opened()
+            socket.listener.text("[\"EVENT\",\"${made[0].subscription}\"," + NostrEvent.json(NostrEvent.giftWrapped(payment, pubkey)) + "]")
+        }
+    }
+
+    /**
+     * iOS 3da10900, B4-H04: a key whose relays are all in their wait to be asked again is the request's key still. A new
+     * request in those seconds (a new amount, SAT/USD, a split share, a tap offer) named a fresh key and wiped this one,
+     * though the earlier code names it, and a payment sent to it was stranded at the relays. Now it is named again, its
+     * relays asked again at once, and the payment sent to it reaches the page.
+     */
+    @Test
+    fun aKeyWhoseRelaysAreAllInTheirWaitIsNamedAgainAndNeverWiped() {
+        val r = Reconnecting()
+        val named = r.everyRelayGoneAfterListening()
+        val n = r.relays.sockets.size
+        r.send("""{"action":"inboxOpen","id":"r2"}""")
+        assertEquals("a second key made, the first wiped", 1, r.made.size)
+        assertTrue("the first key wiped", r.made[0].nprofile != null)
+        assertEquals("the same key named again", named, opened("r2")["nostr"])
+        assertEquals("each relay asked again at once, not after its wait", 2 * n, r.relays.sockets.size)
+        val payment = """{"id":"4b1d9a07","mint":"https://mint.test","unit":"sat","proofs":[]}"""
+        r.wrapArrives(named, r.relays.sockets.last(), payment)
+        assertEquals("the payment sent to the first code is received", listOf(listOf(payment, "")), paid())
+    }
+
+    /** B4-H04 at the close: a key in its wait when the request closes listens through the hold (REL-CONN-27) as a live one does. */
+    @Test
+    fun aKeyInItsWaitWhenTheRequestClosesListensThroughTheHold() {
+        val r = Reconnecting()
+        val named = r.everyRelayGoneAfterListening()
+        r.send("""{"action":"inboxClose","id":"c1","hold":60}""")
+        assertTrue("wiped at the close, its code still out", r.made[0].nprofile != null)
+        // a relay back in the hold hands over what was sent to the key
+        r.relays.runTimers()
+        val payment = """{"id":"7e22c0f1","mint":"https://mint.test","unit":"sat","proofs":[]}"""
+        r.wrapArrives(named, r.relays.sockets.last(), payment)
+        assertEquals(listOf(listOf(payment, "")), paid())
+        r.holds.filter { it.first == 60_000L }.forEach { it.second() }
+        assertNull("the key dies once the hold is over", r.made[0].nprofile)
     }
 
     // MARK: the key's end
 
+    /** REL-CONN-27: the key listens through the hold (a payer of another wallet publishes and walks away), then ends. */
     @Test
-    fun inboxCloseEndsTheKeyEvenWithAHold() {
+    fun inboxCloseKeepsTheKeyListeningForTheHoldThenEndsIt() {
         send("""{"action":"inboxOpen","id":"o1"}""")
         send("""{"action":"inboxClose","id":"c1","hold":30}""")
-        assertTrue("the key dies with the request it was made for", keys[0].closed)
         assertEquals(Triple("c1", "ok", null), reply("c1"))
+        assertFalse("still listening through the hold", keys[0].closed)
+        // a payment in the hold still reaches the page
+        keys[0].onPayment("{\"id\":\"late\"}")
+        assertEquals(listOf(listOf("{\"id\":\"late\"}", "")), paid())
+        // the hold's end: every later run the close asked for (the onion's too)
+        val hold = afters.filter { it.first == 30_000L }
+        assertTrue(hold.isNotEmpty())
+        hold.forEach { it.second() }
+        assertTrue("the key dies once the hold is over", keys[0].closed)
+    }
+
+    @Test
+    fun inboxCloseWithNoHoldEndsTheKeyAtOnce() {
+        send("""{"action":"inboxOpen","id":"o1"}""")
+        send("""{"action":"inboxClose","id":"c1"}""")
+        assertTrue(keys[0].closed)
+    }
+
+    @Test
+    fun theKeysKeptForTheirHoldAreBoundedAndEndWhenFoxyIsPutAway() {
+        repeat(DeliveryBridge.MOST_NOSTR_RETIRING + 2) { n ->
+            send("""{"action":"inboxOpen","id":"o$n"}""")
+            send("""{"action":"inboxClose","id":"c$n","hold":60}""")
+        }
+        val open = keys.filter { !it.closed }
+        assertEquals("at most MOST_NOSTR_RETIRING kept, the oldest ended first", DeliveryBridge.MOST_NOSTR_RETIRING, open.size)
+        assertEquals(keys.takeLast(DeliveryBridge.MOST_NOSTR_RETIRING), open)
+        bridge.letGo()
+        assertTrue("put away, every key ends", keys.all { it.closed })
     }
 
     @Test
@@ -324,27 +491,71 @@ class DeliveryNostrTest {
 
     // MARK: nostrSend
 
+    /** Keeper 2026-11-26: every relay the request names is sent to, nothing asked; one naming only relays Foxy refuses sends nothing. */
+    @Test
+    fun nostrSendsRelaysAreTheRequestsWithNothingAsked() {
+        val named = listOf("wss://relay.one.example", "wss://relay.two.example")
+        val target = io.islandbitcoin.foxy.nostr.Bech32.nprofile(ByteArray(32) { 7 }, named)!!
+        send("""{"action":"nostrSend","id":"r1","target":"$target","body":${Json.quote(MESSAGE)}}""")
+        assertEquals(listOf(named), relaysGiven)
+        val lan = io.islandbitcoin.foxy.nostr.Bech32.nprofile(ByteArray(32) { 7 }, listOf("ws://relay.example.com", "wss://192.168.1.1"))!!
+        send("""{"action":"nostrSend","id":"r3","target":"$lan","body":${Json.quote(MESSAGE)}}""")
+        assertEquals("nothing handed on", 1, relaysGiven.size)
+        assertEquals(DeliveryBridge.NO_RELAY_ALLOWED, reply("r3").third)
+        // an address that does not read names none; NostrDelivery refuses it as before
+        send("""{"action":"nostrSend","id":"r2","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
+        assertEquals(emptyList<String>(), relaysGiven.last())
+    }
+
     @Test
     fun nostrSendAnswersHowManyRelaysTookIt() {
-        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":"{\"id\":\"x\"}"}""")
-        assertEquals(listOf("{\"id\":\"x\"}" to "nprofile1abc"), sends)
+        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
+        // the page's text as it wrote it (not rewritten: a drop-off batch is signed over its key order)
+        assertEquals(listOf(MESSAGE to "nprofile1abc"), sends)
         assertEquals(Triple("s1", "2", null), reply("s1"))
+    }
+
+    /**
+     * RT-X1: a key named twice is refused (the check kept one copy, the raw text carried both); a body that reads once goes
+     * exactly as the page wrote it, spacing and all (iOS review of rt2: never rewritten).
+     */
+    @Test
+    fun nostrSendRefusesAKeyTwiceAndSendsThePagesTextUnchanged() {
+        val twice = """{"v":2,"type":"foxy-cashu-id","token":"cashuBo2F0gaJhaUgA","pad":"abandon ability","pad":""}"""
+        send("""{"action":"nostrSend","id":"d1","target":"nprofile1abc","body":${Json.quote(twice)}}""")
+        assertEquals(Triple("d1", null, DeliveryRules.NOT_A_NOSTR_MESSAGE), reply("d1"))
+        assertTrue("nothing sent", sends.isEmpty())
+        // whitespace between tokens is refused (JSON.stringify writes none: note 3, REVIEW-rt2); an escape inside a string goes as written
+        val spaced = "{ \"v\": 2,  \"type\" : \"foxy-cashu-id\",\n \"token\": \"cashuBo2F0gaJhaUgA\" ,\"pad\":\"\\u0030\"}"
+        send("""{"action":"nostrSend","id":"d2","target":"nprofile1abc","body":${Json.quote(spaced)}}""")
+        assertEquals(Triple("d2", null, DeliveryRules.NOT_A_NOSTR_MESSAGE), reply("d2"))
+        assertTrue("nothing sent", sends.isEmpty())
+        val escaped = "{\"v\":2,\"type\":\"foxy-cashu-id\",\"token\":\"cashuBo2F0gaJhaUgA\",\"pad\":\"\\u0030\"}"
+        send("""{"action":"nostrSend","id":"d2b","target":"nprofile1abc","body":${Json.quote(escaped)}}""")
+        assertEquals(listOf(escaped), sends.map { it.first })
+        // a drop-off batch, signed over the page's key order (08k doBatchDigest), reaches the relays byte for byte
+        val key = "02" + "c".repeat(64)
+        val batch = "{\"v\":\"1\",\"type\":\"foxy-dropoff-batch\",\"tag\":\"t1\",\"seq\":3,\"issued\":1790000000,\"state\":\"live\",\"j\":2," +
+            "\"mint\":\"https://mint.example\",\"unit\":\"sat\",\"maxPiece\":1000,\"dates\":[[20400,\"$key\",\"$key\"]]," +
+            "\"weeks\":[[2914,\"$key\",\"${"d".repeat(64)}\"]],\"sig\":\"${"e".repeat(128)}\"}"
+        send("""{"action":"nostrSend","id":"d3","target":"nprofile1abc","body":${Json.quote(batch)}}""")
+        assertEquals(batch, sends.last().first)
     }
 
     @Test
     fun nostrSendWhenNoRelayTookItSaysWhy() {
         sendAnswer = NostrDelivery.Result.Sent(NostrDelivery.Outcome(emptyList(), linkedMapOf("wss://a.example" to "blocked: no", "wss://b.example" to "no answer in time")))
-        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":"x"}""")
+        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
         assertEquals(Triple("s1", null, "No relay took the payment: blocked: no"), reply("s1"))
         sendAnswer = NostrDelivery.Result.Sent(NostrDelivery.Outcome(emptyList(), emptyMap()))
-        send("""{"action":"nostrSend","id":"s2","target":"nprofile1abc","body":"x"}""")
+        send("""{"action":"nostrSend","id":"s2","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
         assertEquals(Triple("s2", null, "No relay took the payment: no relay took it"), reply("s2"))
     }
 
     @Test
     fun nostrSendThatCouldNotWrapIsIosWords() {
         sendAnswer = NostrDelivery.Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER))
-        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":"x"}""")
+        send("""{"action":"nostrSend","id":"s1","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
         assertEquals(Triple("s1", null, "The payment could not be sent over Nostr."), reply("s1"))
     }
 
@@ -358,7 +569,10 @@ class DeliveryNostrTest {
         // half of NIP-44's largest message, in UTF-8 bytes: 32767 goes, 32768 does not, and a two-byte character counts twice
         send("""{"action":"nostrSend","id":"s6","target":"nprofile1abc","body":"${"a".repeat(32768)}"}""")
         send("""{"action":"nostrSend","id":"s7","target":"nprofile1abc","body":"${"é".repeat(16384)}"}""")
-        send("""{"action":"nostrSend","id":"s8","target":"nprofile1abc","body":"${"a".repeat(32767)}"}""")
+        send("""{"action":"nostrSend","id":"s8","target":"nprofile1abc","body":${Json.quote(padded(32767))}}""")
+        // since B3-H11 (AND-H12) a body is one of the page's own messages, each key held to its shape
+        send("""{"action":"nostrSend","id":"s9","target":"nprofile1abc","body":"${"a".repeat(32767)}"}""")
+        send("""{"action":"nostrSend","id":"s10","target":"nprofile1abc","body":"{\"seed\":\"abandon about\"}"}""")
         assertEquals(DeliveryBridge.NO_NOSTR_ADDRESS, reply("s1").third)
         assertEquals(DeliveryBridge.NO_NOSTR_ADDRESS, reply("s2").third)
         assertEquals(DeliveryBridge.NO_NOSTR_ADDRESS, reply("s3").third)
@@ -367,7 +581,10 @@ class DeliveryNostrTest {
         assertEquals(DeliveryBridge.TOO_LARGE_FOR_NOSTR, reply("s6").third)
         assertEquals(DeliveryBridge.TOO_LARGE_FOR_NOSTR, reply("s7").third)
         assertEquals(Triple("s8", "2", null), reply("s8"))
-        assertEquals("only the last one was sent", 1, sends.size)
+        assertEquals(DeliveryRules.NOT_A_NOSTR_MESSAGE, reply("s9").third)
+        assertEquals(DeliveryRules.NOT_A_NOSTR_MESSAGE, reply("s10").third)
+        assertEquals("only the page's own message at its very largest was sent", 1, sends.size)
+        assertEquals(32767, sends.single().first.toByteArray().size)
     }
 
     @Test
@@ -375,9 +592,17 @@ class DeliveryNostrTest {
         val plain = FoxyBridge(host, { seeds }, Executor { it.run() }, isDebug = false)
         host.evaluated.clear()
         val target = Bech32.nprofile(NostrCrypto.publicKey(NostrCrypto.newKey()), listOf("wss://relay.example"))!!
-        plain.onMessage("""{"action":"nostrSend","id":"n1","target":"$target","body":"{}"}""", true, FoxyBridge.ORIGIN)
-        plain.onMessage("""{"action":"nostrSend","id":"n2","target":"nprofile1bent","body":"{}"}""", true, FoxyBridge.ORIGIN)
+        plain.onMessage("""{"action":"nostrSend","id":"n1","target":"$target","body":${Json.quote(MESSAGE)}}""", true, FoxyBridge.ORIGIN)
+        plain.onMessage("""{"action":"nostrSend","id":"n2","target":"nprofile1bent","body":${Json.quote(MESSAGE)}}""", true, FoxyBridge.ORIGIN)
         assertEquals(Triple("n1", null, "No relay took the payment: " + Route.REFUSAL), reply("n1"))
         assertEquals(Triple("n2", null, DeliveryBridge.NOSTR_FAILED), reply("n2"))
+    }
+
+    private companion object {
+        /** One of the page's own Nostr messages (an Ecash ID payment), as 08e-cashu-id.js makes it. */
+        const val MESSAGE = """{"v":2,"type":"foxy-cashu-id","token":"cashuBo2F0gaJhaUgA","pad":""}"""
+
+        /** [MESSAGE] filled with its filler to `size` bytes. */
+        fun padded(size: Int): String = MESSAGE.replace("\"pad\":\"\"", "\"pad\":\"" + "0".repeat(size - MESSAGE.length) + "\"")
     }
 }

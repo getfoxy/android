@@ -53,6 +53,14 @@ import io.islandbitcoin.foxy.tap.ShakeDetector
 import io.islandbitcoin.foxy.tap.TapBluetooth
 import io.islandbitcoin.foxy.tap.TurnDetector
 import io.islandbitcoin.foxy.tor.Tor
+import io.islandbitcoin.foxy.webstore.NativeStore
+import io.islandbitcoin.foxy.webstore.PageLoads
+import io.islandbitcoin.foxy.webstore.SqliteDisk
+import io.islandbitcoin.foxy.webstore.StoreHost
+import io.islandbitcoin.foxy.webstore.StoreLaunch
+import io.islandbitcoin.foxy.webstore.StoreLink
+import io.islandbitcoin.foxy.webstore.StoreStages
+import io.islandbitcoin.foxy.webstore.StoreStop
 import java.io.ByteArrayInputStream
 
 /**
@@ -71,6 +79,13 @@ import java.io.ByteArrayInputStream
  * In P1 the app had no INTERNET permission at all; P2 adds it for Tor and
  * Route, and the four walls are what keeps the page off it (NetBlockTest runs
  * with INTERNET granted).
+ *
+ * The native store (webstore/StoreHost) wakes only for a page that asks for
+ * it (BuildConfig.PAGE_ASKS_STORE, decided at build time from the page's own
+ * index.html), and only in a build that wakes it (StoreHost.WAKES). The pinned
+ * page asks; this build does not wake it, so nothing here differs from a page
+ * that does not ask: no check page, no `.store.js` (the loader answers it 404),
+ * no thread, no file.
  */
 @SuppressLint("SetJavaScriptEnabled")
 class WebHost(
@@ -99,6 +114,13 @@ class WebHost(
          */
         fun bluetooth(permissions: List<String>, done: (Boolean?) -> Unit)
 
+        /**
+         * The system's "save as" screen (ACTION_CREATE_DOCUMENT, text/plain) offering `name`:
+         * `done(uri)` with the document the person made, or `done(null)` when they made none.
+         * False, with `done` never called, when there is nothing to show it from.
+         */
+        fun createDocument(name: String, done: (Uri?) -> Unit): Boolean = false
+
         companion object {
             val NONE = object : Permissions {
                 override fun camera(done: (Boolean) -> Unit) = done(false)
@@ -116,6 +138,9 @@ class WebHost(
 
         /** Debug builds only: card sessions go to the card simulator (SimCardLink) even on a phone with NFC. */
         const val CARD_SIM = "FoxyCardSim"
+
+        /** The native store's launch notes (StoreLaunch.Notes): only ever made for a page that asks for the store. */
+        const val STORE_NOTES = "foxy.store"
 
         /** What a reply or push for a page that is gone leaves in the field log, instead of reaching a WebView. */
         const val DROPPED_LINE = "[foxy] webview: a script for a page that is gone was dropped"
@@ -145,6 +170,10 @@ class WebHost(
 
         fun refusal(): WebResourceResponse =
             WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+        /** What the store's own two paths are answered with: from memory, never cached, never sniffed. */
+        fun storeAnswer(type: String, body: ByteArray): WebResourceResponse =
+            WebResourceResponse(type, "utf-8", 200, "OK", mapOf("X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store"), ByteArrayInputStream(body))
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -164,14 +193,15 @@ class WebHost(
     private var pageLoaded = false
     private var pageFinished = false
 
-    /** The camera pane and the paste button over the page (P3); made with the WebView. */
+    /** The camera pane over the page (P3); made with the WebView. */
     var live: LivePreview? = null
-        private set
-    var paste: PasteButton? = null
         private set
 
     /** The share sheet is up: a second share is refused until Foxy is in front again. */
     private var sharing = false
+
+    /** A text export's "save as" screen is up (exportText): one at a time. */
+    private var exporting = false
 
     /**
      * ENG-668: the page finished loading, its process ended, and reader mode went off
@@ -193,6 +223,25 @@ class WebHost(
     private var shakeOn: (() -> Unit)? = null
     private var shaking: SensorEventListener? = null
     private var inFront = true
+
+    /** Whether the activity's window has the input focus (MainActivity.onWindowFocusChanged): the clipboard's own rule. */
+    private var focused = false
+
+    /**
+     * The native store, made with the first page that asks for it and kept
+     * across a page made again after its process ended; null while the store
+     * sleeps (this build: StoreHost.WAKES). Main thread; read by the request thread.
+     */
+    @Volatile private var store: StoreHost? = null
+    private var storeLink: StoreLink? = null
+    /** The store's session was stopped with its page still up (FoxyBridge.storeShut), kept across a page made again. */
+    private var storeShut = false
+    /** The loads of the main frame the app started, for a page that asks for the store (PageLoads). */
+    private val pageLoads = PageLoads()
+    private var modeScript: androidx.webkit.ScriptHandler? = null
+    private var stopView: StoreStopView? = null
+    /** The page's process ended and a new WebView follows ([recreate]): the store's session goes on. */
+    private var recreating = false
 
     /** Which way up the phone is, for `_turned`, while Foxy is in front. */
     private var turning: OrientationEventListener? = null
@@ -296,19 +345,18 @@ class WebHost(
         live?.stop()
     }
 
-    override fun pasteShow(rect: PlatformRules.Rect, onPaste: (String) -> Unit): Boolean {
-        val button = paste ?: return false
-        if (!usable()) return false
-        val px = pixels(rect)
-        button.show(px[0], px[1], px[2], px[3], onPaste)
-        return true
-    }
-
-    override fun pasteStop() {
-        paste?.remove()
-    }
-
     override fun clipboardText(): String = services.clipboard.read()
+
+    override fun hasFocus(): Boolean = focused
+
+    override fun nativeScreenUp(): Boolean =
+        sharing || exporting || SeedScreenHost.shown != null || ScannerActivity.waiting
+
+    /** The window took or lost the input focus (MainActivity): a clipboard ask held for it is read once it has it. */
+    fun focusChanged(has: Boolean) {
+        focused = has
+        if (has) bridge?.windowFocused()
+    }
 
     override fun copy(text: String, sensitive: Boolean) = services.clipboard.copy(text, sensitive)
 
@@ -333,6 +381,78 @@ class WebHost(
         } catch (e: RuntimeException) {
             sharing = false
             PlatformRules.ALREADY_OPEN
+        }
+    }
+
+    override fun exportReady(): Boolean = usable()
+
+    override fun inFront(): Boolean = inFront
+
+    /** NAME CARD (NameField): the keyboard for the field the page focused, which a WebView raises only inside a touch. */
+    override fun raiseKeyboard() {
+        val view = webView ?: return
+        if (destroyed) return
+        view.requestFocus()
+        val keys = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        keys?.showSoftInput(view, 0)
+    }
+
+    /**
+     * A text kept outside Foxy (TextExport, iOS `presentTextExport`): the system's
+     * "save as" screen, where the person picks the folder and may rename the file;
+     * the text is written, UTF-8, into the one document they made and nowhere else,
+     * off the main thread. No temporary file and no permission: Foxy can write
+     * only that document. A write that fails leaves no half file where it can be
+     * removed; one that runs out of memory is a failed write, not a crash. No second
+     * save screen opens until the write has ended. Logged by its length alone.
+     */
+    override fun exportText(name: String, text: String, done: (text: String?, error: String?) -> Unit) {
+        if (!usable()) return done(null, io.islandbitcoin.foxy.bridge.TextExport.NO_SHEET)
+        // as iOS refuses with anything presented: a native question up counts too
+        if (exporting || sharing || SeedScreenHost.shown != null || ScannerActivity.waiting || services.prompts.isShowing) {
+            return done(null, io.islandbitcoin.foxy.bridge.TextExport.BUSY)
+        }
+        exporting = true
+        val shown = permissions.createDocument(name) { uri ->
+            if (uri == null) {
+                exporting = false
+                return@createDocument done(io.islandbitcoin.foxy.bridge.TextExport.CANCELLED, null)
+            }
+            val resolver = activity.contentResolver
+            Thread({
+                val written = try {
+                    // encoded as it is written, so no second copy of the whole text is made in memory
+                    resolver.openOutputStream(uri, "wt")?.use { out ->
+                        java.io.OutputStreamWriter(out, Charsets.UTF_8).let { w ->
+                            w.write(text)
+                            w.flush()
+                        }
+                    } != null
+                } catch (e: Exception) {
+                    Log.line("[foxy] export: the file could not be written (${e.javaClass.simpleName})")
+                    false
+                } catch (e: OutOfMemoryError) {
+                    Log.line("[foxy] export: the file could not be written (out of memory)")
+                    false
+                }
+                if (!written) {
+                    try {
+                        android.provider.DocumentsContract.deleteDocument(resolver, uri)
+                    } catch (e: Exception) {
+                        // not every provider deletes; the person's file app shows an empty file then
+                    }
+                }
+                main.post {
+                    // the write has ended: another save screen may open now
+                    exporting = false
+                    if (written) done(io.islandbitcoin.foxy.bridge.TextExport.SAVED, null)
+                    else done(null, io.islandbitcoin.foxy.bridge.TextExport.NOT_WRITTEN)
+                }
+            }, "foxy-export").start()
+        }
+        if (!shown) {
+            exporting = false
+            done(null, io.islandbitcoin.foxy.bridge.TextExport.NO_SHEET)
         }
     }
 
@@ -382,7 +502,7 @@ class WebHost(
 
     override fun deviceOwnerApproves(reason: String): Boolean = services.auth.ownerApproves(reason)
 
-    override fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean, Boolean) -> Unit): Boolean {
+    override fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean) -> Unit): Boolean {
         if (!usable()) return false
         return SeedScreenHost.showWords(activity, SeedScreenHost.Show(words, verify, services.auth.passcodeSet, done))
     }
@@ -443,6 +563,7 @@ class WebHost(
         } else {
             turning?.disable()
             bridge?.tapAway()
+            bridge?.clipboardAway()
         }
     }
 
@@ -464,6 +585,8 @@ class WebHost(
     private var radio: ReaderModeRadio? = null
     private var cardSheet: CardSheetView? = null
 
+    override fun cardTapReady() = hooks.cardTapReady()
+
     /**
      * A link for one card session: the radio in reader mode and Foxy's card
      * sheet over the page; in a debug build, the card simulator instead on a
@@ -481,7 +604,8 @@ class WebHost(
         radio = r
         val sheet = cardSheet ?: CardSheetView(activity, container, activity.onBackPressedDispatcher).also { cardSheet = it }
         val io = cardIo ?: java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "foxy-card") }.also { cardIo = it }
-        return NfcCardLink(r, sheet, cardMain, io)
+        // a debug build writes each sheet's one line of how long it was held (SheetClock); a release measures nothing
+        return NfcCardLink(r, sheet, cardMain, io, clocked = BuildConfig.DEBUG)
     }
 
     /** Foxy is in front again: a sheet still looking for a card looks again (Android turned reader mode off on the pause). */
@@ -494,13 +618,18 @@ class WebHost(
         bridge?.cardPutAway()
     }
 
-    /** PutAway: no camera, paste button or seed screen is left for a page put away (FoxyWebView.swift:999-1132). */
+    /** PutAway: no camera or seed screen is left for a page put away (FoxyWebView.swift:999-1132). */
     override fun letGo() {
         bridge?.letGo()
+        // nor a native question: every one answered no and taken down, so none is found over FOXY IS LOCKED (iOS a7cf8426, LOCK-H2)
+        services.prompts.closeForAway()
+        // the store's log folded, and this session's door kept for the next launch's report
+        store?.putAway()
     }
 
     /** PutAway: Foxy is back, so an onion address may be made again (FoxyBridge.swift `torResumed` → `warmSpare`). */
     override fun cameBack() {
+        services.prompts.reopen()
         bridge?.cameBack()
     }
 
@@ -545,25 +674,38 @@ class WebHost(
             return
         }
         services.vault.pageWillLoad()
-        val view = WebView(activity)
+        val view = QuietKeyboardWebView(activity)
+        // what the keyboard commits, composes or pastes into the page holds no recovery phrase (review of ab4/host, M4)
+        view.refuses = { PhraseInput.refuses(it, services.wordlist) }
+        view.clipboardText = { services.clipboard.read() }
         webView = view
         view.setBackgroundColor(activity.getColor(io.islandbitcoin.foxy.R.color.page))
         view.isHapticFeedbackEnabled = true
         container.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         configure(view)
         live = LivePreview(activity, container, view)
-        paste = PasteButton(activity, container, view, services.clipboard)
 
         val b = FoxyBridge(this, services::environment, services.seedExecutor, BuildConfig.DEBUG,
             services.net { ms, r -> main.postDelayed(r, ms) },
-            deliveryEnvironment = services.delivery({ r -> main.post(r) }) { ms, r -> main.postDelayed(r, ms) })
+            deliveryEnvironment = services.delivery({ r -> main.post(r) }) { ms, r -> main.postDelayed(r, ms) },
+            cardKept = services.cardKept,
+            // a card yes's 90 seconds count on while the phone sleeps (CardOwnerGate)
+            cardClock = { SystemClock.elapsedRealtime() },
+            // a card's secrets c, sealed beside nothing else (CardSecrets)
+            cardSecretStore = services::cardSecretStore)
         bridge = b
+        // a page made again while Foxy has the focus: in front since it was last away
+        if (focused) b.windowFocused()
+        // a page made again keeps the store's gate (the store outlives the WebView), and a stopped session's refusal
+        b.store = storeLink
+        b.storeShut = storeShut
         // the receive screen turns itself round for a payer across the table (`_turned`); the activity stays portrait
         turning = object : OrientationEventListener(activity) {
             override fun onOrientationChanged(degrees: Int) = turn.reading(degrees)
         }.also { if (inFront) it.enable() }
         // every change of Tor's or of the network is pushed to the page (_privacy), and Tor up warms an onion address
         Tor.onChange = { bridge?.torChanged() }
+        Tor.moneyOut = { (bridge?.moneyInFlight ?: 0) > 0 }
         // a seed written or deleted closes every seed screen, so none shows words from before (L4)
         services.vault.onChanged = { main.post { bridge?.seedChanged() } }
         WebViewCompat.addWebMessageListener(view, Scripts.NATIVE_OBJECT, ALLOWED_ORIGINS) { _, message, sourceOrigin, isMainFrame, _ ->
@@ -571,8 +713,11 @@ class WebHost(
         }
         // the shim first, then the rest, as iOS orders its user scripts
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.shim, ALLOWED_ORIGINS)
-        // every frame, whatever its origin: a blank iframe must not get WebRTC back
-        WebViewCompat.addDocumentStartJavaScript(view, Scripts.noWebRTC, setOf("*"))
+        // every frame, whatever its origin: a blank iframe must not get WebRTC back (Scripts.noWebRTC), and no clipboard read
+        // of the WebView's own, and no phrase pasted or dropped into the page's fields, before any of the page's own script
+        // runs: every PASTE reads through `clipboard` and the seed filter (iOS 36b8a82b). One script, so the frame guards
+        // carry the paste guard into the child frames Android's injection misses (review of ab4/host, M2).
+        WebViewCompat.addDocumentStartJavaScript(view, PagePasteGuard.script(services.wordlist), setOf("*"))
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.noCallout, ALLOWED_ORIGINS)
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.clock24(DateFormat.is24HourFormat(activity)), ALLOWED_ORIGINS)
         if (BuildConfig.DEBUG) {
@@ -584,6 +729,10 @@ class WebHost(
             WebViewCompat.addDocumentStartJavaScript(view, Scripts.consoleSilence, ALLOWED_ORIGINS)
         }
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.pageHash(BuildConfig.PAGE_HASH), ALLOWED_ORIGINS)
+        // the opening screen's facts, read once at launch: beta (none on Android), and whether Bluetooth was answered
+        // (permissions and Foxy's own yes read, nothing asked, no radio started)
+        WebViewCompat.addDocumentStartJavaScript(view,
+            LaunchFacts.script(BuildConfig.BETA, false, LaunchFacts.bluetooth(bluetooth())), ALLOWED_ORIGINS)
 
         setDeadEndProxy()
     }
@@ -628,8 +777,92 @@ class WebHost(
     private fun loadOnce() {
         if (pageLoaded || !proxyReady || destroyed) return
         pageLoaded = true
-        services.migrationWindow.noteLaunch(java.io.File(activity.dataDir, "app_webview"))
-        webView?.loadUrl(PAGE_URL)
+        // noted already at the process start (FoxyApplication), before any WebView; a no-op here, kept as a backstop
+        services.migrationWindow.noteLaunch(java.io.File(activity.dataDir, io.islandbitcoin.foxy.FoxyApplication.WEBVIEW_DIR))
+        // the store asleep (this build: StoreHost.WAKES), or a page that does not ask: the page alone, on the WebView's store
+        if (!StoreHost.wakes(BuildConfig.PAGE_ASKS_STORE)) {
+            webView?.loadUrl(PAGE_URL)
+            return
+        }
+        // a page that asks for the store: the launch first (the check page), or, for a page made again, the page again
+        store?.let { return it.pageMadeAgain() }
+        StoreHost(storePage, ::storeLaunch).also { store = it }.start()
+    }
+
+    // MARK: The native store (only for a page that asks for it)
+
+    private fun storeLaunch(newProcess: Boolean): StoreLaunch = StoreLaunch(
+        NativeStore.liveFolder(services.directory),
+        SqliteDisk.OPENER,
+        StoreLaunch.Notes.of(activity.getSharedPreferences(STORE_NOTES, android.content.Context.MODE_PRIVATE)),
+        services.wakeStoreSeed(),
+        newProcess,
+        StoreStages.BUILD,
+        BuildConfig.VERSION_NAME,
+        // the file alone from the first launch, the old store brought in once (iOS Build 27)
+        nativeOnly = StoreStages.NATIVE_ONLY,
+    )
+
+    /** What StoreHost is given of the WebView. */
+    private val storePage = object : StoreHost.Page {
+        override fun onMain(): Boolean = Looper.myLooper() == Looper.getMainLooper()
+        override fun main(work: () -> Unit) { main.post { work() } }
+        override fun after(ms: Long, work: () -> Unit) { main.postDelayed({ work() }, ms) }
+        override fun loadCheckPage() {
+            if (destroyed) return
+            // the wallet's own address, answered with the blank check page while StoreHost.servingCheck
+            webView?.loadUrl(pageLoads.address(PAGE_URL))
+        }
+        override fun evaluate(js: String, answer: (String?) -> Unit) {
+            val view = webView
+            if (destroyed || view == null) return answer(null)
+            view.evaluateJavascript(js) { answer(it) }
+        }
+        @SuppressLint("RequiresFeature") // DOCUMENT_START_SCRIPT is in REQUIRED_FEATURES, checked by create()
+        override fun loadPage(modeScript: String?) {
+            val view = webView ?: return
+            if (destroyed) return
+            // the store's own document-start script, and only it, is replaced: an earlier load's (or none) goes first
+            this@WebHost.modeScript?.remove()
+            this@WebHost.modeScript = modeScript?.let { WebViewCompat.addDocumentStartJavaScript(view, StoreHost.inPage(it), ALLOWED_ORIGINS) }
+            services.vault.pageWillLoad()
+            pageFinished = false
+            // a new page: the gate it meets is the one set up for it
+            storeShut = false
+            bridge?.storeShut = false
+            view.loadUrl(pageLoads.address(PAGE_URL))
+        }
+        override fun attach(link: StoreLink?) {
+            storeLink = link
+            bridge?.store = link
+        }
+        override fun shut() {
+            storeShut = true
+            bridge?.storeShut = true
+        }
+        override fun pageGone() { bridge?.pageGone() }
+        override fun showStop(words: String, button: String?, tapped: () -> Unit) {
+            if (!usable()) return
+            onCovered()
+            (stopView ?: StoreStopView(activity, container).also { stopView = it }).show(words, button, tapped)
+        }
+        override fun stopLine(text: String) { stopView?.line(text) }
+        override fun hideStop() { stopView?.hide() }
+        override fun readSeed(answer: (StoreStop.Read) -> Unit) {
+            services.seedExecutor.execute {
+                val read = when (val s = services.vault.seedForSecrets()) {
+                    is io.islandbitcoin.foxy.keychain.SeedVault.SecretsSeed.Found -> {
+                        services.storeSeedTag?.seenSeed(s.seed)
+                        StoreStop.Read.FOUND
+                    }
+                    io.islandbitcoin.foxy.keychain.SeedVault.SecretsSeed.Absent -> StoreStop.Read.ABSENT
+                    io.islandbitcoin.foxy.keychain.SeedVault.SecretsSeed.Failed -> StoreStop.Read.FAILED
+                }
+                main.post { answer(read) }
+            }
+        }
+        override fun noSeed() { services.storeSeedTag?.seenNone() }
+        override fun log(line: String) = Log.line(line)
     }
 
     /** Seconds since the phone started, which moving the clock does not change (the PIN back-off clock). */
@@ -646,8 +879,13 @@ class WebHost(
      * inside its 700 ms hold never does).
      */
     fun destroy() {
-        // no camera pane, paste button, seed screen, tap receiver or card session of the page's is left over what comes next (I7)
+        // a page made again after its process ended keeps the store's session; any other destroy ends it
+        val keepStore = recreating
+        // no camera pane, seed screen, tap receiver or card session of the page's is left over what comes next (I7)
         bridge?.pageGone()
+        // nor a question of the page's: Android takes its dialog's window with the activity and never says dismissed, which left
+        // the queue's `current` set and every later question waiting behind it (audit 2026-11-23, AND-H3)
+        services.prompts.cancelAll()
         turning?.disable()
         turning = null
         shakeOn = null
@@ -660,10 +898,9 @@ class WebHost(
         cardIo = null
         live?.destroy()
         live = null
-        paste?.remove()
-        paste = null
         destroyed = true
         Tor.onChange = null
+        Tor.moneyOut = { false }
         services.vault.onChanged = {}
         services.vault.forgetNativeSeed()
         webView?.let {
@@ -672,19 +909,41 @@ class WebHost(
         }
         webView = null
         bridge = null
+        modeScript = null
         pageLoaded = false
         pageFinished = false
+        if (!keepStore) {
+            stopView?.hide()
+            stopView = null
+            store?.close()
+            store = null
+            storeLink = null
+            storeShut = false
+        }
     }
 
     /** The page's process ended: drop what native held for it, and load it again in a new WebView. */
     private fun recreate() {
         Log.line("[foxy] webview: the page's process ended; loading it again")
-        hooks.processEnded(::destroy, ::create)
+        // the store's session goes on across a page made again
+        recreating = true
+        try {
+            hooks.processEnded(usable(), ::destroy, ::create)
+        } finally {
+            recreating = false
+        }
     }
 
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val url = request.url
+            // the store's two answers, from memory only while the store is awake (never for the pinned page)
+            store?.let { s ->
+                if (s.servingCheck && PageLoads.page(url.toString()) == PAGE_URL) return storeAnswer("text/html", StoreHost.CHECK_PAGE)
+                if (serves(url) && url.path == StoreHost.STORE_SCRIPT_PATH) {
+                    return s.storeScript()?.let { storeAnswer("text/javascript", it) } ?: refusal()
+                }
+            }
             if (serves(url)) {
                 loader.shouldInterceptRequest(url)?.let { return it }
                 return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -695,7 +954,24 @@ class WebHost(
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
 
+        // called for the main frame only: a reload keeps the bridge, and drops the card yeses given before it
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            bridge?.pageStarted()
+            // a page that asks for the store starts only from a load the app started (PageLoads): a reload or a
+            // refresh the page started itself is stopped before it can take the store's script, and the page loaded
+            // again the app's own way. Before the wallet's page is loaded every load is answered with the blank
+            // check page, which runs nothing, so nothing is stopped then.
+            val s = store ?: return
+            if (!pageLoads.started(url) && s.loaded) {
+                Log.line("[foxy] webview: a load the page started itself was stopped")
+                view.stopLoading()
+                s.pageStartedByItself()
+            }
+        }
+
         override fun onPageFinished(view: WebView, url: String) {
+            // the store's check page is not the wallet's: only the launch hears it
+            store?.let { if (it.servingCheck && PageLoads.page(url) == PAGE_URL) return it.checkLoaded() }
             pushUptime()
             pageFinished = true
             flushDeepLink()

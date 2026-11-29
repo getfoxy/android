@@ -30,13 +30,20 @@ import java.util.concurrent.Executor
  */
 class CardSessionTest {
     /** A link that answers as the test says, and keeps what it was asked. */
+    companion object {
+        /** A card of 2.3: the choosing answered 02 03 9000, every other command 9000. */
+        val CHOSEN_THEN_OK: (ByteArray) -> ByteArray? = { a ->
+            if ((a[1].toInt() and 0xff) == 0xA4) byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) else byteArrayOf(0x90.toByte(), 0x00)
+        }
+    }
+
     private class ScriptedLink : CardLink {
         override var onGone: (() -> Unit)? = null
         override var onProgress: ((String, String) -> Unit)? = null
         val carried = ArrayList<String>()
         val calls = ArrayList<String>()
         var found: ((CardLinkError?) -> Unit)? = null
-        var answer: (ByteArray) -> ByteArray? = { byteArrayOf(0x90.toByte(), 0x00) }
+        var answer: (ByteArray) -> ByteArray? = CHOSEN_THEN_OK
 
         /** When set, a command is held, unanswered, until the test answers it through [held]. */
         var holding = false
@@ -106,7 +113,7 @@ class CardSessionTest {
         host.cardLinks = { ScriptedLink().also { links.add(it) } }
     }
 
-    private val select = "00a404000af0464f5859434152440100"
+    private val select = "00a404000bf04341534855434152440100"
     private var ids = 0
 
     private fun ask(action: String, extra: Map<String, Any?> = emptyMap()): String {
@@ -140,12 +147,15 @@ class CardSessionTest {
     }
 
     @Test
-    fun theFiveAreServedInP3() {
+    fun theSixAreServedInP3() {
         for (action in CardBridge.ACTIONS) {
             assertTrue("$action is in the table", action in bridge.handlers)
             assertTrue("$action is P3", action in FoxyBridge.P3_ACTIONS)
         }
-        assertEquals(setOf("cardBegin", "cardSend", "cardSay", "cardAgain", "cardEnd"), CardBridge.ACTIONS)
+        // Build 26 adds the batch, cardSendMany (CardSendManyTest), and b19/card-speed a test build's times, cardTimes
+        // (CardTimesBridgeTest); this pinned ENG-667's five
+        // (iOS cc1c88a7, ahead of the next pin: cardOwnerNeedsProof, read only; PERF-CARD-13: cardTapReady)
+        assertEquals(setOf("cardBegin", "cardSend", "cardSendMany", "cardSay", "cardAgain", "cardEnd", "cardTimes", "cardAuthNonce", "cardOwnerNeedsProof", "cardTapReady"), CardBridge.ACTIONS)
     }
 
     @Test
@@ -176,14 +186,27 @@ class CardSessionTest {
         assertTrue(bridge.cardSessionOpen)
     }
 
+    /** PERF-CARD-13: the page's card-tap door is up; the host hears it, and the page is answered "ok". */
+    @Test
+    fun cardTapReadyReachesTheHostAndIsOk() {
+        val id = ask("cardTapReady")
+        assertEquals("ok" to null, reply(id))
+        assertEquals(1, host.cardTapReadies)
+    }
+
     @Test
     fun theSheetEndingFirstIsSaidInTheLinksWords() {
-        for (why in CardLinkError.entries) {
+        for (why in CardLinkError.entries - CardLinkError.INTERRUPTED) {
             val id = ask("cardBegin", mapOf("text" to "Tap"))
             links.last().found!!(why)
             assertEquals(null to why.words, reply(id))
             assertFalse("a session that never found a card is not held", bridge.cardSessionOpen)
         }
+        // interrupted: a cardAgain took the wait's place (REL-CONN-43), and the session goes on
+        val id = ask("cardBegin", mapOf("text" to "Tap"))
+        links.last().found!!(CardLinkError.INTERRUPTED)
+        assertEquals(null to CardLinkError.INTERRUPTED.words, reply(id))
+        assertTrue("the session is still held", bridge.cardSessionOpen)
     }
 
     @Test
@@ -194,13 +217,34 @@ class CardSessionTest {
         assertEquals(null to "That is not a command Foxy sends to a card.", reply(early))
         assertTrue(link.carried.isEmpty())
         // chosen
-        link.answer = { byteArrayOf(0x01, 0x14, 0x90.toByte(), 0x00) }
+        link.answer = { byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00) }
         val chosen = ask("cardSend", mapOf("apdu" to select.uppercase()))
-        assertEquals("01149000" to null, reply(chosen))
+        assertEquals("02039000" to null, reply(chosen))
         link.answer = { byteArrayOf(0x00, 0x00, 0x00, 0x60, 0x90.toByte(), 0x00) }
         val balance = ask("cardSend", mapOf("apdu" to "b011000004"))
         assertEquals("000000609000" to null, reply(balance))
         assertEquals(listOf(select, "b011000004"), link.carried)
+    }
+
+    /**
+     * Build 27: only a card that says 02 03 or later is chosen, and since iOS 34c5ee64 one of software 3.0 (03 and any
+     * minor); 02 00 to 02 02, the opener's bare 9000 and any other major are not.
+     */
+    @Test
+    fun aCardOfOlderSoftwareIsNotChosen() {
+        val link = open()
+        for (said in listOf("9000", "02009000", "02029000", "01199000", "04009000")) {
+            link.answer = { a -> if ((a[1].toInt() and 0xff) == 0xA4) CardGate.bytes(said) else byteArrayOf(0x90.toByte(), 0x00) }
+            assertEquals(said to null, reply(ask("cardSend", mapOf("apdu" to select))))
+            assertEquals(said, null to CardBridge.NOT_FOXYS, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
+        }
+        link.answer = CHOSEN_THEN_OK
+        assertEquals("02039000" to null, reply(ask("cardSend", mapOf("apdu" to select))))
+        assertEquals("9000" to null, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
+        // a card of 3.0 is chosen and carried the same
+        link.answer = { a -> if ((a[1].toInt() and 0xff) == 0xA4) byteArrayOf(0x03, 0x00, 0x90.toByte(), 0x00) else byteArrayOf(0x90.toByte(), 0x00) }
+        assertEquals("03009000" to null, reply(ask("cardSend", mapOf("apdu" to select))))
+        assertEquals("9000" to null, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
     }
 
     @Test
@@ -210,7 +254,7 @@ class CardSessionTest {
         assertEquals("6a82" to null, reply(ask("cardSend", mapOf("apdu" to select))))
         assertEquals(null to CardBridge.NOT_FOXYS, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
         // and chosen, then chosen again and refused: unchosen again
-        link.answer = { byteArrayOf(0x90.toByte(), 0x00) }
+        link.answer = CHOSEN_THEN_OK
         ask("cardSend", mapOf("apdu" to select))
         assertEquals("9000" to null, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
         link.answer = { byteArrayOf(0x69, 0x99.toByte()) }
@@ -227,8 +271,8 @@ class CardSessionTest {
             val id = ask("cardSend", if (bad == null) emptyMap() else mapOf("apdu" to bad))
             assertEquals("$bad", null to CardBridge.NOT_A_COMMAND, reply(id))
         }
-        // locking, SET_TAG, the PIN's limit, another class, a payment card's record, another applet
-        for (refused in listOf("b0500000de", "b05200000100", "b033000004000000ff", "8011000004", "00b2010c00", "00a4040007a0000000041010")) {
+        // locking, SET_TAG, the signed time (gone with Build 26), another class, a payment card's record, another applet
+        for (refused in listOf("b0500000de", "b05200000100", "b03500000601020304000000", "8011000004", "00b2010c00", "00a4040007a0000000041010")) {
             assertEquals(refused, null to CardBridge.NOT_FOXYS, reply(ask("cardSend", mapOf("apdu" to refused))))
         }
         assertEquals("nothing refused was carried", carriedBefore, link.carried.size)
@@ -253,9 +297,9 @@ class CardSessionTest {
         assertNull("not answered until a card is there", reply(again))
         link.connect()
         assertEquals("ok" to null, reply(again))
-        link.answer = { byteArrayOf(0x90.toByte(), 0x00) }
+        link.answer = CHOSEN_THEN_OK
         assertEquals(null to CardBridge.NOT_FOXYS, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
-        assertEquals("9000" to null, reply(ask("cardSend", mapOf("apdu" to select))))
+        assertEquals("02039000" to null, reply(ask("cardSend", mapOf("apdu" to select))))
         assertEquals("9000" to null, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
     }
 
@@ -270,15 +314,15 @@ class CardSessionTest {
         link.connect()
         assertEquals("ok" to null, reply(again))
         // the card that left answers the choosing late, and yes: still the same link object
-        link.held!!(byteArrayOf(0x90.toByte(), 0x00), null)
-        assertEquals("9000" to null, reply(chosen))
+        link.held!!(byteArrayOf(0x02, 0x03, 0x90.toByte(), 0x00), null)
+        assertEquals("02039000" to null, reply(chosen))
         // the card now in hand (maybe a bank card) was never chosen: the applet's instructions are refused
         link.holding = false
         val carriedBefore = link.carried.size
         assertEquals(null to CardBridge.NOT_FOXYS, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
         assertEquals("nothing refused was carried", carriedBefore, link.carried.size)
         // chosen afresh, it is the applet's again
-        assertEquals("9000" to null, reply(ask("cardSend", mapOf("apdu" to select))))
+        assertEquals("02039000" to null, reply(ask("cardSend", mapOf("apdu" to select))))
         assertEquals("9000" to null, reply(ask("cardSend", mapOf("apdu" to "b011000004"))))
     }
 
@@ -384,5 +428,24 @@ class CardSessionTest {
         val before = pushes().size
         link.onProgress!!("done", "x")
         assertEquals(before, pushes().size)
+    }
+
+    /** Build 27 (CardGate.endMark): the sheet ends with the tick only where the page says the tap finished what it was for. */
+    @Test
+    fun theSheetEndsWithTheTickOnlyForATapThatFinished() {
+        for ((body, want) in listOf(
+            mapOf("outcome" to "done", "text" to "Paid") to "end: - / Paid",
+            mapOf("outcome" to "released", "text" to "Let go") to "end: - / Let go",
+            mapOf("outcome" to "tap-again", "text" to "Tap again for your change") to "end: Tap again for your change / ",
+            mapOf("outcome" to "pin-needed") to "end: See the screen. / ",
+            mapOf("outcome" to "something-new", "text" to "Done") to "end: Done / ",
+            mapOf("text" to "Done") to "end: - / Done",
+            mapOf("error" to "The card left") to "end: The card left / ",
+            mapOf("outcome" to "done", "error" to "odd") to "end: - / odd",
+        )) {
+            val link = open()
+            ask("cardEnd", body)
+            assertEquals("$body", want, link.calls.last())
+        }
     }
 }

@@ -3,6 +3,7 @@ package io.islandbitcoin.foxy.network
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -78,8 +79,16 @@ class Socks5SocketFactoryTest {
         val began = System.nanoTime()
         val a = TorDns.lookup("this-name-does-not-exist.invalid").single()
         assertTrue("no resolver was asked: it answered at once", System.nanoTime() - began < 50_000_000)
-        assertArrayEquals("the placeholder", byteArrayOf(0, 0, 0, 0), a.address)
+        assertEquals("a placeholder in 0.0.0.0/8, which nothing dials", 0, a.address[0].toInt())
         assertEquals("this-name-does-not-exist.invalid", InetSocketAddress(a, 443).hostString)
+        /* FOXY-MED-85: one placeholder for every name let OkHttp coalesce an HTTP/2 connection onto another host's whose
+         * certificate also named this one: the request went to the first host's server, on its circuit. Each name has its own. */
+        val b = TorDns.lookup("mint.example.com").single()
+        val c = TorDns.lookup("other.example.com").single()
+        assertFalse("two names, two placeholders", b.address.contentEquals(c.address))
+        assertArrayEquals("the same name, the same one", b.address, TorDns.lookup("MINT.example.com").single().address)
+        assertEquals(0, b.address[0].toInt())
+        assertEquals(0, c.address[0].toInt())
         try {
             TorDns.lookup("")
             fail("an empty name")

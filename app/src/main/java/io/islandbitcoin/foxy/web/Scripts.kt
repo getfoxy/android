@@ -43,46 +43,105 @@ object Scripts {
      * appendChild that adds it, before the script that added it can reach
      * `frames[0]`. Each child gets the same guard for its own children.
      */
-    val noWebRTC = """
+    val noWebRTC: String get() = frameGuards(null)
+
+    /**
+     * [noWebRTC], and with it `perWindow` (a script whose value is a function of a window, or null), run once for each
+     * document the guard reaches: the first window's, and every child frame's as it is reached, before the page's script
+     * has it. So a guard that must be in every frame (the paste guard, [PagePasteGuard]) reaches the same-origin
+     * `about:blank` and `srcdoc` frames Android's document-start scripts do not (review of ab4/host, M2). The function is
+     * taken at document start, as every built-in here is, run after the window's own frames are guarded, and a throw from
+     * it is swallowed. Each is put up on its own (review of ab4/f-guard, G-2): a throw while `perWindow` is evaluated
+     * leaves WebRTC removed, and the frame guards' own built-ins missing at document start still leave the first window
+     * with WebRTC removed and `perWindow` run for it.
+     */
+    fun frameGuards(perWindow: String?): String = FRAME_GUARDS.replace("@ALSO@", perWindow ?: "null")
+
+    private val FRAME_GUARDS = """
         (function () {
+          // FOXY-HIGH-26: every built-in the guard calls is taken here, before any page script runs, and called through
+          // Reflect.apply, so a page that replaces Array.prototype.forEach, WeakSet.prototype.has, Object.defineProperty,
+          // Function.prototype.call, Event.prototype.target or Element.prototype.tagName cannot turn the guard off. Descriptors have no prototype,
+          // so a page's Object.prototype.get or .value cannot spoil them.
+          // Review of ab4/f-guard, G-2: the WebRTC removal and the guard it carries are each put up on their own, so a throw
+          // while either is being put up never takes the other down.
+          var apply = Reflect.apply, defineProperty = Object.defineProperty, getDesc = Object.getOwnPropertyDescriptor;
           var names = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceCandidate',
             'RTCSessionDescription', 'RTCRtpSender', 'RTCRtpReceiver', 'RTCRtpTransceiver',
             'RTCIceTransport', 'RTCDtlsTransport', 'RTCSctpTransport', 'RTCCertificate',
             'RTCPeerConnectionIceEvent', 'RTCDataChannelEvent', 'RTCTrackEvent'];
-          var guarded = new WeakSet();
+          function noRtc(w) {
+            for (var i = 0; i < names.length; i++) {
+              try { defineProperty(w, names[i], { __proto__: null, value: undefined, writable: false, configurable: false }); } catch (e) {}
+            }
+          }
+          // what else each document the guard reaches gets (Scripts.frameGuards), taken before any page script runs
+          var also = null;
+          try { also = @ALSO@; } catch (e) { also = null; }
+          try {
+            var has = WeakSet.prototype.has, add = WeakSet.prototype.add;
+            var listen = EventTarget.prototype.addEventListener;
+            var tagName = getDesc(Element.prototype, 'tagName').get, target = getDesc(Event.prototype, 'target').get;
+            var frames = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement'];
+            var guarded = new WeakSet();
+          } catch (e) {
+            // the frame guards cannot be put up: the first window still has WebRTC removed and gets what else it carries
+            noRtc(window);
+            if (also) {
+              try { apply(also, undefined, [window]); } catch (x) {}
+            }
+            return;
+          }
+          // the first window's own contentWindow getters, which a load handler calls on the frame it heard
+          var windowOf = { __proto__: null };
           function strip(w) {
             if (!w) return;
             try {
-              names.forEach(function (name) {
-                try { Object.defineProperty(w, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
-              });
+              noRtc(w);
               guard(w);
             } catch (e) {}
           }
           function guard(w) {
             var doc = w.document;
-            if (!doc || guarded.has(doc)) return;
-            guarded.add(doc);
-            ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement'].forEach(function (c) {
-              var proto = w[c] && w[c].prototype;
-              if (!proto) return;
-              var win = Object.getOwnPropertyDescriptor(proto, 'contentWindow');
-              if (win && win.get && win.configurable) {
-                Object.defineProperty(proto, 'contentWindow', { configurable: false, enumerable: win.enumerable,
-                  get: function () { var x = win.get.call(this); strip(x); return x; } });
-              }
-              var d = Object.getOwnPropertyDescriptor(proto, 'contentDocument');
-              if (d && d.get && d.configurable) {
-                Object.defineProperty(proto, 'contentDocument', { configurable: false, enumerable: d.enumerable,
-                  get: function () { var x = d.get.call(this); if (x) strip(x.defaultView); return x; } });
-              }
-            });
-            doc.addEventListener('load', function (e) {
-              var t = e.target;
-              if (t && (t.tagName === 'IFRAME' || t.tagName === 'FRAME' || t.tagName === 'OBJECT')) {
-                try { strip(t.contentWindow); } catch (x) {}
-              }
-            }, true);
+            if (!doc || apply(has, guarded, [doc])) return;
+            apply(add, guarded, [doc]);
+            for (var i = 0; i < frames.length; i++) {
+              try {
+                var c = w[frames[i]];
+                var proto = c && c.prototype;
+                if (!proto) continue;
+                var win = getDesc(proto, 'contentWindow');
+                if (win && win.get && win.configurable) {
+                  (function (get) {
+                    defineProperty(proto, 'contentWindow', { __proto__: null, configurable: false, enumerable: win.enumerable,
+                      get: function () { var x = apply(get, this, []); strip(x); return x; } });
+                  }(win.get));
+                }
+                var d = getDesc(proto, 'contentDocument');
+                if (d && d.get && d.configurable) {
+                  (function (get) {
+                    defineProperty(proto, 'contentDocument', { __proto__: null, configurable: false, enumerable: d.enumerable,
+                      get: function () { var x = apply(get, this, []); if (x) strip(x.defaultView); return x; } });
+                  }(d.get));
+                }
+                var own = getDesc(proto, 'contentWindow');
+                if (w === window && own && own.get) windowOf[frames[i] === 'HTMLIFrameElement' ? 'IFRAME' : frames[i] === 'HTMLFrameElement' ? 'FRAME' : 'OBJECT'] = own.get;
+              } catch (e) {}
+            }
+            try {
+              apply(listen, doc, ['load', function (e) {
+                var t, tag;
+                try { t = apply(target, e, []); tag = apply(tagName, t, []); } catch (x) { return; }
+                var get = windowOf[tag];
+                if (get) {
+                  try { strip(apply(get, t, [])); } catch (x) {}
+                }
+              }, true]);
+            } catch (e) {}
+            // last, once this window's own frames are guarded: whatever runs inside it cannot reach a frame of this window first
+            if (also) {
+              try { apply(also, undefined, [w]); } catch (e) {}
+            }
           }
           strip(window);
         }());

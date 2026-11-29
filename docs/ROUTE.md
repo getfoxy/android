@@ -4,7 +4,7 @@
 Tor, or it is refused before a socket opens. The one exception is a choice the
 person makes in a native dialog, for the current session only: continue
 without Tor. The page itself has no network at all. This is the iOS app's
-design at getfoxy/iOS `8df0bb19992cceda44d04e947bce211e1415975e`, and the
+design at getfoxy/iOS `34b338a6681d0ee9dee97a2e5243cc33d2fcc806` (Build 26), and the
 Android port keeps it unchanged. Line references are to that commit
 (`conformance/test/contract.test.js` checks each one).
 
@@ -15,28 +15,31 @@ The page never fetches. Everything it wants from outside goes over the bridge
 
 | What | How the page asks | Page code |
 |---|---|---|
-| every mint call (info, keysets, keys, quotes, mint, swap, melt, checkstate, restore) | cashu-ts `Mint` built with `customRequest: FoxyWallet.nativeRequest`, which posts `mintRequest` | `Web/foxy-wallet.js:3319-3340` (`newWallet`), `Web/foxy-wallet.js:25910` (`nativeRequest`), `Web/foxy-wallet.js:25939` (the post) |
-| a Lightning address / LNURL lookup and callback | `FoxyWallet.nativeRequest`, so `mintRequest` | `build/wallet/16-sending.js:442` |
-| the newest Bitcoin block header (a card's clock) | `nativeRequest` to two explorer onions, then their clearnet names | `build/wallet/08b-block-headers.js:45-57`, `:170` |
-| the BTC/USD price | `price` | `Web/foxy-wallet.js:15649` |
-| the price chart | `candles` | `Web/foxy-wallet.js:15728` |
-| a payment to another phone's onion | `onionPost` (P3, ENG-672) | `Web/foxy-wallet.js:8873` |
-| a payment over Nostr | `nostrSend` (P3, ENG-677) | `Web/foxy-wallet.js:8900` |
+| every mint call (info, keysets, keys, quotes, mint, swap, melt, checkstate, restore) | cashu-ts `Mint` built with `customRequest: FoxyWallet.nativeRequest`, which posts `mintRequest` | `Web/foxy-wallet.js:5193-5216` (`newWallet`), `Web/foxy-wallet.js:53942` (`nativeRequest`), `Web/foxy-wallet.js:53981` (the post) |
+| a Lightning address / LNURL lookup and callback | `FoxyWallet.nativeRequest`, so `mintRequest` | `build/wallet/16-sending.js:699` |
+| the newest Bitcoin block header (a card's clock) | `nativeRequest` to two explorer onions, then their clearnet names | `build/wallet/08b-block-headers.js:46-58`, `:173` |
+| the BTC/USD price | `price` | `Web/foxy-wallet.js:37808` |
+| the price chart | `candles` | `Web/foxy-wallet.js:37888` |
+| a payment to another phone's onion | `onionPost` (P3, ENG-672) | `Web/foxy-wallet.js:13420` |
+| a payment over Nostr | `nostrSend` (P3, ENG-677) | `Web/foxy-wallet.js:13511` |
 
-**No WebSocket.** NUT-17 subscriptions are not used: cashu-ts would open
-`wss://<mint>/v1/ws` from the page, which no native route could carry, so the
-wallet polls the quote over `mintRequest` instead (`Web/foxy-wallet.js:17248`).
-The only WebSockets in the app are native ones to Nostr relays, over Tor
-(`Foxy/Network/Route.swift:248-259`, `startSocket`; on Android
-`network/RouteSocket.kt`, ENG-677).
-**Android keeps this (ENG-648, decided):** no NUT-17 WebSocket. `core/web`
-stays pinned byte for byte and no bridge action is added for one; the wallet
-polls its quotes through `mintRequest`, as on iOS.
+**No WebSocket from the page.** cashu-ts would open `wss://<mint>/v1/ws` from
+the page, which no native route could carry, so the wallet polls the quote over
+`mintRequest` (`Web/foxy-wallet.js:39966`). The WebSockets in the app are
+native ones, over Tor: to Nostr relays (`Foxy/Network/Route.swift:369-380`,
+`startSocket`; on Android `network/RouteSocket.kt`, ENG-677), and, from iOS
+build 4 (439258b6, instant pay), a mint's NUT-17 socket for one invoice's quote
+(`mintQuoteSubscribe`, `mintQuoteUnsubscribe`; Android `network/MintPushes.kt`,
+built ahead of the next pin). That socket is a relay socket's kind: Tor or
+nothing (never the open connection, even with CONTINUE WITHOUT TOR on), not
+while the door is shut, on the quote's own circuit, frames of 16 KB at most.
+It only ever makes the page ask the mint sooner over `mintRequest`: the poll
+keeps its own pace beside it, and nothing is claimed on its word.
 
 **The page's own fetch paths are dead code in the app.** `rate()` and
 `candles()` fall back to `fetch` only when `window.webkit.messageHandlers.foxy`
-does not exist, as in a desktop browser (`Web/foxy-wallet.js:15685`,
-`Web/foxy-wallet.js:15743`). On Android the shim defines it at document start,
+does not exist, as in a desktop browser (`Web/foxy-wallet.js:37845`,
+`Web/foxy-wallet.js:37903`). On Android the shim defines it at document start,
 before any page script, so those branches never run; and if they did, the
 WebView's network block below refuses them. The conformance suite fails on any
 `fetch`, XHR, WebSocket, EventSource, beacon, WebRTC, subresource or DOM URL
@@ -44,9 +47,9 @@ outside the asset origin (`conformance/lib/page.js`).
 
 **The page gates itself too, and the gate is not what holds.** The wallet
 checks the route before work that needs one (`routeOpen`,
-`Web/foxy-wallet.js:2164`; `assertRoute`, `Web/foxy-wallet.js:2243`), so its
+`Web/foxy-wallet.js:3647`; `assertRoute`, `Web/foxy-wallet.js:3768`), so its
 background sweeps and invoice watches ask nothing while there is no route
-(`sweepQuotes`, `Web/foxy-wallet.js:17485`). That only makes the screens
+(`sweepQuotes`, `Web/foxy-wallet.js:40273`). That only makes the screens
 friendlier. Native refuses regardless; the page is not trusted to have asked.
 Conformance proves the page's half: with Tor connecting, then failed, the page
 posts no `mintRequest`, `price` or `candles` until the person opts out
@@ -54,25 +57,25 @@ posts no `mintRequest`, `price` or `candles` until the person opts out
 
 ## 2. How native decides: Route
 
-One decision for every native request (`Foxy/Network/Route.swift:38-513`):
+One decision for every native request (`Foxy/Network/Route.swift:38-655`):
 
 - **`Route.available`** (`Route.swift:88-93`): Tor is running, or the person
   chose to continue unprotected. Nothing else.
-- **`Route.start`** (`Route.swift:113-128`): the request goes on a Tor SOCKS
+- **`Route.start`** (`Route.swift:123-143`): the request goes on a Tor SOCKS
   session made for that request with Tor's SOCKS port as it is now; or on the
   one ephemeral open-connection session (no cookies, no cache, no URL cache,
   60 s timeouts) only when unprotected; or nowhere, returning nil, which every
   caller answers with the refusal **"Foxy is not connected to Tor."**
   (`Route.swift:48`).
-- **The door** (`Route.swift:166-176`): while Foxy is being put away, `start`
+- **The door** (`Route.swift:186-200`): while Foxy is being put away, `start`
   answers nil for anything new, for 5 s at a time, re-shut every 0.5 s while
   Tor is held; a return opens it.
-- **Per-request Tor session** (`Foxy/Tor/TorService.swift:1812-1839`): SOCKS5
+- **Per-request Tor session** (`Foxy/Tor/TorService.swift:2224-2251`): SOCKS5
   to `127.0.0.1:<Tor's port>` with `allowFailover = false`; port 9 (nothing
   listens) while Tor's port is unknown. The circuit label goes in as the SOCKS
   username and password, and Tor keeps different logins on different circuits
   (`IsolateSOCKSAuth`).
-- **Tor's own settings** (`TorService.swift:802-819`): `SocksPort auto
+- **Tor's own settings** (`TorService.swift:1069-1086`): `SocksPort auto
   IsolateDestAddr ExtendedErrors`, `SafeSocks 1`, `ClientRejectInternalAddresses
   1`, `ConfluxEnabled 0`, errors-only logging. With `SafeSocks` Tor refuses a
   SOCKS request that carries an IP address instead of a name, so a client that
@@ -80,65 +83,70 @@ One decision for every native request (`Foxy/Network/Route.swift:38-513`):
 - **Circuit labels** (`Route.swift:16-26`, `MintCircuit.label`): the page names
   a job (one payment, one invoice's polls) with 16-64 lowercase hex; anything
   else gets a fresh random label, never a shared circuit.
-- **What a URL must be** (`Route.swift:287-309`, `hostProblem`;
-  `Route.swift:318-324`, `urlProblem`): `https`, or `http` only to a `.onion`;
+- **What a URL must be** (`Route.swift:409-431`, `hostProblem`;
+  `Route.swift:444-450`, `urlProblem`): `https`, or `http` only to a `.onion`;
   never `localhost`, an IPv4 or IPv6 literal in any form `inet_aton` takes, a
   single-label name, or `.local`, `.localhost`, `.localdomain`, `.internal`,
   `.lan`, `.home`, `.home.arpa`, `.corp`; a `.onion` only while Tor runs (an
   onion looked up without Tor would go to the phone's resolver in the clear).
-- **Redirects** (`Route.swift:346-353`, `redirectProblem`): every hop meets the
+- **Redirects** (`Route.swift:472-479`, `redirectProblem`): every hop meets the
   same rules and must stay on the same host.
 - **Answers are bounded** (`Route.swift:55`): 4 MB, enforced as bytes arrive
   and refused up front from a larger `Content-Length`.
 - **Headers** (`Route.swift:62-65`): Tor Browser's desktop User-Agent and
   Accept-Language on every request; `mintRequest` passes only the page's
   `content-type` and `accept`.
-- **Host approvals** (`Route.swift:659-805`, `HostApprovals`): a host Foxy has
+- **Host approvals** (`Route.swift:814-963`, `HostApprovals`): a host Foxy has
   not used is asked about in a native alert before the first request
-  (`FoxyBridge.swift:930-941`). Approved without asking: the five default mints
-  (`Route.swift:661-664`), the two explorers by onion and by name
-  (`Route.swift:672-678`), subdomains of an approved host, and the hosts carried
+  (`FoxyBridge.swift:1093-1104`). Approved without asking: the six default mints
+  (`Route.swift:819-822`), the two explorers by onion and by name
+  (`Route.swift:830-836`), subdomains of an approved host, and the hosts carried
   over once by `hostsKnown`. Approvals live in the keychain, never in backups.
-- **Methods** (`Foxy/Bridge/FoxyBridge.swift:950-953`): `GET` and `POST`; any
+- **Methods** (`Foxy/Bridge/FoxyBridge.swift:1132-1135`): `GET` and `POST`; any
   other method is refused, not sent.
 
 ### The opt-out: CONTINUE WITHOUT TOR
 
 - Asked by the page (`unprotected`, `on: true`) from the gate's failure screen.
-  Native puts up its own alert ("Continue without Tor?", `FoxyBridge.swift:252-264`)
+  Native puts up its own alert ("Continue without Tor?", `FoxyBridge.swift:322-334`)
   that no script can answer; a yes sets `Route.unprotected`. While Tor is
-  running the ask is ignored (`FoxyBridge.swift:878-902`).
+  running the ask is ignored (`FoxyBridge.swift:1034-1058`).
 - **Lifetime: this process, until Tor connects.** It is a static in memory
   (`Route.swift:42-46`), never persisted; Tor establishing a circuit clears it
-  (`Foxy/Tor/TorService.swift:1269`). `on: false` clears it with no question.
+  (`Foxy/Tor/TorService.swift:1548`). `on: false` clears it with no question.
 - Unprotected requests use the ephemeral session with the same headers, the
   same URL rules and the same 4 MB cap; `.onion` is still refused.
 - Never unprotected: `onionPost`, `nostrSend` and the onion inbox
-  (Tor-only by construction).
+  (Tor-only by construction), and on Android `httpsPost` (a payment posted to
+  a website): iOS honours the open connection for it as for a mint; Android
+  refuses it with the refusal when Tor is not up, and the request is marked
+  `RouteRequest.torOnly`, so `Route.start` never hands it to the open
+  connection even if Tor drops between the check and the send.
 
 ## 3. Every host native contacts
 
 | Host | Why | When | Route | iOS |
 |---|---|---|---|---|
-| `mempoolhqx4isw62xs7abwphsq7ldayuidyx2v2oethdhhj6mlo2r6ad.onion` `/api/v1/prices` | price, source 1 | `price` | Tor (onion, plain http through SOCKS) | `Foxy/Bridge/FoxyBridge.swift:593`, `:622` |
-| `api.kraken.com` `/0/public/Ticker` | price, source 2 | `price` | Tor or unprotected | `FoxyBridge.swift:625` |
-| `www.bitstamp.net` | price, source 3 | `price` | Tor or unprotected | `FoxyBridge.swift:632` |
-| `blockchain.info` `/ticker` | price, source 4 | `price` | Tor or unprotected | `FoxyBridge.swift:636` |
-| `api.gemini.com` | price, source 5 | `price` | Tor or unprotected | `FoxyBridge.swift:640` |
-| `api.coinbase.com` | price, source 6 | `price` | Tor or unprotected | `FoxyBridge.swift:644` |
-| `api.kraken.com` `/0/public/OHLC` | chart | `candles` | Tor or unprotected | `FoxyBridge.swift:715` |
-| `mint.minibits.cash`, `mint.westernbtc.com`, `mint.macadamia.cash`, `nofee.testnut.cashu.space`, `testnut.cashu.space` | the default mints (no approval alert) | `mintRequest` | Tor or unprotected | `Foxy/Network/Route.swift:661-664`, `build/wallet/10-connection.js:14`, `build/app/06-wallet-boot-and-restore.js:585-597` |
-| any mint the person adds | the wallet | `mintRequest` | Tor or unprotected, after an approval alert | `Route.swift:659-805` |
-| any Lightning-address / LNURL server and its callback host | paying an address | `mintRequest` | Tor or unprotected, after an approval alert | `build/wallet/16-sending.js:442` |
-| `mempoolhq…onion`, `explorerzydxu5ecjrkwceayqybizmpjjznk5izmitf2modhcusuqlid.onion`, then `mempool.space`, `blockstream.info` | a card's clock: the newest block header | `mintRequest` | Tor (onions), Tor or unprotected (names) | `Route.swift:672-678`, `build/wallet/08b-block-headers.js:45-57` |
-| `wss://relay.damus.io`, `wss://nos.lol`, `wss://relay.primal.net`, `wss://relay.minibits.cash`, or the relays a request names (at most five) | Nostr payment delivery and the Nostr inbox | `nostrSend`, `inboxOpen` (P3, ENG-677) | Tor only, a circuit per relay | `Foxy/Nostr/NostrDelivery.swift:18-19` |
-| another phone's `.onion` | paying a request over Tor | `onionPost` (P3, ENG-672) | Tor only | `Foxy/Bridge/FoxyBridge+Delivery.swift:292-323` |
+| `mempoolhqx4isw62xs7abwphsq7ldayuidyx2v2oethdhhj6mlo2r6ad.onion` `/api/v1/prices` | price, source 1 | `price` | Tor (onion, plain http through SOCKS) | `Foxy/Bridge/FoxyBridge.swift:729`, `:683` |
+| `api.kraken.com` `/0/public/Ticker` | price, source 2 | `price` | Tor or unprotected | `FoxyBridge.swift:761` |
+| `www.bitstamp.net` | price, source 3 | `price` | Tor or unprotected | `FoxyBridge.swift:768` |
+| `blockchain.info` `/ticker` | price, source 4 | `price` | Tor or unprotected | `FoxyBridge.swift:772` |
+| `api.gemini.com` | price, source 5 | `price` | Tor or unprotected | `FoxyBridge.swift:776` |
+| `api.coinbase.com` | price, source 6 | `price` | Tor or unprotected | `FoxyBridge.swift:780` |
+| `api.kraken.com` `/0/public/OHLC` | chart | `candles` | Tor or unprotected | `FoxyBridge.swift:851` |
+| `forge.flashapp.me` (the mint a fresh install connects to first, since Build 26), `mint.minibits.cash`, `mint.westernbtc.com`, `mint.macadamia.cash`, `nofee.testnut.cashu.space`, `testnut.cashu.space` | the default mints and the ones that once were (no approval alert) | `mintRequest` | Tor or unprotected | `Foxy/Network/Route.swift:819-822`, `build/wallet/10-connection.js:14`, `build/app/06-wallet-boot-and-restore.js:767-781` |
+| any mint the person adds | the wallet | `mintRequest` | Tor or unprotected, after an approval alert | `Route.swift:814-963` |
+| any Lightning-address / LNURL server and its callback host | paying an address | `mintRequest` | Tor or unprotected, after an approval alert | `build/wallet/16-sending.js:699` |
+| `mempoolhq…onion`, `explorerzydxu5ecjrkwceayqybizmpjjznk5izmitf2modhcusuqlid.onion`, then `mempool.space`, `blockstream.info` | a card's clock: the newest block header | `mintRequest` | Tor (onions), Tor or unprotected (names) | `Route.swift:830-836`, `build/wallet/08b-block-headers.js:46-58` |
+| `wss://relay.damus.io`, `wss://relay.primal.net`, `wss://relay.minibits.cash` (nos.lol left with Build 26: Tor's exits could not reach it), or the relays a request names (at most five) | Nostr payment delivery and the Nostr inbox; on iOS also the Ecash ID's inbox and the till's (LATER on Android) | `nostrSend`, `inboxOpen` (P3, ENG-677); `cashuIdInboxOpen`, `cashuIdCopiesOpen`, `tillInboxOpen` (LATER) | Tor only, a circuit per relay | `Foxy/Nostr/NostrDelivery.swift:27-28` |
+| any https address a payment request names (NUT-18 `post`) | paying a request at a website (iOS since Build 26) | `httpsPost` (P3) | iOS: Tor or unprotected; Android: Tor only. A circuit of its own, sent once, never redirected | `Foxy/Bridge/FoxyBridge+Delivery.swift:343-412` |
+| another phone's `.onion` | paying a request over Tor | `onionPost` (P3, ENG-672) | Tor only | `Foxy/Bridge/FoxyBridge+Delivery.swift:298-329` |
 | this phone's own ephemeral `.onion` | receiving a payment | `inboxOpen` (P3, ENG-672) | Tor hidden service → `127.0.0.1` listener | `FoxyBridge+Delivery.swift:111-150` |
 | Tor relays and directory authorities | Tor itself | always, from launch | direct (that is Tor) | `Foxy/Tor/TorService.swift`, `Foxy/TorSeed/` |
 | 7 obfs4 bridges (fixed IPs) | Tor through obfs4 when direct fails | transport ladder | direct to the bridge | `Foxy/Tor/Bridges.swift:24-32` |
 | Snowflake broker via CDN front (`1098762253.rsc.cdn77.org`, fronts `app.datapacket.com`, `www.datapacket.com`), public STUN servers, a volunteer proxy | Tor through Snowflake, last resort | transport ladder | **outside Tor, by how Snowflake works** | `Bridges.swift:34-37` |
-| `127.0.0.1:15182` | Orbot's local API (is Orbot running, its bypass port) | at launch and every 15 s in the foreground | loopback | `Foxy/Network/OrbotLink.swift:26`, `:126`. **Android: never contacted** (Orbot is `none`, `orbotRefresh` and `orbotAccess` are LATER: ANDROID-MAPPING decision 3) |
-| `https://cash.app`, `https://strike.me`, `https://river.com`, `https://getflash.io` | GET DOLLARS links | `openCompany` | **the system browser, outside Foxy and Tor** | `FoxyBridge.swift:1042-1047` |
+| `127.0.0.1:15182` | Orbot's local API (is Orbot running, its bypass port) | at launch and every 15 s in the foreground | loopback | `Foxy/Network/OrbotLink.swift:34`, `:143`. **Android: never contacted** (Orbot is `none`, `orbotRefresh` and `orbotAccess` are LATER: ANDROID-MAPPING decision 3) |
+| `https://cash.app`, `https://strike.me`, `https://river.com`, `https://getflash.io` | GET DOLLARS links | `openCompany` | **the system browser, outside Foxy and Tor** | `FoxyBridge.swift:1229-1235` |
 | `https://check.torproject.org/api/ip` | resume diagnostics | **Debug builds only** | Tor | `Foxy/Debug/ResumeDiagnostics.swift:83`. Android has no resume diagnostics: never contacted |
 
 Nothing else. There is no server of Foxy's, no analytics, no crash reporter,
@@ -151,10 +159,10 @@ off in the manifest and in `WebSettingsCompat`).
 iOS builds four walls (`Foxy/FoxyWebView.swift`):
 
 1. **A content rule list** blocking `http`, `https`, `ws`, `wss` and `ftp` for
-   every load the page's engine makes (`FoxyWebView.swift:370-376`); the page is
-   not loaded until it compiles (`FoxyWebView.swift:405-422`).
+   every load the page's engine makes (`FoxyWebView.swift:468-474`); the page is
+   not loaded until it compiles (`FoxyWebView.swift:503-520`).
 2. **A dead-end proxy** for the web view's own network process: SOCKS5 to
-   `127.0.0.1:9` with no failover (`FoxyWebView.swift:89-103`), which catches
+   `127.0.0.1:9` with no failover (`FoxyWebView.swift:112-126`), which catches
    what a rule list does not see (a `<link rel="preconnect">`).
 3. **The page's CSP** (`Web/index.html:5`): `default-src 'self' file: blob:
    data:`, `connect-src 'self' file: blob: data:`, `object-src 'none'`,
@@ -163,9 +171,9 @@ iOS builds four walls (`Foxy/FoxyWebView.swift`):
    `https://appassets.androidplatform.net`, which the asset loader answers, so
    the policy keeps its meaning.
 4. **No WebRTC** in any frame, removed before the page runs
-   (`FoxyWebView.swift:138-141`, `:434-442`), because its UDP is seen by none of
-   the above. And no navigation (`FoxyWebView.swift:1371-1392`), no link
-   previews (`:124`), no text-selection services (`:146-156`).
+   (`FoxyWebView.swift:161-164`, `:613-622`), because its UDP is seen by none of
+   the above. And no navigation (`FoxyWebView.swift:1938-1963`), no link
+   previews (`:144`), no text-selection services (`:163-176`).
 
 ### What Android must do to keep it
 
@@ -179,7 +187,7 @@ iOS builds four walls (`Foxy/FoxyWebView.swift`):
 | No geolocation | `setGeolocationEnabled(false)`; `onGeolocationPermissionsShowPrompt` denies. |
 | No Google services in the WebView | manifest `android.webkit.WebView.EnableSafeBrowsing=false`, `android.webkit.WebView.MetricsOptOut=true`; `WebSettingsCompat.setSafeBrowsingEnabled(false)`. |
 | Bridge only from the page | `addWebMessageListener` with the allowed-origin rule `https://appassets.androidplatform.net` only; `isMainFrame` required. Never `addJavascriptInterface`. |
-| Prove it | a P1 instrumented test equivalent to iOS `-FoxyNetBlockTest` (`FoxyWebView.swift:553-609`): from the page, `fetch`, WebSocket, preconnect, DNS prefetch, prefetch, `<img>`, beacon and a Worker's fetch to a host whose listener records arrivals, with a local listener that must see nothing. |
+| Prove it | a P1 instrumented test equivalent to iOS `-FoxyNetBlockTest` (`FoxyWebView.swift:915-971`): from the page, `fetch`, WebSocket, preconnect, DNS prefetch, prefetch, `<img>`, beacon and a Worker's fetch to a host whose listener records arrivals, with a local listener that must see nothing. |
 
 ## 5. Native requests on Android
 
@@ -197,8 +205,14 @@ As built in P2 (ENG-648). Kotlin paths are under
   `network/Socks5SocketFactory.kt`, and a socket is listened on only in
   `network/OnionInbox.kt` (the onion inbox, ENG-672: bound to 127.0.0.1, where
   only Tor's onion service forwards from outside the phone; it dials nothing).
+  `network/RouteHttp.kt` names `SSLSocketFactory` only for each circuit
+  label's own TLS context (three lines, checked one by one; it makes no socket).
   `tools/check-no-network.sh` greps the sources for each and fails the build
   (its self-test plants every case).
+- **The open connection's resolver** (CONTINUE WITHOUT TOR only): the phone's
+  DNS, never for an `.onion`, and only addresses on the internet are taken
+  from its answer (`network/ClearAddress.kt`): not this phone, its network,
+  a link-local, unspecified, multicast or carrier-grade NAT address.
 - **A payment posted to another phone's onion (ENG-672).** `onionPost` does
   not go through OkHttp: `network/OnionPost.kt` writes iOS's one HTTP/1.1 POST
   byte for byte down a `Socks5SocketFactory` socket (the circuit label as the
@@ -208,6 +222,34 @@ As built in P2 (ENG-648). Kotlin paths are under
   inbox's addresses are made and ended on tor-android's control link
   (`ADD_ONION NEW:ED25519-V3 Flags=DiscardPK,Detach`, `DEL_ONION`), only while
   Tor is up, and every one is ended when Foxy is put away, before Tor parks.
+- **What Build 26 added to the route (P3 on Android since the catch-up's
+  network stage).** `httpsPost` (`bridge/NetBridge.kt`), a payment posted to
+  a website through the route as a mint is asked: https only as written, at
+  most 2048 characters, no user, password, fragment or onion, a host every
+  mint address may be; a body of 1 byte to 256 kB as JSON; a fresh circuit
+  label; the page's `timeout` clamped to 3..60 s; **Tor only** (the one way
+  Android differs from iOS here); sent once, with no retry even of a failed
+  SOCKS handshake; never sent on (`RouteRequest.followRedirects` false: a
+  3xx is the answer, and an answer from another place reads "redirected N").
+  `torRebuild` (`tor/TorReturn.kt`, `TorMachine.silentAskings`), the page's
+  count of askings left unanswered since a return from parked, answered by
+  new circuits once (`SIGNAL NEWNYM` on tor-android's control link: no
+  restart, the network stays on, the SOCKS listener and its port stay) and,
+  after three more unanswered within 20 s with no host having answered since
+  the return, by Tor's network off and on, once per return, five minutes
+  apart, never with a swap or restore out (`Foxy/Tor/TorReturn.swift:294-436`).
+  Any host answering through the route, whatever it said, is told to the
+  machine (`Route.onHostAnswered`). A return leaves an up route that was
+  on the network under half a minute ago alone, and a set-up begun under 15 s
+  ago that Tor reported on in the last 3 s (`TorReturn.returnFindsRouteUp`,
+  `returnLeavesSetUpAlone`). A mint request to an .onion refused only because
+  Tor was not up, while Tor is on its way up, waits up to 10 s for it and is
+  checked again (`TorReturn.onionWhenTorIsBack`,
+  `Foxy/Tor/TorReturn.swift:441-459`). Still LATER: a spare circuit's
+  connection kept 30 s for the job that takes it (`warm`, `Route.swift:264`)
+  and a test mint's request mark (`requestId`); the Kotlin bridge ignores
+  both fields, which changes nothing but speed. None of these opens a way
+  around Tor: each is a request through the route or a word to Tor itself.
 - **Through Tor's SOCKS port, with Tor resolving names.** OkHttp is given no
   proxy of Java's, a `Dns` that never resolves (`TorDns`: the name kept on a
   0.0.0.0 placeholder, no lookup), and a SOCKS5 socket factory of Foxy's
@@ -231,8 +273,8 @@ As built in P2 (ENG-648). Kotlin paths are under
 - **One retry, and only before the request.** A failure of the SOCKS handshake
   is thrown from the socket's `connect`, before OkHttp writes a byte of the
   request; that, and only that, is retried, once, after 0.4 s, on Tor's port
-  as it is then (`FoxyBridge.swift:1447-1460`), within the time the first try
-  left (iOS's retry, `FoxyBridge.swift:1460`, is a new task with its own
+  as it is then (`FoxyBridge.swift:1786-1801`), within the time the first try
+  left (iOS's retry, `FoxyBridge.swift:1801`, is a new task with its own
   60 s; Android shares the first try's time so the request stays inside the
   page's 65 s wait): a mint request is answered within 60 s of being sent
   however it went, and a retry with under 5 s left is not sent. The 60 s
@@ -241,7 +283,7 @@ As built in P2 (ENG-648). Kotlin paths are under
   when it asked, so an alert left open for more than 5 s can outlast the
   page's wait, as on iOS, whose request timeout also starts after the alert.
   The handshake waits for Tor's answer to its CONNECT as long as the request
-  may, at most 60 s, iOS's request timeout (`TorService.swift:1831-1832`): a
+  may, at most 60 s, iOS's request timeout (`TorService.swift:2243-2244`): a
   new label is a new circuit, and right after "circuit established" Tor took
   longer than the 30 s the handshake used to allow, so every first request on
   a label timed out, and its retry, for about two minutes (ENG-655,
@@ -301,10 +343,17 @@ As built in P2 (ENG-648). Kotlin paths are under
   `Route.hostProblem` passes, not while the door is shut; never unprotected,
   even with CONTINUE WITHOUT TOR on. `tools/check-no-network.sh` fails on a
   WebSocket anywhere else. A Nostr inbox's sockets close with its request and
-  when Foxy is put away, and none opens while it is.
+  when Foxy is put away, and none opens while it is. A mint's quote socket
+  (instant pay, `network/MintPushes.kt`) is opened through the same
+  `RouteSocket.start`, on the pinged socket client and the quote's circuit
+  label, with its frames held to 16 KB; at most four at once, fifteen minutes
+  each; ended when Foxy is put away (told to the page as CLOSED) and when the
+  page goes or loads again (told nothing).
 - **The door and backgrounding.** `onStop` starts the putting-away sequence of
   `BRIDGE.md` §2: it waits up to 20 s while a swap, melt, mint or restore is
-  out (the bridge's money in flight) or the change top-up runs, 3 s for any
+  out, or a payment sent to another wallet (`onionPost`, `nostrSend`,
+  `httpsPost`) is unanswered (the bridge's money in flight), or the change
+  top-up runs, 3 s for any
   other request, then shuts the door and parks Tor (`DisableNetwork 1`: Tor has
   no connection to lose and holds nothing against its guards). The 20 s is a
   ceiling the page cannot hold open: a read of `_tidying` that has not

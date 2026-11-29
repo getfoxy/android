@@ -17,99 +17,73 @@ import java.text.BreakIterator
  * narrows which cards the app is handed (iOS's Info.plist does): this gate is
  * the only one.
  *
- * Two names are chosen (ENG-682): the applet of the card protocol Flash and Foxy
- * share, 2.0 ([CASHU_APPLET]), and Foxy's own 1.x applet ([FOXY_APPLET]), which
- * the pinned page still chooses. The 1.x name is there for the change-over
- * only: the page moves to 2.0 in getfoxy/iOS, and the v0.1.3 re-pin to it takes
- * [FOXY_APPLET] out. The gate does not tell the two apart after the choosing:
- * both are this app's applets, the instructions are one list, and an applet
- * answers 6D00 to one it does not have (REFRESH, 53, on a 1.x card; 20 and 35
- * on a 2.0 card), as the card's own runtime does for any other.
+ * One name is chosen: the Cashu Card's applet ([CASHU_APPLET]), as iOS chooses it from
+ * Build 27 on (CardGate.swift at ca41d6c9), and only a card that says it is 02 03 or
+ * later ([chosen]) is carried more than the choosing. Foxy's own 1.x applet is not
+ * chosen any more: only Cashu Card 2.3 is spoken to.
  *
  * Nothing here touches NFC, so the JVM tests hold it to its rules (CardGateTest).
  */
 object CardGate {
     /**
-     * The applet of the shared Cashu card protocol 2.0 (applet/build.xml in
-     * https://github.com/lnflash/cashu-javacard, its DECISIONS.md D19 and D25):
-     * its package's ten bytes, F0 and "CASHUCARD", and 01. The package's name
-     * alone is not chosen: on a chip it reaches the opener (…4D), which answers
-     * 9000 and no version.
+     * The applet on a Cashu Card (applet/build.xml in https://github.com/cashucard/cashucard):
+     * F0, "CASHUCARD" and 01. Its package's ten bytes also begin the names of the card's
+     * opener and its tag, so it is chosen by this whole name and by nothing shorter.
      */
     val CASHU_APPLET: ByteArray = byteArrayOf(0xF0.toByte(), 0x43, 0x41, 0x53, 0x48, 0x55, 0x43, 0x41, 0x52, 0x44, 0x01)
 
-    /**
-     * The applet on a Foxy 1.x card (applet/build.xml in https://github.com/getfoxy/card):
-     * its package's nine bytes and 01. The pinned page chooses it (`CARD_AID`).
-     * For the change-over only: removed at the v0.1.3 re-pin, with the page that
-     * chooses [CASHU_APPLET].
-     */
-    val FOXY_APPLET: ByteArray = byteArrayOf(0xF0.toByte(), 0x46, 0x4F, 0x58, 0x59, 0x43, 0x41, 0x52, 0x44, 0x01)
+    /** The applets a SELECT may name, whole: the Cashu Card's alone. */
+    val APPLETS: List<ByteArray> = listOf(CASHU_APPLET)
 
-    /** The applets a SELECT may name, whole: 2.0's, then 1.x's. */
-    val APPLETS: List<ByteArray> = listOf(CASHU_APPLET, FOXY_APPLET)
+    /**
+     * The least minor a card of major 02 may say on being chosen: 02 03, the first that finishes its own change.
+     * A later minor adds to the commands and takes none away, so any is read.
+     */
+    const val LEAST_MINOR: Int = 0x03
+
+    /**
+     * Software 3.0 (the card program's D205): major 03, and a reader takes every minor of it. Its instructions are
+     * 2.3's: no command is added that this app sends, and none is taken away (CardGate.swift at iOS 34c5ee64).
+     */
+    const val MAJOR_THREE: Int = 0x03
 
     /** The applet's class byte. */
     const val APPLET_CLASS: Int = 0xB0
 
     /**
-     * The instructions the page uses, and no others the applet has: thirty-two,
-     * CardGate.swift's thirty-one at 8df0bb1 and REFRESH (53) of protocol 2.0
-     * (cashu-javacard DECISIONS.md D20: the owner's proof over a block header,
-     * which renews the daily window's rollover budget). The page at the pin does
-     * not send 53 yet; the 2.0 page will, and the gate carries it now so that
-     * the re-pin moves the page alone.
-     *
-     * Protocol 2.0 adds no other instruction. It drops two the pinned page still
-     * sends to old cards, 20 and 35, which a 2.0 card answers 6D00; they stay
-     * until a page that does not send them is pinned. Two take longer data in
-     * 2.0, both still short commands within [LONGEST], so nothing here reads
-     * their lengths: SET_OWNER (43) may carry an 80-byte block header after the
-     * 65-byte key, and the owner's SET_LIMIT (34) a thirteenth byte, the
-     * rollover budget.
-     *
-     * Three the applet has stay out, because the page does not send them, so the
-     * phone will not carry them for a page that had been got at: the count of
-     * proofs (12); the limit set with the PIN (33), the form for a card that has
-     * no owner, where the page sends the owner's form (34); and locking a card
-     * for good (50).
-     *
-     * The card's spec does not agree with this list, and not in one place only.
-     * FOXY-CARD-SPEC.md section 7 (getfoxy/card docs/FOXY-CARD-SPEC.md:1070-1072)
-     * gives the phone's gate as 01 10 11 13 14 15 16 20 30 31 32 34 36 37 40 41
-     * 42 43 44 45, and 52 and 1A besides. Against that list this one, which is
-     * CardGate.swift's byte for byte, differs in eleven:
-     * - ten carried here that section 7 does not name: 17, 18, 19, 22, 23, 24,
-     *   25, 26, 35, and 51 (RESET_CARD, which the spec's section 5.6a describes
-     *   but section 7 leaves out). The page sends every one of them, so a gate
-     *   without one would break that flow;
-     * - one section 7 names that is not carried here: SET_TAG (52, card
-     *   software 1.19). The page at the pinned commit does not send it, and
-     *   CardGate.swift does not carry it.
-     * Section 7 is stale against iOS, and getfoxy/iOS and getfoxy/card are to
-     * settle the whole set, not SET_TAG alone. Until they do, Android follows
-     * iOS and adds or drops nothing on its own (CardGateTest pins the 31, and
-     * 52 out), but for 53, which is 2.0's and which iOS's 2.0 page sends.
+     * The instructions a phone uses with a card of 2.3 or 3.0 (the same thirty-six: 3.0 changed answers, not
+     * instructions), and no others the applet has:
+     * thirty-six, CardGate.swift's at ca41d6c9 (Build 27) byte for byte. Those the applet
+     * has and the page does not send stay out, so the phone will not carry them for a
+     * page that had been got at: the count of proofs (12), the record a reader keeps to
+     * settle a payment (1B), locking a card for good (50), switching its tag (52) and
+     * sealing its certificate (54). 20 is no command of 2.3's. The keys of one date's
+     * pieces (1D) are asked under the PIN or the owner's grant; the inbox (1E) is carried
+     * for the pickup of money sent to a card.
      */
     val INSTRUCTIONS: Set<Int> = setOf(
         0x01, 0x10, 0x11, 0x13, 0x14, 0x15, 0x16, 0x17, // what it is, its key, what it holds, proof it is the card, its record, which pieces it holds
         0x18, // the card's own log (it gives it to its owner, or under its PIN)
-        0x19, // the openings of the change the card made for itself (software 1.12), to finish its pieces
-        0x1A, // the mint's proof the card keeps with an unspent piece (software 1.20); and 30 with P1 = 1 writes a piece with it
-        0x20, // sign for a piece (a card that signs for each)
+        0x19, // the openings of the change the card made for itself, to finish its pieces
+        0x1A, // the mint's proof the card keeps with an unspent piece; and 30 with P1 = 1 writes a piece with it
+        0x1C, // the card's certificate, read: who made it
+        0x1D, // the card's keys for one date, which a load's pieces are locked to (under the PIN or the owner's grant)
+        0x1E, // the card's inbox: money sent to the card, picked up
         0x22, 0x23, 0x24, 0x25, // one signature for a payment: its pieces, its outputs, the signature, and the last one again
-        0x26, // one output of a payment's change, which the card makes for itself (software 1.12)
+        0x26, // one output of a payment's change, which the card makes for itself
+        0x27, // one opening of that change made into its piece on the card, under the mint's answer for it
         0x30, 0x31, 0x32, // write a piece, free used places, its record
-        0x34, // set the card's daily limit (the owner's proof, no PIN)
-        0x35, // tell a card of software 1.14 and before the time, signed (CardTime.kt)
-        0x36, // show a card of software 1.15 and on a Bitcoin block header: its clock is the time in the newest it has taken
-        0x37, // tell a card of 1.15 and on this phone's own time, a note it keeps for the tap and trusts for nothing
+        0x33, // the holder's limits under the PIN, on a card with no owner
+        0x34, // set the card's limits (the owner's proof, no PIN)
+        0x36, // show the card a Bitcoin block header: its clock is the time in the newest it has taken
+        0x37, // tell the card this phone's own time, a note it keeps for the tap and trusts for nothing
+        0x38, // teach the card a keyset's keys, or show it the key an opening of its change is bound to
         0x40, 0x41, 0x42, // its PIN: check, set, change
         0x43, // give it its owner key, or change it
         0x44, // a nonce to answer with the owner's proof
-        0x45, // the owner's grant to load, in this tap, with no PIN
-        0x51, // reset the card to what it was in its packet (software 1.17), under the owner's proof
-        0x53, // REFRESH (2.0): the owner's proof over a block header; the daily window may roll again (D20)
+        0x45, // the owner's grant, in this tap
+        0x51, // reset the card to what it was in its packet, under the owner's proof; or (P1 = 1) give up one opening of its change
+        0x53, // the card's clock let roll again: a newer block header, under the owner's proof or (no owner) the PIN
     )
 
     /** A short command at its longest: four of header, a length, 255 of data and the length expected back. */
@@ -180,16 +154,129 @@ object CardGate {
         return Command.Applet(ins)
     }
 
-    /** Whether to carry it now. Until the applet has answered that it was chosen, the only thing said to a card is the choosing. */
+    /**
+     * Whether the card's answer to the choosing says it is a card this phone speaks to: two bytes, 02 and a minor of
+     * [LEAST_MINOR] or more, or 03 ([MAJOR_THREE]) and any minor, then 9000. A card of 02 00 to 02 02, the card's
+     * opener (9000 with no version) and anything else is not chosen, and is carried nothing but the choosing.
+     */
+    fun chosen(answer: ByteArray): Boolean {
+        if (answer.size != 4 || answer[2] != 0x90.toByte() || answer[3] != 0x00.toByte()) return false
+        val major = answer[0].toInt() and 0xff
+        return (major == 0x02 && (answer[1].toInt() and 0xff) >= LEAST_MINOR) || major == MAJOR_THREE
+    }
+
+    /** Whether to carry it now. Until the applet has answered that it was chosen ([chosen]), the only thing said to a card is the choosing. */
     fun allows(apdu: ByteArray, selected: Boolean): Boolean = when (read(apdu)) {
         Command.Select -> true
         is Command.Applet -> selected
         null -> false
     }
 
+    /**
+     * The most wrong PINs (VERIFY_PIN answered 63CX) one card session carries; the next VERIFY_PIN is not sent (iOS
+     * `mostWrongPins`). The page's own most in a tap is three, and a person typing it again once or twice more is room
+     * enough; a script in the page burning a card's tries, or its waits, stops here (neon audit 2026-11-25, FOXY-HIGH-18).
+     */
+    const val MOST_WRONG_PINS = 5
+
+    /** Whether a command is VERIFY_PIN to this app's applet. */
+    fun checksPin(apdu: ByteArray): Boolean = read(apdu) == Command.Applet(0x40)
+
+    /** Whether an answer is a wrong PIN: 63CX. */
+    fun wrongPin(answer: ByteArray): Boolean =
+        answer.size >= 2 && answer[answer.size - 2] == 0x63.toByte() && (answer[answer.size - 1].toInt() and 0xF0) == 0xC0
+
+    /** Whether a VERIFY_PIN may go, with `wrong` wrong PINs already answered in this session. Any other command may. */
+    fun pinCheckAllowed(apdu: ByteArray, wrong: Int): Boolean = !checksPin(apdu) || wrong < MOST_WRONG_PINS
+
+    /**
+     * The most commands one batch carries (`cardSendMany`): a few seconds of a card's
+     * work at the most, so the sheet's line is told how far it has got between batches
+     * (CardGate.swift `batchMost`).
+     */
+    const val BATCH_MOST: Int = 16
+
+    /** The most in a batch that only reads ([BATCH_READS]): each is quick, and a card's pieces or proofs are read in one trip. */
+    const val BATCH_MOST_READS: Int = 32
+
+    /**
+     * The instructions a batch may carry (PERF-CARD-08; CardGate.swift `batchInstructions`, the same list): what the card
+     * is (01), its key (10), its record (16), its pieces (17), its change's openings (19), the mint's proof kept with a
+     * piece (1A), a payment's outputs (23), its change (26) and that change loaded (27), a piece written (30), and a
+     * keyset's keys taught (38, with P1 = 1 or 3 only). Never the choosing, a proof of the key (11, 15), a PIN (40 to
+     * 42), the owner's commands (43 to 45), limits or a record written (32 to 34), a reset (51), a signature (22, 24,
+     * 25), a date's keys (1D), the clock (36, 37, 53), or anything else: each of those goes alone, and the page looks at
+     * its answer before the next.
+     */
+    val BATCH_INSTRUCTIONS: Set<Int> = setOf(0x01, 0x10, 0x16, 0x17, 0x19, 0x1A, 0x23, 0x26, 0x27, 0x30, 0x38)
+
+    /** Those of [BATCH_INSTRUCTIONS] that only read: a batch of nothing else may carry [BATCH_MOST_READS]. */
+    val BATCH_READS: Set<Int> = setOf(0x01, 0x10, 0x16, 0x17, 0x19, 0x1A)
+
+    /**
+     * A batch from the page, as commands: one to [BATCH_MOST] of them ([BATCH_MOST_READS] when every one only reads),
+     * each one of [BATCH_INSTRUCTIONS] to this app's own applet once it has been chosen; never the choosing itself,
+     * never any other command. Null, with nothing to be sent, where any one is not (CardGate.swift `batch`).
+     */
+    fun batch(hexes: List<String>, selected: Boolean): List<ByteArray>? {
+        if (!selected || hexes.isEmpty() || hexes.size > BATCH_MOST_READS) return null
+        val out = ArrayList<ByteArray>()
+        var reads = true
+        for (h in hexes) {
+            val apdu = bytes(h) ?: return null
+            val ins = (read(apdu) as? Command.Applet)?.ins ?: return null
+            if (ins !in BATCH_INSTRUCTIONS) return null
+            // a keyset's keys taught (1), or the key an opening of the change is bound to (3): no other P1
+            if (ins == 0x38 && apdu[2] != 0x01.toByte() && apdu[2] != 0x03.toByte()) return null
+            if (ins !in BATCH_READS) reads = false
+            out.add(apdu)
+        }
+        if (out.size > (if (reads) BATCH_MOST_READS else BATCH_MOST)) return null
+        return out
+    }
+
+    /** A batch's answers for the page: each as hex, in order, joined by commas, with `lost` last where the card left before the next was answered. */
+    fun batchAnswer(answers: List<ByteArray>, lost: Boolean): String =
+        (answers.map { hex(it) } + if (lost) listOf("lost") else emptyList()).joinToString(",")
+
     /** Whether an answer says the command was carried out (9000). */
     fun succeeded(answer: ByteArray): Boolean =
         answer.size >= 2 && answer[answer.size - 2] == 0x90.toByte() && answer[answer.size - 1] == 0x00.toByte()
+
+    /** How the phone's card sheet ends: with the tick, or with the "!" and a line that says what to do next. */
+    enum class EndMark { CHECK, BANG }
+
+    /**
+     * How a tap ended, as the page names it (`cardEnd`'s `outcome`), and the mark the sheet ends with (CardGate.swift
+     * `endMarks`). The tick is only for a tap that finished what it was for (`done`, and a card let go once it has
+     * signed, `released`); whatever else ends a tap is the "!", and an outcome this table does not know is the "!" too.
+     */
+    val END_MARKS: Map<String, EndMark> = mapOf(
+        "done" to EndMark.CHECK,
+        "released" to EndMark.CHECK,
+        "pin-needed" to EndMark.BANG,
+        "limit-reached" to EndMark.BANG,
+        "wrong-pin" to EndMark.BANG,
+        "tap-again" to EndMark.BANG,
+        "tap-limit" to EndMark.BANG,
+        "keep-holding" to EndMark.BANG,
+        "partial" to EndMark.BANG,
+        "gone" to EndMark.BANG,
+        "interrupted" to EndMark.BANG,
+        "cancelled" to EndMark.BANG,
+        "waiting" to EndMark.BANG,
+        "no-route" to EndMark.BANG,
+        "payment-failed" to EndMark.BANG,
+        "other-mint" to EndMark.BANG,
+        "not-enough" to EndMark.BANG,
+        "error" to EndMark.BANG,
+    )
+
+    /** The mark for a tap's end. With no outcome named it is a success only where no error was said. */
+    fun endMark(outcome: String?, failed: Boolean = false): EndMark {
+        if (outcome.isNullOrEmpty()) return if (failed) EndMark.BANG else EndMark.CHECK
+        return END_MARKS[outcome] ?: EndMark.BANG
+    }
 
     /** What the phone's sheet says from the moment a card has connected until the page says something else. */
     const val SCANNING = "Reading the card"

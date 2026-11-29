@@ -110,8 +110,18 @@ class TapPayer(
         val DEVICE_INFORMATION: UUID = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb")
         val MODEL_NUMBER: UUID = UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb")
 
-        /** iOS's `maximumWriteValueLength(.withResponse)`: one attribute value; a longer write than the MTU is a long write. */
+        /** iOS's `maximumWriteValueLength(.withResponse)`: one attribute value at the most. */
         const val WRITE_LENGTH = TapGatt.MOST_VALUE
+
+        /**
+         * Each write's size on a link of [mtu]: what one ATT write carries, MTU − 3, and never more than [WRITE_LENGTH].
+         * A write longer than the MTU is a long write, prepared writes and an execute, several round trips for one
+         * piece (PERF-APP-10).
+         */
+        fun writeLength(mtu: Int): Int = TapGatt.notifyLength(mtu)
+
+        /** Before this connect to a receiver that failed, it is not connected to again for this long; after more, longer (REL-CONN-40). */
+        val CONNECT_BACKOFF = doubleArrayOf(0.4, 1.0, 2.5, 5.0)
 
         /** The receivers' models, by address, for as long as Foxy runs (TapLink.swift `models`). */
         private val models = HashMap<String, String>()
@@ -131,6 +141,18 @@ class TapPayer(
     private var unwatch: (() -> Unit)? = null
     private var started = false
     private var finished = false
+    /** Started while Foxy had no yes for Bluetooth: said `denied`, nothing scanned. */
+    var heldForConsent = false
+        private set
+
+    /** Held for want of a yes, and there is one now: the listen as [start] would have it. */
+    fun retryConsented() {
+        if (finished || !heldForConsent || !bluetooth.consented()) return
+        heldForConsent = false
+        denied = false
+        started = false
+        start()
+    }
     private var front = true
     private var scanning = false
     private var radioUp = false
@@ -147,6 +169,10 @@ class TapPayer(
     // what the scan heard: each receiver's service, and who is left alone
     private val seen = HashMap<String, UUID>()
     private val skip = HashMap<String, Double>()
+
+    // receivers whose connect or discovery failed: how many times running, and until when none is made to them again
+    private val failures = HashMap<String, Int>()
+    private val coolUntil = HashMap<String, Double>()
     private var quietUntil = Double.NEGATIVE_INFINITY
 
     // the receiver the quiet link (and then the real one) is open to
@@ -155,6 +181,12 @@ class TapPayer(
     private var doors: Map<UUID, Set<UUID>> = emptyMap()
     private var link: TapPayerLink? = null
     private var tick: TapClock.Timer? = null
+
+    /** Handshakes in this listen that ended with no code on this screen. */
+    private val guesses = TapGuesses()
+
+    /** No more handshakes in this listen: as many as [TapGuesses.MOST] ended with no code shown. */
+    private var paused = false
 
     private var warmReady = false
     private var nearNow = false
@@ -171,6 +203,8 @@ class TapPayer(
     private var lastLogDbm = 0
     private var lastLogWhy = ""
     private var linked = false
+    /** The offer this listen took, and its session: no new link after it, and no payment sealed with another (B4-H01). */
+    private val offered = TapOffered<TapSession>()
     private var passedBy = 0
     private var notFoxy = 0
     private var lastNearby = 0.0
@@ -182,6 +216,9 @@ class TapPayer(
     private var theirEarly = false
     private var heardDoor = false
     private var announcedAt = 0.0
+
+    // the receiver's model is read, or there is none to read: the cards wait no longer for it
+    private var modelKnown = false
 
     private val theirModel: String get() = target?.let { models[it] } ?: ""
     private val edges: TapEdges.Edges get() = TapEdges.edges(thisModel, theirModel)
@@ -210,6 +247,13 @@ class TapPayer(
             // API 28-30: a scan there needs location, which Foxy never asks for (BluetoothAnswer.pays)
             say("this Android cannot pay by tap (API ${BluetoothAnswer.PAYER_SDK}+)")
             return onStage(TapStage.UNSUPPORTED)
+        }
+        // no yes for Bluetooth (TapBluetooth.consented): no scan and no system question, the receiver's rule
+        if (!b.consented()) {
+            heldForConsent = true
+            say("Foxy's Bluetooth question was not approved; not listening")
+            if (!b.adapter) return onStage(TapStage.UNSUPPORTED)
+            return deny()
         }
         if (!BluetoothAnswer.worthAsking(b.adapter, b.power(), b.scans) || b.scanPermitted()) return follow()
         if (b.scanRefused()) {
@@ -281,19 +325,23 @@ class TapPayer(
             // a held link is spent with the radio: nothing more can go over it
             if (linked) l.stop()
         }
+        // nothing is held any more: the next radio up scans again (audit 2026-11-23; iOS clears it too)
+        linked = false
         resetTarget()
     }
 
     /** iOS's `scan`: everything about the last receiver forgotten, listening, and the verdict taken ten times a second. */
     private fun scan() {
         val c = central ?: return
-        if (finished || linked || !front) return
+        // never after an offer: its code is on the screen, and another phone's link would carry the payment (B4-H01)
+        if (finished || linked || !front || paused || !offered.mayLink) return
+        if (guesses.spent) return pause()
         proximity.forget()
         seen.clear()
         resetTarget()
         if (!scanning) {
             scanning = c.startScan()
-            if (!scanning) say("Android would not start a scan")
+            if (!scanning && scanRetry == null) scanAgainLater("Android would not start a scan")
         }
         tick?.cancel()
         tick = everyTick()
@@ -314,23 +362,33 @@ class TapPayer(
             say("Android says this phone cannot scan (error $code)")
             return onStage(TapStage.UNSUPPORTED)
         }
+        scanAgainLater("Android could not start the scan (error $code)")
+    }
+
+    /**
+     * A scan that did not start is started again after one second, then two, then four (REL-CONN-41): a start Android
+     * refuses at once (`startScan` false: no permission at that moment, the adapter going off) brings no `onScanFailed`,
+     * and the payer was left listening to nothing, the retry's own refusal included. Each start goes through
+     * [TapCentral.startScan], so Android's five-in-thirty ([TapScanBudget]) defers it where it must.
+     */
+    private fun scanAgainLater(why: String) {
         scanWait = if (scanWait == 0.0) SCAN_RETRY_FIRST else minOf(scanWait * 2, SCAN_RETRY_MOST)
-        say("Android could not start the scan (error $code); trying again in ${scanWait.toInt()} s")
+        say("$why; trying again in ${scanWait.toInt()} s")
         scanRetry?.cancel()
         scanRetry = clock.after(scanWait) {
             scanRetry = null
             val c = central ?: return@after
-            if (finished || linked || !front || scanning || !radioUp) return@after
+            if (finished || linked || !front || scanning || !radioUp || paused || !offered.mayLink) return@after
             scanning = c.startScan()
-            if (!scanning) say("Android would not start a scan")
+            if (!scanning) scanAgainLater("Android would not start a scan")
         }
     }
 
     private fun everyTick(): TapClock.Timer = clock.after(TICK) {
         tick = null
-        if (finished || linked || !front) return@after
+        if (finished || linked || !front || paused) return@after
         judge()
-        if (tick == null && !finished && !linked && !nearNow && front) tick = everyTick()
+        if (tick == null && !finished && !linked && !nearNow && front && !paused) tick = everyTick()
     }
 
     private fun resetTarget() {
@@ -341,6 +399,7 @@ class TapPayer(
         theirTurned = false
         theirEarly = false
         heardDoor = false
+        modelKnown = false
         nearSince = 0.0
         warmReady = false
         warmReadyAt = 0.0
@@ -386,6 +445,8 @@ class TapPayer(
     fun foreground(on: Boolean) {
         if (front == on) return
         front = on
+        // a payment handed over on the link waits for the return to decide (TapPayerLink.foreground, review of b4/radio M1)
+        link?.foreground(on)
         if (finished || linked) return
         if (!on) {
             tick?.cancel()
@@ -443,7 +504,7 @@ class TapPayer(
     fun connectNearby() {
         val touching = proximity.nearDbm
         val pressed = proximity.nearbyDbm - PRESSED_BELOW_NEARBY
-        if (touching <= pressed || linked || finished) return
+        if (touching <= pressed || linked || finished || !offered.mayLink) return
         say("TAP TO PAY pressed; taking a receiver from $pressed dBm")
         proximity.nearDbm = pressed
         clock.after(PRESSED_FOR) { proximity.nearDbm = touching }
@@ -453,7 +514,8 @@ class TapPayer(
     // MARK: the verdict
 
     private fun judge() {
-        if (finished || nearNow || !front) return
+        // every new link starts here (`connect`, in near and openQuiet): none once an offer is in (B4-H01)
+        if (finished || paused || nearNow || !front || !offered.mayLink) return
         val c = central ?: return
         val now = clock.now()
         target?.let { warm ->
@@ -491,7 +553,7 @@ class TapPayer(
         if (warm != null && now - movedAt > MOVE_EVERY) {
             val rival = proximity.rival(warm, now)
             val found = rival?.let { seen[it.id] }
-            if (rival != null && found != null) {
+            if (rival != null && found != null && !cooling(rival.id, now)) {
                 say("another receiver is nearer (${rival.median} dBm, against ${rival.theirs}); the quiet link moves to it")
                 movedAt = now
                 announce(false)
@@ -522,9 +584,9 @@ class TapPayer(
         }
         if (dbm >= proximity.nearbyDbm) {
             if (nearSince == 0.0) nearSince = now
-            // neither card until the other phone's model is read, for a second and a half at most
+            // neither card until the other phone's model is read, for a second and a half at most; at once when it serves none
             val waited = now - nearSince > MODEL_WAIT
-            if (theirModel.isNotEmpty() || waited) announce(true)
+            if (theirModel.isNotEmpty() || modelKnown || waited) announce(true)
             // and the card here waits for the receiver's word on which screen it is on
             val ready = if (announced != null) heardDoor || now - announcedAt > DOOR_WAIT else now - nearSince > NO_LINK_WAIT
             if (ready && !theirEarly && now - lastNearby > NEARBY_EVERY) {
@@ -544,6 +606,8 @@ class TapPayer(
     private fun near(id: String, dbm: Int, now: Double) {
         val found = seen[id] ?: return
         val c = central ?: return
+        // one that would not connect a moment ago is given its rest first (REL-CONN-40)
+        if (target != id && cooling(id, now)) return
         // the quiet link comes first, always (not when warm links are off)
         if (!warmOff && (target != id || !warmReady)) {
             if (target != id) {
@@ -592,12 +656,51 @@ class TapPayer(
         c.connect(id)
     }
 
+    /**
+     * No more handshakes in this listen, after [TapGuesses.MOST] of them ended
+     * with no code on this screen (TapLink.swift `TapPayer.pause`). The scan stops
+     * and the page is told; the listen's own call is left waiting, so nothing
+     * starts it again by itself. The page's next listen is a new payer.
+     */
+    private fun pause() {
+        if (paused || finished) return
+        paused = true
+        say("${guesses.unseen} handshakes ended before a code was shown; not linking again in this listen")
+        tick?.cancel()
+        tick = null
+        scanRetry?.cancel()
+        scanRetry = null
+        val c = central
+        if (scanning) c?.stopScan()
+        scanning = false
+        target?.let { c?.disconnect(it) }
+        resetTarget()
+        onStage(TapStage.PAUSED)
+    }
+
     /** Opens a link before the verdict, and says nothing down it. */
     private fun warm(now: Double) {
         if (warmOff || target != null) return
         val id = proximity.warmest(now) ?: return
+        if (cooling(id, now)) return
         val found = seen[id] ?: return
         openQuiet(id, found, now)
+    }
+
+    /** Whether [id] is resting after a connect or a discovery that failed. */
+    private fun cooling(id: String, now: Double): Boolean = (coolUntil[id] ?: 0.0) > now
+
+    /**
+     * A connect to [device], or its discovery, failed (GATT 133 and the like): it is not connected to again for 0.4 s,
+     * then 1, 2.5 and 5 s as it goes on failing, until a discovery goes through (REL-CONN-40). Connected to again at
+     * once, a phone the controller just failed on fails again, and the scan and the connects fight for the radio.
+     */
+    private fun failedLink(device: String) {
+        val n = (failures[device] ?: 0) + 1
+        failures[device] = n
+        val rest = CONNECT_BACKOFF[minOf(n, CONNECT_BACKOFF.size) - 1]
+        coolUntil[device] = clock.now() + rest
+        say("that phone is not connected to again for ${String.format(Locale.ROOT, "%.1f", rest)} s")
     }
 
     private fun openQuiet(id: String, found: UUID, now: Double) {
@@ -622,6 +725,7 @@ class TapPayer(
             onTerms = onTerms,
             newSession = newSession,
             diary = diary,
+            offered = offered,
         )
         radio.link = l
         link = l
@@ -675,6 +779,7 @@ class TapPayer(
     /** didFailToConnect. */
     fun connectFailed(device: String) {
         if (finished || device != target) return
+        failedLink(device)
         retry("could not connect")
     }
 
@@ -701,7 +806,13 @@ class TapPayer(
     fun servicesFound(device: String, services: Map<UUID, Set<UUID>>?) {
         if (finished || device != target) return
         val s = service ?: return
-        if (services == null) return retry("service discovery failed")
+        if (services == null) {
+            failedLink(device)
+            return retry("service discovery failed")
+        }
+        // the link works: a later failure begins its rest afresh
+        failures.remove(device)
+        coolUntil.remove(device)
         val svc = services[s]
         if (svc == null) {
             notFoxy++
@@ -716,7 +827,8 @@ class TapPayer(
         doors = services
         warmReady = true
         if (warmReadyAt == 0.0) warmReadyAt = clock.now()
-        if (services[DEVICE_INFORMATION]?.contains(MODEL_NUMBER) == true) central?.read(device, DEVICE_INFORMATION, MODEL_NUMBER)
+        // no model to read (most Android phones serve none): the cards go up without waiting MODEL_WAIT for it (PERF-APP-10)
+        if (services[DEVICE_INFORMATION]?.contains(MODEL_NUMBER) == true) central?.read(device, DEVICE_INFORMATION, MODEL_NUMBER) else modelKnown = true
         // subscribing is what makes the receiver notice, and it waits for the verdict
         if (nearNow) link?.speak()
     }
@@ -788,6 +900,8 @@ class TapPayer(
     /** didUpdateValueFor, a read: the receiver's model number. */
     fun valueRead(device: String, door: UUID, value: ByteArray?) {
         if (finished || device != target || door != MODEL_NUMBER) return
+        // read, or failed: nothing more to wait for
+        modelKnown = true
         val model = cleanModel(value) ?: return
         if (model == theirModel) return
         models[device] = model
@@ -864,12 +978,16 @@ class TapPayer(
             c.write(device, svc, TapCrypto.inCharacteristic(svc), piece)
         }
 
-        override fun writeLength() = WRITE_LENGTH
+        override fun writeLength() = central?.let { writeLength(it.mtu(device)) } ?: WRITE_LENGTH
 
         override val connected: Boolean get() = mine && central?.isConnected(device) == true
 
         override fun giveUp(why: String) {
             if (!mine) return
+            // a held link given up (a word that did not go, or the link ended after its offer) holds nothing: look again
+            // (audit 2026-11-23: never cleared, the payer went quiet until the next tapPayStart; iOS TapLink.swift:1953)
+            linked = false
+            guesses.ended(link.codeUnseen)
             letGo(why, wasNear = true)
         }
 

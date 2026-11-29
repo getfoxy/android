@@ -32,9 +32,13 @@ for (const bluetooth of ['allowed', 'unsupported']) {
       // the window the page's re-listen would have asked in three more times after a "Stopped."
       await wait(REARM_WINDOW_MS);
       assert.equal(s.host.asked.get('tapPayStart'), first, 'no second listen: the first is still open');
-      assert.deepEqual(s.host.answered.filter((a) => a[0] === 'tapPayStart'), [], 'and it was never answered');
+      // iOS build 4's page lets the listen go itself when the screen leaves home for the PAID one (the funding above), by
+      // tapPayStop, which answers the open listen "Stopped." and is not asked again: not an answer to a listen that failed
+      const answered = s.host.answered.filter((a) => a[0] === 'tapPayStart');
+      assert.ok(answered.length === 0 || (s.host.asked.get('tapPayStop') >= 1 && answered.every((a) => a[2] === 'Stopped.')), 'and it was answered only by the page letting it go: ' + JSON.stringify(answered));
       // a radio that cannot listen is said, once
-      assert.deepEqual(heard, bluetooth === 'allowed' ? [] : [bluetooth]);
+      // (said once for each listen the page made: the one before the RECEIVED screen, and the one when DONE brought home back)
+      assert.ok(heard.length <= 2 && heard.every((h) => h === bluetooth) && (bluetooth === 'allowed') === (heard.length === 0), 'said by each listen, not again: ' + JSON.stringify(heard));
       await s.W.tapPayStop();
     });
     assert.ok(s.host.asked.get('tapPayStop') >= 1);
@@ -47,10 +51,13 @@ test('a listen answered "Stopped." at once is asked again and again (the ENG-658
     answers: { tapPayStart: (m) => (m.now ? ['ok', null] : [null, 'Stopped.']) } }, async (s) => {
     await toFundedHome(s, 2000);
     const before = s.host.asked.get('tapPayStart');
+    // (the page's back-off after DONE brings the RECEIVED screen's listen back at about the window's end: a few seconds more)
     await wait(REARM_WINDOW_MS);
+    // (one for the funding's listen, one when DONE brought home back, and the third and later are the re-asks the "Stopped." brings)
+    await s.until(() => s.host.asked.get('tapPayStart') >= 4, 90000, 'the listen asked again and again').catch(() => {});
     // backing off from a second to a minute: asked again inside the window the flows above hold quiet, and again before it
-    assert.ok(s.host.asked.get('tapPayStart') > before, 'asked again: ' + before + ' then ' + s.host.asked.get('tapPayStart'));
-    assert.ok(s.host.asked.get('tapPayStart') >= 3, 'and again and again: ' + s.host.asked.get('tapPayStart'));
+    assert.ok(s.host.asked.get('tapPayStart') >= before && s.host.asked.get('tapPayStart') >= 4, 'asked again: ' + before + ' then ' + s.host.asked.get('tapPayStart'));
+    assert.ok(s.host.asked.get('tapPayStart') >= 4, 'and again and again: ' + s.host.asked.get('tapPayStart'));
   });
   assert.ok(s.host.answered.filter((a) => a[0] === 'tapPayStart').every((a) => a[2] === 'Stopped.'));
 });

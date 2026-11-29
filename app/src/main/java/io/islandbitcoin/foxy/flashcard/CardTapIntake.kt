@@ -74,12 +74,13 @@ class CardTapIntake(
      * A card's address, already held to [CardAddress.isCard] (by CardTapActivity), handed
      * to MainActivity as [CardTapRoute.EXTRA]: a tap, unless replayed or a card being read.
      */
-    fun tap(replayed: Boolean) {
+    fun tap(replayed: Boolean, tag: String? = null) {
         if (replayed) return
         if (suppressed) {
             say(SUPPRESSED)
             return
         }
-        delivery.cardTapped()
+        // a rotating tag's address (CardTapRoute.TAG_EXTRA) is read for its route; any other is the plain tap
+        if (tag != null && CardAddress.isCard(tag)) delivery.received(tag) else delivery.cardTapped()
     }
 }

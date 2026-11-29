@@ -209,6 +209,45 @@ class NostrInboxTest {
         i.close()
     }
 
+    /**
+     * At most the cap of EVENT lines a second from one relay, each relay its own allowance, whitespace before the first
+     * element no way past it; other lines never dropped (iOS 5838785b, 532ddcd7, B3 audit).
+     */
+    @Test
+    fun eachRelayHasItsOwnPerSecondAllowanceOfEvents() {
+        val i = inbox()
+        i.eventCap.most = 2
+        var clock = 1_800_000_000.5
+        i.eventCap.secondsNow = { clock }
+        fun line(e: NostrEvent.Event, lead: String = "") = "$lead[\"EVENT\",\"${i.subscription}\"," + NostrEvent.json(e) + "]"
+        val wraps = (0 until 6).map { NostrEvent.giftWrapped("{\"id\":\"p$it\"}", i.pubkey) }
+        i.took(line(wraps[0]), 0)
+        i.took(line(wraps[1]), 0)
+        i.took(line(wraps[2], " \n"), 0)
+        assertEquals("the third in the second from one relay was dropped", 2, payments.size)
+        i.took(line(wraps[2]), 1)
+        assertEquals("another relay has its own allowance", 3, payments.size)
+        clock += 1
+        i.took(line(wraps[3]), 0)
+        assertEquals("the next second starts afresh", 4, payments.size)
+        i.took("""["EOSE","${i.subscription}"]""", 0)
+        i.close()
+    }
+
+    /** RT-X2: an EVENT whose name is written escaped is not counted by the cap, so it is not opened either. */
+    @Test
+    fun anEscapedEventGetsPastNothing() {
+        val i = inbox()
+        i.eventCap.most = 1
+        i.eventCap.secondsNow = { 1_800_000_000.5 }
+        val wraps = (0 until 3).map { NostrEvent.giftWrapped("{\"id\":\"p$it\"}", i.pubkey) }
+        for (w in wraps) i.took("[\"\\u0045VENT\",\"${i.subscription}\"," + NostrEvent.json(w) + "]", 0)
+        assertEquals("none opened", 0, payments.size)
+        i.took("[\"EVENT\",\"${i.subscription}\"," + NostrEvent.json(wraps[0]) + "]", 0)
+        assertEquals("a plain one still is", 1, payments.size)
+        i.close()
+    }
+
     /** A wrap that merely claims the genuine wrap's id must not make the genuine one drop as a copy. */
     @Test
     fun aWrapThatOnlyClaimsTheGenuineIdDoesNotShadowIt() {
@@ -223,6 +262,26 @@ class NostrInboxTest {
         assertEquals("and the genuine wrap, from the next relay, is taken", listOf(payment), payments)
         i.took(line(wrap))
         assertEquals("the same wrap from a third relay is one payment, not two", 1, payments.size)
+        i.close()
+    }
+
+    /**
+     * The wraps already taken are forgotten oldest first, one at a time, never all at once: under a flood the set was
+     * emptied, and every relay's copy of a payment was handed on again (iOS NostrInbox.swift `seenOrder`, b19/till C1).
+     */
+    @Test
+    fun aFullSeenListLetsItsOldestGoOneAtATime() {
+        val i = inbox()
+        fun line(e: NostrEvent.Event) = "[\"EVENT\",\"${i.subscription}\"," + NostrEvent.json(e) + "]"
+        val wraps = (0..128).map { NostrEvent.giftWrapped("{\"id\":\"p$it\"}", i.pubkey) }
+        for (w in wraps) i.took(line(w))
+        assertEquals(129, payments.size)
+        i.took(line(wraps[1]))
+        assertEquals("the second is still remembered after the 129th: not handed on again", 129, payments.size)
+        i.took(line(wraps[128]))
+        assertEquals(129, payments.size)
+        i.took(line(wraps[0]))
+        assertEquals("only the oldest was let go", 130, payments.size)
         i.close()
     }
 
@@ -250,18 +309,20 @@ class NostrInboxTest {
     // MARK: the inbox's sockets
 
     @Test
-    fun openAsksFourRelaysEachOnACircuitOfItsOwnAndIsOpenOnceOneListens() {
+    fun openAsksThreeRelaysEachOnACircuitOfItsOwnAndIsOpenOnceOneListens() {
         val i = inbox()
         var opened: Boolean? = null
         i.open { opened = it }
-        assertEquals(NostrDelivery.FALLBACK_RELAYS.take(4), relays.sockets.map { it.url })
-        assertEquals(4, relays.sockets.map { it.circuit }.toSet().size)
+        // at most four (NostrInbox.swift:46), of the three relays Build 26 has (nos.lol gone): all three
+        assertEquals(3, NostrInbox.RELAYS.size)
+        assertEquals(NostrDelivery.FALLBACK_RELAYS.take(NostrInbox.MOST_RELAYS), relays.sockets.map { it.url })
+        assertEquals(3, relays.sockets.map { it.circuit }.toSet().size)
         assertTrue(relays.sockets.all { it.sent == listOf(i.ask()) })
         assertNull("not until a relay is up", opened)
-        assertTrue("waiting on its relays still counts as open, as iOS's !sockets.isEmpty", i.isOpen)
+        assertFalse("waiting on its relays is not open: no relay has taken the key yet (FOXY-HIGH-21)", i.isOpen)
         relays.sockets[2].listener.ended("the relay answered 503")
         assertNull(opened)
-        assertTrue(i.isOpen)
+        assertFalse(i.isOpen)
         relays.sockets[1].listener.opened()
         assertEquals(true, opened)
         assertTrue(i.isOpen)
@@ -304,15 +365,66 @@ class NostrInboxTest {
         val i = inbox()
         var opened: Boolean? = null
         i.open { opened = it }
-        assertTrue(i.isOpen)
+        assertFalse("not open until a relay listens", i.isOpen)
         i.close()
         assertFalse("a closed key is not open, even with its open unanswered", i.isOpen)
         relays.sockets[0].listener.opened()
-        assertNull("closed before a relay answered: no answer at all", opened)
+        // answered no by the close, once, as iOS's close answers it now (audit 2026-11-23; iOS NostrInbox close): a relay after it changes nothing
+        assertEquals("closed before a relay answered: no, once", false, opened)
         val again = mutableListOf<Boolean>()
         val count = relays.sockets.size
         i.open { again.add(it) }
         assertEquals(listOf(false), again)
         assertEquals("nothing new connects once closed", count, relays.sockets.size)
+    }
+
+    /** Audit 2026-11-23 (iOS NostrInbox close): an open still waiting on its relays is answered no, once, when the inbox closes. */
+    @Test
+    fun aCloseAnswersAnOpenStillWaiting() {
+        val box = inbox()
+        val heard = mutableListOf<Boolean>()
+        box.open { heard.add(it) }
+        assertTrue("no relay has answered yet", heard.isEmpty())
+        box.close()
+        assertEquals(listOf(false), heard)
+        // a relay that opens after it changes nothing
+        relays.sockets.forEach { it.listener.opened() }
+        assertEquals(listOf(false), heard)
+        // an open answered before the close is not answered again
+        val other = inbox()
+        val again = mutableListOf<Boolean>()
+        other.open { again.add(it) }
+        relays.sockets.last().listener.opened()
+        other.close()
+        assertEquals(listOf(true), again)
+    }
+
+    /**
+     * Note 4 (REVIEW-rt2): a close answers an open still waiting no on a LATER turn of the main thread, never inside the
+     * close: whoever is closing finishes first (RT-AND3). The stand-in main thread here queues its turns.
+     */
+    @Test
+    fun aCloseAnswersAWaitingOpenOnALaterMainTurn() {
+        val turns = ArrayDeque<Runnable>()
+        fun runTurns() { while (turns.isNotEmpty()) turns.removeFirst().run() }
+        val inbox = NostrInbox({ payments.add(it) }, relays.connect, { turns.addLast(it) }) { 1_700_000_000 }
+        val answers = mutableListOf<Boolean>()
+        var closing = false
+        var answeredWhileClosing = false
+        inbox.open { answers.add(it); answeredWhileClosing = closing }
+        runTurns()
+        assertTrue("the relays have not answered", answers.isEmpty())
+        closing = true
+        inbox.close()
+        closing = false
+        assertTrue("not answered inside the close", answers.isEmpty())
+        // a relay coming up after the close is no yes
+        relays.sockets.forEach { it.listener.opened() }
+        runTurns()
+        assertEquals("answered no, once, on a later turn", listOf(false), answers)
+        assertFalse(answeredWhileClosing)
+        inbox.close()
+        runTurns()
+        assertEquals("and only once", listOf(false), answers)
     }
 }

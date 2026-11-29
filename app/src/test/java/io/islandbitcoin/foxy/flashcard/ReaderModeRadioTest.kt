@@ -36,6 +36,35 @@ class ReaderModeRadioTest {
     private var offs = 0
     private val radio = ReaderModeRadio(reader, { usable }) { offs++ }
 
+    /**
+     * PERF-CARD-09: reader mode is turned on with a 5 s presence check. The Bundle is the platform's (not in the JVM's
+     * stub android.jar), so the source is read: the options go to enableReaderMode. That a slow card no longer drops
+     * mid-command needs a phone and a card.
+     */
+    @Test
+    fun readerModeChecksTheCardIsThereEveryFiveSeconds() {
+        assertEquals(5_000, ReaderModeRadio.PRESENCE_CHECK_MS)
+        val src = java.io.File(System.getProperty("foxy.mainSrc") ?: "src/main/java", "io/islandbitcoin/foxy/flashcard/ReaderModeRadio.kt").readText()
+        assertTrue(src.contains("putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, PRESENCE_CHECK_MS)"))
+        assertTrue(src.contains("enableReaderMode(activity, { found(it) }, FLAGS, options())"))
+    }
+
+    @Test
+    fun comingBackWithNfcSwitchedOffOrTheActivityFinishingTurnsNothingOn() {
+        assertTrue(radio.start {})
+        assertEquals(1, reader.enables)
+        reader.isEnabled = false
+        radio.resumed()
+        assertEquals("NFC off: reader mode is not asked for", 1, reader.enables)
+        reader.isEnabled = true
+        usable = false
+        radio.resumed()
+        assertEquals("the activity finishing: nor here", 1, reader.enables)
+        usable = true
+        radio.resumed()
+        assertEquals("and back on once it can be", 2, reader.enables)
+    }
+
     @Test
     fun aStopThatEndsALookTurnsReaderModeOffAndSaysSoOnce() {
         assertTrue(radio.start {})

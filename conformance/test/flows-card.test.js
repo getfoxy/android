@@ -1,7 +1,7 @@
 'use strict';
-/* flows-card.test.js — the Flashcard: owner key, signed time, session, and tap.
+/* flows-card.test.js — the Flashcard: owner key, session, and tap.
  *
- * A card's owner key, proofs and signed time (ENG-666); the card session through
+ * A card's owner key and proofs (ENG-666; the signed time left with Build 26); the card session through
  * the gate (ENG-667); the tap and card doors with no radio; and a card held to the
  * phone, `_cardTapped` (ENG-668). A P2 host may serve none of it.
  *
@@ -16,32 +16,40 @@ const { record, seen, flow, askAsPage, fundedWallet } = require('../lib/flows');
 
 record(__filename);
 
-test('P3 (ENG-666): a card\'s owner key, its proofs and the signed time are answered as the page\'s card code takes them', async () => {
+test('P3 (ENG-666): a card\'s owner key and its proofs are answered as the page\'s card code takes them', async () => {
   // The fake phone holds abandon … about, the first case of the iOS vectors; its card key is secp256k1's G.
   const V = require('../../app/src/test/resources/fixtures/card-owner-vectors.json');
   const CardOwner = require('../lib/card-owner');
   const c = V.cases[0];
   const nonce = '000102030405060708090a0b0c0d0e0f';
-  const s = await boot({ seed: true, tor: 'up', phase: 'P3', nowMs: () => 1800000000250 });
+  const s = await boot({ seed: true, tor: 'up', phase: 'P3' });
   try {
     await s.until(() => s.W.connected === true, 30000, 'the page to connect to its default mint');
     // cardOwnerPub: { key } → { pub }, which the page takes only as 04 and 128 hex
     const pub = JSON.parse(await askAsPage(s, 'cardOwnerKey', { key: c.cardKey })).pub;
     assert.match(pub, /^04[0-9a-f]{128}$/);
     assert.equal(pub, c.pub, 'the iPhone\'s owner key for the same words and card');
-    // cardProof: { key, label, nonce, value } → { sig }, which the page takes as 8 to 72 bytes of hex
-    for (const [label, value] of [['change-pin', '31323334'], ['set-limit', '000186a0'], ['set-owner', '04' + 'ab'.repeat(64)], ['load', ''], ['reset', '']]) {
-      const sig = JSON.parse(await askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label, nonce, value: String(value || '') })).sig;
-      assert.match(sig, /^(?:[0-9a-f]{2}){8,72}$/);
-      assert.ok(CardOwner.verify(pub, CardOwner.message(label, Buffer.from(nonce, 'hex'), Buffer.from(value, 'hex')), sig), label + ' verifies against the owner key');
+    // cardProof: { key, label, nonce, value } → { sig }. A top-up signs with no yes, but since build 2.1 (iOS 64b732e3, red team
+    // M5) only for the card held in a session open now: with no card in the field it is refused (the ENG-667 flows below sign
+    // their loads through a session, and the owner key's signature is checked against the same words in lib/card-owner.js)
+    await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'load', nonce, value: '' }), /^Error: Nothing was changed on the card\.$/, 'a load with no card session');
+    const [signed] = CardOwner.ownerSign({ key: c.cardKey, label: 'load', nonce, value: '' }, CardOwner.seedOf(c.mnemonic));
+    const sig = JSON.parse(signed).sig;
+    assert.match(sig, /^(?:[0-9a-f]{2}){8,72}$/);
+    assert.ok(CardOwner.verify(pub, CardOwner.message('load', Buffer.from(nonce, 'hex'), Buffer.alloc(0)), sig), 'load verifies against the owner key');
+    // Build 26 (and Android since stage 3 of the catch-up): every other label signs only against the keeper's yes, in a card
+    // session, for the card that gave its key in it (this pinned ENG-666's rule, which signed them all unasked; the flows
+    // 'P3 (Android, stage 3)' below sign them through a session with the yes)
+    for (const [label, value] of [['change-pin', '31323334'], ['set-limit', '000186a0'], ['set-owner', c.pub], ['reset', ''], ['reset', '05']]) {
+      await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label, nonce, value }), /^Error: Nothing was changed on the card\.$/, label + ' asked with no yes');
     }
     await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'lock', nonce, value: '' }), /^Error: bad request$/, 'LOCK_CARD is never signed');
-    // cardTold: {} → { time, sig }, a whole number of seconds the card checks against the page's own time key
-    const told = JSON.parse(await askAsPage(s, 'cardTime', {}));
-    assert.equal(told.time, 1800000000);
-    assert.match(told.sig, /^(?:[0-9a-f]{2}){8,72}$/);
-    assert.ok(CardOwner.verify(s.W.cardTimeKey, CardOwner.timeMessage(told.time), told.sig), 'the page\'s CARD_TIME_KEY takes it');
-    for (const a of ['cardOwnerKey', 'cardOwnerSign', 'cardTime']) assert.ok(s.host.asked.get(a) > 0, a + ' asked of the P3 host');
+    await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'set-owner', nonce, value: '04' + 'ab'.repeat(64) }), /^Error: bad request$/, 'a new owner that is no point');
+    // the keeper's yes (cardOwnerApprove, Build 26), built on Android in stage 3: asked, and kept for the next card session
+    assert.equal(await askAsPage(s, 'cardOwnerApprove', { label: 'change-pin', value: '31323334' }), '{"approved":true}');
+    // a yes given with no session opened since signs nothing on its own
+    await assert.rejects(askAsPage(s, 'cardOwnerSign', { key: c.cardKey, label: 'change-pin', nonce, value: '31323334' }), /^Error: Nothing was changed on the card\.$/);
+    for (const a of ['cardOwnerKey', 'cardOwnerSign', 'cardOwnerApprove']) assert.ok(s.host.asked.get(a) > 0, a + ' asked of the P3 host');
     await s.settle(300);
   } finally {
     const violations = s.violations();
@@ -54,8 +62,8 @@ test('P3 (ENG-666): a card\'s owner key, its proofs and the signed time are answ
 test('the card actions on a P2 host are a violation: Android serves them from P3 (ENG-666)', async () => {
   const s = await boot({ seed: true, tor: 'up', phase: 'P2' });
   try {
-    await assert.rejects(askAsPage(s, 'cardTime', {}), /Unknown action: cardTime/);
-    assert.ok(s.host.violations.some((v) => v.kind === 'unserved' && v.detail.includes('cardTime')));
+    await assert.rejects(askAsPage(s, 'cardOwnerKey', { key: '02' + '11'.repeat(32) }), /Unknown action: cardOwnerKey/);
+    assert.ok(s.host.violations.some((v) => v.kind === 'unserved' && v.detail.includes('cardOwnerKey')));
   } finally {
     s.close();
   }
@@ -71,31 +79,40 @@ test('the card actions on a P2 host are a violation: Android serves them from P3
 const { makeCard } = require('../lib/flashcard-card');
 const CardHost = require('../lib/card-host');
 
-test('P3 (ENG-667): a card is set up, loaded, read and paid from through the card session, every command through the gate', async () => {
+/* The same tap by tap for a card of each software the page speaks at the build-2 pin: 2.3, 3.0 and 3.1 (the model's
+ * `version`, iOS tests/flashcard-model-30.js and -31.js hold it to each applet's own recording), each chosen by the
+ * gate Android has (CardGate.chosen: 02 03 or later, 03 at any minor). */
+for (const version of ['2.3', '3.0', '3.1']) test('P3 (ENG-667): a card of ' + version + ' is set up, loaded, read and paid from through the card session, every command through the gate', async () => {
   // the intro film never ends in jsdom, and the custody notice would sit over home: both as already seen
   const storage = { 'foxy.intro.seen': '2026-10-12', 'foxy.custody.told': JSON.stringify({ Minibits: true }) };
   const s = await flow({ seed: true, tor: 'up', phase: 'P3', storage, p2pk: true }, async (s) => {
     const W = s.W;
     await fundedWallet(s, 3000);
-    const card = makeCard({ window: s.window, format: 4 });
+    const card = makeCard({ window: s.window, version });
+    assert.equal(card.protocol, version, 'the model answers as ' + version);
     s.host.state.card = card;
     const tap = (fn) => W.cardSession('Tap behind the phone.', fn);
     // set up: an owner (this phone's key for it), a PIN, the record of this mint
-    await tap((link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
+    await tap((link) => W.cardSetUp(link, { anyCard: true, pin: '1234', recoverable: true }));
     assert.ok(s.host.asked.get('cardOwnerKey') > 0 && s.host.asked.get('cardOwnerSign') > 0, 'set up under the owner\'s key, from this phone\'s words');
     // money onto it, and read back
-    const added = await tap((link) => W.cardAdd(link, { sats: 1000, pin: '1234' }));
+    const added = await tap((link) => W.cardAdd(link, { anyCard: true, sats: 1000, pin: '1234' }));
     assert.equal(added.sats, 1000);
     assert.equal(card.balance(), 1000, 'the card holds what was put on it');
     // the line on the sheet changed as the card screens change it (`link.say`, cardSession's own)
     const seen = await tap((link) => link.say('Keep the card there').then(() => W.cardLook(link)));
     assert.ok(s.host.cardSheet.includes('say: Keep the card there'));
     assert.equal(seen.balance, 1000, 'and the page reads it back through the gate');
-    // a payment from it, taken by this phone at the mint
-    const paid = await tap((link) => W.cardPay(link, { sats: 300, pin: '1234', hold: true }));
+    // the pickup order (iOS build 2, the keeper's rule of 2026-11-21): set up, loaded in two taps and read, and no mint asked
+    // while a card sheet was up
+    assert.deepEqual(s.host.mintWhileHeld, [], 'the mint asked with a card held: ' + s.host.mintWhileHeld.join(' '));
+    // a payment from it, taken by this phone at the mint; `hold` is the page's one exception, the card kept in the field
+    // while the mint is asked (a renewal writes to it next, a move reads it last): its swap alone
+    const paid = await tap((link) => W.cardPay(link, { anyCard: true, sats: 300, pin: '1234', hold: true }));
     assert.equal(paid.sats, 300);
     assert.equal(card.balance(), 700, 'what left the card is what was paid');
-    // what native saw: every command carried was the applet's choosing or one of its 31, after the choosing
+    assert.deepEqual(s.host.mintWhileHeld, ['/v1/swap'], 'only the held payment\'s swap: ' + s.host.mintWhileHeld.join(' '));
+    // what native saw: every command carried was the applet's choosing or one of its 32, after the choosing
     const carried = s.host.cardCarried;
     assert.ok(carried.length > 20, carried.length + ' commands carried');
     let chosen = false;
@@ -104,11 +121,14 @@ test('P3 (ENG-667): a card is set up, loaded, read and paid from through the car
       assert.ok(c === 'select' || (chosen && CardHost.INSTRUCTIONS.has(c)), hex.slice(0, 12) + ' went through the gate');
       if (c === 'select') chosen = true;
     }
-    assert.ok(!carried.some((h) => /^b052/.test(h) || /^b050/.test(h) || /^b033/.test(h)), 'no SET_TAG, lock or PIN-form limit reached the card');
+    assert.ok(!carried.some((h) => /^b052/.test(h) || /^b050/.test(h) || /^b035/.test(h)), 'no SET_TAG, lock or SET_TIME reached the card');
     const sheet = s.host.cardSheet;
-    assert.equal(sheet.filter((l) => l.startsWith('begin: ')).length, 4, 'four sheets: ' + sheet.join(' | '));
-    assert.equal(sheet.filter((l) => l.startsWith('connected: Reading the card')).length, 4, 'each told connected');
-    assert.equal(sheet.filter((l) => l.startsWith('end: ')).length, 4, 'and each closed');
+    // five sheets: the set-up, the load's two (the read, then "Tap the card again." for the write, the mint asked with no card
+    // held between them: cardAdd at the build-2 pin, the keeper's rule of 2026-11-21), the look and the payment
+    assert.equal(sheet.filter((l) => l.startsWith('begin: ')).length, 5, 'five sheets: ' + sheet.join(' | '));
+    assert.equal(sheet.filter((l) => l === 'begin: Tap the card again.').length, 1, 'the load\'s second tap: ' + sheet.join(' | '));
+    assert.equal(sheet.filter((l) => l.startsWith('connected: Reading the card')).length, 5, 'each told connected');
+    assert.equal(sheet.filter((l) => l.startsWith('end: ')).length, 5, 'and each closed');
     assert.ok(s.host.asked.get('cardSay') > 0, 'the page said how the tap went on the sheet');
     assert.ok(s.host.pushes.includes('_card'), 'progress pushed');
 
@@ -136,9 +156,9 @@ test('P3 (ENG-667): the card that leaves part way is looked for again by the sam
   const s = await flow({ seed: true, tor: 'up', phase: 'P3', storage, p2pk: true }, async (s) => {
     const W = s.W;
     await fundedWallet(s, 1000);
-    const card = makeCard({ window: s.window, format: 4 });
+    const card = makeCard({ window: s.window });
     s.host.state.card = card;
-    await W.cardSession('Tap behind the phone.', (link) => W.cardSetUp(link, { pin: '1234', recoverable: true }));
+    await W.cardSession('Tap behind the phone.', (link) => W.cardSetUp(link, { anyCard: true, pin: '1234', recoverable: true }));
     // the page's own retry: its fn fails with the card gone, `opts.again` gives the line, and the sheet looks again
     let tries = 0;
     const read = await W.cardSession('Tap behind the phone.', (link) => {
@@ -227,14 +247,13 @@ test('the card tap (_cardTapped, P3): answered true, kept while the gate is up, 
     await s.until(() => cardTapLines(s).length > 0, 5000, 'a card tap log line');
     assert.match(cardTapLines(s)[0], /kept until Foxy is open, it is starting/);
     assert.ok(!s.host.asked.has('cardBegin'), 'no card session under the gate');
-    // through the gate's first-install screens; then home, where nothing is in progress (cardTapRule): act
+    // through the gate's opening screen (no Bluetooth question at launch since b19/first-run); then home, where nothing
+    // is in progress (cardTapRule): act
     d.getElementById('ftg-warn-go').click();
-    await s.until(() => d.getElementById('ftg-bt-go'), 10000, 'the Bluetooth screen after PROCEED');
-    d.getElementById('ftg-bt-go').click();
     await s.until(() => s.host.asked.get('cardBegin') > 0, 10000, 'the kept tap to open the card sheet once the gate has gone');
     const lines = cardTapLines(s);
     assert.ok(lines.some((l) => /ignored, one is already waiting/.test(l)), 'the second tap was the same one');
-    assert.ok(lines.some((l) => /opening the card screen from home, after \d+ s kept/.test(l)), 'acted on from home: ' + lines.join(' | '));
+    assert.ok(lines.some((l) => /acting on it from home, after \d+ s kept/.test(l)), 'acted on from home: ' + lines.join(' | '));
   });
   // P3 sends it (ENG-668); a host of an earlier phase may not
   const p2 = await boot({ seed: true, tor: 'up', phase: 'P2' });

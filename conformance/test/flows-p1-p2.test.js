@@ -23,7 +23,7 @@ test('boot: a wallet with a seed, Tor up', async () => {
     await s.until(() => s.W.connected === true, 30000, 'the page to connect to its default mint over mintRequest');
     await s.until(() => s.host.asked.get('covered') > 0 && s.host.asked.get('price') > 0, 30000, 'covered and price');
   });
-  for (const a of ['covered', 'captured', 'hostsKnown', 'seedStatus', 'privacy', 'mintRequest', 'price', 'log']) {
+  for (const a of ['covered', 'hostsKnown', 'seedStatus', 'privacy', 'mintRequest', 'price', 'log']) {
     assert.ok(s.host.asked.get(a) > 0, 'boot asked ' + a);
   }
   assert.ok(s.host.asked.get('username') > 0, 'the actionless {username} message was posted and ignored');
@@ -37,13 +37,16 @@ test('boot: a fresh install makes its seed on the phone', async () => {
   assert.equal(s.host.state.seed, true);
 });
 
-test('boot: words and counters left in page storage go to the phone once', async () => {
+test('boot: counters left in the page\'s store go to the phone once, and words an older install left there are never read', async () => {
+  /* Build 27: the page's store is the native file, and the words an old install kept in the page (foxy.seed.v1) are never
+   * given to the page or copied (Web/foxy-store.js NEVER_COPIED); the launch's bring-in refuses a store that holds them
+   * (webstore/StoreLaunch.kt). The counters the page kept still go to the phone. */
   const words = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
-  const s = await flow({ seed: false, tor: 'up', storage: { 'foxy.seed.v1': words, 'foxy.counter.v1': JSON.stringify({ '009a1f293253e41e': 7 }) } },
+  const s = await flow({ seed: true, tor: 'up', storage: { 'foxy.seed.v1': words, 'foxy.counter.v1': JSON.stringify({ '009a1f293253e41e': 7 }) } },
     async (s) => { await s.until(() => s.host.asked.get('countersImport') > 0, 30000, 'countersImport'); });
-  assert.ok(s.host.asked.get('seedMigrate') > 0, 'seedMigrate');
   assert.ok(s.host.asked.get('countersImport') > 0, 'countersImport');
-  assert.equal(s.host.asked.get('seedCreate') || 0, 0, 'migrated words, so no new seed');
+  assert.equal(s.host.asked.get('seedMigrate') || 0, 0, 'the words in the page\'s store are never read');
+  assert.equal(s.host.asked.get('seedCreate') || 0, 0, 'the phone has its seed');
 });
 
 test('route closed: Tor connecting then failing, the page asks no mint, price or chart', async () => {
@@ -89,14 +92,15 @@ test('P1: a host serving only P1 actions and the p1 stubs boots to a defined sta
     assert.equal(p.unprotected, false, 'no unprotected path until P2');
     assert.equal(await W.orbotRefresh(), 'none');
     await W.orbotAccess();
-    assert.equal(await W.captureCheck(), false);
+    // (the page asks `captured` no more since iOS 0b5044bc, CAP-M3)
+    assert.equal(s.host.asked.get('captured') || 0, 0, 'the page asks captured no more');
     // PROCEED OFFLINE: the wallet itself refuses what needs a route
     G.proceedOffline();
     await assert.rejects(async () => W.rate({ fresh: true }), /offline/);
     await assert.rejects(async () => W.candles(3600, 86400), /offline/);
     await staysQuiet(s, 'working offline');
   });
-  for (const a of ['hostsKnown', 'captured', 'privacy', 'seedStatus', 'torRetry', 'unprotected', 'orbotRefresh', 'orbotAccess']) {
+  for (const a of ['hostsKnown', 'privacy', 'seedStatus', 'torRetry', 'unprotected', 'orbotRefresh', 'orbotAccess']) {
     assert.ok(s.host.asked.get(a) > 0, 'P1 boot asked ' + a);
   }
   assert.equal(s.host.pushes.includes('_privacy'), false, 'P1 pushes no _privacy');
@@ -106,7 +110,8 @@ test('P2: a host serving P1 and P2 actions goes from connecting to up, mints and
   // The flow to run against the Kotlin bridge in P2: P1 and P2 served, the P3 and
   // LATER actions answered by their p1 stubs, and any without a stub an 'unserved'
   // violation that fails it.
-  const s = await flow({ seed: true, tor: 'connecting', phase: 'P2' }, async (s) => {
+  // Bluetooth answered before (__foxyLaunch.bluetooth 'allowed'), so the funded home's listen is asked of the stub
+  const s = await flow({ seed: true, tor: 'connecting', phase: 'P2', launch: { bluetooth: 'allowed' } }, async (s) => {
     const W = s.W;
     // Tor connecting: the route is closed, and the page holds to it on a P2 host too
     await s.until(() => s.host.asked.get('privacy') > 0 && shows(s, 'SECURING YOUR CONNECTION'), 30000, 'the connecting screen');
@@ -124,18 +129,13 @@ test('P2: a host serving P1 and P2 actions goes from connecting to up, mints and
     assert.ok(s.host.mint.requests.includes('POST /v1/melt/bolt11'), 'and the melt');
     // a funded wallet's home listens for a tap (LATER): the stub ends each search at once
     await assert.rejects(W.tapPay(), /Stopped\./);
-    // a PASTE button on screen asks for the native control (P3), without waiting on the answer
-    const pane = s.window.document.createElement('div');
-    pane.getBoundingClientRect = () => ({ left: 20, top: 400, width: 300, height: 60 });
-    assert.equal(W.startPasteButton(pane, () => {}), true);
-    W.stopPasteButton();
     // the gate's buttons a P2 host serves itself, and the two Orbot ones it stubs (LATER on Android)
     await W.torRetry();
     assert.equal(await W.orbotRefresh(), 'none');
     await W.orbotAccess();
   });
   assert.ok(s.host.pushes.includes('_privacy'), 'a P2 host pushes _privacy');
-  for (const a of ['privacy', 'hostsKnown', 'mintRequest', 'price', 'captured', 'seedStatus']) {
+  for (const a of ['privacy', 'hostsKnown', 'mintRequest', 'price', 'seedStatus']) {
     assert.ok(s.host.asked.get(a) > 0, 'the P2 flow asked ' + a);
   }
 });

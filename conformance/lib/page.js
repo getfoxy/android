@@ -47,11 +47,12 @@ const TYPES = {
 
 /* Is this a URL the asset loader serves? Only files under core/web, by a path
  * that stays inside it. */
-function assetFile(url) {
+function assetFile(url, web) {
+  const root = web || WEB;
   if (!url.startsWith(BASE)) return null;
   const rel = decodeURIComponent(url.slice(BASE.length).split(/[?#]/)[0]);
-  const file = path.resolve(WEB, rel);
-  if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return null;
+  const file = path.resolve(root, rel);
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return null;
   return file;
 }
 
@@ -83,6 +84,15 @@ const WATCHED = [...URL_ATTRS, 'style'];
  *                           page posts to window.webkit.messageHandlers.foxy
  *   o.storage               localStorage entries to start with
  *   o.beforeScripts(w)      runs before the page's first script
+ *   o.web                   another page's folder to serve instead of core/web (an
+ *                           earlier pin's, for an upgrade: store-asleep.test.js)
+ *   o.store                 the native store's file (a Map), given to the page as
+ *                           the app gives it from Build 27 on: the mode script
+ *                           `__foxyStoreMode {mode 3, gen}` at document start, and
+ *                           `.store.js` served once (webstore/StoreScript.kt); with
+ *                           none the page meets no store (a page loaded with the
+ *                           app's bridge and no store refuses to start)
+ *   o.gen                   the page load's number (1 when not given)
  * Returns { window, violations, logs, close, ready(), logic() }.
  */
 function loadPage(o) {
@@ -110,7 +120,15 @@ function loadPage(o) {
       violate('blob', 'an unknown blob URL: ' + url);
       return new Response('', { status: 404 });
     }
-    const file = assetFile(url);
+    if (opts.store && url.split(/[?#]/)[0] === BASE + '.store.js') {
+      // the app's door: answered once a load, as StoreScriptDoor answers it
+      if (storeServed) return new Response('', { status: 404 });
+      storeServed = true;
+      const data = [...opts.store.entries()].map(([k, v]) => [String(k), String(v)]);
+      const body = 'window.__foxyStore=' + JSON.stringify({ mode: 3, gen: opts.gen || 1, cap: 32 * 1024 * 1024, offered: false, stalled: false, report: [], data }) + ';\n';
+      return new Response(body, { headers: { 'Content-Type': 'text/javascript' } });
+    }
+    const file = assetFile(url, opts.web);
     if (file) {
       return new Response(fs.readFileSync(file), { headers: { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' } });
     }
@@ -136,7 +154,8 @@ function loadPage(o) {
     on() { return this; }, once() { return this; }, off() { return this; }, emit() { return false; },
   };
 
-  const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+  let storeServed = false;
+  const html = fs.readFileSync(path.join(opts.web || WEB, 'index.html'), 'utf8');
   let logic = null;
 
   const dom = new JSDOM(html, {
@@ -185,6 +204,8 @@ function loadPage(o) {
         w.webkit = { messageHandlers: { foxy: { postMessage: (m) => opts.postMessage(m, w) } } };
       }
       if (opts.storage) for (const [k, v] of Object.entries(opts.storage)) w.localStorage.setItem(k, v);
+      // the mode script, at document start (StoreHost.inPage(StoreScript.modeScript(3, gen)))
+      if (opts.store) w.__foxyStoreMode = { mode: 3, gen: opts.gen || 1 };
 
       /* The app's component instance, for flows that act as a person would
        * (copySecret, haptic). The page defines __foxyComponentFactory from a

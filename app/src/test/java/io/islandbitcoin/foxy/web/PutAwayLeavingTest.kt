@@ -6,6 +6,7 @@ import io.islandbitcoin.foxy.keychain.SeedVault
 import io.islandbitcoin.foxy.network.Route
 import io.islandbitcoin.foxy.tor.FakeScheduler
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,6 +55,20 @@ class PutAwayLeavingTest {
     private val page = FakePage()
     private var confirming = false
     private val away = PutAway({ page }, vault, parkTor = { parks++ }, torBack = { backs.add(it) }, sched = sched, ownPrompt = { confirming })
+
+    /**
+     * Route's count of what is out is the process's, and this class's leave rule reads it ([Route.leaving]: anything out
+     * makes a put-away wait). A test class run before this one that left something counted out (a Nostr publish on
+     * Route.hold whose relays it never answered) made these fail in the full suite only, never alone: said here, by name.
+     */
+    @Before
+    fun nothingIsLeftOutFromAnEarlierTest() {
+        assertEquals(
+            "Route.out is ${Route.out} before this test: an earlier test class left a request or a Nostr publish counted out " +
+                "(Route.hold or Route.start never answered); give that test its own count, as NostrDeliveryTest does",
+            0, Route.out,
+        )
+    }
 
     @After
     fun clean() {
@@ -232,6 +247,41 @@ class PutAwayLeavingTest {
         assertEquals(0, parks)
     }
 
+    /**
+     * iOS 47cc2b16 (LOCK-C1, the grace dropped): a real trip to the background, however short, is told to the page as one
+     * second at least, so it locks; through the app switcher and back inside a second the wallet once came back open.
+     */
+    @Test
+    fun aTripUnderASecondIsToldAsOneAndThePageLocks() {
+        away.back()
+        away.away()
+        sched.advance(300)
+        away.back()
+        assertEquals(listOf("window.FoxyWallet && window.FoxyWallet._resumed(1)"), page.evaluated.filter { it.contains("_resumed(") })
+        assertEquals("Tor is told the real seconds", listOf(0L), backs)
+    }
+
+    @Test
+    fun theSecondsTheLockIsRaisedBy() {
+        assertEquals(0L, PutAway.pageAway(wentAway = false, away = 0))
+        assertEquals(0L, PutAway.pageAway(wentAway = false, away = 9))
+        assertEquals(1L, PutAway.pageAway(wentAway = true, away = 0))
+        assertEquals(1L, PutAway.pageAway(wentAway = true, away = 1))
+        assertEquals(42L, PutAway.pageAway(wentAway = true, away = 42))
+    }
+
+    @Test
+    fun aConfirmationAnsweredNoAtOnceStillLocks() {
+        away.back()
+        confirming = true
+        away.away()
+        sched.advance(200)
+        confirming = false
+        away.back()
+        away.promptAnswered(false)
+        assertEquals(listOf("window.FoxyWallet && window.FoxyWallet._resumed(1)"), page.evaluated.filter { it.contains("_resumed(") })
+    }
+
     @Test
     fun aNoThatComesWhileStillStoppedIsKeptForTheReturn() {
         away.back()
@@ -333,5 +383,23 @@ class PutAwayLeavingTest {
         away.promptAnswered(false)
         assertEquals(2, page.letGo)
         assertEquals(2, page.cameBack)
+    }
+
+    /**
+     * RT-AND1: the activity made again while Foxy was away (a language or Bold text change) has a new PutAway, whose
+     * first start returned before anything came back, so the one process-wide question queue stayed closed and every
+     * question was a no. The first start of a new PutAway now reopens it.
+     */
+    @Test
+    fun aNewActivitysFirstStartReopensTheQuestionsTheOldOneClosed() {
+        val prompts = io.islandbitcoin.foxy.bridge.PromptQueue { _, _ -> io.islandbitcoin.foxy.bridge.PromptQueue.Shown {} }
+        // the old activity was put away: its letGo closed the queue
+        prompts.closeForAway()
+        val fresh = PutAway({ page }, vault, parkTor = { parks++ }, torBack = { backs.add(it) }, sched = sched, firstStart = { prompts.reopen() })
+        fresh.back()
+        var answer: Boolean? = null
+        prompts.ask(io.islandbitcoin.foxy.bridge.Prompt("Allow Foxy to contact x?", "", "No", "Yes", false)) { answer = it }
+        assertEquals("the question waits for the person, not a no at once", null, answer)
+        assertEquals("the first start is still no return", 0, page.cameBack)
     }
 }

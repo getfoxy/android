@@ -81,14 +81,16 @@ class SeedBridgeP3Test {
     @Test
     fun theWordsGoToTheScreenAndOnlyTheAnswerToThePage() {
         assertNull(vault.write(TestSupport.SAVED))
-        host.showWordsAnswer = Triple(true, false, true)
+        host.showWordsAnswer = true to true
         send("""{"action":"seedShow","id":"s1","verify":true}""")
         assertEquals(listOf(TestSupport.SAVED.split(" ") to true), host.shownWords)
-        assertEquals(mapOf("verified" to true, "delete" to false, "revealed" to true), json("s1"))
-        host.showWordsAnswer = Triple(false, true, false)
+        // iOS 14a33466: the answer carries no "delete"; nothing on the words' screen asks for DELETE ALL DATA
+        assertEquals(mapOf("verified" to true, "revealed" to true), json("s1"))
+        host.showWordsAnswer = false to false
         send("""{"action":"seedShow","id":"s2"}""")
         assertEquals("verify is false unless asked", false, host.shownWords[1].second)
-        assertEquals(mapOf("verified" to false, "delete" to true, "revealed" to false), json("s2"))
+        assertEquals(mapOf("verified" to false, "revealed" to false), json("s2"))
+        assertFalse("no delete in any answer", json("s2").containsKey("delete"))
     }
 
     private fun assertNull(value: Any?) = org.junit.Assert.assertNull(value)
@@ -101,7 +103,7 @@ class SeedBridgeP3Test {
         host.showWordsAnswer = null
         send("""{"action":"seedShow","id":"b"}""")
         assertEquals(Triple("b", null, SeedBridge.NO_PRESENTER), reply("b"))
-        host.showWordsAnswer = Triple(true, false, true)
+        host.showWordsAnswer = true to true
         keys.failGet = true
         send("""{"action":"seedShow","id":"c"}""")
         assertEquals(Triple("c", null, "the seed could not be read"), reply("c"))
@@ -114,7 +116,7 @@ class SeedBridgeP3Test {
         assertEquals(Triple("e", null, SeedBridge.PAUSED), reply("e"))
         now += 1
         send("""{"action":"seedShow","id":"f"}""")
-        assertEquals(mapOf("verified" to true, "delete" to false, "revealed" to true), json("f"))
+        assertEquals(mapOf("verified" to true, "revealed" to true), json("f"))
     }
 
     @Test
@@ -128,7 +130,7 @@ class SeedBridgeP3Test {
         assertEquals(Triple("c", null, SeedBridge.BUSY_SCREEN), reply("c"))
         assertEquals(1, host.shownWords.size)
         host.answerScreens()
-        assertEquals(mapOf("verified" to true, "delete" to false, "revealed" to true), json("a"))
+        assertEquals(mapOf("verified" to true, "revealed" to true), json("a"))
         send("""{"action":"seedEnter","id":"d"}""")
         assertEquals("free again", 1, host.enterScreens)
     }
@@ -145,7 +147,6 @@ class SeedBridgeP3Test {
         assertEquals(mapOf("verified" to false), json("a"))
         assertEquals(1, host.screensClosed)
         assertEquals(1, host.previewStops)
-        assertEquals(1, host.pasteStops)
         host.alertUp = false
         host.later.single().second.run()
         assertTrue("a cancelled screen never shows", host.shownWords.isEmpty())
@@ -158,7 +159,7 @@ class SeedBridgeP3Test {
         send("""{"action":"seedShow","id":"a"}""")
         send("""{"action":"seedEnter","id":"x"}""")
         bridge.seedChanged()
-        assertEquals(mapOf("verified" to false, "delete" to false, "revealed" to false), json("a"))
+        assertEquals(mapOf("verified" to false, "revealed" to false), json("a"))
         assertEquals("busy while it was up", Triple("x", null, SeedBridge.BUSY_SCREEN), reply("x"))
         host.holdScreens = false
         host.enterWordsAnswer = null
@@ -228,6 +229,55 @@ class SeedBridgeP3Test {
         assertEquals(SeedVault.Answer.Found(TestSupport.TYPED_OTHER), vault.read())
     }
 
+    // MARK: seedMigrate (FOXY-HIGH-24)
+
+    /** The window open as on an old install: its page's storage held Foxy's own keys before this launch. */
+    private fun openWindow() {
+        val leveldb = java.io.File(dir, "app_webview/Default/Local Storage/leveldb").apply { mkdirs() }
+        java.io.File(leveldb, "000003.log").writeBytes(byteArrayOf(1) + "foxy.seed.v1".toByteArray())
+        window.noteLaunch(java.io.File(dir, "app_webview"))
+        assertTrue(window.isOpen)
+    }
+
+    @Test
+    fun savingThePagesOldWordsNeedsTheQuestionsYesAndThenTheDeviceOwner() {
+        openWindow()
+        host.promptAnswer = false
+        send("""{"action":"seedMigrate","id":"a","words":"${TestSupport.SAVED}"}""")
+        assertEquals(Triple("a", null, "Nothing was changed."), reply("a"))
+        assertEquals(SeedBridge.MIGRATE_TITLE, host.prompts.single().title)
+        assertEquals("Save", host.prompts.single().yes)
+        assertTrue(host.prompts.single().destructive)
+        assertTrue("no to the question: the owner is not asked", host.ownerReasons.isEmpty())
+        assertEquals(SeedVault.Answer.Absent, vault.read())
+        assertTrue("a no leaves the window open", window.isOpen)
+
+        host.promptAnswer = true
+        host.ownerApproves = false
+        send("""{"action":"seedMigrate","id":"b","words":"${TestSupport.SAVED}"}""")
+        assertEquals(Triple("b", null, "Nothing was changed."), reply("b"))
+        assertEquals(listOf(SeedBridge.MIGRATE_REASON), host.ownerReasons)
+        assertEquals(SeedVault.Answer.Absent, vault.read())
+
+        host.ownerApproves = true
+        send("""{"action":"seedMigrate","id":"c","words":"${TestSupport.SAVED}"}""")
+        assertEquals(mapOf("migrated" to true), json("c"))
+        assertEquals(SeedVault.Answer.Found(TestSupport.SAVED), vault.read())
+        assertFalse("answered: closed for good", window.isOpen)
+        assertEquals("the files count for the words saved", io.islandbitcoin.foxy.keychain.SeedTag.of(
+            io.islandbitcoin.foxy.keychain.NUT13.seed(TestSupport.SAVED)), env.counters.seedTag())
+    }
+
+    @Test
+    fun aMigrateThatOnlyComparesAsksNobody() {
+        assertNull(vault.write(TestSupport.SAVED))
+        openWindow()
+        send("""{"action":"seedMigrate","id":"a","words":"${TestSupport.SAVED}"}""")
+        assertEquals(mapOf("migrated" to false, "same" to true), json("a"))
+        assertTrue(host.prompts.isEmpty())
+        assertTrue(host.ownerReasons.isEmpty())
+    }
+
     @Test
     fun aQuestionLeftUnansweredIsANoAfter120s() {
         assertEquals(120_000L, SeedBridge.SEED_ANSWER_WAIT_MS)
@@ -235,6 +285,57 @@ class SeedBridgeP3Test {
             .endsWith("This phone has no screen lock, so nothing else will be asked before the seed is replaced."))
         assertEquals(SeedBridge.DELETE_MESSAGE, SeedBridge.noPasscodeNote(SeedBridge.DELETE_MESSAGE, "deleted", true))
         assertTrue("the alert says who the danger is", SeedBridge.REPLACE_MESSAGE.contains("Whoever gave you these words"))
+    }
+
+    /**
+     * The R6 hole (red team 2026-11-19, SeedBridge seedAdopt ignored `counters`): the page's proved counters and reach
+     * reach SeedActions.adopt, checked as NativeSeedBridge.swift `seedAdoptCountersCheck` checks them, before anything
+     * is asked or changed (iOS b19/money).
+     */
+    @Test
+    fun adoptTakesThePagesCountersAndReachAndRefusesBadOnes() {
+        assertNull(vault.write(TestSupport.SAVED))
+        host.enterWordsAnswer = TestSupport.SAVED
+        send("""{"action":"seedEnter","id":"typed"}""")
+        val id = json("typed")["candidate"] as String
+        host.evaluated.clear()
+        val a0 = TestSupport.ALIASES[0]
+        for (start in 0 until 20_000L step 1_000) {
+            send("""{"action":"restoreSecrets","id":"r$start","keysetId":"$a0","start":$start,"count":1000,"candidate":"$id"}""")
+        }
+        val bad = listOf(
+            ""","counters":null""", ""","counters":[]""", ""","counters":{"zz":1}""", ""","counters":{"$a0":-1}""",
+            ""","counters":{"$a0":1.5}""", ""","counters":{"$a0":"1"}""", ""","counters":{"$a0":9007199254740992}""",
+            ""","counters":{"$a0":true}""", ""","reach":null""", ""","reach":{"$a0":-3}""", ""","counters":{},"reach":7""",
+        )
+        for ((n, extra) in bad.withIndex()) {
+            send("""{"action":"seedAdopt","id":"b$n","candidate":"$id"$extra}""")
+            assertEquals(extra, Triple("b$n", null, "bad request"), reply("b$n"))
+        }
+        val many = (0 until 4097).joinToString(",") { "\"01${"%064x".format(it)}\":1" }
+        send("""{"action":"seedAdopt","id":"m","candidate":"$id","counters":{$many}}""")
+        assertEquals("more than 4,096 ids read: refused", Triple("m", null, "bad request"), reply("m"))
+        assertTrue("nothing was asked", host.prompts.isEmpty())
+        assertEquals("and nothing moved", 0L, env.counters.next(a0))
+
+        // 301 ids, one slot each: the 256 highest kept, the page's 37 among them, nothing refused (review N8)
+        val fine = (0 until 300).joinToString(",") { "\"01${"%064x".format(it)}\":1" }
+        send("""{"action":"seedAdopt","id":"ok","candidate":"$id","counters":{"$a0":37,$fine},"reach":{"$a0":20000}}""")
+        assertEquals(mapOf("adopted" to false, "same" to true), json("ok"))
+        assertEquals("the page's proved counter, not 19,000", 37L, env.counters.next(a0))
+        assertEquals("the reach, as far as the words were read", 20_000L, env.counters.reach(a0))
+    }
+
+    @Test
+    fun theCountersCheckMergesBySlotAndKeepsTheHighest() {
+        val a = TestSupport.ALIASES
+        val ok = SeedBridge.seedAdoptCountersCheck(mapOf("counters" to mapOf(a[0] to 5.0, a[1] to 9.0, TestSupport.V01 to 3.0)))
+        assertEquals(SeedBridge.Check.Ok(mapOf(a[1] to 9L, TestSupport.V01 to 3L)), ok)
+        assertEquals(4096, SeedBridge.MOST_ADOPT_COUNTERS_READ)
+        val many = (0 until 4096).associate { "01" + "%064x".format(it) to (it + 1).toDouble() }
+        val capped = SeedBridge.seedAdoptCountersCheck(mapOf("counters" to many)) as SeedBridge.Check.Ok
+        assertEquals("4,096 read, the 256 highest kept", 256, capped.value.size)
+        assertEquals(3841L, capped.value.values.minOrNull())
     }
 
     @Test

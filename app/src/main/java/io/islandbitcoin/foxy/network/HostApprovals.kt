@@ -1,5 +1,7 @@
 package io.islandbitcoin.foxy.network
 
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.bridge.Json
 import io.islandbitcoin.foxy.bridge.Prompt
 import io.islandbitcoin.foxy.bridge.PromptQueue
@@ -31,9 +33,13 @@ class HostApprovals(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     companion object {
-        /** The mints the app offers by default (build/app DEFAULT_MINTS). */
+        /**
+         * The mints the app offers by default (build/app DEFAULT_MINTS), the default mint a fresh
+         * install connects to first among them (forge.flashapp.me since Build 26, the wallet's
+         * `defaultMint`), and the mints that were on that list once (Route.swift `builtIn`).
+         */
         val BUILT_IN: Set<String> = setOf(
-            "mint.minibits.cash", "mint.westernbtc.com",
+            "forge.flashapp.me", "mint.minibits.cash", "mint.westernbtc.com",
             "mint.macadamia.cash", "nofee.testnut.cashu.space", "testnut.cashu.space",
         )
 
@@ -45,10 +51,21 @@ class HostApprovals(
             "blockstream.info",
         )
 
+        /**
+         * Foxy's own site, for ASK FOXY's questions (build/app/26x-help-chat.js): asked by the page when the
+         * person asks, never by itself, so an alert for it would ask about Foxy's own address. That exact host
+         * only: a name under it (a future subdomain, a dangling record) is asked about like any other host
+         * (Route.swift:984-1000).
+         */
+        val ownSite: Set<String> = setOf("getfoxy.io")
+
         const val QUIET_AFTER_NO_MS: Long = 30_000
         const val MOST_CARRIED = 200
 
-        fun normal(host: String): String = host.lowercase().trim('.', ' ')
+        fun normal(host: String): String = host.lowercase(java.util.Locale.ROOT).trim('.', ' ')
+
+        /** Foxy's own site by its exact name ([ownSite]), never a name under it. */
+        fun isOwnSite(host: String): Boolean = normal(host) in ownSite
 
         /** The rule, apart from storage: a host in `approved` or under one, or exactly one in `carried`. */
         fun approves(host: String, approved: Set<String>, carried: Set<String>): Boolean {
@@ -62,11 +79,16 @@ class HostApprovals(
             h.isNotEmpty() && h.length <= 253 && h.contains('.') && h.all { it.isLetterOrDigit() || it == '.' || it == '-' }
         }
 
-        fun title(host: String) = "Allow Foxy to contact $host?"
+        fun title(host: String) = FoxyLang.string(R.string.host_allow_title, "Allow Foxy to contact %1\$s?", host)
 
-        fun message(host: String) = "Foxy has not contacted this address before. It happens when you add a mint, " +
-            "receive a token from one, or pay a lightning address. If you did not just do one of those, tap Don't Allow. " +
-            "Allowing it also allows addresses under it, such as pay.$host."
+        fun message(host: String) = FoxyLang.string(
+            R.string.host_allow_message,
+            "Foxy has not contacted this address before. It happens when you add a mint, " +
+                "receive a token from one, pay a lightning address, or pay a request that names a website. " +
+                "If you did not just do one of those, tap Don't Allow. " +
+                "Allowing it also allows addresses under it, such as pay.%1\$s.",
+            host,
+        )
 
         private fun list(text: String): Set<String> =
             ((try { Json.parse(text) } catch (e: Json.Malformed) { null }) as? List<*>)?.filterIsInstance<String>()?.toSet() ?: emptySet()
@@ -100,7 +122,7 @@ class HostApprovals(
         }
     }
 
-    fun isApproved(host: String): Boolean = approves(host, BUILT_IN + EXPLORERS + allowed(), carried())
+    fun isApproved(host: String): Boolean = isOwnSite(host) || approves(host, BUILT_IN + EXPLORERS + allowed(), carried())
 
     /**
      * The hosts a wallet already used, once: the first time this version runs.
@@ -135,7 +157,15 @@ class HostApprovals(
         if (asking != null) return
         val h = waiting.keys.sorted().firstOrNull() ?: return
         asking = h
-        prompts.ask(Prompt(title(h), message(h), no = "Don't Allow", yes = "Allow", destructive = false)) { allowed ->
+        prompts.ask(
+            Prompt(
+                title(h),
+                message(h),
+                no = FoxyLang.string(R.string.host_allow_no, "Don't Allow"),
+                yes = FoxyLang.string(R.string.host_allow_yes, "Allow"),
+                destructive = false,
+            ),
+        ) { allowed ->
             if (!allowed) {
                 quietUntil = clock() + QUIET_AFTER_NO_MS
                 val others = waiting.filterKeys { it != h }

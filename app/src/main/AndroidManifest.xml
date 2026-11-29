@@ -91,10 +91,14 @@
         <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
         <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
 
+        <!-- One page, in a task of its own (red team A1, A10): singleTask brings the page that is up forward for any app's
+             start, NEW_TASK|MULTIPLE_TASK included, instead of a second page whose finish would shut Route and Tor under
+             the first; an empty affinity keeps another app's activity out of Foxy's task -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|uiMode|smallestScreenSize|density|fontScale"
@@ -152,5 +156,16 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|uiMode|smallestScreenSize|density|fontScale"
             android:theme="@style/Theme.Foxy.Screen"
             tools:ignore="DiscouragedApi,LockedOrientationActivity" />
+        <!-- Red team A9: no EmojiCompat, whose initializer asks Google Play services for an emoji font outside Tor;
+             the process lifecycle (PutAway) and the profile installer stay -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
     </application>
 </manifest>

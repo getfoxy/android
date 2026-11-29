@@ -192,7 +192,7 @@
      * what showed in that frame was the home screen. Two
      * frames is the guarantee: one to lay out, one to paint. */
     var post = function () {
-      try { mh.postMessage({ id: 'covered-' + Date.now(), action: 'covered' }); } catch (e) {}
+      try { FoxyStore.post({ id: 'covered-' + Date.now(), action: 'covered' }); } catch (e) {}
     };
     /* And on a clock as well. At launch, under the phone's splash, the two
      * frames did not come, and the splash sat over the PIN pad for the
@@ -225,10 +225,12 @@
    * something — Orbot, a failure, Tor stopped — keep their own titles. */
   var SECURING = 'SECURING YOUR CONNECTION';
 
-
+  function tx(s) {
+    return (typeof window !== 'undefined' && window.FoxyI18n && typeof s === 'string') ? window.FoxyI18n.tx(s) : s;
+  }
 
   function armUnprotected(node) {
-    node.textContent = UNPROTECTED;
+    node.textContent = tx(UNPROTECTED);
     node.style.color = 'rgba(255,255,255,.55)';
     node.addEventListener('click', function () { FoxyGate.continueUnprotected(); });
   }
@@ -534,7 +536,7 @@
     var offline = el('padding:12px 18px;font-size:15px;font-weight:700;cursor:pointer;' +
       'letter-spacing:.02em;text-align:center;display:none;color:#fff;' +
       'text-decoration:underline;text-underline-offset:4px');
-    offline.textContent = 'PROCEED OFFLINE';
+    offline.textContent = tx('PROCEED OFFLINE');
     offline.addEventListener('click', function () { FoxyGate.proceedOffline(); });
     below.appendChild(offline);
 
@@ -775,7 +777,7 @@
     /* CONTINUE UNPROTECTED is this button everywhere except the VPN screen,
      * which renames it. Reset it here so the name cannot leak from one screen
      * to the next — only `vpn` sets it, and nothing else used to set it back. */
-    if (nodes && nodes.go && screen !== 'vpn') nodes.go.textContent = UNPROTECTED;
+    if (nodes && nodes.go && screen !== 'vpn') nodes.go.textContent = tx(UNPROTECTED);
     if (!screen) return;
     build();
     nodes.retry.style.display = '';
@@ -784,6 +786,7 @@
      * branch. The same reason the line above exists: a node set in one branch
      * and nowhere else leaks into the next screen. */
     nodes.offline.style.display = 'none';
+    nodes.offline.textContent = tx('PROCEED OFFLINE');
     /* Decided once, here, and read by every branch below. It used to be worked
      * out inside the connecting branch alone, so NO CONNECTION — the screen most
      * likely to be looking at a phone that has never connected — offered the
@@ -805,7 +808,7 @@
        * whatever the number says — and no line naming the
        * mint, which was the one fact this screen knew that nobody looking over
        * a shoulder should be told. */
-      nodes.title.textContent = SECURING;
+      nodes.title.textContent = tx(SECURING);
       nodes.body.textContent = '';
       showPercent(true);
       nodes.hint.textContent = '';
@@ -821,9 +824,9 @@
        * wait is the mint's, and restarting Tor cannot hurry a mint. */
       if (p && p.tor !== 'up' && !p.everUp && !chosenOffline()
           && (parkedLong() || p.tor === 'stuck')) {
-        nodes.hint.textContent = 'This is taking longer than it should.';
+        nodes.hint.textContent = tx('This is taking longer than it should.');
         nodes.retry.style.display = '';
-        nodes.retry.textContent = 'RESTART TOR';
+        nodes.retry.textContent = tx('RESTART TOR');
         nodes.retry.style.opacity = '1';
       }
       nodes.go.style.display = 'none';
@@ -833,19 +836,19 @@
       /* Say what is wrong and what to do about it, and stop the spinner: a
        * percentage creeping up while there is no interface is the app telling
        * somebody it is working on it when it cannot be. */
-      nodes.title.textContent = 'NO CONNECTION';
+      nodes.title.textContent = tx('NO CONNECTION');
       /* What to do about it, and only what this phone can actually do. Working
        * offline needs the mint's keysets and a price, both of which come from a
        * connection that worked; a phone that has never had one is told to get a
        * network, full stop, rather than offered a door into an empty room. */
-      nodes.body.textContent = offOffer
+      nodes.body.textContent = tx(offOffer
         ? 'Connect to Wi-Fi or cellular data, or work offline.'
-        : 'Connect to Wi-Fi or cellular data.';
+        : 'Connect to Wi-Fi or cellular data.');
       showPercent(false);
       nodes.hint.textContent = '';
       nodes.below.style.display = 'flex';
       nodes.retry.style.display = '';
-      nodes.retry.textContent = 'TRY AGAIN';
+      nodes.retry.textContent = tx('TRY AGAIN');
       nodes.retry.style.opacity = '1';
       nodes.go.style.display = 'none';
       nodes.offline.style.display = offOffer ? '' : 'none';
@@ -855,21 +858,21 @@
        * connection, trying a bridge, this initial setup may take 30 seconds —
        * were read once and then stared at. What a person can act on still
        * appears: the hint under the number, with RESTART TOR beneath it. */
-      nodes.title.textContent = SECURING;
+      nodes.title.textContent = tx(SECURING);
       nodes.body.textContent = '';
       var offer = restartOffered(p);
       showPercent(true);
       /* The hint belongs to RESTART TOR, not to the offline choice: "taking longer
        * than it should" is only true once Tor says so, and saying it from the
        * first second would be the screen worrying out loud on every launch. */
-      nodes.hint.textContent = offer ? 'This is taking longer than it should.' : '';
+      nodes.hint.textContent = offer ? tx('This is taking longer than it should.') : '';
       nodes.below.style.display = (offer || offOffer) ? 'flex' : 'none';
       /* RESTART TOR only while Tor is actually stuck; PROCEED OFFLINE for the
        * rest of the visit once it has been. So the pair can appear together, and
        * the retry can go away on its own while the offline choice stays. */
       nodes.retry.style.display = offer ? '' : 'none';
       if (offer) {
-        nodes.retry.textContent = 'RESTART TOR';
+        nodes.retry.textContent = tx('RESTART TOR');
         nodes.retry.style.opacity = '1';
       }
       nodes.go.style.display = 'none';
@@ -910,18 +913,18 @@
       nodes.retry.style.opacity = '1';
 
       if (isOrbot) {
-        nodes.title.textContent = 'ORBOT DETECTED';
+        nodes.title.textContent = tx('ORBOT DETECTED');
         /* Already approved once, and Orbot has gone quiet since. Saying "let
          * Foxy past" again would be wrong — they did — so say what is actually
          * true and point at the thing they can check. */
         var quiet = !!(p && p.orbotKey && p.orbot !== 'needs-access' && !allowed);
         nodes.body.textContent = allowed
-          ? 'Allowed. Connecting past Orbot.' + percent(p)
+          ? tx('Allowed. Connecting past Orbot.') + percent(p)
           : quiet
-            ? 'Orbot is on but is not answering Foxy, so Foxy\u2019s Tor cannot '
-              + 'get out through it. Turn Orbot off and Foxy connects on its own.'
-            : 'Foxy runs its own Tor, and it cannot run inside Orbot\u2019s. '
-              + 'Let Foxy past, and Orbot stays on.';
+            ? tx('Orbot is on but is not answering Foxy, so Foxy\u2019s Tor cannot '
+              + 'get out through it. Turn Orbot off and Foxy connects on its own.')
+            : tx('Foxy runs its own Tor, and it cannot run inside Orbot\u2019s. '
+              + 'Let Foxy past, and Orbot stays on.');
         /* Turning Orbot off is the advice because it is the one thing that
          * works. Asking somebody to "check Orbot is still connected" was the
          * opposite of the truth: Orbot WAS connected, and its tunnel with no
@@ -930,9 +933,9 @@
          * for the case where Orbot starts answering, but it is no longer the only
          * thing offered. */
         nodes.hint.textContent = allowed ? ''
-          : quiet ? 'Or wait for Orbot to answer and try again.'
-          : 'Orbot will ask you to approve Foxy. Approve it, then come back here.';
-        nodes.retry.textContent = quiet ? 'TRY AGAIN' : 'ALLOW FOXY IN ORBOT';
+          : quiet ? tx('Or wait for Orbot to answer and try again.')
+          : tx('Orbot will ask you to approve Foxy. Approve it, then come back here.');
+        nodes.retry.textContent = tx(quiet ? 'TRY AGAIN' : 'ALLOW FOXY IN ORBOT');
         /* One button. Proceeding on Orbot's own Tor is deliberately not
          * offered here: it would mean Foxy stops running its own Tor, and
          * `Route.unprotected` then lets requests out through the ordinary
@@ -942,36 +945,36 @@
          * Orbot off clears this screen on its own. */
         nodes.go.style.display = 'none';
       } else {
-        nodes.title.textContent = 'VPN DETECTED';
-        nodes.body.textContent = 'Turn off your VPN to use Foxy\u2019s Tor service. '
-          + 'Or proceed with your VPN if you trust it.';
+        nodes.title.textContent = tx('VPN DETECTED');
+        nodes.body.textContent = tx('Turn off your VPN to use Foxy\u2019s Tor service. '
+          + 'Or proceed with your VPN if you trust it.');
         nodes.hint.textContent = '';
-        nodes.retry.textContent = 'RETRY TOR';
-        nodes.go.textContent = 'PROCEED WITH VPN';
+        nodes.retry.textContent = tx('RETRY TOR');
+        nodes.go.textContent = tx('PROCEED WITH VPN');
         nodes.go.style.display = 'block';
       }
     } else if (p && p.tor === 'stopped') {
       /* Tor runs once per app. Its thread has exited and nothing in this
        * process can start it again, so no button pretends to. */
       showPercent(false);
-      nodes.title.textContent = 'TOR STOPPED';
-      nodes.body.textContent = 'Close Foxy from the app switcher and open it again.';
-      nodes.hint.textContent = 'Tor can only start again when Foxy does. Your wallet is kept as it is.';
+      nodes.title.textContent = tx('TOR STOPPED');
+      nodes.body.textContent = tx('Close Foxy from the app switcher and open it again.');
+      nodes.hint.textContent = tx('Tor can only start again when Foxy does. Your wallet is kept as it is.');
       nodes.below.style.display = 'flex';
       nodes.retry.style.display = 'none';
       nodes.go.style.display = 'block';
       spin(false);
     } else {
       showPercent(false);
-      nodes.title.textContent = 'CANNOT CONNECT TO TOR';
+      nodes.title.textContent = tx('CANNOT CONNECT TO TOR');
       nodes.body.textContent = retrying
-        ? 'Trying again…' + percent(p)
-        : 'Tor could not connect from this network, directly, through Snowflake or through a bridge.';
+        ? tx('Trying again…') + percent(p)
+        : tx('Tor could not connect from this network, directly, through Snowflake or through a bridge.');
       // Orbot has its own screen; this one is about the network
-      nodes.hint.textContent = 'Without Tor, the mint sees your IP address. ' +
-        'Another network, or turning off a VPN, may let Tor through.';
+      nodes.hint.textContent = tx('Without Tor, the mint sees your IP address. ' +
+        'Another network, or turning off a VPN, may let Tor through.');
       nodes.below.style.display = 'flex';
-      nodes.retry.textContent = retrying ? 'CONNECTING…' : 'RETRY';
+      nodes.retry.textContent = tx(retrying ? 'CONNECTING…' : 'RETRY');
       nodes.go.style.display = 'block';
       nodes.retry.style.opacity = retrying ? '.7' : '1';
       spin(retrying);
@@ -1037,6 +1040,7 @@
   }
 
   function show(which) {
+    if (window.FoxyI18n && window.FoxyI18n.applyDoc) window.FoxyI18n.applyDoc();
     if (sealing) { clearTimeout(sealing); sealing = null; }
     if (root) { root.style.transition = ''; root.style.opacity = '1'; }
     var was = screen;
@@ -1102,9 +1106,15 @@
    *   then home.
    *
    * Before this it simply vanished at whatever the creep had reached, usually
-   * about 85%, which read as giving up rather than finishing. */
-  var SEAL_MS = 500;                   // 100%, eye shut
-  var DONE_MS = 600;                   // the closed circuit, held
+   * about 85%, which read as giving up rather than finishing.
+   *
+   * Shorter since build 4 (PERF-APP-07): 500 + 600 + 350 ms, nearly a second and
+   * a half, was held after Tor and the mint were through on every launch that
+   * showed this screen. 150 + 50 + 250 ms still shows the 100 and the closed
+   * circuit, and the route is never opened any sooner by it: the gate comes
+   * down only once Tor says it is up. */
+  var SEAL_MS = 150;                   // 100%, eye shut
+  var DONE_MS = 50;                    // the closed circuit, held
   var sealing = null;
 
   /* Every launch ends here, whether or not the connecting screen was ever
@@ -1159,7 +1169,7 @@
    * the home screen behind it. What it used to end on — a full iceberg-blue
    * screen saying so — is a banner at the foot of the home screen now: the same words, permanently, where they can be checked rather
    * than seen once and gone. */
-  var FADE_MS = 350;
+  var FADE_MS = 250;
 
   function seal() {
     if (nodes && nodes.circuit.done) nodes.circuit.done.style.opacity = '1';
@@ -1226,6 +1236,14 @@
        * a connected wallet and played its ending (seen on a phone). */
       if (homeFirst() && !tapRaised && !screen && through(state())) {
         if (!offRaised) takeDown(true, 'home first: through already');
+        /* Working offline until the connection is up, and the native side
+         * says so only when the route changes: a page that starts after Tor
+         * is up hears no change. So it asks, once, and the answer goes the
+         * way a change does (`_privacy`, then `_changed`). Not waited for:
+         * the home screen comes now. The holder's own choice to work offline
+         * is left as it is. */
+        var q = state();
+        if (q && q.offline && !q.offlineChosen) w.refreshPrivacy().catch(function () {});
         return Promise.resolve(true);
       }
       if (chosenOffline()) {
@@ -1303,7 +1321,10 @@
             if (p && p.vpn && !p.everUp && !vpnWait) {
               vpnWait = setTimeout(function () {
                 vpnWait = null;
-                if (done || through(state())) return;
+                /* The tunnel went in the meantime: the screen would name a
+                 * VPN that is no longer there. Tor carries on connecting. */
+                var q = state();
+                if (done || through(q) || !(q && q.vpn)) return;
                 done = true;
                 clearTimeout(reveal);
                 show('vpn');
@@ -1467,7 +1488,7 @@
       var w = W();
       if (!w || !w.setOffline) return;
       console.log('[foxy] tor gate: the person chose to work offline');
-      w.setOffline(true);
+      w.setOffline(true, true);
       takeDown(true, 'the person chose to work offline');
       gateChanged();
       if (onRetry) { try { onRetry(); } catch (e) { console.error('[foxy] offline boot:', e && e.message); } }
@@ -1691,10 +1712,18 @@
        * Without this, turning Orbot off while the screen was up did not clear
        * it: `isOrbot` correctly stopped being true, and the same screen simply
        * re-drew as the generic VPN one — telling somebody to turn off a VPN
-       * they had just turned off. */
+       * they had just turned off.
+       *
+       * The app's boot runs again, as it does when CANNOT CONNECT clears. The
+       * launch's check resolved false when this screen came up and its waiter
+       * is gone, so a bare connecting screen was never taken down: Tor came
+       * up and the phone stayed at SECURING YOUR CONNECTION, RETRY TOR and
+       * all, until it was force-quit. The boot asks the gate again, and that
+       * check puts the connecting screen up and takes it down. */
       if (screen === 'vpn' && p && !p.vpn && (!p.orbot || p.orbot === 'none') && !through(p)) {
         takeDown(true, 'the tunnel went away');
-        show('connecting');
+        if (typeof onRetry === 'function') onRetry();
+        else show('connecting');
         gateChanged();
         return;
       }
@@ -1844,21 +1873,89 @@
     parkedMs: 8000,
 
     visible: function () { return !!screen || !!intro || !!warning || !!bluetooth; },
+
+    /* The Bluetooth question (`askBluetooth`): asked when it is first needed, not at launch. `bluetoothAnswered`
+     * says whether it has been; `askBluetooth(then)` puts it up if not and runs `then` once it is answered (or at
+     * once, if it was), and says whether it asked. */
+    bluetoothAnswered: function () { return bluetoothAnswered(); },
+    /* REJECT holds (the keeper, 2026-11-20): `bluetoothRejected` says the answer written down is REJECT, and nothing
+     * starts Bluetooth by itself until the person presses TAP; `bluetoothPressed` writes that press down in its
+     * place, and from then on Foxy is as after APPROVE (26d-tap.js, `bluetoothMayStart`). */
+    bluetoothRejected: function () { return bluetoothRejected(); },
+    bluetoothPressed: function () { return bluetoothPressed(); },
+    askBluetooth: function (then) { return askBluetooth(then); },
+    bluetoothAsking: function () { return !!bluetooth; },
     hide: function () { takeDown(true, 'the app asked'); },
   };
 
-  /* ---- the warning: once, on the first launch after install ---------------
+  /* ---- the opening screen: once, on the first launch after install ---------
    *
-   * After the fox and before SECURING YOUR CONNECTION: Foxy is risky, in plain
-   * words, with one button. It sits over the connecting screen, whose count
-   * runs on underneath, so reading it is also time for the first circuit to
-   * be built. Written down when PROCEED is pressed, not when shown, so a
-   * launch killed on it shows it again. */
+   * After the fox and before SECURING YOUR CONNECTION: Foxy is in beta, in
+   * plain words, with one button. It sits over the connecting screen, whose
+   * count runs on underneath, so reading it is also time for the first circuit
+   * to be built. Written down when PROCEED is pressed, not when shown, so a
+   * launch killed on it shows it again.
+   *
+   * On a beta build it is also the notice for beta reports (BetaReports.swift,
+   * docs/BETA-REPORTS.md): the middle paragraph says what is sent, and PROCEED
+   * tells the phone it has been seen. Until then the phone keeps and sends
+   * nothing. Which build this is, and whether that notice was already seen, the
+   * phone says before this script runs (`window.__foxyLaunch`, FoxyWebView.swift):
+   * this screen is up before the wallet is, so it cannot wait to ask. A phone
+   * that does not say is not a beta here: no sentence about reports, and no
+   * "seen" sent, so nothing is ever sent from it on this screen's word.
+   *
+   * It comes back once on a beta build whose notice was never seen, though the
+   * opening screen was passed on an earlier build (whose words said nothing of
+   * reports): `foxy.beta.told` is written beside `foxy.warned` when it is. */
   var warning = null;
   var WARNED = 'foxy.warned';
+  var BETA_TOLD = 'foxy.beta.told';
+  function launchFacts() {
+    var L = window.__foxyLaunch;
+    return (L && typeof L === 'object') ? L : {};
+  }
+  function betaBuild() { return launchFacts().beta === true; }
   function warningDue() {
     if (window.FOXY_SHOW_WARNING) return true;     // a debug launch asked to see it again
-    try { return !localStorage.getItem(WARNED); } catch (e) { return false; }
+    try {
+      if (!FoxyStore.getItem(WARNED)) return true;
+      var L = launchFacts();
+      return L.beta === true && L.betaSeen === false && !FoxyStore.getItem(BETA_TOLD);
+    } catch (e) { return false; }
+  }
+  /* PROCEED on a beta build: the phone is told the notice was seen, which is
+   * what lets it keep and send reports (`BetaReports.markSeen`). Through the
+   * wallet when it is loaded, so its own view of the switch is current; posted
+   * straight to the phone when the wallet is not loaded yet, and asked again
+   * through the wallet once it is, since no answer comes back to that post.
+   *
+   * `foxy.beta.told` is written only once the phone has answered that the
+   * notice is seen: a "seen" lost on the way (no answer, an error) leaves the
+   * notice due, and it is shown again at the next launch. */
+  function betaConfirmed(answer) {
+    try {
+      Promise.resolve(answer).then(function (v) {
+        if (v && v.seen === true) { try { FoxyStore.setItem(BETA_TOLD, String(Date.now())); } catch (x) {} }
+      }).catch(function () {});
+    } catch (x) {}
+  }
+  function betaAsk(w, op) {
+    try { betaConfirmed(w.betaReports(op)); } catch (x) {}
+  }
+  function betaSeen() {
+    var w = window.FoxyWallet;
+    if (w && typeof w.betaReports === 'function') { betaAsk(w, 'seen'); return; }
+    var mh = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.foxy;
+    if (!mh) return;
+    try { FoxyStore.post({ id: 'beta-' + Date.now(), action: 'betaReports', op: 'seen' }); } catch (x) { return; }
+    // a minute at most for the wallet to load, then the phone's own word at the next launch decides
+    var tries = 0;
+    var wait = setInterval(function () {
+      var later = window.FoxyWallet;
+      if (later && typeof later.betaReports === 'function') { clearInterval(wait); betaAsk(later, 'state'); }
+      else if (++tries >= 120) clearInterval(wait);
+    }, 500);
   }
   var WARNING_CSS =
     '@keyframes ftg-triDraw{from{stroke-dashoffset:101}to{stroke-dashoffset:0}}' +
@@ -1875,10 +1972,19 @@
     '@keyframes ftg-grain{0%,100%{transform:translate(0,0)}50%{transform:translate(-2%,1.5%)}}' +
     '#ftg-warn p{margin:0}' +
     '#ftg-warn-go:active{transform:scale(.98)}';
+  /* The keeper's words (2026-11-19). The middle one only on a beta build: an App Store build sends no reports. */
+  var WARNING_WORDS = {
+    title: 'Foxy is in beta.',
+    young: 'Foxy is young beta software, so expect rough edges. Only keep small amounts in it.',
+    reports: "While we're in beta, Foxy sends us a little data about what worked and what didn't, so we can fix problems " +
+      "quickly. It never includes your money, your keys or who you paid.",
+    agree: 'By continuing, you agree to our Terms and Privacy Policy.',
+  };
   /* The design (risk-warning.html), with the texture as a
    * bundled file rather than a megabyte of base64 in this script. */
   function showWarning() {
     if (warning) return;
+    if (window.FoxyI18n && window.FoxyI18n.applyDoc) window.FoxyI18n.applyDoc();
     var sheet = document.createElement('style');
     sheet.textContent = WARNING_CSS;
     document.head.appendChild(sheet);
@@ -1914,15 +2020,46 @@
             '</div></div></div></div>');
     body.appendChild(sign);
     body.appendChild(el('position:relative;z-index:1;text-align:center;margin:26px 0 0;animation:ftg-rise .5s ease-out 1.5s 1 both',
-      '<div style="font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;text-transform:uppercase">Foxy is risky.</div>'));
-    body.appendChild(el('display:flex;flex-direction:column;gap:16px;margin:20px 0 0;font-family:Figtree,system-ui,sans-serif;' +
-      'font-weight:500;font-size:20px;line-height:1.3;animation:ftg-rise .5s ease-out 1.7s 1 both',
-      '<p>Cashu is an experimental protocol.</p>' +
-      '<p>Foxy is an experimental wallet.</p>' +
-      '<p>Both are doing things that have not been done before at scale.</p>' +
-      '<p>You may lose your money due to a bad Cashu mint or a flaw in the Foxy code or Cashu protocol.</p>' +
-      '<p style="font-weight:700">Never keep more in Foxy than you are willing to lose.</p>' +
-      '<p style="font-weight:700">Never keep money in Foxy for a long time.</p>'));
+      '<div style="font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;text-transform:uppercase">' + tx(WARNING_WORDS.title) + '</div>'));
+    var said = el('display:flex;flex-direction:column;gap:16px;margin:20px 0 0;font-family:Figtree,system-ui,sans-serif;' +
+      'font-weight:500;font-size:20px;line-height:1.3;animation:ftg-rise .5s ease-out 1.7s 1 both');
+    var para = function (words) { var p = document.createElement('p'); p.textContent = words; said.appendChild(p); return p; };
+    para(tx(WARNING_WORDS.young));
+    // what beta reports send, where they are sent: a beta build only (`betaBuild`)
+    var betaSaid = betaBuild();
+    if (betaSaid) para(tx(WARNING_WORDS.reports));
+    /* Terms and Privacy Policy open the texts kept in the app (foxy-legal.js), over this screen, with no connection
+     * needed; back from them is this screen again. Without that file, the two addresses are said instead. */
+    var agree = document.createElement('p');
+    var legal = window.FoxyLegal;
+    var link = function (words, which) {
+      var a = document.createElement('span');
+      a.textContent = words;
+      a.id = 'ftg-warn-' + which;
+      a.setAttribute('role', 'link');
+      a.style.cssText = 'font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;' +
+        '-webkit-tap-highlight-color:transparent';
+      a.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (window.FoxyLegal) window.FoxyLegal.show(which);
+      });
+      return a;
+    };
+    if (legal && legal.show) {
+      var tpl = tx('By continuing, you agree to our {0} and {1}.');
+      var segs = tpl.split(/(\{[01]\})/g);
+      for (var si = 0; si < segs.length; si++) {
+        if (segs[si] === '{0}') agree.appendChild(link(tx('Terms'), 'terms'));
+        else if (segs[si] === '{1}') agree.appendChild(link(tx('Privacy Policy'), 'privacy'));
+        else if (segs[si]) agree.appendChild(document.createTextNode(segs[si]));
+      }
+      said.appendChild(agree);
+    } else {
+      agree.textContent = tx(WARNING_WORDS.agree);
+      said.appendChild(agree);
+      para('getfoxy.io/terms and getfoxy.io/privacy');
+    }
+    body.appendChild(said);
     warning.appendChild(body);
 
     /* The button is the whole bottom band and answers to a touch as well as a
@@ -1933,7 +2070,7 @@
     var go = el('width:100%;height:60px;border-radius:18px;background:' + INK + ';color:#FFE9CF;' +
       'display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;letter-spacing:.04em;' +
       'text-transform:uppercase;cursor:pointer;box-shadow:0 10px 24px rgba(27,12,4,.35);-webkit-tap-highlight-color:transparent;' +
-      'touch-action:manipulation;user-select:none;-webkit-user-select:none', 'Proceed');
+      'touch-action:manipulation;user-select:none;-webkit-user-select:none', tx('Proceed'));
     go.id = 'ftg-warn-go';
     go.setAttribute('role', 'button');
     var pressed = false;
@@ -1941,14 +2078,19 @@
       if (e && e.preventDefault) e.preventDefault();
       if (pressed) return;
       pressed = true;
-      try { localStorage.setItem(WARNED, String(Date.now())); } catch (x) {}
+      try { FoxyStore.setItem(WARNED, String(Date.now())); } catch (x) {}
+      // the notice for beta reports was on screen: from now on the phone may keep them (`betaSeen`)
+      if (betaSaid) betaSeen();
+      if (window.FoxyLegal && window.FoxyLegal.hide) window.FoxyLegal.hide();
       var going = warning;
       warning = null;
       going.style.transition = 'opacity .35s linear';
       going.style.opacity = '0';
       setTimeout(function () { if (going.parentNode) going.parentNode.removeChild(going); }, 400);
-      console.log('[foxy] warning: read, proceeding');
-      if (bluetoothDue()) showBluetooth(); else gateChanged();
+      console.log('[foxy] warning: read, proceeding' + (betaSaid ? '; the beta reports notice was seen' : ''));
+      /* No Bluetooth question here any more: it waits for the first RECEIVE, or whatever first needs Bluetooth
+       * (`FoxyGate.askBluetooth`, 26d-tap.js `bluetoothAnswered`). */
+      gateChanged();
     };
     go.addEventListener('touchend', proceed, { passive: false });
     go.addEventListener('click', proceed);
@@ -1958,33 +2100,93 @@
     console.log('[foxy] warning: shown, first launch since install');
   }
 
-  /* ---- the Bluetooth question, once, after the warning ---------------------
+  /* ---- the Bluetooth question, once, the first time Bluetooth is wanted -----
    *
    * Tap to pay needs Bluetooth, and iOS asks for it the first time Foxy
    * makes a Bluetooth manager — which used to be whenever a receive screen
-   * first armed, with no word of why. Now the question comes right after the
-   * warning, with the reason on screen.
+   * first armed, with no word of why. Then the question came right after the
+   * opening screen, with the reason on screen; now (the keeper, 2026-11-19)
+   * it comes the first time it is needed: the first RECEIVE, the first SEND,
+   * or any screen that would go on the air or listen before either
+   * (26d-tap.js, `bluetoothAsk`). Until it is answered nothing in the app
+   * starts Bluetooth, so iOS's own question never comes first.
    * APPROVE asks the phone (`bluetoothAsk`), which puts iOS's own dialog up
    * and says how it was answered — and whatever it was, Foxy moves on. It
    * kept the screen on a refusal at first, but iOS asks its question once
    * per install and never again, so a second APPROVE did nothing and the
    * person was stuck. REJECT moves on without
-   * asking, and iOS asks its question later, when Bluetooth is first needed.
-   * Written down when either button is pressed. */
-  var bluetooth = null;
+   * asking, and holds: nothing starts Bluetooth by itself after it, on this
+   * launch or any later one, until the person presses TAP, which iOS's own
+   * question then follows (the keeper, 2026-11-20; `bluetoothRejected`).
+   * Written down when either button is pressed, and then `then` runs: the
+   * screen the person was on the way to.
+   *
+   * Answered already, and never asked: `foxy.bt.asked` written (this question,
+   * on this build or an older one), or iOS's own answer already given, which
+   * the phone says at load (`__foxyLaunch.bluetooth`, CBManager.authorization,
+   * read without asking) — someone on a build from before this question, who
+   * answered iOS directly. */
+  var bluetooth = null, bluetoothShownHere = false;
   var BT_ASKED = 'foxy.bt.asked';
-  function bluetoothDue() {
-    if (window.FOXY_SHOW_WARNING) return true;
-    try { return !!localStorage.getItem(WARNED) && !localStorage.getItem(BT_ASKED); } catch (e) { return false; }
+  function bluetoothAnswered() {
+    try { if (FoxyStore.getItem(BT_ASKED)) return true; } catch (e) {}
+    var said = launchFacts().bluetooth;
+    if (typeof said === 'string') return said === 'allowed' || said === 'denied' || said === 'restricted';
+    // no phone said (a browser, a test page): there is no Bluetooth here to start, and nothing to ask first
+    return !(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.foxy);
   }
+  /* REJECT, written down by this question on any build: Bluetooth stays off until the person presses TAP, on every
+   * launch after (the keeper, 2026-11-20) — while iOS's own answer is not "allowed".
+   *
+   * iOS showing Bluetooth allowed for Foxy is the person's yes, given after the REJECT (the keeper, 2026-11-20): the
+   * question is only put while iOS has not been asked (`bluetoothAnswered`), so an older REJECT was given before iOS
+   * allowed it, and the allow is the later word. It is written over the REJECT once, so it is settled. iOS's answer
+   * is the launch facts' `bluetooth` (FoxyWebView.swift `launchFacts`: the class property CBManager.authorization,
+   * read once at launch, which makes no Bluetooth manager and puts up no prompt).
+   *
+   * The one REJECT given while iOS already said allowed — the question shown again on a debug launch
+   * (`FOXY_SHOW_WARNING`) — is the later word itself, and holds: a REJECT records what iOS said when it was pressed
+   * (`; iOS said <state>`), and a REJECT recorded over "allowed" is not undone by it. An older REJECT says nothing
+   * of iOS and was given before any allow. */
+  function bluetoothRejected() {
+    var said = '';
+    try { said = String(FoxyStore.getItem(BT_ASKED) || ''); } catch (e) {}
+    if (said.indexOf('rejected') !== 0) return false;
+    if (launchFacts().bluetooth !== 'allowed' || /; iOS said allowed$/.test(said)) return true;
+    try { FoxyStore.setItem(BT_ASKED, 'approved: iOS shows Bluetooth allowed'); } catch (e) {}
+    console.log('[foxy] bluetooth: an earlier REJECT, and iOS shows Bluetooth allowed since; taken as a yes');
+    return false;
+  }
+  /* TAP pressed after REJECT: the press is the person's own yes, and is written down over the REJECT. True when it
+   * was, false with no REJECT standing; a store that refuses the write throws its own error, and the REJECT stands
+   * (26d-tap.js `tapArm` then arms nothing). */
+  function bluetoothPressed() {
+    if (!bluetoothRejected()) return false;
+    FoxyStore.setItem(BT_ASKED, 'approved by pressing TAP after a reject');
+    console.log('[foxy] bluetooth: TAP pressed after REJECT; taken as a yes');
+    return true;
+  }
+  function askBluetooth(then) {
+    // (a debug launch that asked to see the first-launch screens again sees it once more, once)
+    if ((window.FOXY_SHOW_WARNING && !bluetoothShownHere) || !bluetoothAnswered()) { showBluetooth(then); return true; }
+    if (then) { try { then(); } catch (e) {} }
+    return false;
+  }
+  var bluetoothThen = null;
   var BLUETOOTH_CSS =
     '@keyframes ftg-discIn{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1);opacity:1}}' +
     '@keyframes ftg-runeDraw{from{stroke-dashoffset:101}to{stroke-dashoffset:0}}' +
     '@keyframes ftg-waveIn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}' +
     '@keyframes ftg-wavePulse{0%,100%{opacity:.25}30%{opacity:1}60%{opacity:.25}}' +
     '#ftg-bt p{margin:0}#ftg-bt-go:active,#ftg-bt-no:active{transform:scale(.98)}';
-  function showBluetooth() {
-    if (bluetooth) return;
+  function showBluetooth(then) {
+    if (bluetooth) {
+      // asked again while it is up: whoever asked last goes on when it is answered
+      if (then) bluetoothThen = then;
+      return;
+    }
+    bluetoothThen = then || null;
+    bluetoothShownHere = true;
     var sheet = document.createElement('style');
     sheet.textContent = BLUETOOTH_CSS;
     document.head.appendChild(sheet);
@@ -2020,10 +2222,10 @@
             'stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="101" style="animation:ftg-runeDraw .8s cubic-bezier(.6,0,.3,1) .45s 1 both"></path>' +
         '</g></svg>'));
     body.appendChild(el('margin:15px 0 0;font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;' +
-      'text-transform:uppercase;animation:ftg-rise .5s ease-out 1.4s 1 both', 'Enable tap to pay'));
+      'text-transform:uppercase;animation:ftg-rise .5s ease-out 1.4s 1 both', tx('Enable tap to pay')));
     body.appendChild(el('display:flex;flex-direction:column;gap:16px;margin:20px 0 0;max-width:320px;' +
       'font-family:Figtree,system-ui,sans-serif;font-weight:500;font-size:20px;line-height:1.35;animation:ftg-rise .5s ease-out 1.6s 1 both',
-      '<p>Foxy uses Bluetooth for tap to pay.</p><p>Please allow Foxy to access your Bluetooth.</p>'));
+      '<p>' + tx('Foxy uses Bluetooth for tap to pay.') + '</p><p>' + tx('Please allow Foxy to access your Bluetooth.') + '</p>'));
     bluetooth.appendChild(body);
 
     var foot = el('position:relative;z-index:2;flex:none;display:flex;flex-direction:column;gap:12px;' +
@@ -2036,11 +2238,11 @@
       b.setAttribute('role', 'button');
       return b;
     };
-    var no = button('ftg-bt-no', 'Reject', 'border:2px solid ' + INK + ';background:transparent;color:' + INK);
-    var go = button('ftg-bt-go', 'Approve', 'background:' + INK + ';color:#fff;box-shadow:0 10px 24px rgba(19,51,60,.3)');
+    var no = button('ftg-bt-no', tx('Reject'), 'border:2px solid ' + INK + ';background:transparent;color:' + INK);
+    var go = button('ftg-bt-go', tx('Approve'), 'background:' + INK + ';color:#fff;box-shadow:0 10px 24px rgba(19,51,60,.3)');
     var asking = false;
     var leave = function (why) {
-      try { localStorage.setItem(BT_ASKED, why); } catch (x) {}
+      try { FoxyStore.setItem(BT_ASKED, why); } catch (x) {}
       var going = bluetooth;
       bluetooth = null;
       window.__foxyBluetoothAnswer = null;
@@ -2049,6 +2251,9 @@
       setTimeout(function () { if (going.parentNode) going.parentNode.removeChild(going); }, 400);
       console.log('[foxy] bluetooth screen: ' + why);
       gateChanged();
+      var next = bluetoothThen;
+      bluetoothThen = null;
+      if (next) { try { next(why); } catch (x) { console.warn('[foxy] bluetooth screen: what came next failed', x); } }
     };
     var once = function (fn) {
       return function (e) {
@@ -2068,10 +2273,16 @@
       var mh = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.foxy;
       if (!mh) { leave('approved, no phone to ask'); return; }
       asking = true;
-      try { mh.postMessage({ id: 'bt-' + Date.now(), action: 'bluetoothAsk' }); }
+      try { FoxyStore.post({ id: 'bt-' + Date.now(), action: 'bluetoothAsk' }); }
       catch (x) { asking = false; leave('approved, the phone could not be asked'); }
     });
-    var reject = once(function () { leave('rejected; iOS asks when Bluetooth is first needed'); });
+    // (what iOS said when it was pressed goes with it: `bluetoothRejected`)
+    var reject = once(function () {
+      /* Not while iOS is being asked: APPROVE was pressed first, and iOS's own answer is the one to keep
+       * (red team 2026-11-20, L2). */
+      if (asking) { console.log('[foxy] bluetooth screen: REJECT ignored, iOS is being asked'); return; }
+      leave('rejected; iOS asks when TAP is pressed; iOS said ' + String(launchFacts().bluetooth || 'nothing'));
+    });
     go.addEventListener('touchend', approve, { passive: false });
     go.addEventListener('click', approve);
     no.addEventListener('touchend', reject, { passive: false });
@@ -2128,8 +2339,8 @@
    * holds the old daily stamp has seen it. */
   function introDue() {
     try {
-      if (localStorage.getItem('foxy.intro.seen') || localStorage.getItem('foxy.intro.day')) return false;
-      localStorage.setItem('foxy.intro.seen', introDay());
+      if (FoxyStore.getItem('foxy.intro.seen') || FoxyStore.getItem('foxy.intro.day')) return false;
+      FoxyStore.setItem('foxy.intro.seen', introDay());
       return true;
     } catch (e) { return false; }      // no storage: no intro rather than every launch
   }
@@ -2300,6 +2511,12 @@
   }
 
   introPlay();
+
+  /* A beta that passed the opening screen on an earlier build, whose words said nothing of beta reports, is shown it
+   * once more now, at load: a phone with a wallet on file opens on home (`homeFirst`) and may never build the
+   * connecting screen that a first launch shows it under. A first launch keeps it where it was, under the fox. */
+  // (it covers everything, so the phone's splash may come off over it: `sayCovered`)
+  try { if (FoxyStore.getItem(WARNED) && warningDue()) { showWarning(); sayCovered(); } } catch (e) {}
 
   window.FoxyGate = FoxyGate;
 })();

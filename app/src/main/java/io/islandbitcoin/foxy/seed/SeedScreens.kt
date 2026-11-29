@@ -1,5 +1,7 @@
 package io.islandbitcoin.foxy.seed
 
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.bridge.ClipboardFilter
 import io.islandbitcoin.foxy.keychain.BIP39
 import java.security.SecureRandom
@@ -123,18 +125,29 @@ object SeedEntry {
 
     /** The note under the cells (SeedScreens.swift `refresh`): a paste refused, a word not on the list, a bad checksum, or nothing. */
     fun note(check: Check, focused: Int?, pasteNotice: String?): String = when {
-        pasteNotice != null -> pasteNotice
-        check.unknown.any { it != focused } -> "Word ${check.unknown.first { it != focused } + 1} is not one of the 2048 seed words."
-        check.filled == CELLS && check.unknown.isEmpty() && !check.valid -> "These twelve words are not a valid seed phrase. Check each one."
+        pasteNotice != null -> if (pasteNotice == ClipboardFilter.PASTE_REFUSAL) {
+            FoxyLang.string(R.string.seed_paste_refusal, ClipboardFilter.PASTE_REFUSAL)
+        } else {
+            pasteNotice
+        }
+        check.unknown.any { it != focused } -> FoxyLang.string(
+            R.string.seed_word_invalid,
+            "Word %1\$d is not one of the 2048 seed words.",
+            check.unknown.first { it != focused } + 1,
+        )
+        check.filled == CELLS && check.unknown.isEmpty() && !check.valid -> FoxyLang.string(
+            R.string.seed_phrase_invalid,
+            "These twelve words are not a valid seed phrase. Check each one.",
+        )
         else -> ""
     }
 
     fun subtitle(check: Check): String =
-        if (check.valid) "Twelve words in. Look for balances, then tap a mint." else "Type or paste the twelve words from your other wallet."
-
-    /** After a paste that filled `filled` cells: clear the clipboard only if it still holds what was pasted, not something copied since. */
-    fun clearAfterPaste(filled: Int, stampAtPaste: Long?, stampNow: Long?): Boolean =
-        filled > 1 && stampAtPaste != null && stampAtPaste == stampNow
+        if (check.valid) {
+            FoxyLang.string(R.string.seed_enter_ready, "Twelve words in. Look for balances, then tap a mint.")
+        } else {
+            FoxyLang.string(R.string.seed_enter_prompt, "Type the twelve words from your other wallet.")
+        }
 }
 
 /**
@@ -216,5 +229,42 @@ class RetryPause(private val spanMs: Long) {
 
     fun start(now: Long) {
         since = now
+    }
+}
+
+/**
+ * The words' one button (SeedScreens.swift `SeedShowController.buildWords`, iOS be5a173d and 14a33466): TAP TO REVEAL
+ * while the words are hidden, which does what tapping the hidden words does, and VERIFY WORDS once they are shown. A
+ * second press within [PAUSE_MS] of the reveal is the same press, not a VERIFY WORDS, so a double tap on TAP TO REVEAL
+ * stops at the words. [now] is the clock in ms (a test moves it). Main thread only.
+ */
+class WordsReveal(private val now: () -> Long) {
+    enum class Press { REVEALED, IGNORED, VERIFY }
+
+    companion object {
+        /** iOS `revealPause`, 0.6 s. */
+        const val PAUSE_MS = 600L
+    }
+
+    var revealed = false
+        private set
+    private var revealedAt: Long? = null
+
+    /** The hidden words tapped, or TAP TO REVEAL pressed: the words are drawn from now on. */
+    fun reveal() {
+        if (revealed) return
+        revealed = true
+        revealedAt = now()
+    }
+
+    /** The foot's button pressed: what it does now. */
+    fun press(): Press {
+        if (!revealed) {
+            reveal()
+            return Press.REVEALED
+        }
+        val at = revealedAt
+        if (at != null && now() - at < PAUSE_MS) return Press.IGNORED
+        return Press.VERIFY
     }
 }

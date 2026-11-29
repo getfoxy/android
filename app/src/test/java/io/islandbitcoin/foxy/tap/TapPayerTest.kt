@@ -443,6 +443,66 @@ class TapPayerTest {
         assertTrue(r.stages.count { it == TapStage.CONNECTING } >= 1)
     }
 
+    /**
+     * Receivers that answer the payer's promise and then never send an offer:
+     * the payer's key goes out each time and no code reaches its screen. After
+     * three the listen stops linking, says `paused`, and a fourth receiver is
+     * not taken; the page's next listen is a new payer.
+     */
+    @Test
+    fun handshakesThatShowNoCodeStopThePayersListenAfterThree() {
+        val air = PayerAir()
+        air.payer.start()
+        air.settle()
+        for (n in 1..3) {
+            val r = air.receiver("AA:0$n", payload = "")
+            r.onAir()
+            air.hear(3.0)
+            assertTrue("receiver $n linked: ${air.diary.takeLast(5)}", TapStage.CODE in r.stages)
+            air.hear(TapPayerLink.OFFER_WAIT + 1)
+            assertTrue(air.diary.any { it.contains("gave up on that one (nothing came after the handshake)") })
+            r.receiver.stop()
+            air.settle()
+            if (n < 3) assertTrue("still listening after $n", TapStage.PAUSED !in air.stages)
+        }
+        assertEquals(TapStage.PAUSED, air.stages.last())
+        assertFalse("the scan stopped", air.c.scanning)
+        val fourth = air.receiver("AA:04")
+        fourth.onAir()
+        val connects = air.c.connects.size
+        air.hear(5.0)
+        assertNull("nothing more is taken in this listen", air.offer)
+        assertEquals(connects, air.c.connects.size)
+        // a new listen is a new payer
+        val next = PayerAir()
+        val r = next.receiver("AA:01")
+        r.onAir()
+        next.payer.start()
+        next.hear(3.0)
+        assertNotNull(next.offer)
+    }
+
+    /**
+     * A receiver whose hello never reaches the payer: the payer's key never went
+     * out, so its listen is not paused; the receiver's did, three times, and it
+     * pauses. TAP on the receiver is a new receiver, and the payer takes it.
+     */
+    @Test
+    fun aHelloThatNeverArrivesPausesTheReceiverAndNotThePayer() {
+        val (air, r) = listening()
+        air.c.deaf.add("AA:01")
+        air.hear(60.0)
+        assertTrue(air.diary.count { it.contains("gave up on that one (timed out)") } >= 3)
+        assertTrue("the payer's key never went out", TapStage.PAUSED !in air.stages)
+        assertEquals("the receiver's did, three times", 1, r.stages.count { it == TapStage.PAUSED })
+        assertTrue(r.receiver.takenOne)
+        air.c.deaf.clear()
+        val again = air.receiver("AA:02")
+        again.onAir()
+        air.hear(15.0)
+        assertNotNull(air.offer)
+    }
+
     @Test
     fun aConnectionThatFailsIsRetriedQuietly() {
         val (air, _) = listening()
@@ -732,6 +792,23 @@ class TapPayerTest {
         assertTrue(how is TapPayerLink.Handover.Lost)
         assertEquals(TapStage.OFF, air.stages.last())
         assertTrue(air.c.closed)
+    }
+
+    /**
+     * Audit 2026-11-23: the held link went with the radio, and `linked` with it. Outside audit B4-H01: its offer's code is
+     * on the screen, so the radio back starts no scan in this listen (TapOfferLatchTest); before an offer it still does.
+     */
+    @Test
+    fun aHeldLinkLostWithTheRadioHoldsNothingAndTheRadioBackLinksNobodyElse() {
+        val (air, _) = listening()
+        air.hear(3.0)
+        assertTrue(air.payer.holding)
+        air.bluetooth.setPower(TapBluetooth.Power.OFF)
+        air.settle()
+        assertFalse("nothing is held with the radio off", air.payer.holding)
+        air.bluetooth.setPower(TapBluetooth.Power.ON)
+        air.settle()
+        assertFalse("back on after an offer, the listen does not scan again (B4-H01)", air.c.scanning)
     }
 
     @Test

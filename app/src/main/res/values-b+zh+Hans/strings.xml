@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simplified Chinese (zh-Hans) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">取消</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">付款通知</string>
+    <string name="notify_channel_description">在 Foxy 打开期间发送或收到的付款。绝不会显示任何金额。</string>
+    <string name="notify_sent">已发送付款</string>
+    <string name="notify_received">已收到付款</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">对准二维码</string>
+    <string name="scan_cancel">取消</string>
+    <string name="scan_progress">正在扫描 %1$d%%\n请保持相机对准二维码</string>
+    <string name="scan_animated_unread">无法读取该动态二维码，请将相机持续对准以重试。</string>
+    <string name="scan_live_progress">正在扫描\n请保持相机对准二维码</string>
+    <string name="scan_live_unread">无法读取该二维码。\n请将相机持续对准以重试。</string>
+    <string name="scan_prompt_token">扫描 ecash 代币</string>
+    <string name="scan_prompt_mint">扫描铸币厂地址</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">位于本手机本地 · 非网页内</string>
+    <string name="seed_back">返回</string>
+    <string name="seed_your_phrase">你的助记词</string>
+    <string name="seed_your_phrase_body">这 12 个单词可在任何 Cashu 钱包中恢复全部资产。拥有它们的人就拥有你的资金。请用纸抄写下来，切勿拍照或保存在电脑中。</string>
+    <string name="seed_words_always_english">12 个恢复助记词始终为英语。</string>
+    <string name="seed_no_screen_lock">此手机未设置屏幕锁定，任何拿到手机的人都可以打开此界面。在“设置”中设置屏幕锁定后，Foxy 会先要求验证。</string>
+    <string name="seed_verify_words">验证助记词</string>
+    <string name="seed_tap_to_reveal">轻点显示</string>
+    <string name="seed_tap_to_reveal_label">轻点显示</string>
+    <string name="seed_verify">验证</string>
+    <string name="seed_verify_body">请按顺序依次轻点这 12 个助记词。</string>
+    <string name="seed_wrong_word">这不是第 %1$d 个单词，请重新开始。</string>
+    <string name="seed_backed_up">已备份</string>
+    <string name="seed_backed_up_body">请妥善保管这 12 个助记词，它们是找回钱包的唯一方式。</string>
+    <string name="seed_done">完成</string>
+    <string name="seed_restore">恢复钱包</string>
+    <string name="seed_look_for_balances">查找余额</string>
+    <string name="seed_word_label">第 %1$d 个词</string>
+    <string name="seed_key_delete">删除字母</string>
+    <string name="seed_word_invalid">第 %1$d 个单词不在 2048 个助记词词表中。</string>
+    <string name="seed_phrase_invalid">这 12 个单词不是有效的助记词，请逐一核对。</string>
+    <string name="seed_enter_ready">已输入 12 个助记词。请查找余额，然后轻点一个铸币厂。</string>
+    <string name="seed_enter_prompt">输入来自其他钱包的 12 个助记词。</string>
+    <string name="seed_paste_refusal">这些助记词是在 Foxy 内复制的。请输入或粘贴你自己抄写的助记词。</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">替换此钱包的助记词？</string>
+    <string name="seed_replace_message">请仅用你自己抄写的助记词进行替换。向你提供这些助记词的人可以拿走该钱包收到的全部资金。</string>
+    <string name="seed_replace_confirm">替换</string>
+    <string name="seed_replace_reason">替换此钱包助记词</string>
+    <string name="seed_delete_title">删除此钱包的助记词？</string>
+    <string name="seed_delete_message">这 12 个助记词连同 Foxy 保存的所有内容都将从此手机移除。只有手写抄录的副本才能找回资金。</string>
+    <string name="seed_delete_confirm">删除</string>
+    <string name="seed_delete_reason">删除此钱包助记词</string>
+    <string name="seed_migrate_title">保存此钱包的助记词？</string>
+    <string name="seed_migrate_message">此手机上的旧版 Foxy 曾在应用内保存该钱包的助记词。仅当你自己创建了此钱包时才应保存。向你提供钱包助记词的人可以拿走该钱包收到的全部资金。</string>
+    <string name="seed_migrate_confirm">保存</string>
+    <string name="seed_migrate_reason">保存此钱包助记词</string>
+    <string name="seed_no_lock_replaced">此手机未设置屏幕锁定，因此在替换助记词前不会要求其他验证。</string>
+    <string name="seed_no_lock_deleted">此手机未设置屏幕锁定，因此在删除助记词前不会要求其他验证。</string>
+    <string name="seed_no_lock_saved">此手机未设置屏幕锁定，因此在保存助记词前不会要求其他验证。</string>
+    <string name="seed_vault_open_reason">打开你的钱包</string>
+    <string name="seed_vault_show_reason">显示你的钱包助记词</string>
+    <string name="seed_vault_save_reason">保存你的钱包助记词</string>
+    <string name="seed_vault_guard_on_reason">为钱包启用屏幕锁定保护</string>
+    <string name="seed_vault_guard_off_reason">移除钱包的屏幕锁定保护</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">解锁 Foxy</string>
+    <string name="bio_leave_pos">退出收银模式</string>
+    <string name="bio_open_till">以开启收银台</string>
+    <string name="bio_close_till">以关闭收银台</string>
+    <string name="bio_cashier_codes">以显示收银码</string>
+    <string name="bio_till_new_mint">以在新铸币厂开启收银台</string>
+    <string name="bio_add_mint">以添加铸币厂</string>
+    <string name="bio_add_this_mint">以添加此铸币厂</string>
+    <string name="bio_use_this_mint">以使用此铸币厂</string>
+    <string name="bio_keep_new_mint">以在新铸币厂保存</string>
+    <string name="bio_set_pin">以设置 PIN</string>
+    <string name="bio_change_pin">以修改你的 PIN</string>
+    <string name="bio_ecash_ids">以查看你的 Ecash ID</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">允许 Foxy 连接至 %1$s？</string>
+    <string name="host_allow_message">Foxy 此前未连接过此地址。添加铸币厂、从铸币厂接收代币、向 Lightning 地址付款，或支付指定网站的请求时会触发此提示。如果刚才并非你本人操作，请轻点“不允许”。允许此域名也会同时允许其子域名（如 pay.%1$s）。</string>
+    <string name="host_allow_yes">允许</string>
+    <string name="host_allow_no">不允许</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">不使用 Tor 继续？</string>
+    <string name="tor_unprotected_message">铸币厂 (Mint) 及你付款的对象都将看到此手机的 IP 地址。Foxy 会持续尝试连接 Tor，并在连通后立即切换。</string>
+    <string name="tor_unprotected_no">保持受保护</string>
+    <string name="tor_unprotected_yes">不使用 Tor 继续</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">密钥以 %1$s 开头的卡片。</string>
+    <string name="card_next_held">将作用于下一张贴近此手机的卡片。</string>
+    <string name="card_lift_words">本次从卡片取出资金时将临时解除限额，完成后自动恢复原状。</string>
+    <string name="card_lift_title">临时解除此卡片的限额？</string>
+    <string name="card_lift_message">本次提现将临时解除限额以便签发全额资金，完成后自动恢复原状。</string>
+    <string name="card_lift_yes">临时解除</string>
+    <string name="card_rate_title">修改此卡片的比特币价格？</string>
+    <string name="card_rate_no_limit_change">其限额不会改变。</string>
+    <string name="card_rate_words">在对照限额检查付款时，每枚比特币将按 %1$s 计算。</string>
+    <string name="card_change_yes">修改</string>
+    <string name="card_limits_title">修改此卡片的限额？</string>
+    <string name="card_limit_day_name">每日限额</string>
+    <string name="card_limit_tap_name">单笔付款限额</string>
+    <string name="card_limit_nopin_name">免密额度</string>
+    <string name="card_limits_default_name">各项限额</string>
+    <string name="card_limit_day_changes">其每日限额将更改为 %1$s。</string>
+    <string name="card_limit_tap_changes">其单笔付款限额将更改为 %1$s。</string>
+    <string name="card_limit_nopin_changes">其免密额度将更改为 %1$s。</string>
+    <string name="card_limit_pays_without_phone">无需此手机，卡片即可支付该金额。</string>
+    <string name="card_limit_off_one">%1$s将被取消：不设限额，因此无需此手机，卡片即可支付任意金额。</string>
+    <string name="card_limit_off_many">%1$s将被取消：不设限额，因此无需此手机，卡片即可支付任意金额。</string>
+    <string name="card_list_two">%1$s和%2$s</string>
+    <string name="card_list_three">%1$s、%2$s和%3$s</string>
+    <string name="card_pin_title">修改此卡片的 PIN？</string>
+    <string name="card_pin_message">其 PIN 将更改为你刚在此手机上输入的 %1$d 位数字，原 PIN 将立即失效。</string>
+    <string name="card_pin_yes">修改 PIN</string>
+    <string name="card_pin_reason">修改卡片 PIN</string>
+    <string name="card_owner_title">将此卡片转交给其他钱包？</string>
+    <string name="card_owner_message">此后卡片将仅接受密钥以 %1$s 开头的钱包指令，不再受此手机控制。</string>
+    <string name="card_owner_yes">转交卡片</string>
+    <string name="card_owner_reason">将卡片转交给其他钱包</string>
+    <string name="card_move_title">将此卡片迁移到其他铸币厂？</string>
+    <string name="card_move_message">卡片将在 %2$s 持有%1$s，无法支出的资金将退回此手机的密钥。</string>
+    <string name="card_move_yes">迁移</string>
+    <string name="card_move_reason">将卡片迁移到其他铸币厂</string>
+    <string name="card_mint_unreadable">此手机无法读取的铸币厂</string>
+    <string name="card_unit_bitcoin">比特币</string>
+    <string name="card_unit_dollars">美元</string>
+    <string name="card_unit_current">所持币种</string>
+    <string name="card_reset_title">重置此卡片？</string>
+    <string name="card_reset_message">卡片将生成新密钥并恢复初始状态，此手机不再拥有该卡片。</string>
+    <string name="card_reset_yes">重置</string>
+    <string name="card_reset_reason">重置卡片</string>
+    <string name="card_give_up_title">放弃此卡片的找零？</string>
+    <string name="card_give_up_message">将永久放弃开启编号 %1$d 下应得的找零。</string>
+    <string name="card_give_up_yes">放弃</string>
+    <string name="card_give_up_reason">放弃卡片找零</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">准备扫描</string>
+    <string name="card_sheet_begin">将卡片贴近手机背部</string>
+    <string name="card_sheet_tap_behind">请把卡片贴在手机背面。</string>
+    <string name="card_sheet_again">请再次将卡片贴近此处</string>
+    <string name="card_sheet_one_card">请仅将一张卡片贴近手机背部</string>
+    <string name="card_sheet_reading">正在读取卡片</string>
+    <string name="card_sheet_put_away">Foxy 已退至后台</string>
+    <string name="card_sheet_see_screen">请看屏幕。</string>
+    <string name="card_sheet_done_see_screen">完成。请看屏幕。</string>
+    <string name="card_sheet_done">完成</string>
+    <string name="card_sheet_pin_needed">请在屏幕上输入卡片 PIN。</string>
+    <string name="card_sheet_limit_reached">已达限额。请在屏幕上输入 PIN。</string>
+    <string name="card_sheet_wrong_pin">PIN 错误。请在屏幕上重试。</string>
+    <string name="card_sheet_tap_again">请再次贴卡。</string>
+    <string name="card_sheet_payment_failed">付款未成功。</string>
+    <string name="card_sheet_taken_away">卡片移开太快。</string>
+    <string name="card_sheet_failed">操作未成功</string>
+    <string name="card_sheet_cancelled">已取消</string>
+    <string name="card_sheet_asking_mint">正在询问铸币厂</string>
+    <string name="card_sheet_keep_holding">请继续按住。</string>
+    <string name="card_sheet_putting_change">正在把找零放回卡片</string>
+    <string name="card_sheet_hold_rest">按住以继续。</string>
+    <string name="card_sheet_hold_finish">按住以完成付款</string>
+    <string name="card_sheet_hold_to_pay">按住以支付 %1$s</string>
+    <string name="card_sheet_adding_change">正在充入找零 %1$s：第 %2$s 笔，共 %3$s 笔</string>
+    <string name="card_sheet_hold_add_change">按住以充入 %1$s 找零</string>
+    <string name="card_sheet_keep_holding_adding">请继续按住。正在充入找零 %1$s。</string>
+    <string name="card_sheet_paying">正在支付 %1$s</string>
+    <string name="card_sheet_paying_over_limit">正在支付 %1$s。超过单次贴卡限额</string>
+    <string name="card_sheet_paying_over_limit_times">正在支付 %1$s。超过单次贴卡限额 ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">贴卡以放回签名。</string>
+    <string name="card_sheet_not_tapped">没有贴卡。</string>
+    <string name="card_sheet_nothing_changed">卡片上没有任何更改。</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">在此版本之后，另一个版本的 Foxy 曾使用过此手机，其收到的资金保存在单独的存储数据中。\n\n两份数据均按原样保留，未发送任何内容。请勿删除任何数据；继续前请先寻求帮助。</string>
+    <string name="store_stop_seed_changed">此手机上的钱包助记词与创建存储数据时使用的助记词不匹配。\n\n两者均已按原样保留，未发送任何内容。请使用助记词恢复或寻求帮助。</string>
+    <string name="store_stop_seed_unknown">Foxy 必须核对此手机上的钱包助记词是否与创建该存储数据时使用的助记词一致。\n\n未发送任何内容。请像付款时一样轻点“检查”并批准。</string>
+    <string name="store_stop_cannot_open">Foxy 无法打开已存储的钱包。\n\n未更改或删除任何内容。请关闭 Foxy 后重新打开。</string>
+    <string name="store_stop_old_words">此手机仍在旧版 Foxy 使用的存储空间中保留着钱包助记词。\n\n未移动、发送或更改任何内容。请先安装上一版本并打开一次，让它将助记词迁移到手机，然后再重新安装此版本。</string>
+    <string name="store_stop_newer">此手机曾使用过更新版本的 Foxy，当前版本无法读取其存储数据。\n\n未发送或更改任何内容。请安装最新版 Foxy 以打开此钱包。</string>
+    <string name="store_stop_damaged">Foxy 无法读取此手机上的存储数据。请使用助记词恢复。\n\n未发送任何内容，受损的存储数据仍保留在手机上。</string>
+    <string name="store_stop_check">检查</string>
+    <string name="store_stop_start_empty">创建空钱包</string>
+    <string name="store_stop_check_failed">无法读取助记词，因此未打开钱包。如果此手机未设置屏幕锁定，请先在“设置”中设置，然后轻点“检查”。</string>
+    <string name="store_stop_start_empty_read_failed">无法读取助记词，因此未作任何更改。请轻点“创建空钱包”重试。</string>
+    <string name="store_stop_start_empty_failed">现在无法完成“创建空钱包”。请关闭 Foxy 后重新打开即可完成。</string>
+    <string name="store_stop_confirm_title">以空钱包开始？</string>
+    <string name="store_stop_confirm_message">无法使用的存储数据会单独保留在此手机上。随后 Foxy 将以全新状态打开，你可以使用助记词恢复资金。</string>
+    <string name="store_stop_confirm_yes">创建空钱包</string>
+</resources>

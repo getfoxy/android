@@ -195,6 +195,31 @@ class ManifestTest {
         }
     }
 
+    /**
+     * Red team A1 and A10: any app could start a second page's activity (NEW_TASK|MULTIPLE_TASK), whose finish shut
+     * Route and parked Tor under the page that was up. singleTask brings the page that is up forward for every start
+     * instead (MULTIPLE_TASK is not taken for it), and its empty affinity keeps other apps' activities out of its task.
+     */
+    @Test
+    fun thePageIsOneInATaskOfItsOwn() {
+        for (manifest in listOf(merged, release)) {
+            val page = elements(manifest, "activity").single { it.getAttributeNS(android, "name") == "io.islandbitcoin.foxy.MainActivity" }
+            assertEquals("singleTask", page.getAttributeNS(android, "launchMode"))
+            assertTrue("taskAffinity is set", page.hasAttributeNS(android, "taskAffinity"))
+            assertEquals("and empty", "", page.getAttributeNS(android, "taskAffinity"))
+        }
+    }
+
+    /** Red team A9: EmojiCompat's initializer asked Google Play services for a font, outside Tor; it is gone, the others stay. */
+    @Test
+    fun noEmojiCompatInitializer() {
+        for (manifest in listOf(merged, release)) {
+            val names = elements(manifest, "meta-data").map { it.getAttributeNS(android, "name") }
+            assertFalse("EmojiCompatInitializer in $names", names.any { it.contains("EmojiCompat") })
+            assertTrue("the process lifecycle still starts (PutAway)", "androidx.lifecycle.ProcessLifecycleInitializer" in names)
+        }
+    }
+
     private fun filters(root: Element): List<Element> = elements(root, "intent-filter")
     private fun actionsOf(f: Element) = elements(f, "action").map { it.getAttributeNS(android, "name") }
     private fun categoriesOf(f: Element) = elements(f, "category").map { it.getAttributeNS(android, "name") }
@@ -324,14 +349,14 @@ class ManifestTest {
         assertEquals("the card's address, from the tag and as a link, at its door",
             listOf("android.nfc.action.NDEF_DISCOVERED", "android.intent.action.VIEW"),
             elements(cardDoor, "action").map { it.getAttributeNS(android, "name") })
-        assertEquals("a tap handed to the page on top of its task reaches that page (onNewIntent), not a second one", "singleTop", page.getAttributeNS(android, "launchMode"))
+        assertEquals("a tap handed to the page on top of its task reaches that page (onNewIntent), not a second one", "singleTask", page.getAttributeNS(android, "launchMode"))
     }
 
     @Test
     fun theDebugBuildRegistersFoxyOnlyBesideTheCardsAddress() {
         assertEquals(listOf("foxy", "https", "https"), schemes(merged).sorted())
         val page = elements(merged, "activity").single { it.getAttributeNS(android, "name") == "io.islandbitcoin.foxy.MainActivity" }
-        assertEquals("a link reaches the page that is up, not a second one", "singleTop", page.getAttributeNS(android, "launchMode"))
+        assertEquals("a link reaches the page that is up, not a second one", "singleTask", page.getAttributeNS(android, "launchMode"))
         val foxy = filters(merged).single { f -> dataOf(f).any { it.getAttributeNS(android, "scheme") == "foxy" } }
         assertEquals("foxy:// is a link and nothing else", listOf("android.intent.action.VIEW"), actionsOf(foxy))
     }

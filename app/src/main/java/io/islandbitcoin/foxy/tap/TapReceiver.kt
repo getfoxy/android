@@ -30,6 +30,17 @@ class TapReceiver(
     private var unwatch: (() -> Unit)? = null
     private var started = false
     private var gone = false
+    /** Started while Foxy had no yes for Bluetooth ([TapBluetooth.consented]): said `denied`, nothing on the air. */
+    var heldForConsent = false
+        private set
+
+    /** Held for want of a yes, and there is one now: the radio as [start] would have it. */
+    fun retryConsented() {
+        if (gone || !heldForConsent || !bluetooth.consented()) return
+        heldForConsent = false
+        started = false
+        start()
+    }
     private var radioUp = false
 
     val server = TapGattServer(TapGatt.Layout(service), bluetooth.clock, onEvent, diary, onClosed = { letGoOfRadio() })
@@ -60,6 +71,15 @@ class TapReceiver(
         if (started || gone) return
         started = true
         val b = bluetooth
+        /* Foxy's own question not answered APPROVE, and no grant from before: no radio and no system question
+         * (REJECT holds, TapBluetooth.consented). The page says why on TAP, and its OPEN SETTINGS is the way on
+         * (TapBridge.consentFromPress). */
+        if (!b.consented()) {
+            heldForConsent = true
+            diary("[tap] receive: Foxy's Bluetooth question was not approved; nothing goes on the air")
+            val bad = BluetoothAnswer.stage(b.adapter, false, b.power(), b.power() == TapBluetooth.Power.ON && b.advertises)
+            return link.radioState(bad ?: TapStage.DENIED)
+        }
         if (!BluetoothAnswer.worthAsking(b.adapter, b.power(), b.advertises) || b.permitted()) return follow()
         // refused before and not granted since: denied, with no dialog, as iOS reads `.unauthorized`
         if (b.refused()) {
@@ -136,6 +156,9 @@ class TapReceiver(
     fun expectChange() = link.expectChange()
     fun sendTerms(text: String) = link.sendTerms(text)
     fun sendAsking() = link.sendAsking()
+
+    /** When the last M9 went ([TapClock.now]): the bridge keeps the page's answer key to its clock (iOS a98b8458). */
+    val askingAt: Double? get() = link.askingAt
     fun sendChange(text: String) = link.sendChange(text)
     fun handOverChange(token: String, tell: (ChangeHandover.Word) -> Unit) = link.handOverChange(token, tell)
 

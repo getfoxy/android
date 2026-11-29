@@ -66,10 +66,11 @@ class RouteClientTest {
 
     /**
      * Tor dropped between the URL check and the send, with the person's
-     * CONTINUE WITHOUT TOR set: the request falls to the open connection,
-     * whose resolver refuses an onion (S11 "never for onion") before any
-     * lookup or socket. Without that refusal the name would go to the phone's
-     * resolver in the clear.
+     * CONTINUE WITHOUT TOR set: the route checks the URL again as it would
+     * leave in the clear and sends nothing for an onion (iOS 67acc35c,
+     * Route.clearPathProblem), before any lookup or socket. Without that
+     * refusal the name would go to the phone's resolver in the clear; the open
+     * connection's resolver (RouteHttp's ClearDns) refuses one as well, behind it.
      */
     private fun sendOnionUnprotected(host: String) {
         Route.tor = object : TorRoute {
@@ -80,22 +81,33 @@ class RouteClientTest {
         Route.unprotected = true
         try {
             val url = Route.parse("http://$host:${mint.port}/v1/keys")!!
-            val got = AtomicReference<RouteAnswer>()
-            val done = CountDownLatch(1)
-            val call = Route.start(RouteRequest(url), "0123456789abcdef") {
-                got.set(it)
-                done.countDown()
-            }
-            assertTrue("the open connection took the request", call != null)
-            assertTrue("an answer within 20 s", done.await(20, TimeUnit.SECONDS))
-            val a = got.get()
-            assertTrue("failed, not answered: $a", a is RouteAnswer.Failed)
-            a as RouteAnswer.Failed
-            assertTrue("the resolver's refusal: ${a.error}", a.error is java.net.UnknownHostException)
-            assertEquals("an onion needs Tor", a.error.message)
-            assertFalse("not a SOCKS handshake failure", a.beforeRequest)
+            assertEquals(Route.ONION_NEEDS_TOR, Route.clearPathProblem(url))
+            val call = Route.start(RouteRequest(url), "0123456789abcdef") { fail("answered: $it") }
+            assertNull("not sent on the open connection", call)
             assertEquals("no socket reached the server", 0, mint.requestCount)
             assertEquals("no SOCKS handshake either", 0, socks.connections.get())
+        } finally {
+            Route.unprotected = false
+        }
+    }
+
+    /** iOS 67acc35c: whatever a caller checked before a wait, the open connection takes no address Foxy would not ask for. */
+    @Test
+    fun theOpenConnectionChecksTheAddressAgainAsItWouldLeave() {
+        Route.tor = object : TorRoute {
+            override val isRunning = false
+            override val socksPort = 0
+        }
+        Route.openDoor()
+        Route.unprotected = true
+        try {
+            for (raw in listOf("http://mint.example.com/v1/keys", "https://localhost/v1/keys", "https://192.168.1.1/v1/keys", "https://printer.local/v1/keys")) {
+                val url = Route.parse(raw)!!
+                assertEquals(raw, Route.NOT_A_MINT, Route.clearPathProblem(url))
+                assertNull(raw, Route.start(RouteRequest(url), "0123456789abcdef") { fail("answered: $it") })
+            }
+            assertNull(Route.clearPathProblem(Route.parse("https://mint.example.com/v1/keys")!!))
+            assertEquals(0, mint.requestCount)
         } finally {
             Route.unprotected = false
         }
@@ -165,6 +177,20 @@ class RouteClientTest {
         assertEquals("/v1/keysets", second.path)
     }
 
+    /** `httpsPost` (Route.swift:118-124): a request that is never sent on gets the redirect itself, even on its own host, and the POST is sent once. */
+    @Test
+    fun aRequestThatIsNeverSentOnGetsTheRedirectEvenOnItsOwnHost() {
+        for (code in listOf(301, 302, 303, 307, 308)) {
+            mint.enqueue(MockResponse().setResponseCode(code).setHeader("Location", "/thanks").setBody("moved"))
+            val a = send(RouteRequest(url("/pay"), "POST", mapOf("Content-Type" to "application/json"), "{}".toByteArray(), followRedirects = false))
+            assertEquals("$code is the answer", code, (a as RouteAnswer.Done).status)
+            assertEquals("moved", a.text)
+            assertEquals("the address asked, not the one it pointed to", "/pay", a.url.encodedPath)
+        }
+        assertEquals("one POST each, and no GET after any of them", 5, mint.requestCount)
+        repeat(5) { assertEquals("POST", mint.takeRequest().method) }
+    }
+
     @Test
     fun aMethodOtherThanGetOrPostCannotBeMade() {
         for (m in listOf("PUT", "DELETE", "PATCH", "get", "")) {
@@ -219,6 +245,21 @@ class RouteClientTest {
      * it is now and dials the new listener, never a connection the old one
      * accepted (which Tor no longer serves).
      */
+    /** iOS 9ef616b1: a label's connection waits three seconds for its next request, never long enough for the server to close it under a POST. */
+    @Test
+    fun aLabelsConnectionIsKeptThreeSecondsAndNoLonger() {
+        assertEquals(3_000L, RouteHttp.KEPT_IDLE_MS)
+        mint.enqueue(MockResponse().setBody("one"))
+        mint.enqueue(MockResponse().setBody("two"))
+        mint.enqueue(MockResponse().setBody("three"))
+        send(RouteRequest(url("/v1/keys")))
+        send(RouteRequest(url("/v1/keys")))
+        assertEquals("the next request at once rides the kept connection", 1, socks.connections.get())
+        Thread.sleep(RouteHttp.KEPT_IDLE_MS + 1_000)
+        send(RouteRequest(url("/v1/keys")))
+        assertEquals("after three idle seconds the connection was let go", 2, socks.connections.get())
+    }
+
     @Test
     fun afterTheListenerMovesTheNextRequestDialsTheNewPortAndNoPooledConnectionIsReused() {
         repeat(3) { mint.enqueue(MockResponse().setBody("x")) }
@@ -278,5 +319,36 @@ class RouteClientTest {
         assertFalse("a later hop's failure is never 'before the request'", (a as RouteAnswer.Failed).beforeRequest)
         assertEquals("the swap reached the mint once", 1, mint.requestCount)
         assertEquals("and the second hop was refused by Tor", 2, socks.handshakes.size)
+    }
+
+    /**
+     * A host that answered, whatever it said, is told on (Route.swift:171-179): Tor
+     * carries, so torRebuild's second stage is off for this return. A request Tor
+     * never carried tells nothing.
+     */
+    @Test
+    fun aHostThatAnsweredIsToldOnAndAFailureIsNot() {
+        val heard = java.util.concurrent.atomic.AtomicInteger(0)
+        val was = Route.onHostAnswered
+        Route.onHostAnswered = { heard.incrementAndGet() }
+        Route.openDoor()
+        try {
+            // each on a label of its own, so the second dials Tor again rather than ride the first one's connection
+            fun start(label: String): RouteAnswer {
+                val got = AtomicReference<RouteAnswer>()
+                val done = CountDownLatch(1)
+                assertTrue(Route.start(RouteRequest(url("/v1/keys")), label) { got.set(it); done.countDown() } != null)
+                assertTrue(done.await(20, TimeUnit.SECONDS))
+                return got.get()
+            }
+            mint.enqueue(MockResponse().setResponseCode(503).setBody("busy"))
+            assertEquals(503, (start("0123456789abcdef") as RouteAnswer.Done).status)
+            assertEquals("a 503 is a host answering", 1, heard.get())
+            socks.refuseNext = 1
+            assertTrue(start("fedcba9876543210") is RouteAnswer.Failed)
+            assertEquals("a stream Tor refused is no host answering", 1, heard.get())
+        } finally {
+            Route.onHostAnswered = was
+        }
     }
 }

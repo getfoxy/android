@@ -35,8 +35,15 @@ sed -i '' \
   "$work/TapSession.swift"
 [ "$(grep -c 'VectorSeed\.' "$work/TapSession.swift")" = 2 ] || { echo "generate: the seed did not go in" >&2; exit 1; }
 
+# TapProtocol.swift names TapReceiver's two waits (iOS build 3); TapLink.swift is not compiled, so those two lines are
+# taken from it as they are, into a stand-in TapReceiver, and nothing else of it
+git -C "$ios" show "$commit:Foxy/Bluetooth/TapLink.swift" > "$work/TapLink.full"
+waits="$(grep -E '^    static let (resultWait|askingWait): TimeInterval = [0-9]+$' "$work/TapLink.full" || true)"
+[ "$(printf '%s\n' "$waits" | grep -c .)" = 2 ] || { echo "generate: TapReceiver's two waits moved" >&2; exit 1; }
+{ echo "import Foundation"; echo "enum TapReceiver {"; printf '%s\n' "$waits"; echo "}"; } > "$work/Stubs.swift"
+
 cp "$root/tools/tap-vectors/Vectors.swift" "$work/main.swift"
-swiftc -O -o "$work/vectors" "$work/main.swift" "$work/TapCrypto.swift" "$work/TapSession.swift" "$work/TapProtocol.swift"
+swiftc -O -o "$work/vectors" "$work/main.swift" "$work/TapCrypto.swift" "$work/TapSession.swift" "$work/TapProtocol.swift" "$work/Stubs.swift"
 # the sessions' diary goes to standard output; the JSON to its own file
 "$work/vectors" "getfoxy/iOS $commit" "$work/tap-vectors.json" > /dev/null
 

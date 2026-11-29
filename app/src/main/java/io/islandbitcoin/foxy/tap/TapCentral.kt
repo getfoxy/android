@@ -27,7 +27,7 @@ interface TapCentral {
     fun connect(device: String)
 
     /**
-     * Asks for a bigger MTU and then finds the services: [TapPayer.servicesFound]
+     * Finds the services, and asks for a bigger MTU where it needs one: [TapPayer.servicesFound]
      * with every service's characteristics, or null when discovery failed (an
      * empty map is a phone that serves nothing, which is not the same thing).
      */
@@ -38,6 +38,12 @@ interface TapCentral {
 
     /** One write with response; one longer than the MTU allows is a long write, which the stack makes. [TapPayer.wrote] follows. */
     fun write(device: String, service: UUID, door: UUID, value: ByteArray)
+
+    /**
+     * The link's ATT MTU as the stack has said it, for the size of each write ([TapPayer.writeLength]). A radio that
+     * cannot say answers the most, and its writes longer than the MTU are long writes.
+     */
+    fun mtu(device: String): Int = TapGatt.MOST_VALUE + 3
 
     /** One read; [TapPayer.valueRead] follows (null on a failure). */
     fun read(device: String, service: UUID, door: UUID)

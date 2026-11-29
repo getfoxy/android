@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hausa (ha) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Soke</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Biye-biye</string>
+    <string name="notify_channel_description">Biyan da aka tura ko aka karɓa yayin da Foxy ke buɗe. Ba a taɓa nuna adadin kuɗi ba.</string>
+    <string name="notify_sent">An tura biya</string>
+    <string name="notify_received">An karɓi biya</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Nuna kan lambar</string>
+    <string name="scan_cancel">Soke</string>
+    <string name="scan_progress">ANA SKENA %1$d%%\nRiƙe kamara a kan lambar</string>
+    <string name="scan_animated_unread">Ba a iya karanta wannan lambar mai motsi ba. Riƙe kamara a kanta don sake gwadawa.</string>
+    <string name="scan_live_progress">ANA SKENA\nRiƙe kamara a kan lambar</string>
+    <string name="scan_live_unread">Ba a iya karanta wannan lambar ba.\nRiƙe kamara a kanta don sake gwadawa.</string>
+    <string name="scan_prompt_token">Skena token ɗin ecash</string>
+    <string name="scan_prompt_mint">Skena adireshin mint</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">A kan wannan wayar · ba a shafin yanar gizo ba</string>
+    <string name="seed_back">Baya</string>
+    <string name="seed_your_phrase">KALMOMINKA NA FARFAƊOWA</string>
+    <string name="seed_your_phrase_body">Waɗannan kalmomi goma sha biyu suna dawo da komai, a kowane walat na Cashu. Duk wanda yake da su yana da kuɗinka. Rubuta su a takarda, kada ka taɓa ɗaukarsu hoto ko ajiye su a kwamfuta.</string>
+    <string name="seed_words_always_english">Kalmomin farfaɗowa 12 koyaushe suna cikin Turanci.</string>
+    <string name="seed_no_screen_lock">Wannan wayar ba ta da makullin allo, don haka duk wanda ya ɗauke ta zai iya buɗe wannan allon. Saita ɗaya a Saituna zai sa Foxy ya buƙace shi da farko.</string>
+    <string name="seed_verify_words">TABBATAR DA KALMOMI</string>
+    <string name="seed_tap_to_reveal">DANNA DON BAYYANAWA</string>
+    <string name="seed_tap_to_reveal_label">Danna don bayyanawa</string>
+    <string name="seed_verify">TABBATAR</string>
+    <string name="seed_verify_body">Danna kalmomi goma sha biyun a jere.</string>
+    <string name="seed_wrong_word">Wannan ba kalma ta %1$d ba ce. Sake farawa.</string>
+    <string name="seed_backed_up">AN AJIYE A TSARE</string>
+    <string name="seed_backed_up_body">Ajiye waɗannan kalmomi goma sha biyu a wuri mai aminci. Su ne hanya ɗaya tilo ta dawowa.</string>
+    <string name="seed_done">AN GAMA</string>
+    <string name="seed_restore">DAWO DA WALAT</string>
+    <string name="seed_look_for_balances">NEMI MA\'AUNAI</string>
+    <string name="seed_word_label">Kalma ta %1$d</string>
+    <string name="seed_key_delete">Goge harafi</string>
+    <string name="seed_word_invalid">Kalma ta %1$d ba ta cikin kalmomin asali 2048.</string>
+    <string name="seed_phrase_invalid">Waɗannan kalmomi goma sha biyu ba sahihan kalmomin farfaɗowa ba ne. Duba kowace ɗaya.</string>
+    <string name="seed_enter_ready">An shigar da kalmomi goma sha biyu. Nemi ma\'aunai, sannan ka danna mint.</string>
+    <string name="seed_enter_prompt">Rubuta kalmomi goma sha biyu daga ɗayan walat ɗinka.</string>
+    <string name="seed_paste_refusal">An kwafi waɗannan kalmomin ne daga cikin Foxy. Rubuta ko manna kalmomin da kai da kanka ka rubuta a ƙasa.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Maye gurbin kalmomin asalin wannan walat?</string>
+    <string name="seed_replace_message">Maye gurbinsa ne kawai da kalmomin da kai da kanka ka rubuta. Duk wanda ya ba ka waɗannan kalmomin zai iya ɗaukar duk abin da wannan walat ɗin ya karɓa.</string>
+    <string name="seed_replace_confirm">Maye Gurbi</string>
+    <string name="seed_replace_reason">Maye gurbin kalmomin asalin wannan walat</string>
+    <string name="seed_delete_title">Goge kalmomin asalin wannan walat?</string>
+    <string name="seed_delete_message">Za a cire kalmomi goma sha biyun daga wannan wayar, tare da duk sauran abin da Foxy ke riƙe da shi. Kwafin da aka rubuta kaɗai zai iya dawo da kuɗin.</string>
+    <string name="seed_delete_confirm">Goge</string>
+    <string name="seed_delete_reason">Goge kalmomin asalin wannan walat</string>
+    <string name="seed_migrate_title">Ajiye kalmomin asalin wannan walat?</string>
+    <string name="seed_migrate_message">Wata tsohuwar sigar Foxy a wannan wayar ta ajiye kalmomin wannan walat ɗin a cikin manhajar. Ajiye su ne kawai idan kai da kanka ka ƙirƙiri wannan walat ɗin. Duk wanda ya ba ka kalmomin walat zai iya ɗaukar duk abin da ya karɓa.</string>
+    <string name="seed_migrate_confirm">Ajiye</string>
+    <string name="seed_migrate_reason">Ajiye kalmomin asalin wannan walat</string>
+    <string name="seed_no_lock_replaced">Wannan wayar ba ta da makullin allo, don haka ba za a sake tambayar komai ba kafin a maye gurbin kalmomin asali.</string>
+    <string name="seed_no_lock_deleted">Wannan wayar ba ta da makullin allo, don haka ba za a sake tambayar komai ba kafin a goge kalmomin asali.</string>
+    <string name="seed_no_lock_saved">Wannan wayar ba ta da makullin allo, don haka ba za a sake tambayar komai ba kafin a ajiye kalmomin asali.</string>
+    <string name="seed_vault_open_reason">Buɗe walat ɗinka</string>
+    <string name="seed_vault_show_reason">Nuna kalmomin asalin walat ɗinka</string>
+    <string name="seed_vault_save_reason">Ajiye kalmomin asalin walat ɗinka</string>
+    <string name="seed_vault_guard_on_reason">Sanya makullin allo a gaban walat ɗinka</string>
+    <string name="seed_vault_guard_off_reason">Cire makullin allo daga walat ɗinka</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Buɗe Foxy</string>
+    <string name="bio_leave_pos">Fita daga yanayin POS</string>
+    <string name="bio_open_till">Don buɗe akwatin kuɗi</string>
+    <string name="bio_close_till">Don rufe akwatin kuɗi</string>
+    <string name="bio_cashier_codes">Don nuna lambobin mai karɓar kuɗi</string>
+    <string name="bio_till_new_mint">Don aiki da akwatin kuɗi a sabon mint</string>
+    <string name="bio_add_mint">Don ƙara mint</string>
+    <string name="bio_add_this_mint">Don ƙara wannan mint</string>
+    <string name="bio_use_this_mint">Don amfani da wannan mint</string>
+    <string name="bio_keep_new_mint">Don ajiye shi a sabon mint</string>
+    <string name="bio_set_pin">Don saita PIN</string>
+    <string name="bio_change_pin">Don canja PIN ɗinka</string>
+    <string name="bio_ecash_ids">Don ganin Ecash IDs ɗinka</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Ka amince Foxy ya tuntuɓi %1$s?</string>
+    <string name="host_allow_message">Foxy bai taɓa tuntuɓar wannan adireshin a baya ba. Wannan yana faruwa ne lokacin ƙara mint, karɓar token daga cikinsa, biyan adireshin Lightning, ko biyan buƙata da ke nuna shafin yanar gizo. Idan ba ka yi ɗaya daga cikin waɗannan ba yanzu, danna Kar a Amince. Amincewa da shi yana kuma amincewa da adiresoshin ƙarƙashinsa kamar pay.%1$s.</string>
+    <string name="host_allow_yes">Amince</string>
+    <string name="host_allow_no">Kar a Amince</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Ci gaba ba tare da Tor ba?</string>
+    <string name="tor_unprotected_message">Mint ɗin, da duk wanda ka biya, za su ga adireshin IP na wannan wayar. Foxy yana ci gaba da gwada Tor kuma zai koma kansa da zarar ya haɗu.</string>
+    <string name="tor_unprotected_no">Ci gaba da tsaro</string>
+    <string name="tor_unprotected_yes">Ci gaba ba tare da Tor ba</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Katin da mabuɗinsa ke farawa da %1$s.</string>
+    <string name="card_next_held">Kati na gaba da aka riƙe a jikin wannan wayar.</string>
+    <string name="card_lift_words">Za a ɗaga iyakarsa don kuɗin da zai fita daga ciki, sannan a mayar yadda take.</string>
+    <string name="card_lift_title">Ɗaga iyakar wannan kati?</string>
+    <string name="card_lift_message">Za a ɗaga iyakarsa don wannan ciren kuɗi, domin ya sanya hannu kan dukan adadin, sannan a mayar yadda take.</string>
+    <string name="card_lift_yes">Ɗaga Iyaka</string>
+    <string name="card_rate_title">Canja farashin Bitcoin na wannan kati?</string>
+    <string name="card_rate_no_limit_change">Iyakokinsa ba za su canja ba.</string>
+    <string name="card_rate_words">Zai lissafa bitcoin ɗaya a matsayin %1$s lokacin da yake duba biya bisa iyakokinsa.</string>
+    <string name="card_change_yes">Canja</string>
+    <string name="card_limits_title">Canja iyakokin wannan kati?</string>
+    <string name="card_limit_day_name">iyakarsa ta yini</string>
+    <string name="card_limit_tap_name">iyakarsa ta biya ɗaya</string>
+    <string name="card_limit_nopin_name">iyakarsa ba tare da PIN ba</string>
+    <string name="card_limits_default_name">iyakokinsa</string>
+    <string name="card_limit_day_changes">Iyakarsa ta yini ta canja zuwa %1$s.</string>
+    <string name="card_limit_tap_changes">Iyakarsa ta biya ɗaya ta canja zuwa %1$s.</string>
+    <string name="card_limit_nopin_changes">Iyakarsa ba tare da PIN ba ta canja zuwa %1$s.</string>
+    <string name="card_limit_pays_without_phone">Katin yana biyan wannan adadin ba tare da wannan wayar ba.</string>
+    <string name="card_limit_off_one">Za a cire %1$s: babu iyaka, don haka katin zai iya biyan kowane adadi ba tare da wannan wayar ba.</string>
+    <string name="card_limit_off_many">Za a cire %1$s: babu iyaka, don haka katin zai iya biyan kowane adadi ba tare da wannan wayar ba.</string>
+    <string name="card_list_two">%1$s da %2$s</string>
+    <string name="card_list_three">%1$s, %2$s da %3$s</string>
+    <string name="card_pin_title">Canja PIN ɗin wannan kati?</string>
+    <string name="card_pin_message">PIN ɗinsa zai zama PIN mai lambobi %1$d da aka rubuta a wannan wayar, kuma tsohon PIN ɗin zai daina aiki.</string>
+    <string name="card_pin_yes">Canja PIN</string>
+    <string name="card_pin_reason">Canja PIN ɗin kati</string>
+    <string name="card_owner_title">Miƙa wannan kati zuwa wani walat?</string>
+    <string name="card_owner_message">Daga lokacin zai karɓi umarni ne kawai daga walat ɗin da mabuɗinsa ke farawa da %1$s, ba daga wannan wayar ba kuma.</string>
+    <string name="card_owner_yes">Bayar da Shi</string>
+    <string name="card_owner_reason">Miƙa kati zuwa wani walat</string>
+    <string name="card_move_title">Matsar da wannan kati zuwa wani mint?</string>
+    <string name="card_move_message">Zai ajiye %1$s a %2$s, kuma kuɗin da ba zai iya kashewa ba zai dawo ga mabuɗin wannan wayar.</string>
+    <string name="card_move_yes">Matsar</string>
+    <string name="card_move_reason">Matsar da kati zuwa wani mint</string>
+    <string name="card_mint_unreadable">mint da wannan wayar ba za ta iya karantawa ba</string>
+    <string name="card_unit_bitcoin">bitcoin</string>
+    <string name="card_unit_dollars">daloli</string>
+    <string name="card_unit_current">nau\'in kuɗin da yake riƙe da shi</string>
+    <string name="card_reset_title">Sake saita wannan kati?</string>
+    <string name="card_reset_message">Zai koma yadda ya zo, da sabon mabuɗi, kuma wannan wayar ba ita ce mai shi ba yanzu.</string>
+    <string name="card_reset_yes">Sake Saitawa</string>
+    <string name="card_reset_reason">Sake saita kati</string>
+    <string name="card_give_up_title">Bar canjin wannan kati?</string>
+    <string name="card_give_up_message">Za a bar canjin da yake bi a ƙarƙashin buɗewa %1$d har abada.</string>
+    <string name="card_give_up_yes">Bar Shi</string>
+    <string name="card_give_up_reason">Bar canjin kati</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">A shirye don skena</string>
+    <string name="card_sheet_begin">Riƙe katin a bayan wayar</string>
+    <string name="card_sheet_tap_behind">Taɓa bayan waya.</string>
+    <string name="card_sheet_again">Sake riƙe katin a nan</string>
+    <string name="card_sheet_one_card">Riƙe kati ɗaya a bayan wayar</string>
+    <string name="card_sheet_reading">Ana karanta kati</string>
+    <string name="card_sheet_put_away">An mayar da Foxy baya</string>
+    <string name="card_sheet_see_screen">Duba allon.</string>
+    <string name="card_sheet_done_see_screen">An gama. Duba allon.</string>
+    <string name="card_sheet_done">An gama</string>
+    <string name="card_sheet_pin_needed">Shigar da PIN ɗin kati a kan allo.</string>
+    <string name="card_sheet_limit_reached">An kai iyaka. Shigar da PIN a kan allo.</string>
+    <string name="card_sheet_wrong_pin">PIN ba daidai ba ne. Sake gwadawa a kan allo.</string>
+    <string name="card_sheet_tap_again">Sake taɓa katin.</string>
+    <string name="card_sheet_payment_failed">Biya bai wuce ba.</string>
+    <string name="card_sheet_taken_away">An ɗauke katin da wuri sosai.</string>
+    <string name="card_sheet_failed">Hakan bai yi aiki ba</string>
+    <string name="card_sheet_cancelled">An soke</string>
+    <string name="card_sheet_asking_mint">Ana tambayar mint</string>
+    <string name="card_sheet_keep_holding">Ci gaba da riƙewa.</string>
+    <string name="card_sheet_putting_change">Ana mayar da canji kan kati</string>
+    <string name="card_sheet_hold_rest">Riƙe don sauran.</string>
+    <string name="card_sheet_hold_finish">Riƙe don kammala biya</string>
+    <string name="card_sheet_hold_to_pay">Riƙe don biya %1$s</string>
+    <string name="card_sheet_adding_change">Ana saka canji %1$s: %2$s daga %3$s</string>
+    <string name="card_sheet_hold_add_change">Riƙe don saka canjin %1$s</string>
+    <string name="card_sheet_keep_holding_adding">Ci gaba da riƙewa. Ana saka canji %1$s.</string>
+    <string name="card_sheet_paying">Ana biyan %1$s</string>
+    <string name="card_sheet_paying_over_limit">Ana biyan %1$s. Fiye da iyaka ta kowace taɓawa</string>
+    <string name="card_sheet_paying_over_limit_times">Ana biyan %1$s. Fiye da iyaka ta kowace taɓawa ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">Taɓa don mayar da sa hannu.</string>
+    <string name="card_sheet_not_tapped">Ba a taɓa katin ba.</string>
+    <string name="card_sheet_nothing_changed">Ba a canja komai a kan kati ba.</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Wata sigar Foxy ta yi amfani da wannan wayar bayan wannan, kuma kuɗin da ta karɓa yana cikin ma\'ajiya daban.\n\nAn bar duka biyun yadda suke daidai. Ba a tura komai ba. Kar ka goge komai; nemi taimako kafin ka ci gaba.</string>
+    <string name="store_stop_seed_changed">Kalmomin walat ɗin da ke wannan wayar ba su ne waɗanda aka ƙirƙiri ma\'ajiyarsa da su ba.\n\nAn bar duka biyun yadda suke daidai. Ba a tura komai ba. Dawo da shi da kalmominka, ko ka nemi taimako.</string>
+    <string name="store_stop_seed_unknown">Dole Foxy ya tabbatar cewa kalmomin walat ɗin da ke wannan wayar su ne waɗanda aka ƙirƙiri ma\'ajiyarsa da su.\n\nBa a tura komai ba. Danna DUBA kuma ka amince, kamar lokacin da kake biya.</string>
+    <string name="store_stop_cannot_open">Foxy bai iya buɗe walat ɗin da ya ajiye ba.\n\nBa a canja ko cire komai ba. Rufe Foxy kuma ka sake buɗe shi.</string>
+    <string name="store_stop_old_words">Wannan wayar har yanzu tana riƙe da kalmomin walat daga tsohuwar sigar Foxy, a cikin ma\'ajiyar da waccan sigar ta ajiye.\n\nBa a matsar, tura, ko canja komai ba. Saka sigar da ta gabata kuma ka buɗe ta sau ɗaya don ta matsar da kalmomin zuwa wayar, sannan ka sake saka wannan.</string>
+    <string name="store_stop_newer">Wata sabuwar sigar Foxy ta yi amfani da wannan wayar, kuma wannan sigar ba za ta iya karanta ma\'ajiyarta ba.\n\nBa a tura ko canja komai ba. Saka sabuwar sigar Foxy don buɗe wannan walat ɗin.</string>
+    <string name="store_stop_damaged">Foxy bai iya karanta ma\'ajiyarsa a wannan wayar ba. Dawo da shi da kalmominka.\n\nBa a tura komai ba, kuma an bar ma\'ajiyar da ta lalace a kan wayar.</string>
+    <string name="store_stop_check">DUBA</string>
+    <string name="store_stop_start_empty">FARA DA FANKO</string>
+    <string name="store_stop_check_failed">Ba a iya karanta kalmomin ba, don haka ba a buɗe komai ba. Idan wannan wayar ba ta da makullin allo, saita ɗaya a Saituna. Sannan danna DUBA.</string>
+    <string name="store_stop_start_empty_read_failed">Ba a iya karanta kalmomin ba, don haka ba a canja komai ba. Danna FARA DA FANKO don sake gwadawa.</string>
+    <string name="store_stop_start_empty_failed">Ba a iya aiwatar da FARA DA FANKO yanzu ba. Rufe Foxy kuma ka sake buɗe shi: zai kammala a lokacin.</string>
+    <string name="store_stop_confirm_title">Fara da walat marar komai?</string>
+    <string name="store_stop_confirm_message">Ma\'ajiyar da ba a iya amfani da ita ba za ta tsaya a gefe a wannan wayar. Sannan Foxy zai buɗe kamar a sabuwar waya, kuma za ka dawo da kuɗinka da kalmominka.</string>
+    <string name="store_stop_confirm_yes">Fara da fanko</string>
+</resources>

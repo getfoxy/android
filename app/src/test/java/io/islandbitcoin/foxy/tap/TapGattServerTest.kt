@@ -191,6 +191,50 @@ class TapGattServerTest {
         assertFalse(air.receiver.busy)
     }
 
+    /**
+     * FOXY-MED-92: once a payer is linked, another phone's long write is refused at its first piece and its subscribe to
+     * the out door is refused; and no more than [TapGattServer.MOST_PREPARING] phones hold a long write's pieces at once.
+     */
+    @Test
+    fun anotherPhonesLongWriteAndSubscribeAreRefusedOnceAPayerIsLinked() {
+        val air = GattAir()
+        air.link()
+        assertNotNull(air.offer)
+        val server = air.receiver.server
+        val p = air.bluetooth.peripheral
+        val layout = TapGatt.Layout(air.receiver.link.service)
+        server.connected("stranger")
+        server.characteristicWrite("stranger", 300, layout.into.uuid, true, true, 0, ByteArray(100) { 3 })
+        assertEquals("a stranger's piece is refused, not queued", TapGatt.INSUFFICIENT_AUTHORIZATION, p.responses.last().third)
+        server.descriptorWrite("stranger", 301, layout.out.uuid, TapGatt.CCCD, false, true, 0, TapGatt.NOTIFY_ON)
+        assertEquals("and its subscribe to the out door", TapGatt.WRITE_NOT_PERMITTED, p.responses.last().third)
+        // the linked payer's own long write still goes
+        server.characteristicWrite("payer-1", 302, layout.into.uuid, true, true, 0, ByteArray(10) { 1 })
+        assertEquals(TapGatt.SUCCESS, p.responses.last().third)
+        server.executeWrite("payer-1", 303, false)
+    }
+
+    @Test
+    fun onlyAFewPhonesHoldALongWritesPiecesAtOnce() {
+        val air = GattAir()
+        air.onAir()
+        val server = air.receiver.server
+        val p = air.bluetooth.peripheral
+        val into = TapGatt.Layout(air.receiver.link.service).into.uuid
+        for (i in 0 until TapGattServer.MOST_PREPARING) {
+            server.connected("phone-$i")
+            server.characteristicWrite("phone-$i", 400 + i, into, true, true, 0, ByteArray(100) { 2 })
+            assertEquals(TapGatt.SUCCESS, p.responses.last().third)
+        }
+        server.connected("one-more")
+        server.characteristicWrite("one-more", 499, into, true, true, 0, ByteArray(100) { 2 })
+        assertEquals("one phone more holds nothing", TapGatt.PREPARE_QUEUE_FULL, p.responses.last().third)
+        // one that leaves makes room
+        server.disconnected("phone-0")
+        server.characteristicWrite("one-more", 500, into, true, true, 0, ByteArray(100) { 2 })
+        assertEquals(TapGatt.SUCCESS, p.responses.last().third)
+    }
+
     // MARK: a payer with no CCCD, writes at the wrong door, reads
 
     @Test
@@ -242,6 +286,40 @@ class TapGattServerTest {
         assertNull(air.offer)
         assertTrue(air.bluetooth.peripheral.responses.any { it.third == TapGatt.INSUFFICIENT_AUTHORIZATION })
         assertTrue(air.diary.any { it.contains("refused") })
+    }
+
+    /**
+     * A long write is answered once, so every piece of it must be on the in
+     * door: a later piece on another door refuses the whole batch, and none
+     * of its bytes reach the link.
+     */
+    @Test
+    fun aLongWriteWithAPieceOnAnotherDoorIsRefusedWhole() {
+        val air = GattAir()
+        air.link()
+        assertNotNull(air.offer)
+        val server = air.receiver.server
+        val p = air.bluetooth.peripheral
+        val layout = TapGatt.Layout(air.receiver.link.service)
+        for (other in listOf(layout.out.uuid, layout.nearDoor("left"), layout.nearDoor("right"))) {
+            server.characteristicWrite("payer-1", 200, layout.into.uuid, true, true, 0, byteArrayOf(0x00))
+            server.characteristicWrite("payer-1", 201, other, true, true, 1, byteArrayOf(0x05, 0x01, 0x02))
+            server.executeWrite("payer-1", 202, true)
+            assertEquals("a piece on another door: the batch is refused", TapGatt.INSUFFICIENT_AUTHORIZATION, p.responses.last().third)
+            // and the other way round, the in door last
+            server.characteristicWrite("payer-1", 203, other, true, true, 0, byteArrayOf(0x00))
+            server.characteristicWrite("payer-1", 204, layout.into.uuid, true, true, 1, byteArrayOf(0x05, 0x01, 0x02))
+            server.executeWrite("payer-1", 205, true)
+            assertEquals("the in door last does not speak for the batch", TapGatt.INSUFFICIENT_AUTHORIZATION, p.responses.last().third)
+        }
+        // and a batch all on the in door is the link's to read
+        assertTrue(TapPlace.allOnInput(listOf(layout.into.uuid, layout.into.uuid), layout.into.uuid))
+        assertFalse(TapPlace.allOnInput(listOf(layout.into.uuid, layout.out.uuid), layout.into.uuid))
+        assertFalse(TapPlace.allOnInput(emptyList(), layout.into.uuid))
+        // nothing half-written was left behind: the payment still crosses whole
+        assertFalse(air.receiver.busy)
+        assertEquals(true, (air.pay("{\"proofs\":[]}") as TapPayerLink.Handover.Answered).text.contains("\"ok\":true"))
+        assertEquals(1, air.payments.size)
     }
 
     // MARK: disconnects and waits
@@ -467,7 +545,7 @@ class TapGattServerTest {
         assertTrue(air.bluetooth.peripheral.closed)
         assertEquals(0, air.bluetooth.watching)
         // nothing more reaches the link
-        air.receiver.server.serviceAdded(true)
+        air.receiver.server.serviceAdded(air.bluetooth.peripheral, true)
         air.receiver.server.advertiseStarted()
         air.settle()
         assertEquals(listOf(TapStage.SEARCHING), air.stages)

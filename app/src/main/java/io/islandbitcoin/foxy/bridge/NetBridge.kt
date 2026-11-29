@@ -1,5 +1,7 @@
 package io.islandbitcoin.foxy.bridge
 
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.keychain.TextStore
 import io.islandbitcoin.foxy.network.HostApprovals
@@ -50,6 +52,18 @@ class NetEnvironment(
      * only when that alert took under 5 s, as on iOS. Tests shorten it.
      */
     val mintRequestMs: Long = 60_000,
+    /**
+     * `torRebuild`: the page's count of askings unanswered since a return, and
+     * whether money is out; `done` with the words of what Tor was asked
+     * (Tor.silentAskings). With no Tor, the answer iOS gives with no control link.
+     */
+    val silentAskings: (count: Int, moneyOut: Boolean, done: (String) -> Unit) -> Unit = { _, _, done -> done("no control link") },
+    /** Tor is on its way up (Tor.onItsWay): an .onion waits for it (TorReturn.onionWhenTorIsBack). */
+    val torComing: () -> Boolean = { false },
+    /** `then` once Tor is up, or after `ms` (Tor.whenUp). */
+    val whenTorUp: (ms: Long, then: () -> Unit) -> Unit = { _, then -> then() },
+    /** A mint quote's NUT-17 sockets (instant pay, [MintPushBridge]): Tor's on the phone, stand-ins in the tests. */
+    val mintPushes: io.islandbitcoin.foxy.network.MintPushes = io.islandbitcoin.foxy.network.MintPushes.shared,
 ) {
     companion object {
         private val timers = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
@@ -91,6 +105,10 @@ class NetEnvironment(
  * - a swap, melt, mint or restore POST is counted in [moneyInFlight] until it
  *   is answered, so putting Foxy away waits for it.
  *
+ * And Build 26's two network doors, served from P3 ([P3_ACTIONS]): `torRebuild`
+ * (the page's unanswered askings since a return, handed to Tor) and `httpsPost`
+ * (a payment posted to a website, Tor only).
+ *
  * Every handler is called on the main thread (the message listener's) and
  * answers through `resolve`, from any thread.
  */
@@ -101,6 +119,61 @@ class NetBridge(
 ) {
     companion object {
         val ACTIONS = setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown")
+
+        /**
+         * Build 26's network doors, served from P3 (docs/BRIDGE.md): `torRebuild`,
+         * new circuits when the ones Tor has carry nothing after a return, and
+         * `httpsPost`, a payment posted to the https address a payment request names.
+         */
+        val P3_ACTIONS = setOf("torRebuild", "httpsPost", "mintStop")
+
+        /** The most `silent` a page may count (FoxyBridge.swift `handleTorRebuild`). */
+        const val MOST_SILENT = 1_000
+
+        /** `httpsPost`: the longest address taken, and the post's own time, 3 to 60 s (FoxyBridge+Delivery.swift:341-410). */
+        const val LONGEST_ADDRESS = 2_048
+        const val POST_LEAST_MS: Long = 3_000
+        const val POST_MOST_MS: Long = 60_000
+        /** The largest payment posted: the onion inbox's cap, as iOS's `OnionInbox.largestPayment`. */
+        const val LARGEST_PAYMENT = 256 * 1024
+
+        const val NOT_HTTPS = "That is not an https address."
+        const val NOT_PAYABLE = "That is not an address Foxy will pay to."
+        const val TOO_LARGE_TO_SEND = "That payment is too large to send."
+        const val MAY_HAVE_REACHED = "The payment may have reached them; Foxy is checking."
+        const val NOT_REACHED = "Their address could not be reached over Tor."
+
+        /**
+         * The https address a payment request names, as iOS takes it: https only
+         * (written so, as iOS's parser keeps the scheme as written), at most
+         * 2048 characters, nothing a URL may not hold, a host, no user, password
+         * or fragment, and never an .onion ("x.onion." too), which is
+         * `onionPost`'s. Null when it is none of those.
+         */
+        fun httpsAddress(raw: Any?): RouteUrl? {
+            val text = raw as? String ?: return null
+            if (text.length > LONGEST_ADDRESS || !text.startsWith("https://")) return null
+            if (text.any { it <= ' ' || it.code >= 0x7f }) return null
+            val url = Route.parse(text) ?: return null
+            if (url.scheme != "https" || url.host.isEmpty()) return null
+            if (url.host.lowercase().trim('.').endsWith(".onion")) return null
+            if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null || '@' in text.substringAfter("://").substringBefore('/')) return null
+            return url
+        }
+
+        /** The page's `timeout` in ms, as the post's own time: clamped to 3..60 s, 60 s when none (FoxyBridge+Delivery.swift:370-371). */
+        fun postTimeoutMs(raw: Any?): Long {
+            val ms = (raw as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: 0.0
+            if (ms <= 0) return POST_MOST_MS
+            return ms.toLong().coerceIn(POST_LEAST_MS, POST_MOST_MS)
+        }
+
+        /** `silent` as iOS reads it (`as? Int`): a whole number, clamped to 0..1000; anything else 0. */
+        fun silentCount(raw: Any?): Int {
+            val d = (raw as? Number)?.toDouble() ?: return 0
+            if (!d.isFinite() || d != Math.floor(d)) return 0
+            return d.coerceIn(0.0, MOST_SILENT.toDouble()).toInt()
+        }
 
         const val NOT_A_REQUEST = "That is not a request Foxy will send."
         const val RETRY_AFTER_MS = 400L
@@ -129,7 +202,9 @@ class NetBridge(
         fun passedHeaders(given: Any?, hasBody: Boolean): Map<String, String> {
             val out = LinkedHashMap<String, String>()
             (given as? Map<*, *>)?.forEach { (k, v) ->
-                if (k is String && v is String && k.lowercase() in setOf("content-type", "accept") && '\n' !in v && '\r' !in v) out[k] = v
+                // only printable ASCII and tab, as the HTTP client takes a header value: a control or non-ASCII character threw on the main
+                // thread and ended Foxy (audit 2026-11-23)
+                if (k is String && v is String && k.lowercase() in setOf("content-type", "accept") && v.all { it == '\t' || it in ' '..'~' }) out[k] = v
             }
             if (hasBody && out.keys.none { it.lowercase() == "content-type" }) out["Content-Type"] = "application/json"
             return out
@@ -186,13 +261,14 @@ class NetBridge(
             return series.mapNotNull { row ->
                 val r = row as? List<*> ?: return@mapNotNull null
                 if (r.size <= 4) return@mapNotNull null
-                val t = r[0] as? Double ?: return@mapNotNull null
+                val t = r[0] as? Double
                 val c = when (val v = r[4]) {
                     is String -> v.toDoubleOrNull()
                     is Double -> v
                     else -> null
-                } ?: return@mapNotNull null
-                t to c
+                }
+                // a NaN or infinite candle is left out, so the chart's JSON can be written (PriceRules, iOS 2a76e127)
+                PriceRules.candle(t, c)
             }
         }
 
@@ -205,6 +281,12 @@ class NetBridge(
 
     /** The requests that move money and are not yet answered, by id: putting Foxy away waits for them. */
     val moneyInFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** GETs still out, by the page's request id: their circuit, host and how to stop them (FoxyBridge.swift `stoppable`).
+     *  Only GETs: nothing that moves money is ever on it. Let go as each is answered. */
+    private val stoppable = ConcurrentHashMap<String, Triple<String, String, () -> Unit>>()
+    /** Questions [mintStop] answered: what their own late answer, or a retry waiting its turn, must not say again. */
+    private val stopped: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private var confirming = false
 
@@ -222,6 +304,9 @@ class NetBridge(
                 resolve(id, "ok", null)
             }
             "mintRequest" -> mintRequest(id, body)
+            "torRebuild" -> env.silentAskings(silentCount(body["silent"]), moneyInFlight.isNotEmpty()) { words -> resolve(id, words, null) }
+            "httpsPost" -> httpsPost(id, body)
+            "mintStop" -> mintStop(id, body)
             "price" -> price(id, body)
             "candles" -> candles(id, body)
             else -> resolve(id, null, "Unknown action: $action")
@@ -232,6 +317,33 @@ class NetBridge(
     fun pushPrivacy() {
         val js = "window.FoxyWallet && window.FoxyWallet._privacy && window.FoxyWallet._privacy(${env.snapshot()})"
         host.post { host.evaluate(js) }
+    }
+
+    /** Whether the page up now has taken the route from [tellPageTheRoute], and which page that is. Main thread. */
+    private var routeTold = false
+    private var routePage = 0
+
+    /**
+     * The route as it is now, to a page that may have started after it last
+     * changed (FoxyBridge.swift `tellPageTheRoute`). A push goes only on a
+     * change, and a page that starts after Tor is up hears none. Every page
+     * says "covered" once it has something on screen, and again for every
+     * screen it draws, so this goes on those until the page has taken it (its
+     * wallet was there to apply it), and then never again for that page.
+     */
+    fun tellPageTheRoute() {
+        host.post {
+            if (routeTold) return@post
+            val page = routePage
+            val js = "!!(window.FoxyWallet && window.FoxyWallet._privacy && (window.FoxyWallet._privacy(${env.snapshot()}), true))"
+            host.read(js) { taken -> if (taken == "true" && page == routePage) routeTold = true }
+        }
+    }
+
+    /** A new page, or the page loading again: it has not been given the route yet. Main thread. */
+    fun pageStarted() {
+        routePage++
+        routeTold = false
     }
 
     // MARK: CONTINUE WITHOUT TOR
@@ -258,10 +370,13 @@ class NetBridge(
         confirming = true
         env.prompts.ask(
             Prompt(
-                title = "Continue without Tor?",
-                message = "The mint, and anyone you pay, will see this phone's IP address. Foxy keeps trying Tor and switches to it as soon as it connects.",
-                no = "Stay protected",
-                yes = "Continue without Tor",
+                title = FoxyLang.string(R.string.tor_unprotected_title, "Continue without Tor?"),
+                message = FoxyLang.string(
+                    R.string.tor_unprotected_message,
+                    "The mint, and anyone you pay, will see this phone's IP address. Foxy keeps trying Tor and switches to it as soon as it connects.",
+                ),
+                no = FoxyLang.string(R.string.tor_unprotected_no, "Stay protected"),
+                yes = FoxyLang.string(R.string.tor_unprotected_yes, "Continue without Tor"),
                 destructive = true,
             ),
         ) { yes ->
@@ -274,7 +389,22 @@ class NetBridge(
 
     private fun mintRequest(id: String, body: Map<String, Any?>) {
         val url = (body["url"] as? String)?.let { Route.parse(it) } ?: return resolve(id, null, Route.NOT_A_MINT)
-        Route.urlProblem(url, env.torRunning())?.let { return resolve(id, null, it) }
+        // an .onion refused only because Tor was not up that moment, while Tor is on its way up, is checked
+        // once more when Tor is up, or after ten seconds (TorReturn.onionWhenTorIsBack, FoxyBridge.swift:1000-1004)
+        io.islandbitcoin.foxy.tor.TorReturn.onionWhenTorIsBack(
+            problem = { Route.urlProblem(url, env.torRunning()) },
+            needsTor = Route.ONION_NEEDS_TOR,
+            torComing = env.torComing,
+            wait = { then ->
+                Log.line("[foxy] mint request to ${url.host} waits for Tor, on its way back, before it is asked")
+                env.whenTorUp(io.islandbitcoin.foxy.tor.TorReturn.ONION_WAITS_FOR_TOR_MS, then)
+            },
+        ) { problem ->
+            if (problem != null) resolve(id, null, problem) else mintRequestChecked(id, body, url)
+        }
+    }
+
+    private fun mintRequestChecked(id: String, body: Map<String, Any?>, url: RouteUrl) {
         val method = mintMethod(body) ?: return resolve(id, null, NOT_A_REQUEST)
         if (!env.available()) return resolve(id, null, Route.REFUSAL)
         val host = url.host
@@ -292,17 +422,28 @@ class NetBridge(
         val headers = passedHeaders(body["headers"], payload != null)
         if (movesMoney(method, url.encodedPath)) moneyInFlight.add(id)
         val circuit = MintCircuit.label(body["circuit"])
+        // a label the page gave is a job's, and stays the job's on a retry; one made here is nobody's (REL-CONN-54)
+        val job = (body["circuit"] as? String) == circuit
         // the retry shares this time rather than starting its own: answered within it however it went,
         // counted from here, after any host approval (the page's own wait started before the alert)
         val endsBy = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(env.mintRequestMs)
         val request = RouteRequest(url, method, headers, if (method == "POST") payload else null, timeoutMs = env.mintRequestMs, endsBy = endsBy)
-        attempt(id, request, circuit, triesLeft = 1, firstDialled = 0)
+        attempt(id, request, circuit, triesLeft = 1, firstDialled = 0, job = job)
     }
 
-    /** `firstDialled`: the SOCKS port the first try's failed handshake used, 0 on the first try. */
-    private fun attempt(id: String, request: RouteRequest, circuit: String, triesLeft: Int, firstDialled: Int) {
+    /**
+     * `firstDialled`: the SOCKS port the first try's failed handshake used, 0 on the first try. `job`: the circuit is the
+     * page's own label (a job's), kept on a retry; a label made here for a request that came with none is made again for
+     * the retry, so it does not ride the circuit Tor just could not open a stream on (FoxyBridge.swift `retryCircuit`,
+     * neon audit REL-CONN-54).
+     */
+    private fun attempt(id: String, request: RouteRequest, circuit: String, triesLeft: Int, firstDialled: Int, job: Boolean = true) {
+        // a retry that waited past a mintStop: answered already, so nothing goes
+        if (stopped.remove(id)) return
         val host = request.url.host
         val call = env.send(request, circuit) { answer ->
+            if (stopped.remove(id)) return@send
+            stoppable.remove(id)
             when (answer) {
                 is RouteAnswer.Done -> resolve(id, "${answer.status}\n" + answer.text, null)
                 RouteAnswer.TooLarge -> resolve(id, null, "The answer from $host was too large.")
@@ -310,7 +451,8 @@ class NetBridge(
                     val left = TimeUnit.NANOSECONDS.toMillis(request.endsBy - System.nanoTime()) - RETRY_AFTER_MS
                     if (answer.beforeRequest && triesLeft > 0 && left >= LEAST_RETRY_MS) {
                         Log.line("[foxy] mint request to $host never left (Tor's SOCKS handshake failed: ${answer.error.message}); asking again")
-                        env.after(RETRY_AFTER_MS) { attempt(id, request, circuit, triesLeft - 1, answer.dialled) }
+                        val again = if (job) circuit else MintCircuit.label(null)
+                        env.after(RETRY_AFTER_MS) { attempt(id, request, again, triesLeft - 1, answer.dialled, job) }
                         return@send
                     }
                     Log.line("[foxy] mint request to $host failed: ${answer.error.javaClass.simpleName} (${answer.error.message})")
@@ -330,6 +472,114 @@ class NetBridge(
             }
         }
         if (call == null) resolve(id, null, Route.REFUSAL)
+        else if (request.method == "GET") stoppable[id] = Triple(circuit, host, call)
+    }
+
+    /**
+     * {circuit}: stop the GETs still out on one circuit, the label the page gave `mintRequest` (a card clock's source
+     * beaten by another or past its time, the page's `headerStop`; FoxyBridge.swift `handleMintStop`, iOS Build 29). Each
+     * stopped one is answered as stopped, which the page no longer waits for; a POST is never on the list, so nothing
+     * that moves money is stopped this way. Answers how many were stopped.
+     */
+    private fun mintStop(id: String, body: Map<String, Any?>) {
+        val raw = body["circuit"] as? String
+        if (raw == null || MintCircuit.label(raw) != raw) return resolve(id, null, "That is not a circuit.")
+        val taken = stoppable.keys.toList().mapNotNull { q ->
+            val one = stoppable[q]?.takeIf { it.first == raw } ?: return@mapNotNull null
+            if (stoppable.remove(q, one)) q to one else null
+        }
+        for ((q, one) in taken) {
+            stopped.add(q)
+            one.third()
+            Log.line("[foxy] mint request to ${one.second} stopped")
+            resolve(q, null, "${one.second} was not waited for: it was stopped.")
+        }
+        resolve(id, "${taken.size}", null)
+    }
+
+    // MARK: httpsPost
+
+    /**
+     * {url, body, timeout}: a payment posted to the web address a payment request
+     * names (NUT-18 `post` with an https address); "status\nbody" from their
+     * server, or an error the page shows as it is (FoxyBridge+Delivery.swift
+     * `handleHttpsPost`, 341-410).
+     *
+     * Through Tor as a mint is reached, on a circuit of its own (a fresh label,
+     * so their server and the mint never share one), the generic headers, no
+     * cookies, no cache. Tor only on Android: never the open connection, even
+     * with CONTINUE WITHOUT TOR on, as onionPost and nostrSend. Sent once: no
+     * retry, not even of a failed SOCKS handshake. Never redirected: a 3xx is
+     * the answer itself, and the page counts only a 2xx on the address asked
+     * as taken; should an answer come from another place, "redirected N".
+     */
+    private fun httpsPost(id: String, body: Map<String, Any?>) {
+        val url = httpsAddress(body["url"]) ?: return resolve(id, null, NOT_HTTPS)
+        // the checks every mint address meets: no LAN name, no IP literal, no localhost
+        if (Route.hostProblem(url.host, torRunning = true) != null) return resolve(id, null, NOT_PAYABLE)
+        val payment = ((body["body"] as? String) ?: "").toByteArray(Charsets.UTF_8)
+        if (payment.isEmpty() || payment.size > LARGEST_PAYMENT) return resolve(id, null, TOO_LARGE_TO_SEND)
+        val host = url.host
+        // Tor or nowhere: the route would take the open connection when the person chose it, and this never does
+        if (!env.torRunning()) return resolve(id, null, Route.REFUSAL)
+        /* A website Foxy has not contacted is asked about first, in a native dialog (HostApprovals), as a mint is in
+         * `mintRequest`: a script that ran in the page cannot answer it (DeliveryRules, iOS ecc4d0c3, red team 2026-11-22 NET-H2). */
+        DeliveryRules.askBeforePosting(
+            host, HostApprovals.normal(host), env.approvals::isApproved, env.approvals::ask,
+            send = { postPayment(id, body, url, payment) },
+            refuse = { words -> resolve(id, null, words) },
+        )
+    }
+
+    /** The post itself, once the website is one Foxy may contact ([httpsPost]). */
+    private fun postPayment(id: String, body: Map<String, Any?>, url: RouteUrl, payment: ByteArray) {
+        val host = url.host
+        // checked again after any dialog: Tor may have gone while it was up
+        if (!env.torRunning()) return resolve(id, null, Route.REFUSAL)
+        val request = RouteRequest(
+            url, "POST", mapOf("Content-Type" to "application/json"), payment,
+            timeoutMs = postTimeoutMs(body["timeout"]), followRedirects = false, torOnly = true,
+        )
+        val began = System.nanoTime()
+        val call = env.send(request, MintCircuit.label(null)) { answer ->
+            val ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - began)
+            when (answer) {
+                RouteAnswer.TooLarge -> resolve(id, null, "The answer from $host was too large.")
+                is RouteAnswer.Failed -> {
+                    Log.line("[foxy] net: POST $host · $ms ms · ${answer.error.javaClass.simpleName}")
+                    resolve(id, null, if (mayHaveReached(answer)) MAY_HAVE_REACHED else NOT_REACHED)
+                }
+                is RouteAnswer.Done -> {
+                    if (place(answer.url) != place(url)) {
+                        Log.line("[foxy] net: POST $host · $ms ms · ${answer.status}, redirected: not taken")
+                        resolve(id, "redirected ${answer.status}\n" + answer.text, null)
+                    } else {
+                        Log.line("[foxy] net: POST $host · $ms ms · ${answer.status}")
+                        resolve(id, "${answer.status}\n" + answer.text, null)
+                    }
+                }
+            }
+        }
+        // no route, or Foxy being put away: nothing left
+        if (call == null) resolve(id, null, Route.REFUSAL)
+    }
+
+    /** The address as asked and as answered: host, path, query (FoxyBridge+Delivery.swift:400). */
+    private fun place(u: RouteUrl): String = "${u.host.lowercase()}|${u.encodedPath.ifEmpty { "/" }}|${u.encodedQuery ?: ""}"
+
+    /**
+     * Sent, perhaps, with the answer never come: a time out, or the connection
+     * lost after Tor's handshake, when bytes of the post may have left (iOS:
+     * NSURLErrorTimedOut, NSURLErrorNetworkConnectionLost). The token's claim
+     * watch decides. Nothing left: Tor's handshake failed (no byte of the post
+     * went), no such host, a TLS failure (before the body), or called off.
+     */
+    private fun mayHaveReached(answer: RouteAnswer.Failed): Boolean {
+        val e = answer.error
+        if (answer.beforeRequest) return false
+        if (RouteHttp.timedOut(e)) return true
+        if (e is java.net.UnknownHostException || e is javax.net.ssl.SSLException || e.message == "Canceled") return false
+        return true
     }
 
     // MARK: price and candles
@@ -391,6 +641,8 @@ class PriceWalk(
     private val running = HashMap<Int, () -> Unit>()
     private var next = 0
     private var over = false
+    /** A source Route would not send (no Tor for it). */
+    private var refused = false
 
     private val nothing: String
         get() = if (agree && answers.isNotEmpty()) "the price sources did not agree" else "no price source answered"
@@ -410,13 +662,16 @@ class PriceWalk(
             val call = env.send(RouteRequest(url, timeoutMs = if (onion) onionMs else perSourceMs), circuit) { answer ->
                 host.post { answered(i, answer) }
             }
+            /* a source Route refuses (an .onion with Tor off, in "continue without Tor") is skipped, not the end of the
+             * walk: the clear sources after it still answer (neon audit 2026-11-25, FOXY-MED-87, REL-CONN-10) */
             if (call == null) {
-                end(null, Route.REFUSAL)
-                return
+                refused = true
+                continue
             }
             running[i] = call
         }
-        if (!over && running.isEmpty()) end(null, nothing)
+        // every source refused and none answered: Route's own words, as before
+        if (!over && running.isEmpty()) end(null, if (refused && answers.isEmpty()) Route.REFUSAL else nothing)
     }
 
     private fun answered(i: Int, answer: RouteAnswer) {
@@ -431,7 +686,8 @@ class PriceWalk(
                 null
             }
         }
-        if (price != null && price > 0 && price.isFinite()) {
+        // finite and in the page's range, or the source is taken as not having answered (PriceRules, iOS 2a76e127)
+        if (price != null && PriceRules.usable(price)) {
             Log.line("[foxy] price $price from ${sources[i].first.substringBefore('?')}")
             if (!agree) return end(price, "")
             val other = answers.firstOrNull { Math.abs(it - price) / minOf(it, price) <= 0.02 }

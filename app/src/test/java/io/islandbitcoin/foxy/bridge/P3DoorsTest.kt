@@ -15,11 +15,11 @@ import org.junit.Test
 import java.util.concurrent.Executor
 
 /**
- * The P3 platform doors through the bridge (FoxyBridge.swift): the rectangles
- * a camera pane or a paste button may go at (S25), native's fixed words
- * whatever the page writes (S24), the notification throttle, share, the
- * clipboard never handing over a seed phrase (S23), and the pushes
- * (`_liveScan`, `_previewRefused`, `_pasted`, `_screenshot`).
+ * The P3 platform doors through the bridge (FoxyBridge.swift): the rectangle
+ * a camera pane may go at (S25), native's fixed words whatever the page
+ * writes (S24), the notification throttle, share, the clipboard never handing
+ * over a seed phrase (S23; its guard is ClipboardAskTest), and the pushes
+ * (`_liveScan`, `_previewRefused`, `_screenshot`).
  */
 class P3DoorsTest {
     private val dir = TestSupport.tempDir("doors")
@@ -90,48 +90,6 @@ class P3DoorsTest {
         assertEquals(2, host.previewStops)
     }
 
-    // MARK: The paste button (S25)
-
-    @Test
-    fun thePasteButtonOnlyGoesWhereFoxysPasteButtonsAre() {
-        val vw = 390.0
-        val vh = 844.0
-        assertTrue(PlatformRules.pasteAllowed(rect(20.0, 400.0, 300.0, 60.0), vw, vh))
-        assertFalse("30 wide is too small", PlatformRules.pasteAllowed(rect(20.0, 400.0, 30.0, 60.0), vw, vh))
-        assertTrue(PlatformRules.pasteAllowed(rect(20.0, 400.0, 31.0, 21.0), vw, vh))
-        assertFalse("20 high is too small", PlatformRules.pasteAllowed(rect(20.0, 400.0, 300.0, 20.0), vw, vh))
-        assertTrue("90% of the width", PlatformRules.pasteAllowed(rect(0.0, 400.0, vw * 0.9, 60.0), vw, vh))
-        assertFalse("more than 90%", PlatformRules.pasteAllowed(rect(0.0, 400.0, vw * 0.9 + 0.5, 60.0), vw, vh))
-        assertTrue("half the height", PlatformRules.pasteAllowed(rect(0.0, vh * 0.5, 100.0, vh * 0.5), vw, vh))
-        assertFalse("more than half", PlatformRules.pasteAllowed(rect(0.0, 300.0, 100.0, vh * 0.5 + 1), vw, vh))
-        assertFalse("in the top third", PlatformRules.pasteAllowed(rect(20.0, vh * 0.33 - 1, 300.0, 60.0), vw, vh))
-        assertTrue("at the top third's edge", PlatformRules.pasteAllowed(rect(20.0, vh * 0.33, 300.0, 60.0), vw, vh))
-        assertFalse("off screen", PlatformRules.pasteAllowed(rect(20.0, 800.0, 300.0, 60.0), vw, vh))
-        assertFalse(PlatformRules.pasteAllowed(rect(-1.0, 400.0, 300.0, 60.0), vw, vh))
-        assertFalse(PlatformRules.pasteAllowed(rect(Double.NaN, 400.0, 300.0, 60.0), vw, vh))
-    }
-
-    @Test
-    fun aPasteIsReadOnlyOnItsTapAndNeverHandsOverAPhrase() {
-        send("""{"action":"pasteStart","id":"top","x":20,"y":100,"w":300,"h":60}""")
-        assertEquals(Triple("top", null, PlatformRules.PASTE_REFUSED), reply("top"))
-        send("""{"action":"pasteStart","id":"a","x":20,"y":600,"w":300,"h":60}""")
-        assertEquals(Triple("a", "ok", null), reply("a"))
-        assertEquals("placing the button reads nothing", 0, host.clipboardReads)
-        host.pasteTap!!("cashuBtoken")
-        host.pasteTap!!(TestSupport.SAVED)
-        assertEquals(2, host.clipboardReads)
-        val pasted = pushes("_pasted")
-        assertEquals(2, pasted.size)
-        assertTrue(pasted[0].endsWith("._pasted(\"cashuBtoken\")"))
-        assertTrue("a seed phrase arrives as nothing", pasted[1].endsWith("._pasted(\"\")"))
-        send("""{"action":"pasteStop","id":"b"}""")
-        assertEquals(Triple("b", "", null), reply("b"))
-        host.page = null
-        send("""{"action":"pasteStart","id":"c","x":20,"y":600,"w":300,"h":60}""")
-        assertEquals(Triple("c", null, PlatformRules.NO_PASTE_VIEW), reply("c"))
-    }
-
     // MARK: The clipboard and copy (S23)
 
     @Test
@@ -156,6 +114,10 @@ class P3DoorsTest {
         send("""{"action":"copy","id":"d","text":"hello"}""")
         assertEquals(Triple("c", "ok", null), reply("c"))
         assertEquals(listOf("cashuBtoken" to true, "hello" to false), host.copies)
+        // past what Android's clipboard carries (audit 2026-11-23): refused, nothing handed to it, Foxy still running
+        send("""{"action":"copy","id":"e","text":"${"x".repeat(ClipboardFilter.MOST_COPY_CHARS + 1)}"}""")
+        assertEquals(Triple("e", null, ClipboardFilter.TOO_LONG_TO_COPY), reply("e"))
+        assertEquals(2, host.copies.size)
     }
 
     // MARK: Native's words (S24)
@@ -254,6 +216,18 @@ class P3DoorsTest {
         host.shareRefusal = PlatformRules.ALREADY_OPEN
         send("""{"action":"share","id":"c","text":"cashuBtoken"}""")
         assertEquals(Triple("c", null, "Something else is already open."), reply("c"))
+    }
+
+    /** iOS 438a52c6 (F8): a share asked for just before Foxy went to the background is never shown after it. */
+    @Test
+    fun aShareAskedBeforeTheBackgroundIsNotShownAfterIt() {
+        host.front = false
+        send("""{"action":"share","id":"a","text":"cashuBtoken"}""")
+        assertEquals(Triple("a", "cancelled", null), reply("a"))
+        assertTrue("no sheet", host.shares.isEmpty())
+        host.front = true
+        send("""{"action":"share","id":"b","text":"cashuBtoken"}""")
+        assertEquals(Triple("b", "ok", null), reply("b"))
     }
 
     // MARK: Capture

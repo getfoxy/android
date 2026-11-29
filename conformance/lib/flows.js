@@ -84,7 +84,13 @@ async function toBluetoothScreen(s) {
   const d = s.window.document;
   await s.until(() => d.getElementById('ftg-warn-go'), 30000, 'the first-launch warning');
   d.getElementById('ftg-warn-go').click();
-  await s.until(() => d.getElementById('ftg-bt-go'), 10000, 'the Bluetooth screen after PROCEED');
+  /* Since b19/first-run the question waits for the first RECEIVE or SEND (26d-tap.js `bluetoothAsk`, which calls the
+   * gate's `askBluetooth`): asked here as that first RECEIVE asks it. */
+  await s.until(() => s.window.FoxyGate && typeof s.window.FoxyGate.askBluetooth === 'function', 30000, 'the gate');
+  await s.settle(300);
+  assert.equal(d.getElementById('ftg-bt-go'), null, 'no Bluetooth question at launch, after PROCEED');
+  s.window.FoxyGate.askBluetooth();
+  await s.until(() => d.getElementById('ftg-bt-go'), 10000, 'the Bluetooth question at the first RECEIVE');
   return d.getElementById('ftg-bt-go');
 }
 
@@ -160,6 +166,19 @@ async function toFundedHome(s, sats) {
   await s.until(() => W.connected === true && !w.FoxyGate.visible(), 30000, 'the wallet, with the gate gone');
   await fundedWallet(s, sats);
   await s.until(() => s.host.asked.get('tapPayStart') > 0, 10000, 'the home screen to listen for a tap');
+  /* iOS build 4's page stays on the RECEIVED screen after the funding and lets the listen go there (tapPayStop); DONE brings home back,
+   * and the home screen listens again. The flows hold the page to its listen from home. */
+  const app = s.logic();
+  // (the RECEIVED screen comes up a moment after the funding settles; a page that went home by itself needs no DONE)
+  await s.until(() => app.state.screen === 'paid' || (app.state.screen === 'home' && s.host.asked.get('tapPayStart') > 1), 15000, 'the RECEIVED screen').catch(() => {});
+  if (app.state.screen === 'paid') {
+    const findDone = () => Array.from(w.document.querySelectorAll('*')).filter((e) => /^\s*done\s*$/i.test(e.textContent || '')).pop();
+    await s.until(() => !!findDone() || app.state.screen !== 'paid', 15000, 'a DONE button on the RECEIVED screen');
+    const done = findDone();
+    const asked = s.host.asked.get('tapPayStart');
+    if (done) done.click();
+    await s.until(() => app.state.screen === 'home' && s.host.asked.get('tapPayStart') > asked, 10000, 'home again, listening for a tap');
+  }
 }
 
 module.exports = {

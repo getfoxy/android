@@ -66,6 +66,12 @@ plant "$app" 'val x = 1'
 expect pass "a tree with no network code"
 plant "$app" 'webView?.loadUrl(PAGE_URL)'
 expect pass "the asset page"
+plant "$app" 'webView?.loadUrl(pageLoads.address(PAGE_URL))'
+expect pass "the asset page with the load's own mark (PageLoads.address)"
+plant "$app" 'webView?.loadUrl(pageLoads.address("https://example.com"))'
+expect fail "another address through the load's mark"
+plant "$app" 'webView?.loadUrl(PAGE_URL + "#x").also { view.loadUrl(other) }'
+expect fail "a second load on the line of the page's"
 plant 'main/java/io/islandbitcoin/foxy/network/Route.kt' 'import okhttp3.OkHttpClient'
 expect pass "OkHttp in Route.kt"
 plant "$app" 'import java.net.URLEncoder'
@@ -140,12 +146,64 @@ expect fail "a server in a JVM test outside network/"
 plant 'test/java/io/islandbitcoin/foxy/network/X.kt' 'val a = InetAddress.getByName("example.com")'
 expect fail "a lookup in a network/ JVM test"
 
+# red team A5: the onion inbox's unix socket, a file in the file system's namespace, and nowhere else
+plant "$net/OnionInbox.kt" '                    socket.bind(android.net.LocalSocketAddress(path.path, android.net.LocalSocketAddress.Namespace.FILESYSTEM))
+                    return Unix(path, socket, android.net.LocalServerSocket(socket.fileDescriptor))
+                android.net.LocalSocket().use { it.connect(android.net.LocalSocketAddress(path.path, android.net.LocalSocketAddress.Namespace.FILESYSTEM)) }'
+expect pass "the onion inbox's own unix socket"
+plant "$net/OnionInbox.kt" '                    socket.bind(android.net.LocalSocketAddress(name, android.net.LocalSocketAddress.Namespace.ABSTRACT))'
+expect fail "an abstract-namespace socket in the onion inbox (any app reaches it)"
+plant "$net/OnionInbox.kt" 'val server = android.net.LocalServerSocket("foxy-inbox")'
+expect fail "a LocalServerSocket by name (the abstract namespace) in the onion inbox"
+plant "$net/OnionInbox.kt" 'android.net.LocalSocket().connect(android.net.LocalSocketAddress("/data/other", android.net.LocalSocketAddress.Namespace.FILESYSTEM))'
+expect fail "a unix socket dialled elsewhere from the onion inbox"
+plant 'main/java/io/islandbitcoin/foxy/tor/X.kt' 'val s = android.net.LocalSocket()'
+expect fail "a unix socket outside the onion inbox"
+plant 'main/java/io/islandbitcoin/foxy/tor/X.kt' 'import android.net.LocalServerSocket'
+expect fail "a unix socket imported outside the onion inbox"
+plant 'main/java/io/islandbitcoin/foxy/tor/X.kt' 'val s = LocalSocket(LocalSocket.SOCKET_STREAM)'
+expect fail "a unix socket made outside the onion inbox"
+
 # ENG-677: a WebSocket in network/RouteSocket.kt only (Nostr relays, over Tor)
 relay="$net/RouteSocket.kt"
 plant "$relay" 'val socket = client.newWebSocket(request, object : WebSocketListener() {'
 expect pass "the relay WebSocket in network/RouteSocket.kt"
 plant "$relay" 'import okhttp3.WebSocket'
 expect pass "OkHttp's WebSocket imported in network/RouteSocket.kt"
+plant "$relay" 'private class CappedTlsSocket(private val tls: SSLSocket) : SSLSocket() {'
+expect pass "a TLS socket wrapper declared in network/RouteSocket.kt"
+plant "$relay" 'private class CappedPlain(private val inner: SocketFactory) : SocketFactory() {'
+expect pass "a socket factory wrapper declared in network/RouteSocket.kt"
+plant "$relay" 'import javax.net.ssl.SSLSocketFactory'
+expect pass "a socket factory imported in network/RouteSocket.kt"
+# the HTTP client's per-circuit TLS context: three named lines only (RouteHttp.kt)
+rh="$net/RouteHttp.kt"
+plant "$rh" 'import javax.net.ssl.SSLSocketFactory'
+expect pass "SSLSocketFactory imported in network/RouteHttp.kt"
+plant "$rh" '        val tls: Pair<SSLSocketFactory, X509TrustManager> by lazy { ownTls() }'
+expect pass "a circuit's own TLS context in network/RouteHttp.kt"
+plant "$rh" '    private fun ownTls(): Pair<SSLSocketFactory, X509TrustManager> {'
+expect pass "ownTls() in network/RouteHttp.kt"
+plant "$rh" 'val f = SSLSocketFactory.getDefault()'
+expect fail "the default TLS factory taken in network/RouteHttp.kt"
+plant "$rh" 'val s = tls.first.createSocket(raw, host, 443, true)'
+expect fail "a TLS socket made in network/RouteHttp.kt"
+plant "$rh" 'val s = Socket("mint.example", 443)'
+expect fail "a socket dialled in network/RouteHttp.kt"
+plant "$rh" 'val a = InetSocketAddress("mint.example", 443)'
+expect fail "an address made in network/RouteHttp.kt"
+plant "$relay" 'val s = Socket("relay.example", 443)'
+expect fail "a socket dialled in network/RouteSocket.kt"
+plant "$relay" 'val s = SSLSocketFactory.getDefault().createSocket("relay.example", 443)'
+expect fail "a TLS socket made in network/RouteSocket.kt"
+plant "$relay" 'private class Listen(private val s: ServerSocket) : ServerSocket() {'
+expect fail "a server socket in network/RouteSocket.kt"
+plant "$relay" '    override fun connect(endpoint: SocketAddress, timeout: Int) = s.connect(endpoint, timeout)'
+expect pass "the plain wrapper handing its connect on in network/RouteSocket.kt"
+plant "$relay" 'tls.connect(InetSocketAddress("relay.example", 443))'
+expect fail "a connection dialled in network/RouteSocket.kt"
+plant "$relay" 'val a = InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1))'
+expect fail "an address made in network/RouteSocket.kt"
 plant "$net/Other.kt" 'val socket = client.newWebSocket(request, listener)'
 expect fail "a WebSocket elsewhere in network/"
 plant "$net/OnionPost.kt" 'import okhttp3.WebSocketListener'
@@ -208,6 +266,39 @@ plant 'testDebug/java/io/islandbitcoin/foxy/flashcard/X.kt' 'val a = InetAddress
 expect fail "a lookup in a flashcard/ JVM test"
 plant 'test/java/io/islandbitcoin/foxy/flashcard/X.kt' 'val server = ServerSocket(0, 8, InetAddress.getLoopbackAddress())'
 expect fail "a server in the shared JVM tests' flashcard/ (only the debug tests may reach the card simulator)"
+
+# FOXY-MED-98: the ways round the rules above, each refused; the ones network/ itself uses still pass
+for line in \
+  'val e = android.net.http.HttpEngine.Builder(context).build()' \
+  'import android.net.http.AndroidHttpClient' \
+  'import org.apache.http.client.HttpClient' \
+  'val s = network.socketFactory.createSocket("example.com", 443)' \
+  'val s = javax.net.SocketFactory.getDefault().createSocket(host, 443)' \
+  'val c = DatagramChannel.open()' \
+  'val m = MulticastSocket(5353)' \
+  'val a = InetSocketAddress("example.com", 443)' \
+  'webView.loadData(html, "text/html", "utf-8")' \
+  'val n = context.getSystemService(NsdManager::class.java)' \
+  'connectivity.bindProcessToNetwork(network)' \
+  'network.bindSocket(socket)' \
+  'val p = ProcessBuilder("curl", "https://example.com").start()' \
+  'val p = Runtime.getRuntime().exec("ping example.com")'; do
+  plant "$app" "$line"
+  expect fail "$line"
+done
+plant "$net/OnionPost.kt" 'val s = factory.createSocket()'
+expect pass "a socket from Foxy's SOCKS factory in network/"
+plant "$net/RouteHttp.kt" '.socketFactory(c.factory)'
+expect pass "OkHttp handed Foxy's SOCKS factory in network/"
+plant 'test/java/io/islandbitcoin/foxy/network/X.kt' 's.connect(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), port), 5000)'
+expect pass "a network/ JVM test's loopback address"
+plant 'test/java/io/islandbitcoin/foxy/ReleaseBuildTest.kt' 'val p = ProcessBuilder(listOf(tool.path) + args).start()'
+expect pass "a JVM test running a build tool"
+plant "$net/OnionPost.kt" 'import java.net.InetSocketAddress
+s.connect(InetSocketAddress.createUnresolved(target.host, target.port), timeoutMs)'
+expect pass "an unresolved address handed to Foxy's SOCKS socket"
+plant "$app" 'val a = InetSocketAddress.createUnresolved(h, 1); val b = InetSocketAddress(h, 2)'
+expect fail "a resolving InetSocketAddress beside an unresolved one"
 
 if [ "$failures" -ne 0 ]; then
   echo "check-no-network.test: $failures case(s) wrong" >&2

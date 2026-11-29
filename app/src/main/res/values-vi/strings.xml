@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vietnamese (vi) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Hủy</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Thanh toán</string>
+    <string name="notify_channel_description">Khoản thanh toán đã gửi hoặc đã nhận khi Foxy đang mở. Không bao giờ hiển thị số tiền.</string>
+    <string name="notify_sent">Đã gửi thanh toán</string>
+    <string name="notify_received">Đã nhận thanh toán</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Hướng camera vào mã</string>
+    <string name="scan_cancel">Hủy</string>
+    <string name="scan_progress">ĐANG QUÉT %1$d%%\nGiữ camera hướng vào mã</string>
+    <string name="scan_animated_unread">Không đọc được mã động đó. Giữ camera hướng vào mã để thử lại.</string>
+    <string name="scan_live_progress">ĐANG QUÉT\nGiữ camera hướng vào mã</string>
+    <string name="scan_live_unread">Không đọc được mã đó.\nGiữ camera hướng vào mã để thử lại.</string>
+    <string name="scan_prompt_token">Quét token ecash</string>
+    <string name="scan_prompt_mint">Quét địa chỉ Mint</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">Trên điện thoại này · ngoài trang web</string>
+    <string name="seed_back">Quay lại</string>
+    <string name="seed_your_phrase">CỤM TỪ HẠT GIỐNG</string>
+    <string name="seed_your_phrase_body">12 từ này khôi phục toàn bộ tiền trên mọi ví Cashu. Ai có chúng đều có tiền của bạn. Hãy viết ra giấy, tuyệt đối không chụp ảnh hay lưu trên máy tính.</string>
+    <string name="seed_words_always_english">12 từ khôi phục luôn bằng tiếng Anh.</string>
+    <string name="seed_no_screen_lock">Điện thoại này chưa đặt khóa màn hình nên bất kỳ ai cầm máy đều có thể mở màn hình này. Đặt khóa màn hình trong Cài đặt sẽ khiến Foxy yêu cầu xác thực trước.</string>
+    <string name="seed_verify_words">XÁC MINH CÁC TỪ</string>
+    <string name="seed_tap_to_reveal">CHẠM ĐỂ HIỂN THỊ</string>
+    <string name="seed_tap_to_reveal_label">Chạm để hiển thị</string>
+    <string name="seed_verify">XÁC MINH</string>
+    <string name="seed_verify_body">Chạm lại 12 từ theo đúng thứ tự.</string>
+    <string name="seed_wrong_word">Đó không phải là từ thứ %1$d. Hãy bắt đầu lại.</string>
+    <string name="seed_backed_up">ĐÃ SAO LƯU</string>
+    <string name="seed_backed_up_body">Hãy giữ 12 từ đó ở nơi an toàn. Chúng là cách duy nhất để khôi phục ví.</string>
+    <string name="seed_done">XONG</string>
+    <string name="seed_restore">KHÔI PHỤC VÍ</string>
+    <string name="seed_look_for_balances">TÌM SỐ DƯ</string>
+    <string name="seed_word_label">Từ thứ %1$d</string>
+    <string name="seed_key_delete">Xóa ký tự</string>
+    <string name="seed_word_invalid">Từ thứ %1$d không nằm trong danh sách 2048 từ hạt giống.</string>
+    <string name="seed_phrase_invalid">12 từ này không phải là cụm từ hạt giống hợp lệ. Hãy kiểm tra từng từ.</string>
+    <string name="seed_enter_ready">Đã nhập đủ 12 từ. Hãy tìm số dư rồi chạm vào một Mint.</string>
+    <string name="seed_enter_prompt">Nhập 12 từ từ ví kia của bạn.</string>
+    <string name="seed_paste_refusal">Những từ này được sao chép bên trong Foxy. Hãy nhập hoặc dán các từ do chính bạn ghi lại.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Thay hạt giống của ví này?</string>
+    <string name="seed_replace_message">Chỉ thay bằng các từ do chính bạn ghi lại. Bất kỳ ai đưa cho bạn các từ này đều có thể lấy toàn bộ tiền ví nhận được.</string>
+    <string name="seed_replace_confirm">Thay thế</string>
+    <string name="seed_replace_reason">Thay hạt giống của ví này</string>
+    <string name="seed_delete_title">Xóa hạt giống của ví này?</string>
+    <string name="seed_delete_message">12 từ sẽ bị xóa khỏi điện thoại này cùng mọi dữ liệu khác của Foxy. Chỉ bản ghi chép lại mới có thể lấy lại tiền của bạn.</string>
+    <string name="seed_delete_confirm">Xóa</string>
+    <string name="seed_delete_reason">Xóa hạt giống của ví này</string>
+    <string name="seed_migrate_title">Lưu hạt giống của ví này?</string>
+    <string name="seed_migrate_message">Phiên bản Foxy cũ trên điện thoại này đã lưu các từ của ví trong ứng dụng. Chỉ lưu lại nếu chính bạn tự tạo ví này. Bất kỳ ai đưa cho bạn các từ của một ví đều có thể lấy toàn bộ tiền mà ví đó nhận được.</string>
+    <string name="seed_migrate_confirm">Lưu</string>
+    <string name="seed_migrate_reason">Lưu hạt giống của ví này</string>
+    <string name="seed_no_lock_replaced">Điện thoại này chưa đặt khóa màn hình, nên sẽ không hỏi thêm bước nào trước khi thay thế hạt giống.</string>
+    <string name="seed_no_lock_deleted">Điện thoại này chưa đặt khóa màn hình, nên sẽ không hỏi thêm bước nào trước khi xóa hạt giống.</string>
+    <string name="seed_no_lock_saved">Điện thoại này chưa đặt khóa màn hình, nên sẽ không hỏi thêm bước nào trước khi lưu hạt giống.</string>
+    <string name="seed_vault_open_reason">Mở ví của bạn</string>
+    <string name="seed_vault_show_reason">Hiển thị hạt giống ví</string>
+    <string name="seed_vault_save_reason">Lưu hạt giống ví của bạn</string>
+    <string name="seed_vault_guard_on_reason">Bật khóa màn hình cho ví của bạn</string>
+    <string name="seed_vault_guard_off_reason">Tắt khóa màn hình cho ví của bạn</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Mở khóa Foxy</string>
+    <string name="bio_leave_pos">Thoát chế độ POS</string>
+    <string name="bio_open_till">Để mở quầy thu ngân</string>
+    <string name="bio_close_till">Để đóng quầy thu ngân</string>
+    <string name="bio_cashier_codes">Để hiển thị mã thu ngân</string>
+    <string name="bio_till_new_mint">Để mở quầy thu ngân ở Mint mới</string>
+    <string name="bio_add_mint">Để thêm một Mint</string>
+    <string name="bio_add_this_mint">Để thêm Mint này</string>
+    <string name="bio_use_this_mint">Để sử dụng Mint này</string>
+    <string name="bio_keep_new_mint">Để lưu tại một Mint mới</string>
+    <string name="bio_set_pin">Để đặt PIN</string>
+    <string name="bio_change_pin">Để đổi mã PIN</string>
+    <string name="bio_ecash_ids">Để xem các Ecash ID của bạn</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Cho phép Foxy kết nối tới %1$s?</string>
+    <string name="host_allow_message">Foxy chưa từng kết nối đến địa chỉ này trước đây. Việc này xảy ra khi bạn thêm Mint, nhận token từ một Mint, thanh toán địa chỉ Lightning hoặc thanh toán yêu cầu có nêu một trang web. Nếu bạn vừa không thực hiện thao tác nào trong số đó, hãy chạm Không cho phép. Cho phép cũng sẽ cấp quyền cho các tên miền phụ như pay.%1$s.</string>
+    <string name="host_allow_yes">Cho phép</string>
+    <string name="host_allow_no">Không cho phép</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Tiếp tục không dùng Tor?</string>
+    <string name="tor_unprotected_message">Mint và bất kỳ ai bạn thanh toán sẽ thấy địa chỉ IP của điện thoại này. Foxy vẫn tiếp tục thử kết nối Tor và sẽ chuyển sang ngay khi kết nối được.</string>
+    <string name="tor_unprotected_no">Tiếp tục bảo vệ</string>
+    <string name="tor_unprotected_yes">Tiếp tục không dùng Tor</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">Thẻ có khóa bắt đầu bằng %1$s.</string>
+    <string name="card_next_held">Áp dụng cho thẻ tiếp theo chạm vào điện thoại này.</string>
+    <string name="card_lift_words">Hạn mức được tạm gỡ cho khoản tiền rút ra khỏi thẻ, sau đó đặt lại như cũ.</string>
+    <string name="card_lift_title">Tạm gỡ hạn mức của thẻ này?</string>
+    <string name="card_lift_message">Hạn mức được tạm gỡ cho lần rút này để thẻ ký toàn bộ số tiền, sau đó đặt lại như cũ.</string>
+    <string name="card_lift_yes">Gỡ tạm</string>
+    <string name="card_rate_title">Đổi giá Bitcoin của thẻ này?</string>
+    <string name="card_rate_no_limit_change">Các hạn mức của thẻ sẽ không thay đổi.</string>
+    <string name="card_rate_words">Thẻ sẽ tính một bitcoin bằng %1$s khi kiểm tra giao dịch theo hạn mức.</string>
+    <string name="card_change_yes">Thay đổi</string>
+    <string name="card_limits_title">Đổi hạn mức của thẻ này?</string>
+    <string name="card_limit_day_name">hạn mức hằng ngày</string>
+    <string name="card_limit_tap_name">hạn mức mỗi giao dịch</string>
+    <string name="card_limit_nopin_name">hạn mức không cần PIN</string>
+    <string name="card_limits_default_name">các hạn mức</string>
+    <string name="card_limit_day_changes">Hạn mức hằng ngày sẽ đổi thành %1$s.</string>
+    <string name="card_limit_tap_changes">Hạn mức mỗi giao dịch sẽ đổi thành %1$s.</string>
+    <string name="card_limit_nopin_changes">Hạn mức không cần PIN sẽ đổi thành %1$s.</string>
+    <string name="card_limit_pays_without_phone">Thẻ có thể thanh toán đến mức đó mà không cần điện thoại này.</string>
+    <string name="card_limit_off_one">Sẽ gỡ %1$s: không còn giới hạn, nên thẻ có thể thanh toán bất kỳ số tiền nào mà không cần điện thoại này.</string>
+    <string name="card_limit_off_many">Sẽ gỡ %1$s: không còn giới hạn, nên thẻ có thể thanh toán bất kỳ số tiền nào mà không cần điện thoại này.</string>
+    <string name="card_list_two">%1$s và %2$s</string>
+    <string name="card_list_three">%1$s, %2$s và %3$s</string>
+    <string name="card_pin_title">Đổi mã PIN của thẻ này?</string>
+    <string name="card_pin_message">Mã PIN của thẻ sẽ đổi thành mã %1$d chữ số bạn vừa nhập trên điện thoại này, và mã PIN cũ sẽ ngừng hoạt động.</string>
+    <string name="card_pin_yes">Đổi mã PIN</string>
+    <string name="card_pin_reason">Đổi mã PIN của thẻ</string>
+    <string name="card_owner_title">Chuyển giao thẻ này cho ví khác?</string>
+    <string name="card_owner_message">Từ đó trở đi thẻ chỉ nhận lệnh từ ví có khóa bắt đầu bằng %1$s và không còn nhận lệnh từ điện thoại này.</string>
+    <string name="card_owner_yes">Chuyển giao</string>
+    <string name="card_owner_reason">Chuyển giao thẻ cho ví khác</string>
+    <string name="card_move_title">Chuyển thẻ này sang Mint khác?</string>
+    <string name="card_move_message">Thẻ sẽ giữ %1$s tại %2$s, và số tiền không thể chi tiêu sẽ quay về khóa của điện thoại này.</string>
+    <string name="card_move_yes">Chuyển</string>
+    <string name="card_move_reason">Chuyển thẻ sang Mint khác</string>
+    <string name="card_mint_unreadable">một Mint mà điện thoại này không thể đọc</string>
+    <string name="card_unit_bitcoin">bitcoin</string>
+    <string name="card_unit_dollars">đô la</string>
+    <string name="card_unit_current">loại tiền thẻ đang giữ</string>
+    <string name="card_reset_title">Đặt lại thẻ này?</string>
+    <string name="card_reset_message">Thẻ trở về trạng thái ban đầu với khóa mới và điện thoại này không còn sở hữu thẻ nữa.</string>
+    <string name="card_reset_yes">Đặt lại</string>
+    <string name="card_reset_reason">Đặt lại thẻ</string>
+    <string name="card_give_up_title">Từ bỏ tiền thừa của thẻ này?</string>
+    <string name="card_give_up_message">Khoản tiền thừa còn nợ thuộc lần mở %1$d sẽ bị từ bỏ vĩnh viễn.</string>
+    <string name="card_give_up_yes">Từ bỏ</string>
+    <string name="card_give_up_reason">Từ bỏ tiền thừa của thẻ</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Sẵn sàng quét</string>
+    <string name="card_sheet_begin">Áp thẻ vào mặt sau điện thoại</string>
+    <string name="card_sheet_tap_behind">Chạm vào mặt sau điện thoại.</string>
+    <string name="card_sheet_again">Áp thẻ vào đây một lần nữa</string>
+    <string name="card_sheet_one_card">Chỉ áp một thẻ vào mặt sau điện thoại</string>
+    <string name="card_sheet_reading">Đang đọc thẻ</string>
+    <string name="card_sheet_put_away">Foxy đã chuyển xuống nền</string>
+    <string name="card_sheet_see_screen">Xem màn hình.</string>
+    <string name="card_sheet_done_see_screen">Xong. Xem màn hình.</string>
+    <string name="card_sheet_done">Xong</string>
+    <string name="card_sheet_pin_needed">Nhập PIN của thẻ trên màn hình.</string>
+    <string name="card_sheet_limit_reached">Đã đến hạn mức. Nhập PIN trên màn hình.</string>
+    <string name="card_sheet_wrong_pin">Sai PIN. Hãy thử lại trên màn hình.</string>
+    <string name="card_sheet_tap_again">Chạm thẻ lần nữa.</string>
+    <string name="card_sheet_payment_failed">Thanh toán không thành công.</string>
+    <string name="card_sheet_taken_away">Rút thẻ ra quá sớm.</string>
+    <string name="card_sheet_failed">Không thành công</string>
+    <string name="card_sheet_cancelled">Đã hủy</string>
+    <string name="card_sheet_asking_mint">Đang hỏi Mint</string>
+    <string name="card_sheet_keep_holding">Tiếp tục giữ.</string>
+    <string name="card_sheet_putting_change">Đang nạp tiền thừa lại vào thẻ</string>
+    <string name="card_sheet_hold_rest">Giữ để hoàn tất phần còn lại.</string>
+    <string name="card_sheet_hold_finish">Giữ để trả xong</string>
+    <string name="card_sheet_hold_to_pay">Giữ để trả %1$s</string>
+    <string name="card_sheet_adding_change">Đang thêm %1$s tiền thừa: %2$s trên %3$s</string>
+    <string name="card_sheet_hold_add_change">Giữ để thêm %1$s tiền thừa</string>
+    <string name="card_sheet_keep_holding_adding">Tiếp tục giữ. Đang thêm %1$s tiền thừa.</string>
+    <string name="card_sheet_paying">Đang trả %1$s</string>
+    <string name="card_sheet_paying_over_limit">Đang trả %1$s. Vượt hạn mức mỗi lần chạm</string>
+    <string name="card_sheet_paying_over_limit_times">Đang trả %1$s. Vượt hạn mức mỗi lần chạm ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">Chạm để nạp lại chữ ký.</string>
+    <string name="card_sheet_not_tapped">Chưa chạm thẻ.</string>
+    <string name="card_sheet_nothing_changed">Không có gì thay đổi trên thẻ.</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Một phiên bản Foxy khác đã dùng điện thoại này sau phiên bản này, và số tiền nó nhận nằm trong một kho dữ liệu riêng.\n\nCả hai đều được giữ nguyên vẹn. Chưa có gì được gửi đi. Đừng xóa bất cứ thứ gì; hãy yêu cầu trợ giúp trước khi tiếp tục.</string>
+    <string name="store_stop_seed_changed">Các từ của ví trên điện thoại này không khớp với các từ đã tạo nên kho dữ liệu.\n\nCả hai đều được giữ nguyên vẹn. Chưa có gì được gửi đi. Hãy khôi phục bằng 12 từ của bạn hoặc yêu cầu trợ giúp.</string>
+    <string name="store_stop_seed_unknown">Foxy phải kiểm tra xem các từ của ví trên điện thoại này có khớp với kho dữ liệu đã tạo hay không.\n\nChưa có gì được gửi đi. Chạm KIỂM TRA và chấp thuận như khi thanh toán.</string>
+    <string name="store_stop_cannot_open">Foxy không thể mở ví đã lưu.\n\nKhông có gì bị thay đổi hay xóa. Hãy đóng Foxy rồi mở lại.</string>
+    <string name="store_stop_old_words">Điện thoại này vẫn còn lưu các từ của ví từ một phiên bản Foxy cũ hơn, trong kho dữ liệu mà phiên bản đó dùng.\n\nKhông có gì bị di chuyển, gửi đi hay thay đổi. Hãy cài phiên bản trước đó và mở một lần để chuyển các từ sang điện thoại, rồi cài lại phiên bản này.</string>
+    <string name="store_stop_newer">Một phiên bản Foxy mới hơn đã dùng điện thoại này nên phiên bản hiện tại không đọc được kho dữ liệu của nó.\n\nKhông có gì bị gửi đi hay thay đổi. Hãy cài bản Foxy mới nhất để mở ví này.</string>
+    <string name="store_stop_damaged">Foxy không thể đọc kho dữ liệu trên điện thoại này. Hãy khôi phục bằng 12 từ của bạn.\n\nChưa có gì được gửi đi và kho dữ liệu bị lỗi vẫn được giữ trên điện thoại.</string>
+    <string name="store_stop_check">KIỂM TRA</string>
+    <string name="store_stop_start_empty">TẠO VÍ TRỐNG</string>
+    <string name="store_stop_check_failed">Không đọc được các từ nên chưa mở được ví. Nếu điện thoại chưa có khóa màn hình, hãy đặt trong Cài đặt rồi chạm KIỂM TRA.</string>
+    <string name="store_stop_start_empty_read_failed">Không đọc được các từ nên không có gì thay đổi. Chạm TẠO VÍ TRỐNG để thử lại.</string>
+    <string name="store_stop_start_empty_failed">Chưa thể thực hiện TẠO VÍ TRỐNG ngay lúc này. Đóng Foxy rồi mở lại để hoàn tất.</string>
+    <string name="store_stop_confirm_title">Bắt đầu với ví trống?</string>
+    <string name="store_stop_confirm_message">Kho dữ liệu không dùng được sẽ được giữ riêng trên điện thoại này. Sau đó Foxy mở ra như trên máy mới để bạn khôi phục tiền bằng 12 từ của mình.</string>
+    <string name="store_stop_confirm_yes">Tạo ví trống</string>
+</resources>

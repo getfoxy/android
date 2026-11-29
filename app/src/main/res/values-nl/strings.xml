@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dutch (nl) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">Annuleren</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">Betalingen</string>
+    <string name="notify_channel_description">Een betaling die wordt verstuurd of ontvangen terwijl Foxy open is. Er wordt nooit een bedrag getoond.</string>
+    <string name="notify_sent">Betaling verstuurd</string>
+    <string name="notify_received">Betaling ontvangen</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">Richt op de code</string>
+    <string name="scan_cancel">Annuleren</string>
+    <string name="scan_progress">SCANNEN %1$d%%\nHoud de camera op de code</string>
+    <string name="scan_animated_unread">Die geanimeerde code kon niet worden gelezen. Houd de camera erop om het opnieuw te proberen.</string>
+    <string name="scan_live_progress">SCANNEN\nHoud de camera op de code</string>
+    <string name="scan_live_unread">Die code kon niet worden gelezen.\nHoud de camera erop om het opnieuw te proberen.</string>
+    <string name="scan_prompt_token">Scan een ecash-token</string>
+    <string name="scan_prompt_mint">Scan het mintadres</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">Op deze telefoon · niet op de webpagina</string>
+    <string name="seed_back">Terug</string>
+    <string name="seed_your_phrase">JOUW HERSTELZIN</string>
+    <string name="seed_your_phrase_body">Deze twaalf woorden herstellen alles, in elke Cashu-wallet. Iedereen die ze heeft, heeft jouw geld. Schrijf ze op papier, maak er nooit een foto van en sla ze niet op een computer op.</string>
+    <string name="seed_words_always_english">De 12 herstelwoorden zijn altijd in het Engels.</string>
+    <string name="seed_no_screen_lock">Deze telefoon heeft geen schermvergrendeling, dus iedereen die hem oppakt kan dit scherm openen. Als je er een instelt in Instellingen, vraagt Foxy daar eerst om.</string>
+    <string name="seed_verify_words">WOORDEN CONTROLEREN</string>
+    <string name="seed_tap_to_reveal">TIK OM TE TONEN</string>
+    <string name="seed_tap_to_reveal_label">Tik om te tonen</string>
+    <string name="seed_verify">CONTROLEREN</string>
+    <string name="seed_verify_body">Tik de twaalf woorden in de juiste volgorde aan.</string>
+    <string name="seed_wrong_word">Dat is niet woord %1$d. Begin opnieuw.</string>
+    <string name="seed_backed_up">GEBACK-UPT</string>
+    <string name="seed_backed_up_body">Bewaar die twaalf woorden op een veilige plek. Ze zijn de enige weg terug.</string>
+    <string name="seed_done">KLAAR</string>
+    <string name="seed_restore">WALLET HERSTELLEN</string>
+    <string name="seed_look_for_balances">ZOEK SALDO\'S</string>
+    <string name="seed_word_label">Woord %1$d</string>
+    <string name="seed_key_delete">Letter verwijderen</string>
+    <string name="seed_word_invalid">Woord %1$d is geen van de 2048 herstelwoorden.</string>
+    <string name="seed_phrase_invalid">Deze twaalf woorden vormen geen geldige herstelzin. Controleer elk woord.</string>
+    <string name="seed_enter_ready">Twaalf woorden ingevoerd. Zoek naar saldo\'s en tik dan op een mint.</string>
+    <string name="seed_enter_prompt">Typ de twaalf woorden van je andere wallet.</string>
+    <string name="seed_paste_refusal">Deze woorden zijn binnen Foxy gekopieerd. Typ of plak woorden die je zelf hebt opgeschreven.</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">Seed van deze wallet vervangen?</string>
+    <string name="seed_replace_message">Vervang de seed alleen door woorden die je zelf hebt opgeschreven. Wie je deze woorden heeft gegeven, kan alles stelen wat deze wallet ontvangt.</string>
+    <string name="seed_replace_confirm">Vervangen</string>
+    <string name="seed_replace_reason">Seed van deze wallet vervangen</string>
+    <string name="seed_delete_title">Seed van deze wallet verwijderen?</string>
+    <string name="seed_delete_message">De twaalf woorden worden van deze telefoon verwijderd, samen met alles wat Foxy bewaart. Alleen een geschreven kopie kan het geld terugbrengen.</string>
+    <string name="seed_delete_confirm">Verwijderen</string>
+    <string name="seed_delete_reason">Seed van deze wallet verwijderen</string>
+    <string name="seed_migrate_title">Seed van deze wallet opslaan?</string>
+    <string name="seed_migrate_message">Een oudere Foxy op deze telefoon bewaarde de woorden van deze wallet in de app. Bewaar ze alleen als je deze wallet zelf hebt gemaakt. Wie je de woorden van een wallet heeft gegeven, kan alles stelen wat die ontvangt.</string>
+    <string name="seed_migrate_confirm">Opslaan</string>
+    <string name="seed_migrate_reason">Seed van deze wallet opslaan</string>
+    <string name="seed_no_lock_replaced">Deze telefoon heeft geen schermvergrendeling, dus er wordt verder niets gevraagd voordat de seed wordt vervangen.</string>
+    <string name="seed_no_lock_deleted">Deze telefoon heeft geen schermvergrendeling, dus er wordt verder niets gevraagd voordat de seed wordt verwijderd.</string>
+    <string name="seed_no_lock_saved">Deze telefoon heeft geen schermvergrendeling, dus er wordt verder niets gevraagd voordat de seed wordt opgeslagen.</string>
+    <string name="seed_vault_open_reason">Je wallet openen</string>
+    <string name="seed_vault_show_reason">Seed van je wallet tonen</string>
+    <string name="seed_vault_save_reason">Seed van je wallet opslaan</string>
+    <string name="seed_vault_guard_on_reason">Je wallet beveiligen met schermvergrendeling</string>
+    <string name="seed_vault_guard_off_reason">Schermvergrendeling van je wallet verwijderen</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Foxy ontgrendelen</string>
+    <string name="bio_leave_pos">Kassamodus verlaten</string>
+    <string name="bio_open_till">Om de kassa te openen</string>
+    <string name="bio_close_till">Om de kassa te sluiten</string>
+    <string name="bio_cashier_codes">Om de kassacodes te tonen</string>
+    <string name="bio_till_new_mint">Om een kassa bij een nieuwe mint te bedienen</string>
+    <string name="bio_add_mint">Om een mint toe te voegen</string>
+    <string name="bio_add_this_mint">Om deze mint toe te voegen</string>
+    <string name="bio_use_this_mint">Om deze mint te gebruiken</string>
+    <string name="bio_keep_new_mint">Om het bij een nieuwe mint te bewaren</string>
+    <string name="bio_set_pin">Om een pincode in te stellen</string>
+    <string name="bio_change_pin">Om je PIN te wijzigen</string>
+    <string name="bio_ecash_ids">Om je Ecash IDs te bekijken</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Foxy toestaan contact op te nemen met %1$s?</string>
+    <string name="host_allow_message">Foxy heeft dit adres nog niet eerder benaderd. Dit gebeurt wanneer je een mint toevoegt, een token van een mint ontvangt, een Lightning-adres betaalt of een verzoek betaalt dat een website vermeldt. Als je niet net een van deze acties deed, tik op Sta niet toe. Toestaan keurt ook onderliggende adressen zoals pay.%1$s goed.</string>
+    <string name="host_allow_yes">Sta toe</string>
+    <string name="host_allow_no">Sta niet toe</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Doorgaan zonder Tor?</string>
+    <string name="tor_unprotected_message">De mint en iedereen die je betaalt zien het IP-adres van deze telefoon. Foxy blijft Tor proberen en schakelt over zodra die verbindt.</string>
+    <string name="tor_unprotected_no">Beveiligd blijven</string>
+    <string name="tor_unprotected_yes">Doorgaan zonder Tor</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">De kaart waarvan de sleutel begint met %1$s.</string>
+    <string name="card_next_held">De volgende kaart die tegen deze telefoon wordt gehouden.</string>
+    <string name="card_lift_words">De limiet wordt tijdelijk opgeheven voor het geld dat ervan af komt en daarna hersteld zoals die was.</string>
+    <string name="card_lift_title">Limiet van deze kaart opheffen?</string>
+    <string name="card_lift_message">De limiet wordt opgeheven voor deze opname zodat de kaart het volledige bedrag ondertekent, en daarna hersteld zoals die was.</string>
+    <string name="card_lift_yes">Opheffen</string>
+    <string name="card_rate_title">Bitcoinkoers van deze kaart wijzigen?</string>
+    <string name="card_rate_no_limit_change">De limieten veranderen niet.</string>
+    <string name="card_rate_words">De kaart rekent één bitcoin als %1$s bij het toetsen van een betaling aan de limieten.</string>
+    <string name="card_change_yes">Wijzigen</string>
+    <string name="card_limits_title">Limieten van deze kaart wijzigen?</string>
+    <string name="card_limit_day_name">de daglimiet</string>
+    <string name="card_limit_tap_name">de limiet per betaling</string>
+    <string name="card_limit_nopin_name">de limiet zonder PIN</string>
+    <string name="card_limits_default_name">de limieten</string>
+    <string name="card_limit_day_changes">De daglimiet verandert naar %1$s.</string>
+    <string name="card_limit_tap_changes">De limiet per betaling verandert naar %1$s.</string>
+    <string name="card_limit_nopin_changes">De limiet zonder PIN verandert naar %1$s.</string>
+    <string name="card_limit_pays_without_phone">De kaart kan tot dat bedrag betalen zonder deze telefoon.</string>
+    <string name="card_limit_off_one">%1$s wordt opgeheven: geen limiet, dus de kaart betaalt elk bedrag zonder deze telefoon.</string>
+    <string name="card_limit_off_many">%1$s worden opgeheven: geen limiet, dus de kaart betaalt elk bedrag zonder deze telefoon.</string>
+    <string name="card_list_two">%1$s en %2$s</string>
+    <string name="card_list_three">%1$s, %2$s en %3$s</string>
+    <string name="card_pin_title">PIN van deze kaart wijzigen?</string>
+    <string name="card_pin_message">De PIN wordt de %1$d-cijferige PIN die je net op deze telefoon hebt ingetypt, en de huidige PIN werkt niet meer.</string>
+    <string name="card_pin_yes">PIN wijzigen</string>
+    <string name="card_pin_reason">PIN van een kaart wijzigen</string>
+    <string name="card_owner_title">Deze kaart aan een andere wallet geven?</string>
+    <string name="card_owner_message">Vanaf dan accepteert de kaart alleen opdrachten van de wallet waarvan de sleutel begint met %1$s, en niet langer van deze telefoon.</string>
+    <string name="card_owner_yes">Overdragen</string>
+    <string name="card_owner_reason">Een kaart aan een andere wallet geven</string>
+    <string name="card_move_title">Deze kaart naar een andere mint verplaatsen?</string>
+    <string name="card_move_message">De kaart bewaart %1$s bij %2$s, en geld dat niet kan worden uitgegeven gaat terug naar de sleutel van deze telefoon.</string>
+    <string name="card_move_yes">Verplaatsen</string>
+    <string name="card_move_reason">Een kaart naar een andere mint verplaatsen</string>
+    <string name="card_mint_unreadable">een mint die deze telefoon niet kan lezen</string>
+    <string name="card_unit_bitcoin">bitcoin</string>
+    <string name="card_unit_dollars">dollars</string>
+    <string name="card_unit_current">de valuta die erop staat</string>
+    <string name="card_reset_title">Deze kaart resetten?</string>
+    <string name="card_reset_message">De kaart gaat terug naar fabrieksstaat met een nieuwe sleutel en behoort niet meer toe aan deze telefoon.</string>
+    <string name="card_reset_yes">Resetten</string>
+    <string name="card_reset_reason">Een kaart resetten</string>
+    <string name="card_give_up_title">Wisselgeld van deze kaart opgeven?</string>
+    <string name="card_give_up_message">Het wisselgeld dat verschuldigd is onder opening %1$d wordt definitief opgegeven.</string>
+    <string name="card_give_up_yes">Opgeven</string>
+    <string name="card_give_up_reason">Wisselgeld van een kaart opgeven</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">Klaar om te scannen</string>
+    <string name="card_sheet_begin">Houd de kaart tegen de achterkant van de telefoon</string>
+    <string name="card_sheet_tap_behind">Houd de kaart tegen de achterkant van de telefoon.</string>
+    <string name="card_sheet_again">Houd de kaart hier opnieuw tegen</string>
+    <string name="card_sheet_one_card">Houd één kaart tegen de achterkant van de telefoon</string>
+    <string name="card_sheet_reading">De kaart wordt gelezen</string>
+    <string name="card_sheet_put_away">Foxy werd naar de achtergrond verplaatst</string>
+    <string name="card_sheet_see_screen">Zie het scherm.</string>
+    <string name="card_sheet_done_see_screen">Klaar. Zie het scherm.</string>
+    <string name="card_sheet_done">Klaar</string>
+    <string name="card_sheet_pin_needed">Voer de pincode van de kaart in op het scherm.</string>
+    <string name="card_sheet_limit_reached">Limiet bereikt. Voer de pincode in op het scherm.</string>
+    <string name="card_sheet_wrong_pin">Foute pincode. Probeer het opnieuw op het scherm.</string>
+    <string name="card_sheet_tap_again">Houd de kaart opnieuw tegen de telefoon.</string>
+    <string name="card_sheet_payment_failed">De betaling is niet doorgegaan.</string>
+    <string name="card_sheet_taken_away">Kaart te snel weggehaald.</string>
+    <string name="card_sheet_failed">Dat werkte niet</string>
+    <string name="card_sheet_cancelled">Geannuleerd</string>
+    <string name="card_sheet_asking_mint">De mint wordt gevraagd</string>
+    <string name="card_sheet_keep_holding">Blijf vasthouden.</string>
+    <string name="card_sheet_putting_change">Wisselgeld gaat terug op de kaart</string>
+    <string name="card_sheet_hold_rest">Houd vast voor de rest.</string>
+    <string name="card_sheet_hold_finish">Houd vast om de betaling af te maken</string>
+    <string name="card_sheet_hold_to_pay">Houd vast om %1$s te betalen</string>
+    <string name="card_sheet_adding_change">%1$s wisselgeld wordt geladen: %2$s van %3$s</string>
+    <string name="card_sheet_hold_add_change">Houd vast om %1$s wisselgeld toe te voegen</string>
+    <string name="card_sheet_keep_holding_adding">Blijf vasthouden. %1$s wisselgeld wordt geladen.</string>
+    <string name="card_sheet_paying">%1$s betalen</string>
+    <string name="card_sheet_paying_over_limit">%1$s betalen. Boven de limiet per betaling</string>
+    <string name="card_sheet_paying_over_limit_times">%1$s betalen. Boven de limiet per betaling ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">Tik om handtekeningen terug te zetten.</string>
+    <string name="card_sheet_not_tapped">De kaart is niet getikt.</string>
+    <string name="card_sheet_nothing_changed">Er is niets veranderd op de kaart.</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Een andere versie van Foxy heeft deze telefoon na deze versie gebruikt, en het ontvangen geld staat in een aparte opslag.\n\nBeide blijven precies zoals ze zijn. Er is niets verstuurd. Wis niets; vraag om hulp voordat je doorgaat.</string>
+    <string name="store_stop_seed_changed">De walletwoorden op deze telefoon komen niet overeen met de woorden waarmee de opslag is gemaakt.\n\nBeide blijven precies zoals ze zijn. Er is niets verstuurd. Herstel met je woorden of vraag om hulp.</string>
+    <string name="store_stop_seed_unknown">Foxy moet controleren of de woorden van de wallet op deze telefoon overeenkomen met die van de opslag.\n\nEr is niets verstuurd. Tik op CONTROLEREN en keur goed, net als bij betalen.</string>
+    <string name="store_stop_cannot_open">Foxy kon de opgeslagen wallet niet openen.\n\nEr is niets gewijzigd of verwijderd. Sluit Foxy en open opnieuw.</string>
+    <string name="store_stop_old_words">Deze telefoon bevat nog walletwoorden van een oudere versie van Foxy, in de opslag die die versie gebruikte.\n\nEr is niets verplaatst, verstuurd of gewijzigd. Installeer de vorige versie en open die eenmaal zodat de woorden naar de telefoon worden overgezet, en installeer daarna deze versie opnieuw.</string>
+    <string name="store_stop_newer">Een nieuwere versie van Foxy heeft deze telefoon gebruikt en deze versie kan de opslag niet lezen.\n\nEr is niets verstuurd of gewijzigd. Installeer de nieuwste Foxy om deze wallet te openen.</string>
+    <string name="store_stop_damaged">Foxy kon de opslag op deze telefoon niet lezen. Herstel met je woorden.\n\nEr is niets verstuurd en de beschadigde opslag blijft bewaard op de telefoon.</string>
+    <string name="store_stop_check">CONTROLEREN</string>
+    <string name="store_stop_start_empty">LEEG STARTEN</string>
+    <string name="store_stop_check_failed">De woorden konden niet worden gelezen, dus er is niets geopend. Als deze telefoon geen schermvergrendeling heeft, stel er dan een in via Instellingen. Tik daarna op CONTROLEREN.</string>
+    <string name="store_stop_start_empty_read_failed">De woorden konden niet worden gelezen, dus er is niets gewijzigd. Tik op LEEG STARTEN om het opnieuw te proberen.</string>
+    <string name="store_stop_start_empty_failed">LEEG STARTEN kon nu niet worden uitgevoerd. Sluit Foxy en open opnieuw: dan is het klaar.</string>
+    <string name="store_stop_confirm_title">Starten met een lege wallet?</string>
+    <string name="store_stop_confirm_message">De onbruikbare opslag blijft apart bewaard op deze telefoon. Foxy opent dan als op een nieuwe telefoon en je herstelt je geld met je woorden.</string>
+    <string name="store_stop_confirm_yes">Leeg starten</string>
+</resources>

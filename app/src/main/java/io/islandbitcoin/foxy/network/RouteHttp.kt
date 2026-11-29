@@ -5,6 +5,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionPool
 import okhttp3.CookieJar
+import okhttp3.Dispatcher
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
@@ -18,9 +19,14 @@ import java.io.InterruptedIOException
 import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 /** One request as Route sends it: the URL (already checked), GET or POST, the only headers kept, the body. */
 class RouteRequest(
@@ -36,6 +42,15 @@ class RouteRequest(
      * [timeoutMs] again (ENG-655). Unbounded unless given.
      */
     val endsBy: Long = Long.MAX_VALUE,
+    /**
+     * False for a request that must never be sent on, even to the same host
+     * (Route.swift:118-124, `redirects`): a payment posted to a website, where a
+     * 301, 302 or 303 turns the POST into a GET with no body. The redirect
+     * itself is then the answer.
+     */
+    val followRedirects: Boolean = true,
+    /** Tor or nowhere: never the open connection, whatever the person chose (`httpsPost`). */
+    val torOnly: Boolean = false,
 ) {
     init {
         require(method == "GET" || method == "POST") { "GET or POST only" }
@@ -71,10 +86,17 @@ sealed class RouteAnswer {
 class RouteCall internal constructor(private val client: OkHttpClient, private val request: RouteRequest, private val cap: Int) {
     @Volatile private var current: Call? = null
     @Volatile private var cancelled = false
+    private val lock = Any()
 
+    /* The check and the hand-over under one lock, here and in `hop`: a cancel that came between `hop`'s check of
+     * `cancelled` and its `current = call` found the old call (or none) and missed the new one, which went out anyway
+     * (neon audit REL-CONN-54). */
     fun cancel() {
-        cancelled = true
-        current?.cancel()
+        val call = synchronized(lock) {
+            cancelled = true
+            current
+        }
+        call?.cancel()
     }
 
     internal fun start(done: (RouteAnswer) -> Unit) {
@@ -100,7 +122,11 @@ class RouteCall internal constructor(private val client: OkHttpClient, private v
             .connectTimeout(left, TimeUnit.MILLISECONDS)
             .build()
             .newCall(build(url, method, body))
-        current = call
+        val stopped = synchronized(lock) {
+            if (!cancelled) current = call
+            cancelled
+        }
+        if (stopped) return done(RouteAnswer.Failed(IOException("Canceled"), beforeRequest = false, dialled = 0))
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 val socks = generateSequence(e as Throwable) { it.cause }.filterIsInstance<Socks5Failure>().firstOrNull()
@@ -112,7 +138,7 @@ class RouteCall internal constructor(private val client: OkHttpClient, private v
             override fun onResponse(call: Call, response: Response) {
                 response.use { r ->
                     val location = r.header("Location")
-                    if (r.code in REDIRECTS && location != null && hops < MOST_REDIRECTS) {
+                    if (request.followRedirects && r.code in REDIRECTS && location != null && hops < MOST_REDIRECTS) {
                         val target = url.resolve(location)
                         val problem = if (target == null) Route.NOT_A_MINT else Route.redirectProblem(request.url, target)
                         if (problem == null && target != null) {
@@ -176,10 +202,26 @@ class RouteCall internal constructor(private val client: OkHttpClient, private v
  * connections live in its own pool and are never handed to another.
  */
 object RouteHttp {
-    /** One label's way out: its SOCKS login and its own connections. */
+    /**
+     * One label's way out: its SOCKS login, its own connections, and its own TLS session cache. One cache shared by
+     * every label would let a server tie requests made over different circuits together by the session ticket they
+     * resumed with (iOS 7747850a made Tor's per-request sessions ephemeral for the same); a TLS context per label keeps
+     * each label's sessions to it. Nothing is kept on disk: OkHttp has no lasting HSTS list and no credential store here.
+     */
     private class Circuit(label: String) {
         val factory = Socks5SocketFactory(label, { torPort() })
-        val pool = ConnectionPool(4, 2, TimeUnit.MINUTES)
+        val pool = ConnectionPool(4, KEPT_IDLE_MS, TimeUnit.MILLISECONDS)
+        val tls: Pair<SSLSocketFactory, X509TrustManager> by lazy { ownTls() }
+    }
+
+    /** A TLS context of its own, with the system's trust (the network security config's: system anchors only). */
+    private fun ownTls(): Pair<SSLSocketFactory, X509TrustManager> {
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        tmf.init(null as KeyStore?)
+        val trust = tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
+        val context = SSLContext.getInstance("TLS")
+        context.init(null, arrayOf(trust), null)
+        return context.socketFactory to trust
     }
 
     private val base: OkHttpClient by lazy {
@@ -196,6 +238,15 @@ object RouteHttp {
             .addInterceptor(GenericHeaders)
             .build()
     }
+
+    /**
+     * How long a label's connection to a host waits idle for that label's next request (iOS 9ef616b1, JobPool `idle`):
+     * three seconds. A job asks its mint several things in a row on one circuit (a fee quote then its melt, a check then
+     * its swap), and each finds the connection the one before opened. Not longer: a server closes an idle connection on
+     * its own clock (Nutshell's uvicorn after five seconds), and a payment POSTed on one closed under it is lost, never
+     * sent again (`retryOnConnectionFailure(false)`). It was two minutes.
+     */
+    const val KEPT_IDLE_MS = 3_000L
 
     private val circuits = ConcurrentHashMap<String, Circuit>()
     private const val MOST_LABELS = 256
@@ -214,13 +265,58 @@ object RouteHttp {
 
     fun torClient(label: String): OkHttpClient {
         val c = circuit(label)
+        val (tls, trust) = c.tls
         return base.newBuilder()
             .proxy(Proxy.NO_PROXY)
             .dns(TorDns)
             .socketFactory(c.factory)
+            .sslSocketFactory(tls, trust)
             .connectionPool(c.pool)
             .build()
     }
+
+    /**
+     * How often a relay's WebSocket is pinged: a socket whose Tor circuit died answers no pong, and OkHttp fails it, so
+     * the inbox hears it end and opens another (neon audit 2026-11-25, REL-CONN-02). Without it a dead socket stayed
+     * "live" for good: OkHttp reads a WebSocket with no timeout.
+     */
+    const val SOCKET_PING_S = 30L
+
+    /**
+     * Every socket's calls, a relay's and a mint quote's (review r2 of instant pay, S-L1): OkHttp holds a WebSocket as a
+     * running call for its whole life, one that hangs at open included, and on the requests' dispatcher (64 running calls
+     * at most) enough sockets left a mint poll waiting in its queue until one ended. A dispatcher of their own, with no
+     * limit of OkHttp's, so no socket ever takes a request's place nor holds another socket back: iOS gives each socket a
+     * URLSession of its own, and the app keeps its own counts of them (four quote sockets, an inbox's relays).
+     */
+    private val sockets: Dispatcher by lazy {
+        Dispatcher().apply {
+            maxRequests = Int.MAX_VALUE
+            maxRequestsPerHost = Int.MAX_VALUE
+        }
+    }
+
+    /**
+     * A client for one relay's WebSocket on `label`, or a mint quote's: the label's SOCKS login, a TLS context and a pool
+     * of its own, the pings above, the sockets' own dispatcher ([sockets]). Not kept in [circuits]: each inbox opens
+     * sockets on labels of their own, and those filled the 256 labels, whose overflow let every label's pooled
+     * connection go at once (REL-CONN-02).
+     */
+    fun socketClient(label: String): OkHttpClient {
+        val (tls, trust) = ownTls()
+        return base.newBuilder()
+            .proxy(Proxy.NO_PROXY)
+            .dns(TorDns)
+            .socketFactory(Socks5SocketFactory(label, { torPort() }))
+            .sslSocketFactory(tls, trust)
+            .connectionPool(ConnectionPool(1, KEPT_IDLE_MS, TimeUnit.MILLISECONDS))
+            .pingInterval(SOCKET_PING_S, TimeUnit.SECONDS)
+            .dispatcher(sockets)
+            .build()
+    }
+
+    /** How many labels hold a pool now (the tests'). */
+    internal val labelsKept: Int get() = circuits.size
 
     /** The open connection: the system's resolver, never for an onion. Made on first use while unprotected. */
     fun clearClient(): OkHttpClient {
@@ -272,7 +368,10 @@ object RouteHttp {
     /** The open connection's resolver: the phone's, except for a name only Tor can resolve. */
     private object ClearDns : Dns {
         override fun lookup(hostname: String) =
-            if (hostname.lowercase().trimEnd('.').endsWith(".onion")) throw UnknownHostException("an onion needs Tor") else Dns.SYSTEM.lookup(hostname)
+            if (hostname.lowercase().trimEnd('.').endsWith(".onion")) throw UnknownHostException("an onion needs Tor")
+            // a name that answers with this phone, its network or a link-local address is no host on the internet (audit 2026-11-23)
+            else Dns.SYSTEM.lookup(hostname).filter { ClearAddress.isPublic(it.address) }
+                .ifEmpty { throw UnknownHostException("no public address") }
     }
 
     /** Tor's own refusal of a stream (its SOCKS reply), in words; null when Tor gave none. */

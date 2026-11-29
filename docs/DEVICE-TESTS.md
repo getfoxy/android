@@ -92,7 +92,7 @@ adb shell am instrument -w -r io.islandbitcoin.getfoxy.test/androidx.test.runner
 | `DeviceExitTest` | the opt-out leg of the device exit, below, on a real mint: runs only with `-e foxyExit true`, and then only under the money rules above (refused, before anything is launched, without `-e realMoney yes` or with an invoice above `-e maxSats`) | S11 |
 | `DeviceExitRefusalTest` | `DeviceExitTest`'s money rules read from instrumentation arguments: no money without `realMoney yes`, no invoice above `maxSats`. Launches nothing, contacts nothing; `RealMoneyTest` has the rules in full on the JVM. ENG-662; compiled, not yet run on a phone | ENG-662 |
 | `QrDecodeTest` | the scanner's decode path without the camera: a cashu token and a lightning invoice drawn as QR codes (straight, at an angle in a larger frame, upside down) read back through zxing-cpp, the APK's own native decoder; every frame of the iOS animated-QR fixture read back and gathered into its token | P3 |
-| `ClipboardSensitiveTest` | a sensitive copy carries `IS_SENSITIVE` and Foxy's label and is cleared once its 120 s are up (an injected clock), a plain one is not; the paste button reads the clipboard only in its tap | S23 |
+| `ClipboardSensitiveTest` | a sensitive copy carries `IS_SENSITIVE` and Foxy's label and is cleared once its 120 s are up (an injected clock), a plain one is not; the clipboard is read only when the page asks (`clipboard`), with Foxy's window focused | S23 |
 | `SeedScreenStopTest` | SHOW WORDS is `FLAG_SECURE`; HOME with it open finishes it, answered as closed; a screen closed before it opened is answered and shows nothing | S19, S20 |
 | `CameraUnbindTest` | the live pane binds the camera, and the activity stopping unbinds it at once; a second stop does nothing (grants CAMERA) | S25 |
 | `SeedProtectTest` | the `device` key needs the person for every use (API 30+; on API 28-29 it refuses at `Cipher.init` outside the 10 s after a confirmation) and survives a new fingerprint; a move to `device` the person does not approve leaves the `none` seed readable and the protection unchanged. Needs a screen lock | S3, S5 |
@@ -259,8 +259,8 @@ wallet. (This replaces ENG-661's advice to use testnut.cashu.space.)
     `cardOwnerKey` with the key of a card the iPhone set up, as the page's
     `cardOwnerPub` does (WebView debugging and `tools/cdp-eval.js` on the
     Pixel, Safari's Web Inspector on the iPhone): the two `pub` answers are the
-    same 130 characters. `cardTime` answers the phone's clock and a signature.
-    No card is needed and nothing moves; the card itself is A5 (the NFC link).
+    same 130 characters. `cardTime` is gone since the Build 26 catch-up: it
+    answers "Unknown action: cardTime". No card is needed and nothing moves; the card itself is A5 (the NFC link).
 
 ## Tap to pay: the Pixel receives (ENG-670)
 
@@ -890,8 +890,9 @@ that transport), re-encode it and show it as a QR.
    ecash request. Its log says `nostr inbox open, a key made for this request
    only` (after the onion's line). Decode the QR (on the iPhone, or with
    cashu-ts): two transports, `nostr` first with the tag `["n","17"]` and an
-   `nprofile1…` target naming four relays (`wss://relay.damus.io`,
-   `wss://nos.lol`, `wss://relay.primal.net`, `wss://relay.minibits.cash`),
+   `nprofile1…` target naming three relays (`wss://relay.damus.io`,
+   `wss://relay.primal.net`, `wss://relay.minibits.cash`; nos.lol left with
+   the Build 26 re-pin),
    then `post` with the onion. Back out and RECEIVE again: the nprofile is a
    different one (a key per request).
 2. **iPhone pays a Pixel request over Nostr.** Pixel: RECEIVE, 21 sats, the
@@ -934,6 +935,361 @@ that transport), re-encode it and show it as a QR.
    CONTINUE WITHOUT TOR on and Tor off, a Nostr payment from the Pixel fails
    with "No relay took the payment: Foxy is not connected to Tor." and
    nothing is sent.
+
+## Build 26: the return and a website's payment
+
+Not run: no Android phone was at hand when these were built (the Build 26
+catch-up's network stage). The JVM tests (`TorReturnTest`, `TorMachineTest`,
+`TorRebuildTest`, `HttpsPostTest`, `RouteTest`, `RouteClientTest`) and the
+conformance flows `P3 (Android)` in `flows-build26.test.js` hold the rules;
+these steps check them against tor-android and a real network. A debug build,
+WebView debugging (`tools/cdp-eval.js`), `adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy)` beside it. An
+action is posted as the page posts it, with its reply read from the page's own
+table:
+
+```sh
+node tools/cdp-eval.js 9333 'return await new Promise(function (ok, no) { var id = "s" + Date.now();
+  FoxyWallet._scans[id] = { ok: ok, no: function (e) { no(String(e && e.message || e)); } };
+  webkit.messageHandlers.foxy.postMessage({ action: "torRebuild", id: id, silent: 3 }); })'
+```
+
+1. **New circuits once, nothing else.** Tor up. Before any return,
+   `torRebuild {silent: 3}` answers `not after a return` (until build 4; since
+   REL-CONN-23 it answers `rebuilding` there too, see "Build 4" below). Put Foxy away for
+   more than 30 s (the log says Tor is off the network), come back, wait for
+   up. `silent: 2` answers `counted`; `silent: 3` answers `rebuilding`, and the
+   log says `asking Tor for new circuits (NEWNYM)` and then `Tor took the
+   request for new circuits`. Nothing else in the log: no `retrying`, no
+   `setting up a private connection`, the SOCKS port line unchanged, and a
+   mint request straight after it answers. `silent: 3` again answers
+   `counted after new circuits` (the second stage counting).
+2. **A minute apart.** Put away and back again within the minute: `silent: 3`
+   answers `asked a moment ago`. A minute after the first: `rebuilding`.
+3. **The second stage.** After a `rebuilding`, three more asks within 20 s
+   with no mint answering in between (the phone on a network that drops Tor's traffic after it connects,
+   or a mint that does not answer): the third answers `restarting`, the log
+   says `starting Tor's connections again (network off and on)`, and Tor
+   comes back up by itself. A fourth answers `already restarted on this
+   return`. On another return, with any mint answering first (the balance
+   refreshed), the third answers `a host answered since the return`. With a
+   swap out (a payment being made), `money in flight`.
+4. **The return left alone.** Put away and come back within a few seconds
+   while Tor is still connecting after launch: the log says `with a set-up
+   already running, begun Ns ago and still moving; left alone` and the launch
+   does not start over.
+5. **An onion while Tor comes back.** Put away for a minute, come back and at
+   once ask a block header from the explorer's onion (open a card's screen,
+   or post `mintRequest` to `http://explorerzydxu5ecjrkwceayqybizmpjjznk5izmitf2modhcusuqlid.onion/api/blocks/tip/hash`):
+   the log says `waits for Tor, on its way back, before it is asked`, and the
+   answer comes once Tor is up, within 10 s, instead of `An .onion address
+   needs Tor`.
+6. **A website's payment, over Tor only.** A payment request whose `post`
+   target is an https address the person controls (a test endpoint that
+   prints what it gets and answers 200): pay it from the Pixel. The endpoint
+   sees one POST of `application/json` from a Tor exit (not the phone's
+   address, checked against the endpoint's log and the leak test's capture),
+   with Tor Browser's User-Agent and no cookie. Make it answer 302 to another
+   path: the Pixel says the payment was not taken and nothing asks the other
+   path. Make it hang past the page's time: the Pixel says the payment may
+   have reached them and the token's claim watch settles it. Then RESTART
+   TOR, turn on CONTINUE WITHOUT TOR while Tor is off, and pay again: it fails
+   with "Foxy is not connected to Tor." and the endpoint sees nothing.
+
+## Build 4: Tor across networks (needs phone)
+
+Not run on a phone. `TorResilienceTest`, `TorMachineTest`, `TorReturnTest` and
+the conformance flows in `flows-build26.test.js` hold the rules with a fake
+control link and clock; these steps check tor-android and real radios. A debug
+build on the Pixel, test money only, and beside it:
+
+```sh
+adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy) | grep -E 'tor:|network:'
+```
+
+Before each step: Foxy open on the home screen, the banner saying the
+connection is secure (Tor up).
+
+1. **Wi-Fi off mid-payment (REL-CONN-08).** Start RECEIVE for 21 sats with a
+   Lightning invoice, or pay a 21-sat invoice from Foxy. While the screen says it
+   is waiting, turn Wi-Fi off in Quick Settings (cellular on). **Pass:** within
+   2 s `network: cellular`, then either `the phone moved to another network;
+   starting Tor's connections again on it` and `circuit established` within
+   about 5 s, or, with the payment's request out, `waiting for the money out
+   before Tor's connections start again` and the restart only after the payment
+   settles. The payment settles or says it is still checking; it is never shown
+   failed while the mint took it. Turn Wi-Fi back on and repeat the other way.
+2. **Airplane mode on and off (REL-CONN-19, -08).** Tor up through a bridge
+   (a debug build started with the `FoxyForceTransport` extra set to `obfs4`,
+   `adb shell am start -n io.islandbitcoin.getfoxy/io.islandbitcoin.foxy.MainActivity --es FoxyForceTransport obfs4`,
+   or a network that blocks direct). Turn
+   airplane mode on for 30 s. **Pass:** `network: none`, `off the network while
+   the phone has none`; no `obfs4`/`snowflake` traffic in `adb shell
+   dumpsys netstats` for the app's uid while off. Airplane off: `the network is
+   back`, `circuit established`.
+3. **A captive portal (REL-CONN-08).** Join a Wi-Fi with a sign-in page (a
+   hotel or a phone hotspot set to need one) without signing in. **Pass:** the
+   log says `network: none` while Android shows "Sign in to network"; Tor says
+   `off the network while the phone has none`, and no `trying obfs4` or
+   `trying snowflake` appears. Sign in: `network: wifi`, `circuit established`.
+4. **A VPN on and off (REL-CONN-08).** With Tor up on Wi-Fi, turn on any VPN
+   app (or Orbot in VPN mode), then off. **Pass:** each time `network: wifi, a
+   VPN on` / `a VPN off` and `the phone moved to another network; starting
+   Tor's connections again on it`; the page's privacy shows the VPN flag at
+   once (VPN DETECTED appears and goes); the next payment goes through within
+   10 s of the change.
+5. **Orbot.** Orbot running in VPN mode, Foxy launched. **Pass:** as step 4
+   while Orbot starts and stops; no `trying snowflake` after Orbot stops.
+6. **A relaunch is not killed by the old Tor (REL-CONN-06).** A relaunch
+   happens only after Tor stopped or its control link was given up, so watch for
+   it through the steps above and on any CANNOT CONNECT: whenever the log says
+   `starting Tor again`, press RETRY once more a second later. **Pass:** never
+   `stopped (tor-android said STOPPING)` or `(… said OFF)` within 3 s of
+   `starting Tor again`; the launch reaches `circuit established`.
+7. **A slow first answer (REL-CONN-21).** Cold start the app with the phone
+   under load (a 4K video recording running). **Pass:** no `the control link is
+   not answering`; if `did not answer in 4s; asking once more` appears, it is
+   followed by the set-up going on, not `could not connect`.
+8. **Return speed (PERF-APP-07).** Put Foxy away for 60 s and back. **Pass:**
+   `off the network since Foxy was put away; straight to its settings`, then
+   `circuit established`; note the time between `back after` and `circuit
+   established`, and compare with the same step on a Build 26 install.
+
+## Build 26: the keeper's yes, the batch, a saved file
+
+Not run: no Android phone or card was at hand when these were built (stage 3
+of the Build 26 catch-up). The JVM tests (`CardOwnerApprovalTest`,
+`CardOwnerGateTest` with iOS's `card-gate-flows.json`, `CardOwnerApproveTest`,
+`CardSendManyTest`, `TextExportTest`, `SeedActionsTest`) and the conformance
+flows `P3 (Android, stage 3)` in `flows-build26.test.js` hold the rules; these
+steps check them on a phone, with a card of this wallet's, a debug build and
+`adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy)` beside it. A
+phone with a screen lock set.
+
+1. **CHANGE PIN.** Open the card's CHANGE PIN and type a new PIN. Before any
+   card is asked for, Foxy's own dialog asks "Change this card's PIN?" with
+   "Change PIN" in red and Cancel; the PIN is nowhere in it. Cancel: the page
+   says nothing was changed, and no card sheet comes up. Again, "Change PIN":
+   the screen lock is asked (its own prompt, even if the phone was just
+   unlocked or the seed just opened). Wrong or cancelled: nothing changed, no
+   sheet. Right: the card sheet comes up, hold the card: the new PIN works and
+   the old one does not. The log says `card: change-pin signed against the
+   keeper's yes before the tap`.
+2. **Fifty seconds.** Start CHANGE PIN and leave the dialog up: after 50 s it
+   goes by itself and the page says nothing was changed. A tap on it as it
+   goes counts for nothing.
+3. **A limit.** Set a daily limit: the dialog "Change this card's limits?"
+   names "its daily limit", asks no screen lock, and the card takes it.
+4. **WITHDRAW from a card with a limit.** One dialog, "Lift this card's
+   limit?"; then one tap: everything comes off, and the card shows its limit as
+   it was. Take the card away halfway through a two-currency withdrawal: the
+   next tap of the card puts its limit back with no question (log: `its limit
+   put back as it was before it was lifted`).
+5. **RESET, SWAP, RENEW, TRANSFER.** Each asks its one dialog (and the screen
+   lock where the dialog said so) before the sheet, then completes in its tap.
+   A TRANSFER whose card leaves before its new mint is written: the next tap
+   writes it with no question (log: `a move the keeper said yes to earlier is
+   written now`), and once the card takes it, a third tap asks again.
+6. **Nothing unasked.** With `tools/cdp-eval.js` on a debug build (as above),
+   post `cardOwnerSign` for `change-pin` while a card is held and no yes was
+   given: "Nothing was changed on the card.", and the log says `not signed:
+   the keeper said yes to nothing like it`.
+7. **Kept across a restart.** Give a TRANSFER's yes, take the card away
+   before the move is written, force-stop Foxy, open it again and tap the
+   card: the move is written (it was kept in `noBackupFilesDir`).
+8. **A card's first load in batches.** Set up a new card and load it: the
+   load takes no more than five seconds in contact, and logcat shows the
+   LOADs going in batches (`cardSendMany`), not one round trip each.
+9. **A text saved as a file.** Fill the store (a debug build's store-full
+   test) so the page lists the unclaimed tokens and offers to save them: the
+   system's save screen opens with "Foxy unclaimed tokens <date>.txt". Pick a
+   folder: the page says saved, and the file there holds the tokens. Back out
+   of the save screen instead: the page says cancelled, and no file is left.
+   Save to a cloud folder with the network off: either saved later by the
+   provider or "The file could not be written.", never a half file left
+   where the provider can delete it. Nothing in logcat but the length.
+10. **A yes across a sleep.** Start RESET, say yes (and the screen lock), and
+    when the card sheet comes up cancel it before holding the card. Lock the
+    phone and leave it 5 minutes. Unlock, open the card's screen and hold the
+    card up for anything but a reset: then post `cardOwnerSign` for `reset`
+    with `tools/cdp-eval.js`. "Nothing was changed on the card." (the yes's
+    90 s were counted while the phone slept).
+11. **The yes takes no tap at once.** Start CHANGE PIN and tap where "Change
+    PIN" will appear, fast, as the dialog comes up: the tap does nothing; a
+    tap after about half a second works. With an app that draws over other
+    apps (any screen-filter app, its overlay on) covering the dialog, neither
+    button answers a tap; turn the overlay off and they do. Back, and a tap
+    outside the dialog, each answer Cancel.
+12. **A reload drops the yeses.** Give a CHANGE PIN yes, cancel the card
+    sheet, run `location.reload()` with `tools/cdp-eval.js`, then post the
+    change-pin `cardOwnerSign` with a card held: "Nothing was changed on the
+    card." Also ask a question, reload while the dialog is up, then say yes:
+    no yes is kept.
+13. **A lift with a full disk.** Fill the phone's storage to the last few
+    kilobytes (`adb shell dd if=/dev/zero of=/sdcard/fill bs=1m` until it
+    fails), then WITHDRAW from a card with a limit: the lift is refused
+    (`its limit not lifted: what it was could not be kept on the phone`),
+    and the card keeps its limit. A TRANSFER's yes answers "Nothing was
+    changed on the card." Free the space (`adb shell rm /sdcard/fill`) and
+    both work.
+14. **A protocol 2.0 card.** Hold a CASHUCARD card (cashu-javacard) up where
+    the page sends SELECT CASHUCARD with `tools/cdp-eval.js`: every
+    `cardOwnerSign` but load answers "Nothing was changed on the card."
+    (`the applet chosen is not Foxy's 1.x one`); a load signs.
+15. **A batch stopped part way.** During a card's first load, take the card
+    away and hold it up again at once: logcat shows no LOAD sent after the
+    `cardAgain` from the batch that was running.
+16. **The save screen across a recreation.** Turn on Developer options >
+    "Don't keep activities", start a text save (item 9), and save from the
+    save screen: Foxy's activity was destroyed under it and is made again. No
+    file is left where the provider deletes (the phone's own storage); on a
+    provider that does not delete, an empty file is left and logcat says
+    `export: an empty file was left`. A save with a label of hundreds of
+    characters is named with the first 64 the name keeps.
+
+## The Ecash ID
+
+Not run: no Android phone was at hand when the Ecash ID was built, and nothing
+here has been tried on one. The JVM tests (`CashuIDTest` with iOS's
+`cashu-id-vectors.json`, `CashuIdChecksTest`, `IdInboxTest`,
+`CashuIdBridgeTest`, `FieldLogTest`) and the conformance flow
+`P3 (Android, Ecash ID)` in `flows-build26.test.js` hold the rules; these steps
+check them on a phone, with Tor up, a debug build and
+`adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy)` beside it. The
+page in `core/web` is Build 26's until the pin moves; its screens ask one ID.
+Use test ecash only.
+
+1. **The ID shown.** Open the Ecash ID screen. The ID string appears; the same
+   words in the iOS app show the same string. logcat shows
+   `ecash id inbox: 11 REQ(s) of the day's keys, for 1 ID(s)` and then
+   `every REQ answered; listening`, and no `foxyid1`, `nprofile1` or 64-hex
+   key in the field log (LOGS).
+2. **Paid while open.** From a second wallet that knows the ID, pay it a few
+   sats of test ecash. The payment arrives within a minute; logcat shows
+   `ecash id: a delivery arrived`.
+3. **Paid while away.** Put Foxy away (logcat: `ecash id: closing the inbox`),
+   pay the ID from the second wallet, and bring Foxy back. The page listens
+   again on its wake and the payment arrives.
+4. **A relay that will not.** With the phone's network on a connection that
+   blocks one of the three relays, open the ID screen a few times: when the
+   blocked relay is the one picked, logcat shows it let go and the next one
+   asked, and the listen still ends `listening`.
+5. **ANY WALLET.** Make an ANY WALLET request and pay it from a wallet that
+   cannot work out the day's keys. 3 to 30 s after the day's listen, logcat
+   shows `ecash id any wallet: listening`; the payment arrives.
+6. **A restore's copies.** Pay a contact's ID from this phone, then wipe it
+   and restore the same words: the page asks for its copies, logcat shows
+   `ecash id copies: listening` and the payment is rebuilt where it was not
+   collected.
+7. **The screen lock in front of the seed.** With the seed's protection on, the
+   ID screen's first read asks the phone's biometric or screen lock, as every
+   seed read does; a no shows no ID and opens no inbox.
+
+## The native store
+
+Run on an emulator on 2026-11-11 (the results are under the steps). Not run
+on a phone: no Android phone was at hand. The JVM tests (`StoreGateTest`,
+`StoreLinkTest`, `StoreBridgeTest`, `StorePageTest`, `StoreHostTest`,
+`StoreStopTest`, `StoreSeedHooksTest`, `StoreAwakeTest`, `StoreNativeOnlyTest` and
+stage A's) and `conformance/test/store-page.test.js`, `store-native.test.js` hold the
+rules. From Build 27 the store is awake and native-only: step 1 below is now the
+upgrade from Build 26 (the bring-in), and the steps after it run on the shipped
+build. Nothing of this has run on a phone or an emulator since Build 27. Use test ecash only, and `adb logcat --pid=$(adb shell
+pidof io.islandbitcoin.getfoxy)` beside it.
+
+1. **The bring-in (Build 27).** The build from this branch, installed over the
+   Build 26 build holding test ecash: launch; logcat says `launch (native only):
+   file missing … the old store brought in (N keys)` and `reached 3`; the balance
+   is the one before; send and take back; put it away and bring it back; force
+   stop and open again: the balance holds, and logcat says the file is opened
+   with nothing brought in. `run-as … ls -R` shows `FoxyStore/wallet.sqlite` and
+   `FoxyStore/hint` (3). The WebView's own store is left exactly as Build 26 left
+   it. Then install Build 26 again, spend there, and install this build again:
+   the launch stops with the "Another version of Foxy used this phone" words.
+2. **The first launch.** With a page that asks, on a phone holding a wallet
+   from the pinned page: `[foxy] store: launch: build 1, file missing, plan
+   mode 1`, then `L4: first copy made`. The wallet is the same. `run-as … ls
+   no_backup/FoxyStore` shows `wallet.sqlite` and `wallet.sqlite-wal`, and no
+   `-shm` file.
+3. **The pragmas on the phone.** `adb shell run-as io.islandbitcoin.getfoxy
+   sqlite3 no_backup/FoxyStore/wallet.sqlite 'PRAGMA journal_mode'` while Foxy
+   is closed answers `wal`. Run `SqliteDiskTest` on the phone:
+   `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.islandbitcoin.foxy.SqliteDiskTest`.
+   On an API 28 or 29 phone too, if one is at hand.
+4. **Stores agree.** Make a payment, kill Foxy (`am force-stop`), launch:
+   `L4: stores agree`.
+5. **A kill mid-write.** Start a payment and `am kill` Foxy within a second of
+   tapping SEND; launch: the report says how many keys differed and corrects
+   the file from the old store; the wallet shows the same balance as before.
+6. **`.store.js` once.** In a debug build, Chrome's remote inspector on the
+   page: `fetch('.store.js')` after the page loaded is refused (403).
+7. **Put away.** Put Foxy away for ten seconds: `-wal` shrinks to empty or
+   to a few frames (the log folded, and a write after the fold starts it
+   again), and the next launch's report row carries `last` with the session's
+   holds.
+8. **A page process that ends.** On an emulator with root, end the WebView's
+   renderer (`adb shell ps -A | grep sandboxed_process`, then `adb shell kill`
+   on it): Foxy loads the page again with a new `gen` and no second check page
+   (`[foxy] webview: the page's process ended; loading it again`, then no
+   `launch:` line).
+9. **A reload the page starts.** In a debug build with a page that asks,
+   run `location.reload()` with `tools/cdp-eval.js`: logcat says `[foxy]
+   webview: a load the page started itself was stopped`, then the page loads
+   again with a new `gen` (`window.__foxyStoreMode`), no second check page,
+   and the wallet is the same. `location.href` carries `?load=` and the page's
+   files still load (the asset loader reads the path alone).
+10. **The stop screen.** Only with a stage-2 debug build: reach mode 2, then
+    replace the seed's words with another seed's (ERASE and new words in an
+    older build of Foxy) and launch: the stop with CHECK or START EMPTY; START
+    EMPTY asks first, sets the file aside (`wallet-*.sqlite` beside it) and
+    opens as a new phone.
+
+### The run on an emulator, 2026-11-11
+
+AVD `foxy1`: the Android 16 (API 36) arm64 image with root, WebView
+133.0.6943.137, a PIN set with `locksettings set-pin`. The app was this
+branch's working tree. Step 1 used its own debug build. Steps 2 to 8 used
+debug builds made from a copy of the tree with `core/web` replaced by a page
+that asks for the store and `StoreStages.BUILD` at 1, then 2, then 3; none of
+them is shipped. All money was test ecash at testnut.cashu.space. The page
+was driven through the WebView's remote inspector (`tools/cdp-eval.js`).
+
+| Step | Stage 1 (`BUILD = 1`) |
+|---|---|
+| 1 | pass: no `store:` line, one load of the page, no `FoxyStore` folder |
+| 2 | pass: `launch: build 1, file missing, plan mode 1`, then `L4: first copy made (15 only in the old store, 0 only in the file, 0 differ)`; `wallet.sqlite` and `-wal`, no `-shm` |
+| 3 | pass: `journal_mode` answers `wal`; `SqliteDiskTest` `OK (7 tests)` |
+| 4 | pass: a receive of 64 and a send of 20, a kill and a launch after each: `L4: stores agree` |
+| 5 | pass: five kills between 0.15 s and 2.5 s into a receive. Each launch corrected the file from the old store. Where the kill fell before the old store had written, the wallet brought the 32 back from the mint by its counters. Balance 224 as expected, the audit off by 0 |
+| 6 | pass: `fetch('.store.js')` after the page loaded answers 403 with no body |
+| 7 | pass: `-wal` 156,592 bytes to 8,272; the next report row carries `last` with the holds |
+| 8 | pass: the same app process, `gen` 1 to 2, `the page's process ended; loading it again`, no second `launch:` line, the balance the same |
+| 9 | not run yet (added after this run). `PageLoadsTest` and `StoreHostTest` hold the rule; the WebView's own start of a reload needs this step |
+| 10 | not run: no way to change the seed under a kept file on this emulator. `StoreStopTest` holds it |
+
+Stage 2 (`BUILD = 2`, installed over the stage 1 wallet): the first launch
+offers the hand-over (`plan mode 1, hand-over offer`), the second confirms it
+(`the hand-over is confirmed: the file is the truth from this launch (reached
+2)`). A receive, then five kills during receives: every launch reads `build
+2, file good, plan mode 2, seed same`, and the balance ends at 273 + 5 × 32 =
+433 with the audit off by 0. The older build (this branch's own, with the
+pinned page) installed over it logs `storage is at version 1000 and this
+build knows 2 — leaving it untouched and refusing writes`, shows the balance
+from the spare, and refuses an invoice with "This wallet was last used by a
+newer version of Foxy." The stage 2 build put back opens in mode 2 with the
+same balance.
+
+Stage 3 (`BUILD = 3`, installed over the stage 2 wallet): `launch: build 3,
+file good, plan mode 3, stage 3 advance`, then `the old store cleared:
+{removed=22, left=2}`; the two left are the marker and its follower. The
+balance is the same over three launches. A receive, then five kills during
+receives: the balance ends at 465 + 5 × 32 = 625, the audit off by 0. Put
+away: `-wal` 234,872 bytes to 24,752. The page's process ended: `gen` 1 to 2,
+the same balance. The older build installed over it shows no balance, refuses
+an invoice with the same sentence and leaves `wallet.sqlite` byte for byte the
+same size; the stage 3 build put back shows the balance again.
+
+Still to run on a real phone: steps 2 to 8 on an API 28 or 29 phone and on
+one with StrongBox, steps 9 and 10, and a tap between two phones with the store on.
 
 ## The P2 device exit (ENG-648)
 
@@ -1077,6 +1433,30 @@ mint, never paid), the tap to pay card, the send screen (camera refused, so its
 pane is empty), the Tor sheet, the Flashcard screen and the mint notice. No
 money moved and no seed word was on screen.
 
+## Build 4: PASTE through the phone, and the card sheet's languages (needs phone)
+
+iOS 36b8a82b and 0ca5c88d; Android's see-through paste button is gone and every PASTE reads through `clipboard`
+(`ClipboardAsk`, `PagePasteGuard`). Android asks nothing before a read: there is no Allow Paste.
+
+1. Copy a token in another app, open Foxy, tap home's PASTE: the token arrives. On Android 12 and later the system shows
+   its own "Foxy pasted from your clipboard" note; Foxy shows nothing of its own.
+2. Set a PIN with the biometric on. Put Foxy away, come back, pass the biometric and tap PASTE the moment the prompt goes:
+   the token arrives on that first tap (the ask waits for the window's focus, 3 s at most). The log says
+   `clipboard: waiting for Foxy to be in front`, then `clipboard: Foxy is in front, the read goes ahead`.
+3. Pull the notification shade down over Foxy and, within three seconds, let it go: nothing is read while it is down.
+   Cancel the biometric instead: PASTE under the PIN pad reads nothing (`not read`).
+4. Copy twelve words in two numbered columns (or ten of them, or their four-letter prefixes) and tap PASTE: "Nothing on
+   the clipboard.". Long-press NAME CARD's field and Paste the same: the field stays empty. A note or a token pastes.
+   With Gboard, tap the copied words' chip in the suggestion strip, and paste them from its clipboard panel, into
+   NAME CARD's field: nothing goes in (`keyboard: text holding a recovery phrase was not put into the page`); ordinary
+   typing, swiping and corrections work as before. Copy ten 20,000-letter nonsense words and tap PASTE: answered at once.
+   In a debug build, from the page's console (WebView debugging), replace `Event.prototype.preventDefault` and
+   `String.prototype.normalize` with functions that do nothing, then add an `about:blank` iframe holding an input and
+   long-press Paste the copied words into it: nothing goes in, and a token pastes (the frame's guard is the first
+   window's, its built-ins taken at document start, used on the frame's events; iOS B4-H15).
+5. Set the phone to Spanish (then Arabic): pay with a card; the sheet says the page's steps in that language, "Hold to
+   pay" with the amount (in Arabic the amount keeps its own direction).
+
 ## Runs
 
 Each run: the commit, the phone, and what each test answered. The rows are
@@ -1132,3 +1512,169 @@ so the balance carries over.
 | CONTINUE WITHOUT TOR | 13,325 packets, 51 DNS queries | 10, every one after the opt-out marker: the resolver, minibits (the page's default mint), Kraken and Bitstamp (the price), testnut | no leak; nothing before the opt-out; mint and melt over the open connection |
 
 No Tor-mode run looked up any of Foxy's names or any onion.
+
+## The 2dd2b216 pin (first run, card speed, seed order)
+
+Not provable off a phone; run on a real device before a release:
+
+1. **Bluetooth after the opening screen** (API 31+ and an API 28-30 phone): a fresh install shows no system Bluetooth
+   question at launch, nor on home; the first RECEIVE asks Foxy's question; APPROVE puts up Android's "Nearby devices"
+   question once; REJECT leaves the radio off (no advertising seen from a second phone's scanner, no system question)
+   on RECEIVE, home and SEND; TAP then shows BLUETOOTH NOT ALLOWED, and its OPEN SETTINGS puts up Android's question
+   (API 31+) and goes on the air; allowing "Nearby devices" in Android's settings and coming back goes on the air with
+   no question. An upgrade from a build whose permissions were granted asks nothing.
+2. **ERASE asks once**: with FACE / FINGER LOCK on, ERASE asks for the biometric or the screen lock exactly once (the
+   settle before the delete reads no seed); the log does not say the counters were not settled first, the store asleep
+   or awake (the tag comes from `foxy.store.seedtag`, written at the seed's first read or write by this build).
+3. **The counter record's time on real storage**: after a reserve, `foxy-counters-seed.json` names the counter file with
+   nine digits of nanoseconds that are not all zeros (`Os.lstat` `st_mtim` on f2fs/ext4), and a second process reserving
+   on finds the record matching (no "set aside" in the log). A kill (`adb shell am kill`) between a seed write and its
+   set-aside, then a restart, gives the new seed counters from 0 (the log: "counted for another seed; set aside").
+4. **Card command times**: a debug build's card tap logs "[foxy] card: commands this sheet: …" with the card's time per
+   command (`cardTimes`); a release build logs none. Compare the work times with the iPhone's for the same card.
+
+## The c5754036 pin (build 2)
+
+Not provable off a phone; run on a real device before a release:
+
+1. **The card sheet's line, once a sheet**: a debug build writes exactly one "[foxy] card sheet: …" line for every sheet,
+   whichever way it ends: the tick, the "!", Cancel, the minute's wait, Foxy put away mid-sheet, and a load's second
+   sheet ("Tap the card again.") opened right after the first. Putting Foxy away (or turning the screen off) during the
+   tick's 1.2 s hold writes the line "gone not seen" about six seconds later with "[card] sheet: Foxy's sheet said
+   nothing of its end in 6 s" before it; a release build writes neither.
+2. **A load is two taps**: ADD FUNDS onto a card reads it on one sheet, lets it go, and writes on a second sheet
+   ("Tap the card again."); the first sheet is gone before the wait for the mint (no sheet stays up through the
+   mint's answer), on a 2.3 card and on a 3.0 or 3.1 card where one is at hand.
+
+
+## The 69108290 pin (build 2.1)
+
+Not provable off a phone; run on a real device before a release:
+
+1. **Any trip away locks**: with a PIN set, go to Recents and straight back (under a second), and again after a few
+   seconds: each trip that put Foxy away (Tor parked or not) comes back to FOXY IS LOCKED (`_resumed(1)` at least). Note
+   how short a trip Android still reports as no stop at all (ProcessLifecycleOwner waits 700 ms): such a trip lets
+   nothing go and locks nothing.
+2. **Nothing native over the lock**: with a host dialog ("Allow Foxy to contact …?"), a card's question or the screen-lock
+   question's dialog up, put Foxy away and come back: the dialog is gone and was answered no; the scanner is gone
+   (cancelled) and its camera off.
+3. **A new website asks first**: pay a payment request whose post target is an https website Foxy has not contacted:
+   the host dialog comes up before anything is sent; Don't Allow says "You did not allow Foxy to contact …"; Allow pays.
+4. **TLS per circuit**: over Tor, two mints on two circuit labels; a debug build's network logs show no TLS session
+   resumed across labels, and requests on one label still resume.
+5. **A card chosen twice**: an owner's tap where the page chooses the applet again mid-tap (a lost card found again):
+   a top-up after it still signs for the card held; nothing about limits is signed unasked.
+
+## Captive Wi-Fi hint, in the price pill (b32/captive)
+
+Needs phone, and the page re-pinned to a build that carries the pill (iOS b32/captive-pill): until then the pinned page drops
+the `captive` field and shows nothing. `CaptiveHintTest` proves the rule and its transitions, `TorConfigTest` that the `_privacy`
+snapshot carries `captive` as a boolean; these steps prove Android's own flag reaches the pill.
+
+1. **A sign-in Wi-Fi shows it in the pill.** Join a Wi-Fi that wants a sign-in (a hotel or airport network, or a test access
+   point with a portal) with Foxy open and not yet connected. The price pill, where CONNECTING / OFFLINE / MINT NOT ANSWERING
+   show, reads SIGN IN TO WI-FI in the same amber, and the debug log has `network: captive portal reported`. No separate strip
+   is drawn. Nothing else is sent: the log shows no new request.
+2. **Tapping it** opens the connection card, whose line reads "This Wi-Fi may need you to sign in. Open your browser." and
+   does not try Tor again.
+3. **Signing in clears it.** Open the browser, sign in. The pill goes back to CONNECTING (then to the price) as soon as Android
+   marks the network validated (`network: captive portal cleared`), without leaving Foxy.
+4. **Changing network clears it.** With the pill up, switch to mobile data or another Wi-Fi: it goes at once, and comes back
+   only if the new network is itself a portal.
+5. **An ordinary Wi-Fi never shows it**, and neither does mobile data or a VPN, and once Tor is up the pill never says it.
+6. **Words in other languages** are still English until translated (the line is the page's, not an Android string).
+
+## Connections that drop (build 4, 2026-11-26; needs phone)
+
+Tested in the JVM only (ReconnectTest, B4ConnOnionPostTest, OnionInboxTest, TorMachineTest, NostrDeliveryTest). Over real Tor:
+
+1. **A relay that goes is asked again** (REL-CONN-03): with RECEIVE open, airplane mode for 20 s and back: "a relay is asked
+   again in Ns" lines, and a Nostr payment to the same code still arrives.
+2. **An onion payment whose receiver is slow** (REL-CONN-29): a receiver whose mint takes over 30 s: the payer waits and shows
+   paid, with no Nostr send in its log.
+3. **Thirty-two places** (REL-CONN-30): pay a request while another app holds four idle connections to the inbox's loopback
+   port (where the unix socket could not be had): the payment is taken.
+4. **An onion address's end** (REL-CONN-31): close RECEIVE while Tor is not answering its control link: on the next address
+   made, "onion address(es) left up are ended", and the old address no longer answers.
+5. **Nostr quorum** (REL-CONN-28): one relay unreachable: SENT within a few seconds, not 25 s.
+
+## Instant pay: the mint's NUT-17 socket (build 4; needs phone, after the re-pin)
+
+Built ahead of the next pin (iOS 439258b6): the pinned page does not ask for a socket yet, so this runs once the page is
+iOS build 4's. Tested in the JVM only (MintPushTest, MintPushesTest, MintPushWireTest over the fake Tor, MintPushBridgeTest:
+every poll as with no socket, whatever the socket does). On the emulator or a phone, over real Tor, at Forge (sat) or
+Minibits, with the payer's phone beside it; read this one's `watch: invoice paid, seen by socket` (or `by poll`) line:
+
+1. **Paid at once:** an invoice paid within ten seconds. **Pass:** PAID within about a second of the payer's "paid",
+   `socket`; nothing but Tor's in a capture (the leak test's).
+2. **Left open two minutes, then paid:** **Pass:** as 1; a `poll` that took over 5 s is a fail.
+3. **Airplane mode 20 s while waiting, then paid:** **Pass:** `the mint's socket ended; polling goes on at its own pace`,
+   polls every one or two seconds throughout, a new `socket is open` within about twenty seconds of the return, PAID
+   within a second or one poll.
+4. **Foxy put away 40 s and back while waiting, then paid:** **Pass:** the socket ended on the way out (told CLOSED),
+   polls resume at once on the return, PAID as in 3.
+5. **CONTINUE WITHOUT TOR on, Tor off:** **Pass:** no socket (`could not be opened`), and PAID by poll as before.
+
+## b4/radio: the radio when it is having a bad day
+
+Not provable off a phone; each is **needs phone**, the keeper's, on the **Pixel 8 Pro** (the debug build of `b4/radio`)
+paired with the **iPhone** (Foxy at the same round, a debug build so its diary prints `[tap] receive:` lines). Nothing
+here moves money unless the keeper chooses to (the payment steps fall under "Real money": at most 100 sats, the
+keeper's own mint). Follow the Pixel with
+`adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy) | grep -E '\[tap\]|\[card\]'`. The JVM covers the
+logic (`TapRadioReliabilityTest`, `NfcCardLinkTest`, `CardBatchTest`, `CardKeptCacheTest`, `CardTapDeliveryTest`); these
+show the phones agree.
+
+1. **Android GATT 133: connects that fail are rested, then the tap goes through** (needs phone; REL-CONN-40). Crowd
+   Bluetooth: a pair of earbuds playing and a watch connected to the Pixel. The iPhone on RECEIVE → an amount → NEXT.
+   Hold the Pixel (home screen) to it, then toggle the iPhone's Bluetooth off and on twice in Control Center while it
+   is held there. **Pass:** the Pixel's diary shows `that phone is not connected to again for 0.4 s`, then `1.0 s`,
+   `2.5 s` as failures repeat (never a connect every 100 ms), and after a `GATT 133` once, `the scan rests while this
+   link is made`; with the iPhone's Bluetooth on and left on, the tap goes through (the four digits on both screens)
+   within about 6 s, with no ANR and no `could not stop the scan`. Run `adb shell dumpsys bluetooth_manager | grep -c
+   'App is scanning too frequently'` after: 0.
+2. **Bluetooth turned off mid-tap on the Pixel as payer** (needs phone). The four digits on both screens, the payment
+   not yet sent: turn the Pixel's Bluetooth off from Quick Settings. **Pass:** the Pixel's page says the other phone is
+   no longer connected within a second; the iPhone shows the payer gone and goes back on the air; turning Bluetooth on
+   again on the Pixel starts the listen with no second `tapPayStart` (the diary's `listening again`), and a fresh tap
+   goes through. Then the same with the payment handed over (SEND pressed): the Pixel says what became of it or that
+   it does not know, never a payment shown sent with no answer.
+3. **Bluetooth turned off mid-tap on the Pixel as receiver** (needs phone). The Pixel on RECEIVE → an amount → NEXT,
+   the iPhone paying: at the four digits, turn the Pixel's Bluetooth off. **Pass:** the Pixel's page shows the radio off
+   at once; turned on again, TAP puts it back on the air (`on the air as …`) and the iPhone's next tap goes through. With
+   the payment crossing, the Pixel's page answers it or says it did not hear it whole; the diary never shows `the rest
+   of that message` followed by a payment shown paid.
+4. **Two payers on one receiver** (needs phone; three phones: the Pixel receiving, the iPhone and a second phone
+   paying). Both payers held to the Pixel at once. **Pass:** one of them gets the four digits; the other's diary says
+   it was not the one (its first word refused, ATT error 8 on an iPhone) and it does not pay; the Pixel's diary shows
+   `another phone tried to join; ignored`. Neither payer is left with half a message: if the Pixel's diary says `the
+   payer has part of that message; the link is let go`, that payer's page says the link was lost and a fresh tap works.
+5. **The MTU and the priority** (needs phone; PERF-APP-10). A Pixel-to-iPhone tap with a payment of 10 or more pieces.
+   **Pass:** the Pixel's diary has no `an MTU of 517 was never answered`; `adb shell dumpsys bluetooth_manager` during
+   the tap shows the connection interval at 7.5 to 15 ms (high), and 10 s after the tap ends back at 30 to 50 ms
+   (balanced); the payment crosses in under 2 s from SEND to the answer for a 4 KB payment. With the Pixel as payer to a
+   second Android receiver (which serves no model number), TAP TO PAY shows within half a second of holding the phones
+   together, not after 1.5 s.
+6. **A card pulled mid-command** (needs phone; REL-CONN-43). The keeper's card, ADD FUNDS or a read: pull the card
+   away while the sheet says "Reading the card". **Pass:** the sheet says the card left (or the page asks to hold it
+   again) within about a second, never after 10 s; holding the card back once (one lift and one tap, not two) reads it.
+   Then hold the card still against the phone, slightly off the antenna, until `a card that would not connect; still
+   looking` shows in the diary: the card is found again within half a second without lifting it (`reader mode` off and
+   on, at most twice).
+7. **A batch of reads** (needs phone; PERF-CARD-08). A debug build's card tap logs `[foxy] card: commands this sheet:
+   …`: a card's read (GET_INFO, GET_KEY, the record, the pieces) and a payment's proofs show their commands with no
+   gap of more than a few milliseconds between them where they were one `cardSendMany`. Compare the sheet's whole time
+   with the same card on the build before; a 21-piece withdraw should be at least 200 ms shorter. Nothing a batch does
+   is refused that the card would take one at a time.
+8. **NDEF cold launch: from the unlock to the card screen** (needs phone; PERF-CARD-13). Force-stop Foxy and lock the
+   phone. Tap the card to the back of the locked Pixel; unlock (PIN or fingerprint) when Android asks. Time from the
+   unlock to the card's screen in Foxy (a screen recording, frame by frame). **Pass:** under the previous build's time by
+   at least 200 ms once the page sends `cardTapReady` (the iOS round's page; this pin's page does not send it, so until
+   the re-pin the time is the same as before, and the 300 ms asks are the fallback); Foxy's PIN lock still comes first
+   when one is set, and the card's screen only after it. The same with Foxy left in the background (not force-stopped):
+   the card's screen after FOXY IS LOCKED, never over it.
+9. **Away before the answer** (needs phone; M1 of the b4/radio review). Pay the iPhone by tap from the Pixel and, the
+   moment SENDING shows on the Pixel, press Home (or lock it) before the answer comes. Wait 40 s, then come back to Foxy.
+   **Pass:** the Pixel shows SENT within a few seconds of coming back (`no answer to the payment yet, and Foxy is away`
+   and then `asking the receiver to say it again` in the log), never NOT PAID, and nothing goes over the onion for it.
+   Repeat with two minutes away.

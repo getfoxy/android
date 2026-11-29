@@ -43,6 +43,35 @@ class ScanSessionTest {
         assertTrue(s.read("ur:bytes/1-3/zzzz") is ScanSession.Next.Rejected)
     }
 
+    /** Audit 2026-11-23: after one animated code the live pane reads another, where every `ur:` frame was the first code again. */
+    @Test
+    fun theLivePaneReadsASecondAnimatedCode() {
+        val long = AnimatedQRReaderTest.cases.filter { it.seqLength > 5 }
+        var now = 0L
+        val s = ScanSession({ now }, live = true)
+        val first = long[0].frames.map { s.read(it) }.firstOrNull { it is ScanSession.Next.Hand }
+        assertEquals(ScanSession.Next.Hand(long[0].token), first)
+        assertEquals("the first one's frames still say it", ScanSession.Next.Nothing, s.read(long[0].frames.last()))
+        now += 1_000
+        val second = long[1].frames.map { s.read(it) }.firstOrNull { it is ScanSession.Next.Hand }
+        assertEquals(ScanSession.Next.Hand(long[1].token), second)
+    }
+
+    /**
+     * Audit 2026-11-23: a scanner asked for that never opened left every later scan, share and export refused until Foxy
+     * restarted. The wiring the JVM cannot run: it is answered cancelled after OPEN_WAIT_MS unless it opened.
+     */
+    @Test
+    fun aScannerThatNeverOpensIsAnsweredCancelled() {
+        val scanner = java.io.File("src/main/java/io/islandbitcoin/foxy/scanner/ScannerActivity.kt").readText()
+        val start = scanner.substringAfter("fun start(").substringBefore("\n        }\n")
+        assertTrue("a timer after the start", "main.postDelayed(" in start && "}, OPEN_WAIT_MS)" in start)
+        assertTrue("which answers only the scan it was for, and only if it never opened", "if (pending === done && !opened)" in start)
+        assertTrue("cancelled", "done(null, PlatformRules.SCAN_CANCELLED)" in start)
+        assertTrue("opened as soon as it is made", "opened = true" in scanner.substringAfter("override fun onCreate").substringBefore("val prompt"))
+        assertEquals(2_000L, ScannerActivity.OPEN_WAIT_MS)
+    }
+
     @Test
     fun closeFocusZoomsOnlyWhereTheLensCannotFocusClose() {
         val half = Math.toRadians(35.0)

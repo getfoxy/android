@@ -83,17 +83,39 @@ class FakeControl(private val sched: FakeScheduler) : TorControl {
 
     /** The ports ADD_ONION was asked to forward to, and what it answers (a service id, or null for an error). */
     val onionsAdded = mutableListOf<Int>()
+    /** Every target ADD_ONION was asked to forward to, as given (a port's above as its number too). */
+    val onionTargets = mutableListOf<String>()
     var onionAnswer: String? = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd"
     val onionsDeleted = mutableListOf<String>()
 
-    override fun addOnion(localPort: Int, timeoutMs: Long, done: (String?) -> Unit) {
-        onionsAdded.add(localPort)
+    override fun addOnion(target: String, timeoutMs: Long, done: (String?) -> Unit) {
+        onionTargets.add(target)
+        target.removePrefix("127.0.0.1:").toIntOrNull()?.let { onionsAdded.add(it) }
         val answer = onionAnswer
         sched.post { done(answer) }
     }
 
     override fun delOnion(serviceId: String) {
         onionsDeleted.add(serviceId)
+    }
+
+    /** Whether Tor answers a DEL_ONION (false: no answer, sent again later). */
+    var delOnionAnswers = true
+
+    override fun delOnionAnswered(serviceId: String, timeoutMs: Long, done: (Boolean) -> Unit) {
+        onionsDeleted.add(serviceId)
+        val took = delOnionAnswers
+        sched.post { done(took) }
+    }
+
+    /** Every SIGNAL sent, and whether Tor takes it (250). */
+    val signals = mutableListOf<String>()
+    var signalTaken = true
+
+    override fun signal(name: String, timeoutMs: Long, done: (Boolean) -> Unit) {
+        signals.add(name)
+        val took = signalTaken
+        sched.post { done(took) }
     }
 
     fun last(key: String): String? = setConfs.lastOrNull { s -> s.any { it.first == key } }?.first { it.first == key }?.second

@@ -13,7 +13,7 @@ import java.security.SecureRandom
 
 /**
  * Foxy's side of the clipboard ([ClipboardFilter] holds the rules), for the
- * process: the page's `clipboard` and `copy`, the paste button, the restore
+ * process: the page's `clipboard` (every PASTE) and `copy`, the restore
  * screen. Main thread only.
  *
  * Read only when asked ([read]: a tap), never at launch or on focus. Every copy
@@ -53,7 +53,13 @@ class Clipboard(context: Context, private val clock: () -> Long = { SystemClock.
         if (sensitive) {
             clip.description.extras = PersistableBundle().apply { putBoolean(ClipboardFilter.SENSITIVE_EXTRA, true) }
         }
-        m.setPrimaryClip(clip)
+        try {
+            m.setPrimaryClip(clip)
+        } catch (e: RuntimeException) {
+            // TransactionTooLargeException and the like: nothing copied, Foxy still running (audit 2026-11-23)
+            Log.line("[foxy] copy refused by Android (${e.javaClass.simpleName}, ${text.length} chars)")
+            return
+        }
         if (sensitive) {
             sensitiveNonce = nonce
             copiedAt = clock()

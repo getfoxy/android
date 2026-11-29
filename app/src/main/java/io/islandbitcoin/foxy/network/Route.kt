@@ -97,6 +97,13 @@ object Route {
     @Volatile var tor: TorRoute = NoTor
 
     /**
+     * Told when a host answered a request, whatever it said (Route.swift:171-179,
+     * `counted`): Tor carries, so a silence after a return is that host's, not
+     * Tor's (`torRebuild`'s second stage). Set by tor/Tor.kt; any thread.
+     */
+    @Volatile var onHostAnswered: () -> Unit = {}
+
+    /**
      * Session only: set by CONTINUE WITHOUT TOR after a native dialog's yes,
      * cleared when Tor connects or the page turns it off. In memory, never
      * written anywhere (Route.swift:42-46, S11). Clearing it drops the open
@@ -129,11 +136,23 @@ object Route {
     fun openDoor() = shutUntil.set(Long.MIN_VALUE)
 
     /**
+     * Something out on the route that is not a request of [start]'s (a Nostr publish still being asked after its payment
+     * was answered, NostrDelivery): counted in [out] until the returned call, once, so Foxy put away waits for it as for
+     * any request (Route.swift `hold`, neon audit REL-CONN-28).
+     */
+    fun hold(): () -> Unit {
+        traffic.incrementAndGet()
+        val once = AtomicBoolean(false)
+        return { if (once.compareAndSet(false, true)) traffic.updateAndGet { maxOf(0, it - 1) } }
+    }
+
+    /**
      * One request, on the route as it is at this moment; null, with nothing
      * sent, when there is none (the door is shut, or neither Tor nor the
      * person's yes). Tor's client is made for the request's circuit label with
      * Tor's SOCKS port as it is when the socket connects; the open connection's
-     * only while [unprotected] is set.
+     * only while [unprotected] is set, and never for a request that is
+     * [RouteRequest.torOnly] (`httpsPost`).
      */
     fun start(request: RouteRequest, circuit: String, done: (RouteAnswer) -> Unit): RouteCall? {
         if (shut()) {
@@ -142,7 +161,16 @@ object Route {
         }
         val call = when {
             tor.isRunning -> RouteHttp.torCall(request, circuit)
-            unprotected -> RouteHttp.clearCall(request)
+            unprotected && !request.torOnly -> {
+                /* Checked again here, at the moment it would leave in the clear: a caller's check was made before a wait (the
+                 * person's Allow, a retry), and Tor may have gone and the open connection been chosen since. An .onion never
+                 * goes this way, whatever was checked before (iOS 67acc35c, Route.clearPathProblem); ClearDns refuses one too. */
+                if (clearPathProblem(request.url) != null) {
+                    Log.line("[foxy] route: a request to ${request.url.host} not sent on the open connection")
+                    return null
+                }
+                RouteHttp.clearCall(request)
+            }
             else -> return null
         }
         traffic.incrementAndGet()
@@ -150,6 +178,7 @@ object Route {
         call.start { answer ->
             if (once.compareAndSet(false, true)) {
                 traffic.updateAndGet { maxOf(0, it - 1) }
+                if (answer is RouteAnswer.Done || answer is RouteAnswer.TooLarge) onHostAnswered()
                 done(answer)
             }
         }
@@ -183,6 +212,9 @@ object Route {
     /** A URL as the page gave it, parsed; null when it is not an http(s) URL at all. */
     fun parse(raw: String): HttpUrl? = raw.toHttpUrlOrNull()
 
+    /** The host of an http(s) URL as Route's HTTP client reads it, or null when it is not one. */
+    fun parseHttpHost(raw: String): String? = raw.toHttpUrlOrNull()?.host
+
     /** The host as the rules see it: lowercased, brackets and edge dots off. */
     fun normalHost(host: String?): String = (host ?: "").lowercase().trim('[', ']', '.')
 
@@ -202,6 +234,12 @@ object Route {
         if (h.endsWith(".onion")) return if (torRunning) null else ONION_NEEDS_TOR
         return null
     }
+
+    /**
+     * Whether a request may leave on the open connection ([start]): a URL Foxy asks for at all ([urlProblem]), and never
+     * an .onion, which only Tor reaches and the phone's resolver would be asked for in the clear (iOS 67acc35c).
+     */
+    fun clearPathProblem(url: HttpUrl): String? = urlProblem(url, torRunning = false)
 
     /** https, or http only to a `.onion`, and a host that passes [hostProblem] (Route.swift:318-324). */
     fun urlProblem(raw: String?, torRunning: Boolean = tor.isRunning): String? {

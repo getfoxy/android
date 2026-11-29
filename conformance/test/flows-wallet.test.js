@@ -34,15 +34,12 @@ test('screens: everything a screen asks native for, through the wallet', async (
     pane.getBoundingClientRect = () => ({ left: 20, top: 400, width: 300, height: 200 });
     assert.equal(W.startPreview(pane, () => {}), true);
     W.stopPreview();
-    assert.equal(W.startPasteButton(pane, () => {}), true);
-    W.stopPasteButton();
     await W.openSettings();
     await W.openCompany('strike');
     await W.fieldLog(true);
     await W.clearFieldLog();
     await W.keepAwake(true);
     await W.keepAwake(false);
-    await W.captureCheck();
     // the seed screens, and the protection in front of the seed
     await W.showSeedNative({ verify: true });
     const candidate = await W.enterSeedNative();
@@ -123,7 +120,7 @@ async function scanned(s, text) {
   s.logic().acceptTarget(got);
 }
 
-test('the send confirmation after a return: an invoice scanned while Tor reconnects reads CHECKING… and asks nothing, then SEND once _privacy says up', async () => {
+test('the send confirmation after a return: an invoice scanned while Tor reconnects reads CHECKING… and asks nothing, then PAY once _privacy says up', async () => {
   const invoice = fakeInvoice(8);
   await flow({ seed: true, tor: 'up', answers: { scan: (m, host) => [host.state.scanAnswer || 'cashuBconformance', null] } }, async (s) => {
     const W = s.W, app = s.logic();
@@ -147,12 +144,13 @@ test('the send confirmation after a return: an invoice scanned while Tor reconne
       await wait(50);
     }
     assert.equal(s.host.mint.requests.filter((r) => r === 'POST /v1/melt/quote/bolt11').length, meltsBefore, 'no melt quote left');
-    // Tor up, pushed as native pushes it: the fee is asked by itself, and the button becomes SEND
+    // Tor up, pushed as native pushes it: the fee is asked by itself, and the button becomes PAY with the total
+    // (an invoice names what it asks, so the button has said PAY and the total since Build 26; SEND is a token's)
     s.torUp();
-    await s.until(() => /^SEND /.test(sendCta(s)), 20000, 'SEND once the route is up and the fee quoted');
+    await s.until(() => /^PAY /.test(sendCta(s)), 20000, 'PAY once the route is up and the fee quoted');
     assert.ok(s.host.mint.requests.filter((r) => r === 'POST /v1/melt/quote/bolt11').length > meltsBefore, 'the fee was quoted over mintRequest once the route opened');
     assert.match(String(feeRow(s)), /^UP TO /, 'the FEE row reads the quote');
-    assert.ok(!s.host.mint.requests.includes('POST /v1/melt/bolt11'), 'and nothing was paid: SEND was not pressed');
+    assert.ok(!s.host.mint.requests.includes('POST /v1/melt/bolt11'), 'and nothing was paid: PAY was not pressed');
   });
 });
 
@@ -183,7 +181,7 @@ test('native pushes: each one the contract lists, delivered with a contract-shap
     await s.until(() => W.connected === true && typeof W._putAway === 'function', 30000, 'connected');
     const pushes = {
       _privacy: { tor: 'up', progress: 100, everUp: true, unprotected: false, transport: 'direct', orbot: 'none', firstSetup: false, vpn: false, orbotKey: false, network: 'wifi' },
-      _captured: true, _screenshot: undefined, _previewRefused: 'That pane is too small for a camera (1x1).', _liveScan: 'cashuBx', _pasted: '',
+      _previewRefused: 'That pane is too small for a camera (1x1).', _liveScan: 'cashuBx',
       _resumed: 0, _tapQuote: '{}', _tapChange: 'cashuBx', _tapTerms: '{}', _turned: false, _tapChangeKeptLate: undefined,
       _tap: { side: 'pay', stage: 'searching' }, _card: { stage: 'lost', text: 'The card was taken away.' },
     };
@@ -192,7 +190,6 @@ test('native pushes: each one the contract lists, delivered with a contract-shap
       s.host.push(name, arg);
       await wait(20);
     }
-    W._captured(false);
     // _putAway is the app's: set once the app has booted, called with true as Foxy goes away
     assert.equal(typeof W._putAway, 'function', '_putAway set by the app');
     s.host.push('_putAway', true);

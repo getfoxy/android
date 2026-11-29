@@ -66,7 +66,16 @@ class FakeTapCentral(private val air: PayerAir, val payer: TapPayer, val me: Str
     var scanStops = 0
     var closed = false
     val connects = ArrayList<String>()
+
+    /** When each of [connects] was asked for, on the air's clock. */
+    val connectTimes = ArrayList<Double>()
     val requests = ArrayList<String>()
+
+    /** Whether [mtu] says the link's MTU (AndroidTapCentral does); false: the most, as a radio that cannot say. */
+    var saysMtu = false
+
+    /** Android refuses this many more scan starts at once (`startScan` false, no onScanFailed). */
+    var refuseScans = 0
 
     /** The open links, by receiver. */
     val links = LinkedHashMap<String, Conn>()
@@ -138,6 +147,10 @@ class FakeTapCentral(private val air: PayerAir, val payer: TapPayer, val me: Str
 
     override fun startScan(): Boolean {
         if (closed) return false
+        if (!scanning && refuseScans > 0) {
+            refuseScans--
+            return false
+        }
         if (!scanning) scanStarts++
         scanning = true
         filters = TapScanRules.hardwareFilters
@@ -149,8 +162,11 @@ class FakeTapCentral(private val air: PayerAir, val payer: TapPayer, val me: Str
         scanning = false
     }
 
+    override fun mtu(device: String): Int = if (saysMtu) air.mtu else super.mtu(device)
+
     override fun connect(device: String) {
         connects.add(device)
+        connectTimes.add(air.clock.now())
         val r = air.receivers[device]
         if (r == null || device in refuse) {
             later { payer.connectFailed(device) }

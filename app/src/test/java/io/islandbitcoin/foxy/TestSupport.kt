@@ -95,9 +95,12 @@ class FakeHost : PageHost {
     var page: Pair<Double, Double>? = 390.0 to 844.0
     var scanAnswer: Pair<String?, String?> = "cashuBscanned" to null
     var previewShows = true
-    var pasteShows = true
     var clipboard = ""
+    /** Whether Foxy's window has the input focus (the clipboard's rule, ClipboardAsk), and whether a screen of Foxy's is over the page. */
+    var focused = true
+    var screenUp = false
     var shareRefusal: String? = null
+    var front = true
     var biometricAnswer = "yes"
     var settingsRefusal: String? = null
     var urlRefusal: String? = null
@@ -106,7 +109,8 @@ class FakeHost : PageHost {
     var ownerApproves = true
     var alertUp = false
     /** null: the screen is not shown (nothing to present it from). */
-    var showWordsAnswer: Triple<Boolean, Boolean, Boolean>? = Triple(true, false, true)
+    /** (verified, revealed). */
+    var showWordsAnswer: Pair<Boolean, Boolean>? = true to true
     /** The screen answers this phrase (null: closed); [enterWordsShown] false: not shown at all. */
     var enterWordsAnswer: String? = null
     var enterWordsShown = true
@@ -125,9 +129,6 @@ class FakeHost : PageHost {
     val previews = CopyOnWriteArrayList<PlatformRules.Rect>()
     var liveCode: ((String) -> Unit)? = null
     var previewStops = 0
-    val pastes = CopyOnWriteArrayList<PlatformRules.Rect>()
-    var pasteTap: ((String) -> Unit)? = null
-    var pasteStops = 0
     var clipboardReads = 0
     val copies = CopyOnWriteArrayList<Pair<String, Boolean>>()
     val shares = CopyOnWriteArrayList<String>()
@@ -167,6 +168,13 @@ class FakeHost : PageHost {
     override fun evaluate(js: String) {
         evaluated.add(js)
     }
+    /** What `read` was asked, and what the page answers: "true", "false", or null for none. */
+    val reads = CopyOnWriteArrayList<String>()
+    var readAnswer: String? = "true"
+    override fun read(js: String, answer: (String?) -> Unit) {
+        reads.add(js)
+        answer(readAnswer)
+    }
     override fun covered() {
         coveredCount++
     }
@@ -182,6 +190,11 @@ class FakeHost : PageHost {
     }
 
     override fun pageSize() = page
+    override fun inFront() = front
+
+    /** NAME CARD: how many times the keyboard was raised for the page's field. */
+    var keyboardRaised = 0
+    override fun raiseKeyboard() { keyboardRaised += 1 }
 
     override fun scan(prompt: String, done: (String?, String?) -> Unit) {
         scans.add(prompt)
@@ -200,20 +213,8 @@ class FakeHost : PageHost {
         liveCode = null
     }
 
-    override fun pasteShow(rect: PlatformRules.Rect, onPaste: (String) -> Unit): Boolean {
-        if (!pasteShows) return false
-        pastes.add(rect)
-        pasteTap = { text ->
-            clipboardReads++
-            onPaste(text)
-        }
-        return true
-    }
-
-    override fun pasteStop() {
-        pasteStops++
-        pasteTap = null
-    }
+    override fun hasFocus() = focused
+    override fun nativeScreenUp() = screenUp
 
     override fun clipboardText(): String {
         clipboardReads++
@@ -222,6 +223,18 @@ class FakeHost : PageHost {
 
     override fun copy(text: String, sensitive: Boolean) {
         copies.add(text to sensitive)
+    }
+
+    /** exportText (Build 26): whether there is a screen to show the save screen from, and what the person does there. */
+    var exportShows = false
+    var exportAnswer: Pair<String?, String?> = "saved" to null
+    val exports = CopyOnWriteArrayList<Pair<String, String>>()
+
+    override fun exportReady() = exportShows
+
+    override fun exportText(name: String, text: String, done: (String?, String?) -> Unit) {
+        exports.add(name to text)
+        done(exportAnswer.first, exportAnswer.second)
     }
 
     override fun share(text: String): String? {
@@ -250,8 +263,15 @@ class FakeHost : PageHost {
 
     override fun captured() = isCaptured
 
+    /** Each prompt's answer, as the dialog would give it: a test may answer one late. */
+    val promptDone = CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+    /** The screen lock throws when asked (a prompt that could not be put up). */
+    var ownerThrows = false
+
     override fun ask(prompt: Prompt, done: (Boolean) -> Unit): () -> Unit {
         prompts.add(prompt)
+        promptDone.add(done)
         val answer = promptAnswer
         if (answer != null) done(answer)
         return { if (answer == null) done(false) }
@@ -261,6 +281,13 @@ class FakeHost : PageHost {
 
     /** ENG-667: the card link each `cardBegin` is handed; null is a phone that cannot read a card. */
     var cardLinks: () -> io.islandbitcoin.foxy.flashcard.CardLink? = { null }
+
+    /** How often the page said its card-tap door is up (`cardTapReady`). */
+    var cardTapReadies = 0
+
+    override fun cardTapReady() {
+        cardTapReadies++
+    }
     var cardLinksMade = 0
 
     override fun cardLink(): io.islandbitcoin.foxy.flashcard.CardLink? {
@@ -270,13 +297,14 @@ class FakeHost : PageHost {
 
     override fun deviceOwnerApproves(reason: String): Boolean {
         ownerReasons.add(reason)
+        if (ownerThrows) throw IllegalStateException("no prompt")
         return ownerApproves
     }
 
-    override fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean, Boolean) -> Unit): Boolean {
+    override fun showWords(words: List<String>, verify: Boolean, done: (Boolean, Boolean) -> Unit): Boolean {
         val answer = showWordsAnswer ?: return false
         shownWords.add(words to verify)
-        if (holdScreens) heldScreens.add(Held({ done(answer.first, answer.second, answer.third) }, { done(false, false, false) })) else done(answer.first, answer.second, answer.third)
+        if (holdScreens) heldScreens.add(Held({ done(answer.first, answer.second) }, { done(false, false) })) else done(answer.first, answer.second)
         return true
     }
 
@@ -304,10 +332,16 @@ class FakeHost : PageHost {
 }
 
 /** The Keystore as SeedVault's rules see it, in memory, with every failure it can have. */
+/** Android's KeyPermanentlyInvalidatedException, by its name (the vault knows it by name, SeedVault.invalidatedKey). */
+class KeyPermanentlyInvalidatedException : java.security.InvalidKeyException("Key permanently invalidated")
+
 class FakeKeys : SeedKeys {
     var key: SecretKey? = null
     var failExists = false
     var failGet = false
+
+    /** The key invalidated with the screen lock (AND-H6): it is there, and every use of it throws. */
+    var invalidated = false
     var failCreate = false
     var created = 0
 
@@ -318,6 +352,7 @@ class FakeKeys : SeedKeys {
 
     override fun get(): SecretKey? {
         if (failGet) throw java.security.UnrecoverableKeyException("the key could not be read")
+        if (invalidated && key != null) throw KeyPermanentlyInvalidatedException()
         return key
     }
 

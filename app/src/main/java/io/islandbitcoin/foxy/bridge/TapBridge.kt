@@ -8,6 +8,7 @@ import io.islandbitcoin.foxy.tap.TapBluetooth
 import io.islandbitcoin.foxy.tap.TapClock
 import io.islandbitcoin.foxy.tap.TapPayer
 import io.islandbitcoin.foxy.tap.TapPayerLink
+import io.islandbitcoin.foxy.tap.TapPlace
 import io.islandbitcoin.foxy.tap.TapReceiver
 import io.islandbitcoin.foxy.tap.TapReceiverLink
 import io.islandbitcoin.foxy.tap.TapStage
@@ -230,6 +231,8 @@ class TapBridge(
      */
     private fun bluetoothAsk(id: String) {
         val b = bluetooth
+        // APPROVE on Foxy's own question (the page asks only then): from now on Bluetooth may start (TapBluetooth.consent)
+        b.consent()
         var done = false
         var unwatch: () -> Unit = {}
         var timer: TapClock.Timer? = null
@@ -300,15 +303,18 @@ class TapBridge(
     }
 
     private fun make(payload: String, early: Boolean) {
+        // the receiver this payment's answer key waits for (its M9 clock), set once it is made
+        var answering: TapReceiver? = null
         val r = TapReceiver(
             payload, bluetooth,
             onEvent = { stage, code -> pushTap("receive", stage, code) },
-            onPaid = { body, tell -> paid(body, tell) },
+            onPaid = { body, tell -> paid(body, tell) { answering?.askingAt } },
             onQuote = { text -> host.evaluate(PlatformBridge.push("_tapQuote", text)) },
         )
         r.turned = tapTurned
         r.early = early
         r.foreground(front)
+        answering = r
         receiver = r
         r.start()
         // pressing TAP is the arming: nothing advertises on its own
@@ -322,12 +328,32 @@ class TapBridge(
      * registry ([InboxAnswers.tap]: kept when Foxy is put away). The key is
      * dropped a little after the receiver gave up on it, so a very late answer
      * finds nothing rather than a second M6.
+     *
+     * And the receiver gives up later once a person is asked about the payment
+     * (M9): ninety seconds from that M9, not twenty-five from the payment. The
+     * key was dropped at thirty seconds whatever M9 said, so a person who said
+     * yes at thirty-five found nothing, no M6 went, and the payer was told the
+     * payment was lost while this phone may have kept the money (iOS a98b8458,
+     * external audit 2026-11-23). So the key is kept to the clock the receiver
+     * is running ([TapPlace.answerKeyLeft]), asked again whenever it would have gone.
      */
-    private fun paid(body: String, tell: (Int, String) -> Unit) {
+    private fun paid(body: String, tell: (Int, String) -> Unit, askingAt: () -> Double?) {
         val key = MintCircuit.label(null)
         answers.tap(key, tell)
-        bluetooth.clock.after(ANSWER_KEPT) { answers.drop(key) }
+        val paidAt = bluetooth.clock.now()
+        dropTapAnswerKey(key, paidAt, TapPlace.answerKeyLeft(paidAt, paidAt, null), askingAt)
         host.evaluate(requestPaid(body, key))
+    }
+
+    /** The page's answer key for a tap payment, dropped once the receiver's clock for it has run ([TapPlace.answerKeyLeft]). */
+    private fun dropTapAnswerKey(key: String, paidAt: Double, after: Double, askingAt: () -> Double?) {
+        val clock = bluetooth.clock
+        clock.after(maxOf(0.0, after)) {
+            if (!answers.waiting(key)) return@after
+            val left = TapPlace.answerKeyLeft(clock.now(), paidAt, askingAt())
+            if (left > 0.05) return@after dropTapAnswerKey(key, paidAt, left, askingAt)
+            answers.drop(key)
+        }
     }
 
     private fun tapReceiveStop(id: String) {
@@ -471,10 +497,30 @@ class TapBridge(
         if (receiver === r) receiver = null
     }
 
+    /**
+     * OPEN SETTINGS on the page's BLUETOOTH NOT ALLOWED card, while the receive screen is held only by REJECT on Foxy's
+     * own question (TapReceiver.heldForConsent): the person pressed TAP and then through to Bluetooth, which is the yes
+     * REJECT waited for. Taken as APPROVE: the system's own question (API 31+, unless refused before) and then the
+     * radio, here and now, instead of Android's settings page. False when nothing waits on a yes (the card is another's,
+     * or Bluetooth was refused at the system's question): Settings opens as before. Main thread.
+     */
+    fun consentFromPress(): Boolean {
+        val r = receiver ?: return false
+        if (!r.heldForConsent) return false
+        Log.line("[foxy] bluetooth: pressed through after REJECT; taken as APPROVE")
+        bluetooth.consent()
+        r.retryConsented()
+        payer?.retryConsented()
+        return true
+    }
+
     /** Foxy is in front again: what the page had on the air goes back on it, as a new receiver. Main thread. */
     fun back() {
         if (front) return
         front = true
+        // a grant given in Android's settings meanwhile is a yes: what waited for one starts
+        receiver?.retryConsented()
+        payer?.retryConsented()
         payer?.let { p ->
             p.foreground(true)
             // a tap that was mid-payment asks the receiver what it missed, a moment after Foxy is running again

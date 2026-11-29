@@ -63,17 +63,32 @@ class ReaderModeRadio(
          */
         const val TRANSCEIVE_MS = 10_000
 
+        /**
+         * How often Android checks that the card is still there while a tap is idle between commands, ms
+         * (`EXTRA_READER_PRESENCE_CHECK_DELAY`). Android's own default, 125 ms on many phones, sends a check command
+         * between the page's commands, and a slow JCOP card mid-signature or a hand that moves a little takes it as
+         * the card gone (PERF-CARD-09). The card's own leaving is still heard on the next command.
+         */
+        const val PRESENCE_CHECK_MS = 5_000
+
+        /** Reader mode's options: the presence check above. Made on the phone only (Bundle is the platform's). */
+        fun options(): android.os.Bundle = android.os.Bundle().apply {
+            putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, PRESENCE_CHECK_MS)
+        }
+
         /** The activity's NfcAdapter as a [ReaderMode], or null when the phone has none. */
         fun of(activity: Activity): ReaderMode? {
             val nfc = NfcAdapter.getDefaultAdapter(activity) ?: return null
             return object : ReaderMode {
                 override val isEnabled: Boolean get() = nfc.isEnabled
-                override fun enable(found: (Tag) -> Unit) = nfc.enableReaderMode(activity, { found(it) }, FLAGS, null)
+                override fun enable(found: (Tag) -> Unit) = nfc.enableReaderMode(activity, { found(it) }, FLAGS, options())
                 override fun disable() = nfc.disableReaderMode(activity)
             }
         }
     }
 
+    /** Set on the main thread, read on the binder thread reader mode calls back on. */
+    @Volatile
     private var looking: ((CardTag) -> Unit)? = null
 
     override fun available(): Boolean = reader?.isEnabled == true
@@ -107,6 +122,8 @@ class ReaderModeRadio(
     fun resumed() {
         val found = looking ?: return
         val nfc = reader ?: return
+        // NFC switched off while Foxy was away, or the activity finishing: reader mode would throw, or listen to nothing
+        if (!nfc.isEnabled || !usable()) return
         try {
             nfc.enable { tag -> looking?.invoke(IsoDepTag.of(tag)) }
         } catch (e: IllegalStateException) {

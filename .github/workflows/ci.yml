@@ -27,10 +27,12 @@ jobs:
           git init --quiet "$RUNNER_TEMP/ios"
           git -C "$RUNNER_TEMP/ios" fetch --quiet --depth 1 "$repo" "$commit"
           git -C "$RUNNER_TEMP/ios" cat-file -e "$commit^{commit}"
+          # and the commit whose old-store export script the store test holds Android's to (conformance/test/store-page.test.js EXPORT_PIN)
+          git -C "$RUNNER_TEMP/ios" fetch --quiet --depth 1 "$repo" a935dcbb6e2b8fc93639dd4522b212c6d7fbdb02
           echo "FOXY_IOS_REF=$RUNNER_TEMP/ios" >> "$GITHUB_ENV"
 
       - name: core/web is the pinned iOS Web/, byte for byte
-        run: tools/verify-core.sh --against "$FOXY_IOS_REF"
+        run: tools/verify-core.sh --against "$FOXY_IOS_REF" && tools/verify-core.test.sh
 
       - name: Install the conformance suite
         working-directory: conformance
@@ -62,7 +64,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # compile SDK 37.1: tor-android 0.4.9.12's AAR asks for it (targetSdk stays 36)
+      # compile SDK 37.1: tor-android 0.4.9.17's AAR asks for it (targetSdk stays 36)
       - name: Android SDK 37.1
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.1" "build-tools;36.0.0" > /dev/null
@@ -82,6 +84,10 @@ jobs:
 
       - name: The release signing, with a throwaway key (tools/release-signing.test.sh)
         run: tools/release-signing.test.sh
+
+      # the Gradle cache now holds the tor-android the build used: Guardian Project's signature on it
+      - name: tor-android signed by the pinned Guardian Project key (tools/verify-tor-android.sh)
+        run: tools/verify-tor-android.sh && tools/verify-tor-android.test.sh
 
       # ENG-667: the bridge, CardGate and the debug build's SimCardLink against getfoxy/card's own
       # applet at tools/cardsim.PIN, built with that repository's tooling (Maven) and run in jCardSim

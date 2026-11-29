@@ -102,6 +102,22 @@ class FakeBluetooth(
 
     override fun refused() = refusal.refused()
 
+    /**
+     * Foxy's own yes for Bluetooth, as AndroidTapBluetooth keeps it (TapBluetooth.consented): null for every test
+     * from before the first-run pin (a yes, as they were written); false or true to play the rule, where an existing
+     * grant counts from API 31 ([sdk]).
+     */
+    var approved: Boolean? = null
+    var sdk = 33
+    var consents = 0
+
+    override fun consented(): Boolean = approved?.let { it || (sdk >= 31 && (granted || scanGranted)) } ?: true
+
+    override fun consent() {
+        consents++
+        if (approved != null) approved = true
+    }
+
     /** A question taken off screen with no answer (the launcher's empty map): nothing is kept. */
     fun unanswered() {
         refusal.answered(null)
@@ -200,10 +216,14 @@ class FakePeripheral(val server: TapGattServer, private val pending: ArrayDeque<
     val notifications = ArrayList<Triple<String, UUID, ByteArray>>()
     val responses = ArrayList<Triple<String, Int, Int>>()
 
+    /** Android refuses the service at once (addService answers false). */
+    var addRefused = false
+
     override fun addService(layout: TapGatt.Layout): Boolean {
         addCalls++
+        if (addRefused) return false
         this.layout = layout
-        pending.addLast { server.serviceAdded(addOk) }
+        pending.addLast { server.serviceAdded(this, addOk) }
         return true
     }
 
@@ -244,6 +264,17 @@ class FakePeripheral(val server: TapGattServer, private val pending: ArrayDeque<
         return true
     }
 
+    /** The stack says, for [device], that a notification went with [status] (audit 2026-11-23: another phone's, or a failure). */
+    fun sentSays(device: String, status: Int) {
+        inFlight = 0
+        server.notificationSent(device, status)
+    }
+
+    /** The stack takes the next notification without having said anything of the last one (a lost callback). */
+    fun forgetSent() {
+        inFlight = 0
+    }
+
     /** The stack sends the notification it was holding after all. */
     fun releaseSent(device: String) {
         inFlight = 0
@@ -259,6 +290,20 @@ class FakePeripheral(val server: TapGattServer, private val pending: ArrayDeque<
     override fun close() {
         closed = true
         advertisingWith = null
+    }
+
+    /** The phones the server let go of ([TapPeripheral.disconnect]). */
+    val letGo = ArrayList<String>()
+
+    override fun disconnect(device: String) {
+        letGo.add(device)
+        when (val c = centrals[device]) {
+            is FakeCentral -> c.disconnect()
+            else -> {
+                centrals.remove(device)
+                pending.addLast { server.disconnected(device) }
+            }
+        }
     }
 
     val onAir: Boolean get() = advertisingWith != null && !closed

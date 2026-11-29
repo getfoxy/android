@@ -6,6 +6,7 @@ import io.islandbitcoin.foxy.bridge.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -55,7 +56,11 @@ class SeedActionsTest {
         folder = TestSupport.tempDir("seed-actions")
         val v = StubVault()
         vault = v
-        env = SeedEnvironment(
+        env = makeEnv(v)
+    }
+
+    private fun makeEnv(v: StubVault, seedChanged: ((NUT13.Seed?) -> Unit)? = null): SeedEnvironment =
+        SeedEnvironment(
             savedSeed = { v.savedSeed() },
             seedPresent = { if (v.failRead) null else v.words != null },
             write = { words ->
@@ -80,8 +85,8 @@ class SeedActionsTest {
                 v.windowClosedBy.add(why)
             },
             flags = Flags(folder),
+            seedChanged = seedChanged,
         )
-    }
 
     @After
     fun tearDown() {
@@ -108,13 +113,13 @@ class SeedActionsTest {
         run(SeedActions.status(env))
         run(SeedActions.status(env, quiet = true))
         run(SeedActions.create(env))
-        run(SeedActions.migrate(TestSupport.SAVED, env))
-        run(SeedActions.migrate(TestSupport.TYPED_OTHER, env))
+        run(SeedActions.migrate(TestSupport.SAVED, env) { true })
+        run(SeedActions.migrate(TestSupport.TYPED_OTHER, env) { true })
         vault.failRead = true
         run(SeedActions.status(env))
         run(SeedActions.status(env, quiet = true))
         run(SeedActions.create(env))
-        run(SeedActions.migrate(TestSupport.SAVED, env))
+        run(SeedActions.migrate(TestSupport.SAVED, env) { true })
         run(SeedActions.counterReserve(range(v00, 0, 3), env))
         vault.failRead = false
         run(SeedActions.countersImport(mapOf(v00 to 5L, v01 to 2L), env))
@@ -145,7 +150,7 @@ class SeedActionsTest {
         run(SeedActions.cardOwnerSign(CardOwner.SignRequest(cardKeyBytes, CardOwner.Label.SET_LIMIT, nonceBytes, byteArrayOf(1, 2, 3)), env))
         vault.words = null
         vault.windowOpen = false
-        run(SeedActions.migrate(TestSupport.SAVED, env))
+        run(SeedActions.migrate(TestSupport.SAVED, env) { true })
         run(SeedActions.status(env))
         run(SeedActions.counterReserve(range(v00, 0, 1), env))
         run(SeedActions.cardOwnerKey(cardKeyBytes, env))
@@ -227,26 +232,60 @@ class SeedActionsTest {
     @Test
     fun migrateStillComparesWithTheWindowClosedAndNeverWrites() {
         vault.windowOpen = false
-        assertEquals("{\"migrated\":false,\"same\":true}", run(SeedActions.migrate(TestSupport.SAVED, env)).text)
-        assertEquals("{\"different\":true,\"migrated\":false}", run(SeedActions.migrate(TestSupport.TYPED_OTHER, env)).text)
+        assertEquals("{\"migrated\":false,\"same\":true}", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).text)
+        assertEquals("{\"different\":true,\"migrated\":false}", run(SeedActions.migrate(TestSupport.TYPED_OTHER, env) { true }).text)
         vault.words = null
-        assertEquals("no migration here", run(SeedActions.migrate(TestSupport.SAVED, env)).error)
+        assertEquals("no migration here", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).error)
         assertTrue(vault.writes.isEmpty())
         assertNull(vault.words)
         vault.failRead = true
-        assertEquals("the seed could not be read", run(SeedActions.migrate(TestSupport.SAVED, env)).error)
+        assertEquals("the seed could not be read", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).error)
     }
 
     @Test
     fun migrateWritesOnlyWithTheWindowOpenAndClosesItOnAnAnswer() {
         vault.words = null
         vault.failRead = true
-        assertEquals("the seed could not be read", run(SeedActions.migrate(TestSupport.SAVED, env)).error)
+        assertEquals("the seed could not be read", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).error)
         assertTrue("an error leaves it open for the words to come again", vault.windowOpen)
         vault.failRead = false
-        assertEquals("{\"migrated\":true}", run(SeedActions.migrate(TestSupport.SAVED, env)).text)
+        assertEquals("{\"migrated\":true}", run(SeedActions.migrate(TestSupport.SAVED, env) { true }).text)
         assertEquals(listOf(TestSupport.SAVED), vault.writes)
         assertEquals(listOf("seedMigrate answered"), vault.windowClosedBy)
+    }
+
+    /** FOXY-HIGH-24: a write asks first (the alert and the device owner); a no writes nothing and leaves the window open. */
+    @Test
+    fun migrateAsksBeforeItWritesAndMarksTheSeedAfter() {
+        val told = ArrayList<String?>()
+        val env = makeEnv(vault) { seed -> told.add(seed?.let { SeedTag.of(it) }) }
+        vault.words = null
+        var asked = 0
+        assertEquals(SeedActions.MIGRATE_DECLINED, run(SeedActions.migrate(TestSupport.SAVED, env) { asked++; false }).error)
+        assertEquals(1, asked)
+        assertTrue("a no writes nothing", vault.writes.isEmpty())
+        assertNull(vault.words)
+        assertTrue("a no leaves the window open", vault.windowOpen)
+        assertTrue("nothing told of a seed that was not written", told.isEmpty())
+        assertNull(env.counters.seedTag())
+
+        assertEquals("{\"migrated\":true}", run(SeedActions.migrate(TestSupport.SAVED, env) { asked++; true }).text)
+        assertEquals(2, asked)
+        assertEquals(listOf(TestSupport.SAVED), vault.writes)
+        val tag = SeedTag.of(NUT13.seed(TestSupport.SAVED))
+        assertEquals("the files are marked for the words written", tag, env.counters.seedTag())
+        assertEquals("the seed's tag side is told, as for seedCreate", listOf(tag), told)
+    }
+
+    /** A compare asks nothing: only a write does. */
+    @Test
+    fun migrateAsksNothingWhenItOnlyCompares() {
+        for (words in listOf(TestSupport.SAVED, TestSupport.TYPED_OTHER)) {
+            run(SeedActions.migrate(words, env) { fail("a compare asked the person"); false })
+        }
+        vault.windowOpen = false
+        vault.words = null
+        assertEquals("no migration here", run(SeedActions.migrate(TestSupport.SAVED, env) { fail("a closed window asked"); false }).error)
     }
 
     @Test
@@ -354,7 +393,98 @@ class SeedActionsTest {
         assertEquals(keys[180], key["pubkey"])
         assertEquals(64, (key["privkey"] as String).length)
         assertEquals(setOf("index", "privkey", "pubkey"), key.keys)
-        assertEquals("outside the lock-key window", run(SeedActions.p2pkKey(1600, env)).error)
+        // the key asked for moved the index past it (iOS 22faadb6, STR-H5), so the window is now next + 1000
+        assertEquals(1481L, env.counters.p2pkNext())
+        // and one past both is still refused
+        assertEquals("outside the lock-key window", run(SeedActions.p2pkKey(2481, env)).error)
+    }
+
+    /** STR-H5: a key a scan found on a restored phone stays answerable after a relaunch, and no new request reuses its index. */
+    @Test
+    fun aKeyAScanFoundIsStillAnsweredAfterARelaunch() {
+        val walked = run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(900, 300), env))
+        assertNotNull(parsed(run(SeedActions.p2pkKey(1000, env)))["privkey"])
+        assertEquals("written past the key the scan found", 1001L, env.counters.p2pkNext())
+        // a walk alone moves nothing
+        assertEquals(0L, int(parsed(walked)["next"]))
+        @Suppress("UNCHECKED_CAST")
+        val keys = parsed(walked)["pubkeys"] as List<String>
+
+        val relaunched = SeedEnvironment(env.savedSeed, env.seedPresent, env.write, CounterStore(folder), env.candidates,
+            env.wordlist, env.generate, env.migrationWindowOpen, env.closeMigrationWindow, env.flags)
+        assertEquals("a new process: nothing served", 0L, relaunched.counters.highestP2PKServed())
+        assertEquals(keys[100], parsed(run(SeedActions.p2pkKey(1000, relaunched)))["pubkey"])
+        // the next request starts past it
+        assertEquals(1001L, int(parsed(run(SeedActions.p2pkReserve(1, relaunched)))["start"]))
+        // and an index below next never moves it back
+        run(SeedActions.p2pkKey(5, relaunched))
+        assertEquals(1002L, relaunched.counters.p2pkNext())
+    }
+
+    /** STR-H5: only an index a scan served moves the file, and never past what it served. */
+    @Test
+    fun onlyAServedIndexMovesTheLockIndex() {
+        assertFalse("nothing served", env.counters.p2pkConfirm(10))
+        assertEquals(0L, env.counters.p2pkNext())
+        run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(0, 50), env))
+        assertFalse("one past what was served", env.counters.p2pkConfirm(50))
+        assertTrue(env.counters.p2pkConfirm(49))
+        assertEquals(50L, env.counters.p2pkNext())
+    }
+
+    /** STR-L1: counter files that cannot be read (here, the record of whose they are) do not stop a walk, nor the key it opened. */
+    @Test
+    fun aDamagedSeedRecordStillLetsAWalkFindAndOpenAKey() {
+        // a record that cannot be read: a folder where the file should be
+        File(folder, CounterStore.SEED_FILE_NAME).mkdirs()
+        assertEquals("the counters could not be read", run(SeedActions.p2pkReserve(4, env)).error)
+        val walked = run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(0, 300), env))
+        @Suppress("UNCHECKED_CAST")
+        val keys = parsed(walked)["pubkeys"] as List<String>
+        assertEquals(300, keys.size)
+        assertEquals(keys[250], parsed(run(SeedActions.p2pkKey(250, env)))["pubkey"])
+    }
+
+    /** B3-H8 (Android audit AND-H5): a candidate's words are served for the scan, but never widen what counterAdvance may reach. */
+    @Test
+    fun aCandidatesRestoreWidensNothingForTheCounter() {
+        val other = env.candidates.add(TestSupport.TYPED_OTHER)
+        for (start in 0L until 5_000L step 1_000L) {
+            assertNotNull(run(SeedActions.restoreSecrets(SeedActions.RestoreRequest(range(v00, start, 1_000), other), env)).text)
+        }
+        assertEquals("a candidate's words note nothing served", 0L, env.counters.highestServed(v00))
+        assertEquals("too far ahead", run(SeedActions.counterAdvance(SeedActions.AdvanceRequest(v00, 5_000), env)).error)
+        assertNull(run(SeedActions.counterAdvance(SeedActions.AdvanceRequest(v00, 100), env)).error)
+        // and the restore window for the saved seed stays next + 1000
+        assertEquals("outside the restore window",
+            run(SeedActions.restoreSecrets(SeedActions.RestoreRequest(range(v00, 5_000, 1), null), env)).error)
+    }
+
+    /** B3-H8: a seed's served ends do not carry over when the files are claimed for another seed; the first settle keeps them. */
+    @Test
+    fun servedEndsGoWithAClaimForAnotherSeedAndStayAtTheFirst() {
+        env.counters.noteP2PKServed(700)
+        env.counters.belongTo("0123456789abcdef")
+        assertEquals("the first settle keeps what was noted", 700L, env.counters.highestP2PKServed())
+        env.counters.noteServed(v00, 5_000)
+        // no record of whose the files are (an older build's files, or none): nothing is set aside, only claimed
+        assertTrue(File(folder, CounterStore.SEED_FILE_NAME).delete())
+        env.counters.belongTo("fedcba9876543210")
+        assertEquals(0L, env.counters.highestServed(v00))
+        assertEquals(0L, env.counters.highestP2PKServed())
+    }
+
+    /** P2-H13: what a restore was served goes with the seed: set aside or deleted, counterAdvance is held to 100 again. */
+    @Test
+    fun whatARestoreServedGoesWithTheSeed() {
+        run(SeedActions.restoreSecrets(SeedActions.RestoreRequest(range(v00, 0, 100), null), env))
+        assertEquals(100L, env.counters.highestServed(v00))
+        env.counters.moveAside()
+        assertEquals("set aside with the files", 0L, env.counters.highestServed(v00))
+        run(SeedActions.restoreSecrets(SeedActions.RestoreRequest(range(v00, 0, 100), null), env))
+        assertEquals(100L, env.counters.highestServed(v00))
+        assertTrue(env.counters.discard())
+        assertEquals("deleted with the files", 0L, env.counters.highestServed(v00))
     }
 
     @Test
@@ -414,17 +544,31 @@ class SeedActionsTest {
 
     private fun bytes(hex: String): ByteArray = Bytes.fromHex(hex) ?: ByteArray(0)
 
-    /** A request of each label with a value of the shape it takes. */
+    /** The lock-key index a sample record's refund key is taken at. */
+    private val refundIndex = 3L
+
+    /**
+     * The refund key a record must carry since Build 26: this phone's own lock key at [refundIndex]
+     * for the seed the vault holds now (any 33 bytes when it holds none).
+     */
+    private fun refundKey(): String = vault.words?.let { Bytes.hex(P2PK.publicKeys(NUT13.seed(it), refundIndex, 1).single()) } ?: ("02" + "22".repeat(32))
+
+    /**
+     * A request of each label with a value of the shape it takes. Since Build 26 a new owner key is a point on
+     * P-256 (P-256's generator here; it was 04 and 64 bytes of ab, no point), and a record's refund key is this
+     * phone's lock key at [refundIndex], which the request names.
+     */
     private fun sampleValue(label: CardOwner.Label): String = when (label) {
         CardOwner.Label.CHANGE_PIN -> "31323334"
         CardOwner.Label.SET_LIMIT -> "000186a0"
-        CardOwner.Label.SET_OWNER -> "04" + "ab".repeat(64)
-        CardOwner.Label.SET_CARD -> "01" + "02" + "22".repeat(32) + "04" + "33".repeat(64) + "03" + "6d6d6d"
+        CardOwner.Label.SET_OWNER -> "046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"
+        CardOwner.Label.SET_CARD -> "01" + refundKey() + "04" + "33".repeat(64) + "03" + "6d6d6d"
         CardOwner.Label.LOAD, CardOwner.Label.RESET -> ""
+        CardOwner.Label.REFRESH -> "11".repeat(80)
     }
 
     private fun sampleRequest(label: CardOwner.Label, key: String? = null) =
-        CardOwner.SignRequest(bytes(key ?: cardKey), label, nonceBytes, bytes(sampleValue(label)))
+        CardOwner.SignRequest(bytes(key ?: cardKey), label, nonceBytes, bytes(sampleValue(label)), if (label == CardOwner.Label.SET_CARD) refundIndex else null)
 
     @Suppress("UNCHECKED_CAST")
     private fun fixtureCases(): List<Map<String, Any?>> = (TestSupport.fixture("card-owner-vectors.json") as Map<String, Any?>)["cases"] as List<Map<String, Any?>>
@@ -445,10 +589,10 @@ class SeedActionsTest {
         return obj["sig"] as String?
     }
 
-    /** Whether `sig` is the owner key's signature over "FoxyCard/" + label ‖ nonce ‖ value. */
+    /** Whether `sig` is the owner key's signature over "CashuCard/" + label ‖ nonce ‖ value. */
     private fun verifies(sig: String?, pub: String?, label: String, nonce: String, value: String): Boolean {
         if (sig == null || pub == null) return false
-        return P256.verify(bytes(pub), "FoxyCard/$label".toByteArray(Charsets.UTF_8) + bytes(nonce) + bytes(value), bytes(sig))
+        return P256.verify(bytes(pub), "CashuCard/$label".toByteArray(Charsets.UTF_8) + bytes(nonce) + bytes(value), bytes(sig))
     }
 
     /** The public key is Node's, for the two phrases the stub vault can hold, and moves nothing. */
@@ -531,11 +675,68 @@ class SeedActionsTest {
                 val n = s.getValue("nonce")
                 val request = CardOwner.signRequest(mapOf("key" to card, "label" to label, "nonce" to n, "value" to value))
                 assertTrue("case $index $label", request != null)
-                assertTrue("case $index $label", verifies(ownerSig(request!!), c["pub"] as String, label, n, value))
+                if (label == "set-card") {
+                    // Build 26: the fixture's record sends its money back to the card's own key, not this phone's lock key, so the
+                    // phone declines it (SeedActions.swift `cardOwnerSign`); the signature itself is still Node's, made here directly
+                    assertEquals("case $index: a record whose refund key is not this phone's", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(request!!, env)).error)
+                    val sig = Bytes.hex(CardOwner.signature(request, NUT13.seed(words)))
+                    assertTrue("case $index $label", verifies(sig, c["pub"] as String, label, n, value))
+                } else {
+                    assertTrue("case $index $label", verifies(ownerSig(request!!), c["pub"] as String, label, n, value))
+                }
                 checked++
             }
         }
-        assertEquals(12, checked)
+        assertEquals("two seeds of words, seven labels each (Build 27: refresh)", 14, checked)
+    }
+
+    /**
+     * Build 26 (SeedActions.swift `cardOwnerSign`): a record is signed only when the key its money goes back to is this
+     * phone's lock key at the index the request names; any other key, or no index, is declined, and a new owner key
+     * that is no point on P-256 is a bad request before the seed is read.
+     */
+    @Test
+    fun aRecordIsSignedOnlyWithThisPhonesRefundKeyAndANewOwnerIsAPoint() {
+        vault.words = TestSupport.ABANDON_ABOUT
+        val good = sampleRequest(CardOwner.Label.SET_CARD)
+        assertNotNull("this phone's lock key at the index named", ownerSig(good))
+        fun record(index: Long?, refund: String) = CardOwner.SignRequest(cardKeyBytes, CardOwner.Label.SET_CARD, nonceBytes,
+            bytes("01" + refund + "04" + "33".repeat(64) + "03" + "6d6d6d"), index)
+        val before = vault.reads
+        assertEquals("no index", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(null, refundKey()), env)).error)
+        assertEquals("declined before the seed is read", before, vault.reads)
+        assertEquals("another index", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(refundIndex + 1, refundKey()), env)).error)
+        assertEquals("another key", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(refundIndex, "02" + "22".repeat(32)), env)).error)
+        assertEquals("the card's own key", CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(refundIndex, cardKey), env)).error)
+        // another seed's lock key at that index is not this phone's
+        val theirs = Bytes.hex(P2PK.publicKeys(NUT13.seed(TestSupport.SAVED), refundIndex, 1).single())
+        assertEquals(CardOwner.DECLINED, run(SeedActions.cardOwnerSign(record(refundIndex, theirs), env)).error)
+        val reads = vault.reads
+        val notAPoint = CardOwner.SignRequest(cardKeyBytes, CardOwner.Label.SET_OWNER, nonceBytes, bytes("04" + "ab".repeat(64)))
+        assertTrue("the shape alone passes", notAPoint.isWellFormed)
+        assertEquals("bad request", run(SeedActions.cardOwnerSign(notAPoint, env)).error)
+        assertEquals("refused before the seed is read", reads, vault.reads)
+    }
+
+    /**
+     * A record's refund key must be at an index the wallet walks for its own lock keys (P2PK.LAST_SCANNED): this phone's
+     * own key past it is a key the wallet would never find again, and is not signed (SeedActionsTests
+     * testARefundKeyPastTheWalkIsNotSigned, iOS a935dcbb).
+     */
+    @Test
+    fun aRefundKeyPastTheWalkIsNotSigned() {
+        vault.words = TestSupport.ABANDON_ABOUT
+        val seed = NUT13.seed(TestSupport.ABANDON_ABOUT)
+        fun record(index: Long) = CardOwner.SignRequest(cardKeyBytes, CardOwner.Label.SET_CARD, nonceBytes,
+            bytes("01" + Bytes.hex(P2PK.publicKeys(seed, index, 1).single()) + "04" + "33".repeat(64) + "03" + "6d6d6d"), index)
+        assertNull("the last index walked", run(SeedActions.cardOwnerSign(record(P2PK.LAST_SCANNED - 1), env)).error)
+        for (index in listOf(P2PK.LAST_SCANNED, 2_000_000_000L)) {
+            val before = vault.reads
+            val reply = run(SeedActions.cardOwnerSign(record(index), env))
+            assertNull("$index", reply.text)
+            assertEquals("$index", CardOwner.DECLINED, reply.error)
+            assertEquals("declined before the seed is read", before, vault.reads)
+        }
     }
 
     @Test

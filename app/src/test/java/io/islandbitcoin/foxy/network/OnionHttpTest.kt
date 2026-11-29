@@ -365,10 +365,17 @@ class OnionAnswerParsingTest {
         }
     }
 
+    /* RFC 9112 4: status-line = HTTP-version SP status-code SP [ reason-phrase ]. The reason may be empty, and a server that
+     * leaves out the space before an empty one is still read. One space between the parts and no more: a line read past its
+     * extra spaces is a line read more loosely than it was written (iOS 328ac6a5, 69521d2c, red team TAP-M9). */
     @Test
     fun aReasonPhraseIsNotNeeded() {
-        assertEquals(204, answer("HTTP/1.1 204\r\n\r\n")?.status)
-        assertEquals("extra spaces are skipped", 200, answer("HTTP/1.1  200  OK  \r\n\r\n")?.status)
+        assertEquals("no space and no reason", 204, answer("HTTP/1.1 204\r\n\r\n")?.status)
+        assertEquals("the space and an empty reason, as RFC 9112 writes it", 204, answer("HTTP/1.1 204 \r\n\r\n")?.status)
+        assertEquals("the reason is not read", 200, answer("HTTP/1.1 200 Anything at all, spaces too\r\n\r\n")?.status)
+        for (loose in listOf("HTTP/1.1  200 OK", "HTTP/1.1  200  OK  ", " HTTP/1.1 200 OK", "HTTP/1.1\t200 OK")) {
+            assertNull("extra or other spaces: $loose", answer(loose + "\r\n\r\n"))
+        }
     }
 
     @Test
@@ -380,12 +387,47 @@ class OnionAnswerParsingTest {
         assertNull("bare newlines do not end a head", answer("HTTP/1.1 200 OK\n\n"))
     }
 
+    /* The body is what follows the first blank line, as long as its Content-Length says: a body shorter than that is a
+     * connection that closed half way, not what the other side said, and bytes past it are not part of this answer (RFC 9112
+     * 6.3, 8; iOS 328ac6a5, red team TAP-M9, TAP-L5). With none declared, what came before the close is the body. */
     @Test
-    fun theBodyIsEverythingAfterTheBlankLineWhateverTheHeadersSay() {
-        assertEquals("short", answer("HTTP/1.1 200 OK\r\nContent-Length: 99\r\n\r\nshort")?.body)
-        assertEquals("longer than that", answer("HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\nlonger than that")?.body)
+    fun theBodyIsWhatFollowsTheBlankLineToItsContentLength() {
+        assertNull("cut short is no answer", answer("HTTP/1.1 200 OK\r\nContent-Length: 99\r\n\r\nshort"))
+        assertEquals("read to the length declared", "l", answer("HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\nlonger than that")?.body)
+        assertEquals("short", answer("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nshort")?.body)
+        assertEquals("", answer("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")?.body)
+        assertEquals("the name in any case, the value between spaces", "abc", answer("HTTP/1.1 200 OK\r\nCONTENT-LENGTH:  3 \r\n\r\nabc")?.body)
+        assertNull("a length that is not figures", answer("HTTP/1.1 200 OK\r\nContent-Length: 2x\r\n\r\nok"))
+        assertNull("an empty length", answer("HTTP/1.1 200 OK\r\nContent-Length:\r\n\r\nok"))
         assertEquals("no headers and no body", "", answer("HTTP/1.1 200 OK\r\n\r\n")?.body)
         assertEquals("only the first blank line ends the head", "a\r\n\r\nb", answer("HTTP/1.1 200 OK\r\n\r\na\r\n\r\nb")?.body)
+        assertEquals("a\r\n\r\nb", answer("HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\na\r\n\r\nb")?.body)
+    }
+
+    /** An answer is whole by its Content-Length (iOS LowsaOnionTests, 69521d2c). */
+    @Test
+    fun anAnswerShortOfItsContentLengthIsNotAnAnswer() {
+        val whole = answer("HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}")
+        assertEquals(200, whole?.status)
+        assertEquals("{\"ok\":true}", whole?.body)
+        assertNull("a body cut short was read", answer("HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n{\"ok\":tr"))
+        assertEquals("ok", answer("HTTP/1.1 200 OK\r\ncontent-length:2\r\n\r\nokEXTRA")?.body)
+        assertNull(answer("HTTP/1.1 200 OK\r\nContent-Length: -1\r\n\r\nx"))
+        assertNull(answer("HTTP/1.1 200 OK\r\nContent-Length: +2\r\n\r\nok"))
+        // with none declared, what came is the body; unless the caller needs it whole by its length
+        assertEquals("no", answer("HTTP/1.1 404 Not Found\r\n\r\nno")?.body)
+        assertNull(HttpAnswer.parse("HTTP/1.1 404 Not Found\r\n\r\nno".toByteArray(), lengthNeeded = true))
+        assertNotNull(HttpAnswer.parse("HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nno".toByteArray(), lengthNeeded = true))
+    }
+
+    /** The status line is "HTTP/1.x NNN": nothing looser (iOS LowsaOnionTests). */
+    @Test
+    fun theStatusLineIsHttp1AndThreeFigures() {
+        assertEquals(403, answer("HTTP/1.0 403 Forbidden\r\n\r\n")?.status)
+        for (bad in listOf("HTTP/1.1x 200 OK\r\n\r\n", "HTTP/1.1 2000 OK\r\n\r\n", "HTTP/1.1 +20 OK\r\n\r\n", "HTTP/2 200\r\n\r\n",
+            "FOO 200 OK\r\n\r\n", "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n", "HTTP/1.1  200 OK\r\n\r\n", "HTTP/1.x 200 OK\r\n\r\n")) {
+            assertNull(bad, answer(bad))
+        }
     }
 
     @Test
@@ -580,9 +622,21 @@ class OnionHttpFuzzTest {
             val parsed = HttpAnswer.parse(data) ?: continue
             answers += 1
             assertTrue("round $round gave status ${parsed.status}", parsed.status in 100..599)
-            // the body is whatever followed the first blank line, U+FFFD for any byte that was not UTF-8
+            // and the line said so, one space apart: "HTTP/1.x NNN", then the end of the line or a space
+            assertEquals("round $round", "HTTP/1.", String(data, 0, 7, Charsets.ISO_8859_1))
+            assertEquals("round $round", " ${parsed.status}", String(data, 8, 4, Charsets.ISO_8859_1))
+            assertTrue("round $round", data[12] == 0x20.toByte() || data[12] == 0x0D.toByte())
+            /* the body is what followed the first blank line, cut to the Content-Length when the head declares one (the first
+             * such line), U+FFFD for any byte that was not UTF-8 */
             val blank = OnionHttp.blankLine(data, 0, data.size)
-            assertEquals("round $round", String(data, blank + 4, data.size - blank - 4, Charsets.UTF_8), parsed.body)
+            var restEnd = data.size
+            val head = String(data, 0, blank, Charsets.UTF_8)
+            head.split("\r\n").drop(1).firstOrNull { it.take(15).lowercase() == "content-length:" }?.let { line ->
+                val length = line.drop(15).trim(' ', '\t').toIntOrNull() ?: error("round $round read a length that is not one")
+                assertTrue("round $round read a body cut short", data.size - blank - 4 >= length)
+                restEnd = blank + 4 + length
+            }
+            assertEquals("round $round", String(data, blank + 4, restEnd - blank - 4, Charsets.UTF_8), parsed.body)
             val s = Fixture.slice(data, 1 + round % 89)
             assertEquals("round $round read differently out of a slice", parsed.status, HttpAnswer.parse(s.array, s.offset, s.length)?.status)
         }

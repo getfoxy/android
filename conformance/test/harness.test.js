@@ -221,6 +221,22 @@ test('host.global: a contract global, called on a later turn after nothing else,
   }
 });
 
+/* A request is creqA, creqB, CREQB1 or creqb1 and nothing else, as TapRules.kt reads it since iOS a09bf299 (review R1;
+ * TapProtocolTest.aRequestIsCreqACreqBCREQB1OrCreqb1AndNothingElse, the same vectors). */
+test('tap-rules: a request is creqA, creqB, CREQB1 or creqb1, as TapRules.kt reads one', () => {
+  const rest = 'pWFpaGI0NThkN2Ex';
+  for (const good of ['creqA' + rest, 'creqB' + rest, 'CREQB1' + 'QYQQWARQYQQWAR0', 'creqb1' + 'qyqqwarqyqqwar0', 'creqB1' + rest]) {
+    assert.ok(TapRules.isRequest(good), good);
+    assert.ok(TapRules.isPayload(JSON.stringify({ v: 2, req: good })), good);
+  }
+  for (const bad of ['creqa' + rest, 'creqb' + rest, 'creqC' + rest, 'CREQA' + rest, 'Creqb1qyqqwarqyqqwar0', 'CREQb1QYQQWARQYQQWAR0', 'xcreqA' + rest, 'creqA' + rest.slice(0, 14)]) {
+    assert.ok(!TapRules.isRequest(bad), bad);
+    assert.ok(!TapRules.isPayload(JSON.stringify({ v: 2, req: bad })), bad);
+  }
+  assert.ok(TapRules.isRequest('creqA' + 'a'.repeat(15)));
+  assert.ok(!TapRules.isRequest('creqA' + 'a'.repeat(14)));
+});
+
 test('tap-rules: the fake host refuses what TapRules.kt refuses (FoxyTests/TapProtocolTests.swift:41-80 vectors)', () => {
   const invoice = 'lnbc10n1pn9xyzpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpusp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9qrsgq';
   const req = 'creqApGF0gaNhdGVub3N0cmFheDQ3YWJjZGVmMTIzNDU2Nzg5MGFiY2RlZjEyMzQ1Njc4OTBhYmNk';
@@ -539,12 +555,13 @@ test('sync-core.sh refuses a Web/ holding dot-files, and leaves core/ as it was'
   }
 });
 
-/* ENG-666: the fake host's card owner key and signed time are the phone's. A fake that
- * derived another key, or signed for a label Android refuses, would make every card
- * flow a test of nothing, so lib/card-owner.js is held here to the same vectors the
- * Kotlin is (app/src/test/resources/fixtures: iOS's card-owner-vectors.json and the
- * card's own owner.json), to CardOwner.kt's six labels, and to the page's time key. */
-test('card-owner.js: the owner key and its signatures are the iOS vectors, the labels CardOwner.kt\'s, the time key the page\'s', () => {
+/* ENG-666: the fake host's card owner key is the phone's. A fake that derived another
+ * key, or signed for a label Android refuses, would make every card flow a test of
+ * nothing, so lib/card-owner.js is held here to the same vectors the Kotlin is
+ * (app/src/test/resources/fixtures: iOS's card-owner-vectors.json and the card's own
+ * owner.json), to CardOwner.kt's six labels and their Build 26 shapes, and to the page,
+ * which since Build 26 holds no time key and asks no signed time. */
+test('card-owner.js: the owner key and its signatures are the iOS vectors, the labels and shapes CardOwner.kt\'s, no signed time', () => {
   const CardOwner = require('../lib/card-owner');
   const FIX = path.join(ROOT, 'app', 'src', 'test', 'resources', 'fixtures');
   const V = JSON.parse(fs.readFileSync(path.join(FIX, 'card-owner-vectors.json'), 'utf8'));
@@ -573,18 +590,18 @@ test('card-owner.js: the owner key and its signatures are the iOS vectors, the l
       signed += 1;
     }
   }
-  assert.equal(signed, 18);
+  assert.equal(signed, 21, 'seven labels for three cards (Build 27: refresh)');
   for (const r of V.reductions) assert.equal((BigInt('0x' + r.hash) % CardOwner.N).toString(16).padStart(64, '0'), r.reduced);
-  // the card's own proofs: the six verify over the message this signs; lock and tag are refused
-  const card = JSON.parse(fs.readFileSync(path.join(FIX, 'card-owner-proofs.json'), 'utf8'));
+  // the card's own proofs (the Cashu Card's spec/vectors, Build 27): every label but lock and tag verifies over the message this signs
+  const card = JSON.parse(fs.readFileSync(path.join(FIX, 'cashucard-owner-proofs.json'), 'utf8'));
   const refused = [];
   for (const p of card.proofs) {
-    const label = p.label.replace(/^FoxyCard\//, '');
+    const label = p.label.replace(/^CashuCard\//, '');
     const r = CardOwner.signRequest({ key: V.cases[0].cardKey, label, nonce: p.nonce, value: p.value });
     if (!r) { refused.push(label); continue; }
     assert.ok(CardOwner.verify(card.ownerKey, CardOwner.message(r.label, r.nonce, r.value), p.signature), p.label);
   }
-  assert.deepEqual(refused, ['lock', 'tag']);
+  assert.deepEqual([...new Set(refused)], ['lock', 'tag']);
   // the labels are CardOwner.kt's, in its order
   const kt = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy', 'keychain', 'CardOwner.kt'), 'utf8');
   const enumBody = kt.slice(kt.indexOf('enum class Label'), kt.indexOf('fun accepts'));
@@ -592,27 +609,113 @@ test('card-owner.js: the owner key and its signatures are the iOS vectors, the l
   // and refusals, before anything is derived, with no seed or with one
   const seed = CardOwner.seedOf('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
   const key = V.cases[0].cardKey, nonce = '000102030405060708090a0b0c0d0e0f';
-  for (const bad of [{ label: 'lock' }, { label: 'tag', value: '01' }, { label: 'time' }, { label: 'FoxyCard/load' }, { label: 'change-pin', value: '313233' },
-    { label: 'set-limit', value: '00' }, { label: 'load', value: '00' }, { label: 'reset', value: '00' }, { nonce: 'ab' }, { key: '04' + key.slice(2) },
-    { value: undefined }, { nonce: 'é'.repeat(16) }]) {
+  for (const bad of [{ label: 'lock' }, { label: 'tag', value: '01' }, { label: 'time' }, { label: 'CashuCard/load' }, { label: 'change-pin', value: '313233' }, { label: 'refresh', value: '00'.repeat(79) }, { label: 'set-limit', value: '00'.repeat(12) + '1f' },
+    { label: 'set-limit', value: '00' }, { label: 'set-limit', value: '00'.repeat(15) }, { label: 'load', value: '00' }, { label: 'reset', value: '08' },
+    { label: 'reset', value: '0000' }, { nonce: 'ab' }, { key: '04' + key.slice(2) }, { value: undefined }, { nonce: 'é'.repeat(16) }]) {
     const m = Object.assign({ key, label: 'load', nonce, value: '' }, bad);
     assert.deepEqual(CardOwner.ownerSign(m, seed), [null, 'bad request'], JSON.stringify(bad));
     assert.deepEqual(CardOwner.ownerSign(m, null), [null, 'bad request'], 'refused before the seed: ' + JSON.stringify(bad));
   }
   assert.deepEqual(CardOwner.ownerKey({ key: '04' + key.slice(2) }, seed), [null, 'bad request']);
   assert.deepEqual(CardOwner.ownerKey({ key }, null), [null, 'no seed']);
-  // the time: the page's key, the four bytes big-endian, and a clock no card can be told
+  // the shapes 2.3 takes, signed (NUT13.swift `accepts`, Build 27): the budget, the rate and the window after the limits, the
+  // let-go of an opening and an anchor header, a record's design, a new owner with its anchor and its c check, a refresh
+  const record = (mint, tail) => '00' + '02' + '22'.repeat(32) + '00'.repeat(65) + mint.toString(16).padStart(2, '0') + '6d'.repeat(mint) + (tail || '');
+  const owner = V.cases[0].pub;
+  for (const [label, value] of [['set-limit', '01'.repeat(13)], ['set-limit', '01'.repeat(17)], ['set-limit', '01'.repeat(17) + '01'], ['reset', '00'], ['reset', '07'],
+    ['reset', '11'.repeat(80)], ['set-card', record(24, '465831')], ['set-card', record(77, '000000')], ['set-owner', owner + '11'.repeat(80)],
+    ['set-owner', owner + '22'.repeat(16)], ['set-owner', owner + '11'.repeat(80) + '22'.repeat(16)], ['refresh', '11'.repeat(80)], ['refresh', '11'.repeat(80) + '01']]) {
+    const r = CardOwner.signRequest({ key, label, nonce, value });
+    assert.ok(r, label + ' ' + value.length / 2 + ' bytes');
+    const sig = JSON.parse(CardOwner.ownerSign({ key, label, nonce, value }, seed)[0]).sig;
+    assert.ok(CardOwner.verify(CardOwner.publicKey(CardOwner.scalar(seed, Buffer.from(key, 'hex'))).toString('hex'), CardOwner.message(label, r.nonce, r.value), sig), label);
+  }
+  for (const value of [record(78, '465831'), record(80), record(24, '667831'), record(24, '465800'), record(24, '4658')]) {
+    assert.deepEqual(CardOwner.ownerSign({ key, label: 'set-card', nonce, value }, seed), [null, 'bad request'], 'a record of ' + value.length / 2 + ' bytes');
+  }
+  // and Kotlin's are the same (CardOwner.kt `accepts`, by its source: the six lengths, the owner's four, the anchor, the mint's 77)
+  assert.match(kt, /val LIMIT_SIZES: Set<Int> = setOf\(4, 8, 12, 13, 17, 18\)/);
+  assert.match(kt, /val OWNER_SIZES: Set<Int> = setOf\(65, 145, 81, 161\)/);
+  assert.match(kt, /RESET -> value\.isEmpty\(\) \|\| \(value\.size == 1 && \(value\[0\]\.toInt\(\) and 0xff\) <= 7\) \|\| value\.size == 80/);
+  assert.match(kt, /REFRESH -> value\.size == 80 \|\| \(value\.size == 81 && value\[80\] == 0x01\.toByte\(\)\)/);
+  assert.match(kt, /if \(mint !in 1\.\.77\) \{/);
+  // the keeper's yes (cardOwnerApprove, CardOwner.approval): its shapes, and load never asked
+  const pub = V.cases[0].pub;
+  for (const ok of [{ label: 'change-pin', value: '31323334' }, { label: 'reset', value: '' }, { label: 'reset', value: '03', lift: true }, { label: 'set-owner', value: pub },
+    { label: 'set-card', mint: 'https://mint.example' }, { label: 'set-card', mint: 'https://mint.example', units: ['usd'], keep: true, card: key },
+    { label: 'set-limit', figures: ['day', 'noPin'], numbers: { day: 5000, noPin: 0 }, off: ['noPin'], unit: 'sat' }, { label: 'set-limit', lift: true },
+    { label: 'set-limit', figures: ['tap'], numbers: { tap: 1200 }, unit: 'usd', card: key.toUpperCase() }, { label: 'set-limit', rate: 1000 },
+    { label: 'set-limit', figures: ['day'], numbers: { day: 900 }, unit: 'usd', rate: 1000 }]) {
+    assert.ok(CardOwner.approval(ok), JSON.stringify(ok));
+  }
+  for (const bad of [{ label: 'load' }, { label: 'lock' }, {}, { label: 'set-owner', value: '04' + 'ab'.repeat(64) }, { label: 'change-pin', value: '3132' },
+    { label: 'set-card', mint: '' }, { label: 'set-card', mint: 'a b' }, { label: 'set-card', mint: 'm', units: ['btc'] }, { label: 'set-card', mint: 'm', keep: true },
+    { label: 'set-limit' }, { label: 'set-limit', figures: ['day', 'day'] }, { label: 'set-limit', figures: ['week'] }, { label: 'change-pin', value: '31323334', lift: true },
+    { label: 'set-limit', lift: false }, { label: 'reset', value: '', card: '04' + key.slice(2) }, { label: 'refresh', value: '11'.repeat(80) },
+    { label: 'set-limit', figures: ['day'] }, { label: 'set-limit', figures: ['day'], numbers: { day: 5 } }, { label: 'set-limit', figures: ['day'], numbers: { day: 0 }, unit: 'sat' },
+    { label: 'set-limit', figures: ['day'], numbers: { day: 5, tap: 6 }, unit: 'sat' }, { label: 'set-limit', rate: 0 }, { label: 'set-limit', rate: 1.5 },
+    { label: 'set-limit', rate: 1000, lift: true }, { label: 'set-card', mint: 'm'.repeat(78) }]) {
+    assert.equal(CardOwner.approval(bad), null, JSON.stringify(bad));
+  }
+  // the time: gone at Build 26 (a card's clock is the block headers it is shown); the page holds no time key and asks no signed time
   const page = fs.readFileSync(path.join(ROOT, 'core', 'web', 'foxy-wallet.js'), 'utf8');
-  assert.equal(/CARD_TIME_KEY = '([0-9a-f]+)'/.exec(page)[1], CardOwner.TIME_PUBLIC);
-  const [t] = CardOwner.cardTime(1800000000999);
-  const j = JSON.parse(t);
-  assert.deepEqual(Object.keys(j).sort(), ['sig', 'time']);
-  assert.equal(j.time, 1800000000);
-  assert.equal(CardOwner.timeMessage(1800000000).toString('hex'), '466f7879436172642f74696d65' + '6b49d200');
-  assert.ok(CardOwner.verify(CardOwner.TIME_PUBLIC, CardOwner.timeMessage(1800000000), j.sig));
-  assert.equal(CardOwner.verify(CardOwner.TIME_PUBLIC, CardOwner.timeMessage(1800000001), j.sig), false);
-  assert.deepEqual(CardOwner.cardTime(-1), [null, CardOwner.UNTELLABLE]);
-  assert.deepEqual(CardOwner.cardTime(4294967296000), [null, CardOwner.UNTELLABLE]);
+  assert.ok(!/CARD_TIME_KEY = '/.test(page), 'no time key in the page');
+  assert.ok(!/'cardTime'/.test(page), 'and no cardTime asked');
+  assert.ok(!CONTRACT.some((e) => e.name === 'cardTime'), 'nor in the contract');
+});
+
+/* Build 26 (stage 3): the fake host's owner key rule (lib/card-gate.js) is held to the page's own taps as iOS recorded
+ * them (app/src/test/resources/fixtures/card-gate-flows.json, copied from getfoxy/iOS tests/fixtures), as CardOwnerGateTest
+ * holds the Kotlin and CardGateReplayTests the Swift: every signature allowed or refused as on iOS. And the Kotlin is the
+ * one the fake host models, by its source: the same order of the rule's five ways to sign. */
+// none since iOS's recording at f54e2b2a (b19/rate10), which carries the keeper's 10% rule
+const TEN_PERCENT_REFUSES = new Set();
+test('the owner key\'s rule: the page\'s own taps replayed through the fake host\'s model sign exactly what iOS signs', () => {
+  const { makeGate } = require('../lib/card-gate');
+  const CardOwner = require('../lib/card-owner');
+  const flows = require('../../app/src/test/resources/fixtures/card-gate-flows.json');
+  assert.ok(flows.length >= 7);
+  let signed = 0, refused = 0;
+  for (const flow of flows) {
+    const g = makeGate(() => 1000);
+    let lifted = false;
+    flow.steps.forEach((step, n) => {
+      const where = flow.flow + ' #' + n;
+      if (step.step === 'approve') { assert.ok(CardOwner.approval(step.body), where + ': a yes the phone would ask'); g.approve(step.body); }
+      // this phone's owner key for a card, as cardOwnerKey answered it (iOS 8e70e8d6, B3-H7: a claim is noted and pegged only for it)
+      else if (step.step === 'ownerKey') g.ownerKey(step.card, step.pub);
+      // the sixteen bytes the phone handed the page for the tap's AUTH (cardAuthNonce): the card's recorded proof is over them
+      else if (step.step === 'nonce') g.seen.authNonce = step.nonce;
+      else if (step.step === 'begin') g.begin();
+      else if (step.step === 'again') g.again();
+      else if (step.step === 'end') g.end();
+      else if (step.step === 'saw') g.saw(step.apdu, step.answer);
+      else if (step.step === 'sign') {
+        assert.ok(CardOwner.signRequest(step.body), where);
+        // where the keeper's 10% rule (2026-11-19) refuses what iOS d7a00a41 recorded as signed (CardOwnerGateTest.TEN_PERCENT_REFUSES)
+        const want = TEN_PERCENT_REFUSES.has(where) ? false : step.allowed === true;
+        assert.equal(g.allows(step.body), want, where + ': ' + step.body.label + ' ' + step.body.value);
+        if (want) { signed++; if (step.body.label === 'set-limit' && /^00000000/.test(step.body.value)) lifted = true; } else refused++;
+      } else assert.fail(where + ': no such step');
+    });
+    if (flow.lifts) assert.ok(lifted, flow.flow + ' lifted under the keeper\'s yes');
+  }
+  assert.ok(signed > 0 && refused > 0);
+  // outside a session nothing signs (iOS's own model signs there, for its suites; the phone does not)
+  const g = makeGate(() => 1000);
+  g.approve({ label: 'set-limit', figures: ['day'] });
+  assert.equal(g.allows({ key: '02' + '11'.repeat(32), label: 'set-limit', nonce: '00'.repeat(16), value: '000001f4' }), false);
+  // the order is iOS's pure CardOwner.way (6060463c) in CardOwner.kt; the gate asks it, then a move kept for the card
+  const kt = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy', 'bridge', 'CardOwnerGate.kt'), 'utf8');
+  const owner = fs.readFileSync(path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy', 'keychain', 'CardOwner.kt'), 'utf8');
+  // (its signature over several lines since it takes the clock for REFRESH, FOXY-HIGH-17)
+  const way = owner.slice(owner.search(/fun way\(\s*request: SignRequest/));
+  const order = ['it.lift && matches(request, it, seen', 'signsUnasked(request, seen, pegs, nowS)', 'putsBack(request, lifts, seen, pegs)',
+    '!it.lift && matches(request, it, seen, lifts, pegs)'].map((t) => way.indexOf(t));
+  assert.ok(order.every((i) => i > 0), 'each of the four in CardOwner.way');
+  assert.deepEqual(order.slice().sort((x, y) => x - y), order, 'in iOS\'s order');
+  const gate = ['CardOwner.way(request, seen,', 'CardOwner.useMove(keptMoves(), request, seen)'].map((t) => kt.indexOf(t));
+  assert.ok(gate.every((i) => i > 0) && gate[0] < gate[1], 'the gate asks CardOwner.way, then a move kept');
 });
 
 /* ENG-667: the fake host's card session is Android's. A fake gate that let more through
@@ -620,9 +723,11 @@ test('card-owner.js: the owner key and its signatures are the iOS vectors, the l
  * something else, so lib/card-host.js is held here to the Kotlin source (CardGate.kt's
  * applets and instructions, CardLink.kt's words, CardBridge.kt's refusals) and to the
  * page's own CARD_AID and CARD_INS, and walked over every class, instruction and P1.
- * ENG-682: the gate carries card protocol 2.0's applet and REFRESH (53) beside the
- * pinned page's 1.x applet and 31; the page sends every one of those 31. */
+ * ENG-682: the gate carries card protocol 2.0's applet beside the pinned page's 1.x
+ * applet. Since Build 26 the 32 instructions are exactly the page's CARD_INS: 53 is
+ * 2.0's REFRESH and, under the 1.x applet, the card's own change loaded (1.21). */
 test('card-host.js: the gate is CardGate.kt\'s and the page\'s, every byte, and the words CardLink.kt\'s', () => {
+  const h0 = (n) => n.toString(16).padStart(2, '0');
   const CardHost = require('../lib/card-host');
   const KT = path.join(ROOT, 'app', 'src', 'main', 'java', 'io', 'islandbitcoin', 'foxy');
   const gateKt = fs.readFileSync(path.join(KT, 'flashcard', 'CardGate.kt'), 'utf8');
@@ -630,24 +735,36 @@ test('card-host.js: the gate is CardGate.kt\'s and the page\'s, every byte, and 
   const bridgeKt = fs.readFileSync(path.join(KT, 'bridge', 'CardBridge.kt'), 'utf8');
   const listed = /val INSTRUCTIONS: Set<Int> = setOf\(([\s\S]*?)\n    \)/.exec(gateKt)[1].replace(/\/\/.*$/gm, '');
   const kotlin = new Set(Array.from(listed.matchAll(/0x([0-9A-Fa-f]{2})/g), (m) => parseInt(m[1], 16)));
-  assert.equal(kotlin.size, 32);
-  assert.deepEqual([...CardHost.INSTRUCTIONS].sort((a, b) => a - b), [...kotlin].sort((a, b) => a - b), 'CardGate.kt\'s 32');
+  assert.equal(kotlin.size, 36);
+  assert.deepEqual([...CardHost.INSTRUCTIONS].sort((a, b) => a - b), [...kotlin].sort((a, b) => a - b), 'CardGate.kt\'s 36');
   const ktHex = (name) => Array.from(new RegExp('val ' + name + ': ByteArray = byteArrayOf\\((.*)\\)$', 'm').exec(gateKt)[1].matchAll(/0x([0-9A-Fa-f]{2})/g), (m) => m[1].toLowerCase()).join('');
-  assert.equal(ktHex('CASHU_APPLET'), CardHost.CASHU_APPLET, 'CardGate.kt\'s 2.0 applet');
-  assert.equal(ktHex('FOXY_APPLET'), CardHost.FOXY_APPLET, 'CardGate.kt\'s 1.x applet');
-  assert.ok(!CardHost.INSTRUCTIONS.has(0x52), 'no SET_TAG, as upstream');
+  assert.equal(ktHex('CASHU_APPLET'), CardHost.CASHU_APPLET, 'CardGate.kt\'s Cashu Card applet');
+  assert.ok(!/FOXY_APPLET/.test(gateKt), 'the 1.x applet is chosen no more (Build 27)');
+  for (const no of [0x12, 0x1b, 0x20, 0x50, 0x52, 0x54]) assert.ok(!CardHost.INSTRUCTIONS.has(no), h0(no) + ' is not carried');
   const page = fs.readFileSync(path.join(ROOT, 'core', 'web', 'foxy-wallet.js'), 'utf8');
-  assert.ok(page.includes("var CARD_AID = '" + CardHost.FOXY_APPLET + "';"), 'the page\'s applet: 1.x\'s until the v0.1.3 re-pin');
+  assert.ok(page.includes("var CARD_AID = '" + CardHost.CASHU_APPLET + "';"), 'the page\'s applet: the Cashu Card\'s');
   const table = /var CARD_INS = \{([\s\S]*?)\};/.exec(page)[1];
-  const pageIns = new Set(Array.from(table.matchAll(/\b[a-zA-Z]+: '([0-9a-f]{2})'/g), (m) => parseInt(m[1], 16)));
-  assert.deepEqual([...pageIns, 0x53].sort((a, b) => a - b), [...kotlin].sort((a, b) => a - b), 'the page\'s CARD_INS, and 2.0\'s REFRESH besides');
+  // (read as iOS's tests/flashcard-model.js reads it: every quoted pair of hex digits in the table, so a comment's "35" is not one)
+  const pageIns = new Set(Array.from(table.matchAll(/'([0-9a-f]{2})'/g), (m) => parseInt(m[1], 16)));
+  assert.equal(pageIns.size, 35, 'the page\'s CARD_INS: 35 at Build 27');
+  assert.deepEqual([...pageIns].filter((x) => !kotlin.has(x)), [], 'the phone carries every instruction the page sends');
+  // and carries one ahead of the page, as iOS does: the card's inbox (1E), for the pickup of money sent to a card
+  assert.deepEqual([...kotlin].filter((x) => !pageIns.has(x)), [0x1e], 'the one carried ahead of the page');
+  // only a card that says 02 03 or later, or 03 at any minor (3.0, iOS 34c5ee64), is chosen (CardGate.chosen)
+  for (const [a, ok] of [['02039000', true], ['02ff9000', true], ['03009000', true], ['03039000', true], ['03ff9000', true], ['02029000', false],
+    ['04009000', false], ['9000', false], ['020390', false], ['02036a82', false], ['03006a82', false], ['0300900000', false]]) {
+    assert.equal(CardHost.chosen(a), ok, a);
+  }
+  assert.match(gateKt, /const val LEAST_MINOR: Int = 0x03/);
+  assert.match(gateKt, /const val MAJOR_THREE: Int = 0x03/);
+  assert.ok(!kotlin.has(0x35), 'SET_TIME (35) left with Build 26');
   for (const [word, kt] of [['unavailable', 'UNAVAILABLE'], ['cancelled', 'CANCELLED'], ['timedOut', 'TIMED_OUT'], ['lost', 'LOST']]) {
     assert.ok(linkKt.includes(kt + '("' + CardHost.WORDS[word] + '")'), kt + ': ' + CardHost.WORDS[word]);
   }
   assert.ok(bridgeKt.includes('const val NOT_A_COMMAND = "' + CardHost.NOT_A_COMMAND + '"'));
   assert.ok(bridgeKt.includes('const val NOT_FOXYS = "' + CardHost.NOT_FOXYS + '"'));
   assert.ok(gateKt.includes('const val SCANNING = "' + CardHost.SCANNING + '"'));
-  // every class, instruction and P1: the choosing by name, or one of the 32 under B0, nothing else
+  // every class, instruction and P1: the choosing by name, or one of the 36 under B0, nothing else
   const h = (n) => n.toString(16).padStart(2, '0');
   const hex = (s) => Buffer.from(s, 'hex');
   for (let cla = 0; cla < 256; cla++) {
@@ -658,8 +775,8 @@ test('card-host.js: the gate is CardGate.kt\'s and the page\'s, every byte, and 
     }
   }
   for (let p = 0; p < 256; p++) for (const ins of kotlin) assert.equal(CardHost.read(hex('b0' + h(ins) + h(p) + h(255 - p) + '02abcd00')), ins);
-  assert.equal(CardHost.read(hex('00a404000af0464f5859434152440100')), 'select');
-  assert.equal(CardHost.read(hex('00a404000bf04341534855434152440100')), 'select', '2.0\'s applet');
+  assert.equal(CardHost.read(hex('00a404000af0464f5859434152440100')), null, 'the 1.x applet is not chosen (Build 27)');
+  assert.equal(CardHost.read(hex('00a404000bf04341534855434152440100')), 'select', 'the Cashu Card\'s applet');
   for (const other of ['00a404000af043415348554341524400', '00a404000bf04341534855434152444d00', '00a4040008d27600008501020100']) {
     assert.equal(CardHost.read(hex(other)), null, other + ': the 2.0 package, its opener, Flash 0.x');
   }
@@ -692,7 +809,12 @@ test('the onion doors (ENG-672): the fake host answers as DeliveryBridge does, a
   // a post: Tor only, a v3 onion only, a body
   assert.deepEqual(h.answerers.onionPost({ url: 'http://mint.example.com/', body: '{}' }), [null, 'That is not an onion address.']);
   assert.deepEqual(h.answerers.onionPost({ url: onion, body: '' }), [null, 'That payment is too large to send.']);
-  assert.deepEqual(h.answerers.onionPost({ url: onion, body: '{}' }), [null, 'Their phone could not be reached over Tor.'], 'no peer');
+  // one payment and nothing else (DeliveryRules.onionPaymentProblem, iOS ecc4d0c3, NET-H2)
+  const payment = JSON.stringify({ proofs: [{ id: '00ad268c4d1f5826', amount: 1, secret: 's', C: '02bb' }] });
+  for (const bad of ['{}', '{"proofs":[]}', '[1]', 'x', '{"seed":"abandon about"}']) {
+    assert.deepEqual(h.answerers.onionPost({ url: onion, body: bad }), [null, 'That is not a payment Foxy will send.'], bad);
+  }
+  assert.deepEqual(h.answerers.onionPost({ url: onion, body: payment }), [null, 'Their phone could not be reached over Tor.'], 'no peer');
   const off = makeHost({ phase: 'P3', tor: 'connecting' });
   assert.deepEqual(off.answerers.inboxOpen(), [null, 'No onion address: Tor is not ready.']);
   assert.deepEqual(off.answerers.onionPost({ url: onion, body: '{}' }), [null, 'Foxy is not connected to Tor.']);
@@ -753,7 +875,10 @@ test('the Nostr doors (ENG-677): the fake host answers as DeliveryBridge and Nos
   assert.deepEqual(h.answerers.nostrSend({ target, body: 'é'.repeat(16384) }), [null, 'That payment is too large to send over Nostr.']);
   assert.deepEqual(h.answerers.nostrSend({ target: 'nprofile1bent', body: '{}' }), [null, 'The payment could not be sent over Nostr.']);
   assert.deepEqual(h.answerers.nostrSend({ target, body: 'a'.repeat(32767) }), ['2', null], 'two wss relays, each once');
-  assert.deepEqual(h.answerers.nostrSend({ target: nprofile('11'.repeat(32), []), body: '{}' }), ['4', null], 'none named: the fallbacks');
+  assert.deepEqual(h.answerers.nostrSend({ target: nprofile('11'.repeat(32), []), body: '{}' }), ['3', null], 'none named: the fallbacks, three since Build 26');
+  assert.ok(!FALLBACK_RELAYS.includes('wss://nos.lol'), 'nos.lol is not one of them (NostrDelivery.swift `fallbackRelays`)');
+  // iOS since Build 26 answers at the first relay that takes it; Android still waits for them all (LATER)
+  assert.deepEqual(makeHost({ tor: 'up' }).answerers.nostrSend({ target, body: '{}' }), ['1', null], 'the iOS table: the first relay');
   const off = makeHost({ phase: 'P3', tor: 'connecting' });
   assert.deepEqual(off.answerers.nostrSend({ target, body: '{}' }), [null, 'No relay took the payment: Foxy is not connected to Tor.']);
   const errors = by('nostrSend').reply.errors;

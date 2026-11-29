@@ -1,0 +1,327 @@
+# The build-4 re-pin (done) and what the next one needs
+
+Android is pinned to iOS **Build 29**, getfoxy/iOS `main` at **2cb3fd1d** (`core/PIN`), a fast-forward from Build 28
+(c493417f).
+
+**2cb3fd1d over c493417f (29 Nov):** a new bridge action, `mintStop` (107 actions): the GETs still out on one circuit
+are stopped and answered as stopped, never a POST; Android serves it from NetBridge (NetBridgeTest
+mintStopStopsOnlyTheGetsStillOutOnItsCircuit, mintStopRefusesWhatIsNotACircuit), gated as iOS's StoreGate leaves it.
+The page brings the rest (CLEAR re-teach, a swap sent again on its own circuit or a spare, the backup counters' guard,
+invoice expiry, the warm-up cap, the books). contract.json: 291 refs moved by git's line mapping, 4 by their token,
+none lost; vectors made again. Conformance 125 of 125. **Not ported yet (later, reliability, no bridge change):** iOS's
+Nostr RelayHealth (a relay whose listen is refused twice while another takes it is skipped 30 min by every inbox),
+BetaReports' transport words and its retry after a return, and Tor's lows N1, N2 and LOW 6 (TorService, TorReturn,
+FoxyBridge+Delivery, OnionPost).
+
+**Build 28 (c493417f):** its page is byte for byte 71b3c35f's, the commit build 4 was built and checked against: before
+pushing, iOS reworded two commit messages and replayed the history after them. The iOS commits named below (d0deb8bb,
+850dad5f, acba4461, 76377ef8, 71b3c35f and those of the iOS branches) are the local ids of that work; their content is
+in getfoxy/iOS's history under new ids.
+
+**71b3c35f over 76377ef8 (27 Nov, night):** page only. A PIN can reach only the card it was typed for, never a
+drop-off's card (fcDpTake, fcPayRun; Android has no copy of either, so the page carries it); HISTORY's status words are
+translated before the time is prefixed. tests/flashcard-card.js changed only a comment of its 3.2 model, which Android's
+stand-in does not have. contract.json: every ref the same (4 found by their token), 106 actions; vectors made again
+(only their source line moved). Conformance 125 of 125.
+
+**76377ef8 over acba4461 (27 Nov, evening):** native: the BACKUP words screen (SeedScreens.swift: the eye, TAP TO REVEAL
+at the foot, no route to the delete prompts, `seedShow` answers no `delete`) and six card-sheet lines (`pat.g.`), ported on
+`ab4/g-native` with the hold-through check. Page: the change tap's amount, one tap for payment and change (hold-through),
+no PIN just for change, offline change drop-off, set-up without the per-second limit, Deposit from afar and Drop Off IDs
+on (CARD_DELIVERY), drop-off pickup rules, the receive, MY ECASH ID, HISTORY, SEND, cards and backup screens, fuller
+top-ups. contract.json: 150 refs moved by git's line mapping, 4 by their token, none lost; no entry added or removed
+(106 actions). iOS's fixtures did not change; tests/harness.js changed only in its fake mint (NUT-09), which the
+conformance suite does not use. The money, tap and seed-order vectors were made again (only their source line moved).
+One flow followed the page: MY ECASH ID shows the same ID until it is paid or named (iOS a3b0e29e), so the several-IDs
+flow marks the first paid before asking the next, as iOS's tests/cashu-ids.js does. Conformance 125 of 125.
+
+**acba4461 over 850dad5f (27 Nov):** its native changes were ported on their own branches (the card sheet's opening
+and a queued card command after a new look, B4-H02; the tap receiver's own didAdd, M02; a Nostr receive key kept while
+its relays reconnect, B4-H04; the paste guard's captured built-ins, B4-H15). Page: the early link opens whatever the
+balance and once Tor is up (M01), the tap payer listens again after a tap that gave nothing (M22), the till drain reads
+the Replace hold per row (B4-H08), the planted-piece card fixes, five new lines in 34 languages. contract.json: 190 refs
+moved by git's line mapping, 4 found by their token, none lost; no entry added or removed (106 actions). iOS's fixtures
+did not change; tests/flashcard-card.js changed only for a 3.2 card (LOAD_PROOF's short form), which Android's stand-in
+does not model, so `conformance/lib/flashcard-card.js` is unchanged. The money, tap and seed-order vectors were made
+again (only their source line moved). Conformance 120 of 120.
+
+**850dad5f over d0deb8bb (27 Nov):** page only on the native side (the tap latch, 6b61cd6f, and the phrase check,
+c8c8faf1, were ported on their own: `ab4/tap`, `ab4/host`). The card change work (at most 6 change pieces of the card's
+own; fewer change pieces looked for only where the least-change set would need the PIN; a PIN held to the card that
+refused, B4-H07; card sheets always count down, B4-H06; fcWriteAgain's timer checks the flow, M23), a card's HISTORY of
+its payments at other phones, the translator's hang (B4-H03) and language packs. contract.json: 117 refs moved by git's
+line mapping, 4 found by their token, none lost; no entry added or removed (106 actions). iOS's fixtures did not change;
+the money, tap and seed-order vectors were made again (only their source line moved). Conformance 120 of 120.
+
+## The build-4 re-pin
+
+Repeatable steps (the second re-pin is the same list):
+
+1. `FOXY_IOS_REPO=<ios clone> sh tools/sync-core.sh <commit>` then `sh tools/verify-core.sh` (regenerates `core/web`, `core/PIN`,
+   `core/SHA256SUMS`; the page hash is printed).
+2. Contract refs: every `file:line@token` in `conformance/contract.json` moved from the commit it was written at to the new one by
+   `git diff -U0` line mapping (per ref: find the commit whose line carries the token, map through the diff; where the hunk covers
+   the line, take the nearest line with the token; check by hand any that moved more than a few hundred lines). Take every
+   `nextPin` off, give entries built ahead their page lines, add or remove entries the new page needs (compare
+   `bridgeAsk(` calls, pushes and `docs/THREAT-MODEL.md` §1 at the commit with the contract and `FoxyBridge.swift`'s handlers), then
+   `node conformance/tools/contract-table.js --write` and fix BRIDGE.md's counts paragraph by the numbers
+   `contract.test.js` checks. Check with `cd conformance && FOXY_IOS_REF=<ios clone> node --test test/contract.test.js`.
+3. Fixtures: `git -C <ios> show <commit>:tests/fixtures/<name>` over the Android copies of the files that differ
+   (`card-gate-flows.json`, `flashcard-counts-23.json`; `native-store.json` is Android's own shape: only its `free` list is compared);
+   run `tools/money-vectors/generate.sh <ios>`, `tools/tap-vectors/generate.sh <ios>`, `tools/seed-order-vectors/generate.sh <ios>`
+   (each compiles a Swift script with swiftc; never xcodebuild). Update `app/src/test/resources/fixtures/README.md`.
+4. The fake host's models (`conformance/lib`): `card-gate.js` is iOS's `tests/harness.js` `cardGate` three-way merged
+   (`git merge-file` of iOS's function at the old pin, Android's file, iOS's function at the new pin; Android's own lines are the wrapper,
+   `signed`, the move-to-end of `setUp`, sixteen moves and lifts, `selected`, `pageGone`, `loadAllows`, and BIP-340 over Buffers), and
+   `flashcard-card.js` the same from iOS's model. Replay `card-gate-flows.json` through it (`harness.test.js`), and the Kotlin
+   (`CardOwnerGateTest`, whose step list must name every step the recording has: `nonce` came at this pin).
+5. Flows: `cd conformance && FOXY_IOS_REF=<ios clone> npm test` (all flow files, then the coverage check). The new page asks for a named
+   card's PIN (`cardPinUnbound`): the flows say `anyCard: true`.
+6. Gradle through the lock: `:app:testDebugUnitTest` in full, then `:app:lintDebug :app:assembleDebug`.
+
+What this pin found and did:
+
+- Page: 66 files, hash `368a4475…03d440f757` (at 7df1ac05 it was `80725c39…`; the page is now split in many files and 35 more of them
+  are language files).
+- Contract: 162 entries, 106 actions (the 102 of build 3 plus `cardOwnerNeedsProof`, `cardTapReady`, `onionOpen`, `onionDrop`,
+  `mintQuoteSubscribe`, `mintQuoteUnsubscribe`, less `pasteStart` and `pasteStop`) and 2 messages, 54 native-to-page items (a new
+  push `_cashuIdCopiesHeard` was in the page and not in the contract). All eight entries built ahead are `done at d0deb8bb`: no
+  `nextPin` is left, and `conformance/lib/gone-at-next-pin.js` is gone with its two uses. `cashuIdInboxOpen` carries the page's
+  `today` (Android's `CashuIdBridge` already reads it). `cardTapReady` has a p1 stub (the page now sends it).
+- Flows that now post what was built ahead: `onionOpen` and `onionDrop` (flows-onion: PAY opens the way, the pay screen's own
+  `onionEarly` opens it and `onionCool` lets it go), `mintQuoteSubscribe`, `mintQuoteUnsubscribe` and `_quotePushed`
+  (the new flows-instant.test.js, over a fake mint that says it pushes quotes: NUT-17), `clipboard` and `cardOwnerNeedsProof`
+  (already posted), `cardTapReady` (flows-p3). They are off the coverage file's NOT_EXERCISED list.
+- The home screen of build 4 stays on the RECEIVED screen after a funding and lets its tap listen go there; DONE brings home back and
+  it listens again. The tap flows press DONE (`toFundedHome`) and allow the listen's one "Stopped." and one saying of an unavailable
+  radio for each listen.
+
+## Not done: nothing is left waiting for the next pin
+
+Nothing is waiting. The next re-pin is iOS's next build.
+
+## The build-3 re-pin (kept)
+
+Android is pinned to iOS **build 3**, `b30/final` at 7df1ac05 (`core/PIN`, 2026-11-24, the final build 3; first taken at b377babd, whose
+native code is the same: since it, the page's store-doors list frees `_onNameAgain` and `_onPasteAgain`, and the rest is tests; the repository named stays
+getfoxy/iOS). The steps were run on `android-b3`, which carries `android-b3-fixes` (the Android audit of 2026-11-23):
+
+1. `tools/sync-core.sh 7df1ac05dae90f7324ed27f28dc4785d51ce2c5e ~/Desktop/Foxy`, `tools/verify-core.sh`: 31 files, page
+   hash `80725c39…f5c19a246c7a` (at b377babd `5c06d620…358265f5`).
+2. contract.json: refs moved to b377babd by git's line mapping from 69108290, each token checked on its new line (three
+   re-found by hand: `p2pkKey`, `pasteStart`, `captured`). Three actions added: `cardAuthNonce` (the card's proof of its
+   key over the phone's own sixteen bytes), `nameFieldStart` and `nameFieldStop` (NAME CARD's keyboard: Android keeps
+   the page's own field and raises its keyboard, `bridge/NameField.kt`); five pushes added (`_pasteAgain`, `_nameAgain`,
+   `_nameTyped`, `_nameDone`, `_nameGone`, of which Android sends only `_nameAgain`). `captured` is served but no longer
+   asked, and `_captured` and `_screenshot` land on nothing (iOS 0b5044bc took the page's capture code out: `notInPage`).
+   `share` may answer "cancelled"; `nostrSend` gains "That is not a message Foxy will send over Nostr.". 102 actions,
+   BRIDGE.md regenerated.
+3. Fixtures: `card-gate-flows.json` and `delivery-bodies.json` copied from b377babd; `native-store.json` and
+   `store-page.json` gain the two NAME CARD free actions; every other copied fixture the same bytes.
+4. `tools/money-vectors`, `tools/tap-vectors` and `tools/seed-order-vectors` run again. The last two needed a stand-in
+   each for what build 3's sources newly name (`P2PK.lastScanned`; `TapReceiver`'s two waits, read from TapLink.swift).
+5. Conformance: `lib/flashcard-card.js` refreshed from iOS's at b377babd; the fake host's owner-key rule
+   (`lib/card-gate.js`) follows iOS build 3's `cardGate` (the phone's nonce, the owner key noted, set-up numbers kept
+   only at a proved claim of ours, figures held at the first owner's read, rate bounds, whole reset only).
+
+Every native (Swift) change of build 3, `git log 69108290..b377babd -- Foxy/`, was read and either ported, found
+already on Android, or found to have nothing to match; the table for each area is in the build-3 catch-up report.
+Nothing that moves money behaves differently from iOS build 3 except where the report says so.
+
+## The build-2.1 re-pin (kept)
+
+Android is pinned to iOS **build 2.1**, `b28/build2` at 69108290 (`core/PIN`, 2026-11-23; the repository named stays
+getfoxy/iOS). The steps were run on `catch-up-build21`, as the build-2 re-pin's below:
+
+1. `tools/sync-core.sh 691082903a9bee6b25d14a5ec2750633d5325be4 ~/Desktop/Foxy`, `tools/verify-core.sh`: 31 files, page
+   hash `a07399ee…7447ab08e`. `foxy-wallet.js`, `foxy-tor-gate.js` and `index.html` changed; no file added or removed.
+2. contract.json: 372 refs moved to 69108290 by git's line mapping (`git diff -U0`) from c5754036, each token checked on
+   its new line; none lost. No bridge action or push added or removed (the page asks exactly the contract's actions).
+   `httpsPost` gains "You did not allow Foxy to contact <host>." and `onionPost` "That is not a payment Foxy will send."
+   (NET-H2, below), with refs to DeliveryRules.swift. BRIDGE.md regenerated.
+3. Fixtures: `card-rate-vectors.json` (recorded again by iOS 64b732e3: limits turned off, a peg kept at a set-up, 13,295
+   cases and 24 saws), `flashcard-transcript-30.json` and `flashcard-transcript-31.json` (recorded again by iOS f0bfc7b2
+   from Island Bitcoin's 3.0 and 3.1 merged onto D228: GET_INFO P1 = 4 byte 55 is F7, the wait on every payment clear on
+   3.x) copied again; every other copied fixture the same bytes at 69108290. Not copied: `leftovers.json` and
+   `upgrade-rows.json` (the iOS upgrade's leftovers check, which Android does not have, below).
+4. `tools/money-vectors`, `tools/tap-vectors` and `tools/seed-order-vectors` run again: only their source line moved.
+5. Conformance: `lib/flashcard-card.js` refreshed from iOS's at 69108290 (D228's F7 03, 3.0's LOAD_PROOF 04 form, D212);
+   the fake host's owner-key rule (`lib/card-gate.js`, `lib/card-owner.js`, `lib/host.js`) and its `onionPost` hold the
+   red team's rules below, as iOS's tests/harness.js does.
+
+### Every native change from c5754036 to 69108290, and where Android stands
+
+From `git log c5754036..69108290 -- Foxy/` (the red team of 2026-11-22):
+
+| iOS commit | What | Android |
+|---|---|---|
+| 67acc35c | Route.clearPathProblem: the open connection checks a URL again as it would leave (a caller's check was made before a wait), never an .onion | **ported**: `Route.clearPathProblem`, checked in `Route.start` before `RouteHttp.clearCall`; ClearDns still refuses an onion behind it (`RouteClientTest`) |
+| 7747850a | Tor's per-request sessions ephemeral, no credential store: no TLS session cache shared across circuits, no lasting HSTS list | **ported**: each circuit label's OkHttp client has its own TLS context, so its session cache is that label's alone (`RouteHttp.Circuit.tls`); OkHttp keeps no HSTS list and no credentials, and Android had no cookies or cache already |
+| 64b732e3 | Red team H3, H4, M5: a peg of 0 never re-pegs (`repegged`); a SET_LIMIT_PIN 9000 never replaces a kept peg (`pegsAtSetUp(seen:pegs:)`); no yes to an 80-byte reset, the dialog names an opening only for one byte; a load signed only for the card held in an open session (`loadSigns`); a gone page ends its card session | **ported**: `CardOwner.repegged`, `pegsAtSetUp(seen, pegs)`, `approval`, `question`, `loadSigns`; `CardOwnerGate.loadSigns`, `pageGone`; `SeedBridge.cardOwnerSign` (a load asks the gate, on the main thread); `CardBridge.pageGone` (the session ends whether or not a sheet is up, `tap` moves on, the yeses go). `CardOwnerRedTeamTest`, `CardOwnerApproveTest`, `CardRateVectorsTest` |
+| 51ad6121 | NFC-H1: a card chosen again drops what the phone kept of its grant and limits, its key stays; a refused SELECT leaves nothing (`CardOwner.seenAfterSelect`) | **ported**: `CardOwner.seenAfterSelect`, `CardOwnerGate.selected`, called from `CardBridge.send` on every SELECT answered for the card in hand (`CardOwnerRedTeamTest`, `CardOwnerApproveTest`) |
+| ecc4d0c3 | NET-H2: `httpsPost` to a website Foxy has not contacted asks first (HostApprovals); `onionPost` one payment's shape (1 to 500 proofs with id, secret, C) and size; `nostrSend` the page's own largest (DeliveryRules.swift); the host dialog's words name "a request that names a website" | **ported**: `bridge/DeliveryRules.kt`; `NetBridge.httpsPost` asks through `HostApprovals` before posting and checks Tor again after the dialog; `DeliveryBridge.onionPost`, `nostrSend`; `HostApprovals.message` (`DeliveryRulesTest`, `HttpsPostTest`, `DeliveryBridgeTest`) |
+| a7cf8426 | LOCK-H2, QR-H1, LOCK-H3: going to the background closes what is over the page (alerts answered no, the scanner cancelled, the share sheet and the export sheet closed with its file deleted, the live camera stopped); `PromptQueue.cancelAll` | **ported in part**: `PromptQueue.cancelAll`, run from `WebHost.letGo` as Foxy is put away (`PromptQueueTest`). Already so on Android: the scanner (`ScannerActivity.onStop` answers cancelled and lets the camera go), the live camera and the paste button (`PlatformBridge.letGo`, `MainActivity.onStop`), the seed screens. **Not ported**: the share and export sheets. On Android they are other apps' screens (the chooser, the system's save screen), and Foxy is put away the moment one opens, so going away cannot be told from opening one; the export holds no file of Foxy's (the text is written only into the document the person makes). See "Decisions for the keeper" in the 2.1 report |
+| 9c913786, 47cc2b16 | LOCK-C1: the time away counted on a clock that runs in sleep and that setting the date cannot move; any real trip to the background told as one second at least, so the page locks (the grace under a second dropped); the return cover waits for the lock | **ported**: Android already counted on `SystemClock.elapsedRealtime()` (counts sleep, not settable; no wall clock to go backwards). `PutAway.pageAway` makes any put-away at least one second, and a screen-lock confirmation answered no too (`PutAwayLeavingTest`). Android has no return cover. A trip shorter than ProcessLifecycleOwner's 700 ms stop delay is no put-away at all on Android (nothing is let go, Tor is not parked), so the page is told nothing; device test |
+| b492ee6c, 7d9ab7d2, 24873d72, 053971a5, 41c8bdc2, 05dc4906, 972caf2d, c8d1a210, ae2483f6, 25d0263a | the upgrade launch's money rules (WebStore.alwaysMoney, `byEntry`, `offList`, `quoteMayBeMoney`'s `tillLocked`, Leftovers.carried and its versioned second carry round for card rows, `foxy.till.sales`, quarantine and the Ecash ID's rows; StoreLaunch's `carriedOwed`, StoreStages' check) | **nothing to match**: Android brings the WebView's old store into the native file whole at the first launch and never stops on leftovers or asks a mint about them (the keeper, 2026-11-12; docs/ANDROID-MAPPING.md "Storage"), so every row these carry (card rows, quarantine, sale notes, the Ecash ID's) is in Android's file already, and none of these keys can stop its launch (`OldStore.isMoney` is the piles, the log, words and the on-chain records) |
+| 19b17e9d | comments only (FieldLog, Print, BetaReports, BetaReportsApp): the connection diary file, beta reports' gate by receipt | nothing to port; Android's FieldLog keeps its own diary (`FieldLog.saveForNextRun`), and beta reports stay off (`betaReports` the contract's stub) |
+
+The page's own changes (101 commits: the till, units, split bills, the card screens, the lock's inert content and the scan
+screen's camera off while FOXY IS LOCKED is up) ask no new bridge action; iOS's own suites run them.
+
+Needs a device (no emulator image, no Android phone here): a trip to the Recents screen and back under a second and
+over it (the page locks for each that is a put-away); a host dialog, a seed or card question up when Foxy is put away
+(answered no, gone on the way back); a first `httpsPost` to a new website (the dialog, Allow and Don't Allow); the
+per-circuit TLS against real mints over Tor (resumption within a label, none across labels); a card chosen twice in one
+tap and a top-up after it.
+
+## Ahead of the next pin: the 2026-11-23 audit's fixes (android-b3-fixes)
+
+Native changes made on Android before iOS build 3 is pinned. What each does, and what the pin must bring with it:
+
+- **AND-H10 (the owner key's limits).** `CardOwner.repegged` holds a limit written with nobody asked to the figures kept for the card (`Peg`, now with `held`: the card's figures at its first owner's read here, for both units), never to what GET_INFO said in the tap; a yes's figures are kept for both units; a GET_KEY that changes mid-tap starts the seen card afresh; only SET_OWNER P1 = 0 notes a card as set up. This follows iOS build 3's rule as it stood uncommitted on b30/postfix-native (59903a56). `card-rate-vectors.json` is the same bytes as iOS build 3 at b377babd; `card-gate-flows.json` was copied again at b377babd and `CardOwnerGateTest`'s `H10_SIGNS` and `H10_REFUSES` are gone (the recording agrees). iOS build 3's later card fixes (B3-H6, B3-H7 with `cardAuthNonce`, CRD-H1, CRD-H4, the kept lists set aside whole) are ported on branch ab3/card; `cardAuthNonce` needs its contract entry and `conformance/lib/card-gate.js` (and `flashcard-card.js`) may need refreshing from iOS's tests at the pin.
+- **AND-H11.** A SELECT on its way chooses nothing and drops the grant; a command with no answer drops what the card said (`CardBridge.lost`). Compare with build 3's nil-SELECT clear at the pin.
+- **The Nostr inbox's close** answers an open still waiting with no, once (as iOS 9274f963).
+- **Android only:** the store reads values over 1 MiB in pieces (AND-C1); a seed behind a screen lock that was taken off reads invalidated and REPLACE AND RESTORE may write typed words over it (AND-H6); Tor's control link given up relaunches Tor; the relay frame counter ends a reply head at a bare line feed (AND-H13); `onionPost`, `nostrSend` and `httpsPost` count as money in flight; a page whose process ended is not made again after its activity went; questions are taken down with the page and answered no while Foxy is away; clipboard, header, DNS and animated-code limits; release builds keep no payment steps on disk.
+
+## The build-2 re-pin (2026-11-22, kept)
+
+Android was pinned to iOS **build 2**, main at c5754036. The steps below were run on `catch-up-build2`; what each found:
+
+1. `tools/sync-core.sh c5754036… ~/Desktop/Foxy`, `tools/verify-core.sh`: 31 files (two new card pictures), page hash
+   `1361d8c5…677364ea`.
+2. Native after the groundwork (`git log --stat 2a3383df..c5754036 -- Foxy/ FoxyTests/ tools/nativetests/`): one commit,
+   09536b0b (the card sheet's line once a sheet, "gone not seen" after 6 s, `sessionOpen` as the link whose sheet is up),
+   **ported** as `SheetClock.take` and `NfcCardLink.KEPT_MS` (docs/ANDROID-MAPPING.md, "iOS build 2"); `sessionOpen` has
+   nothing on Android to match. Every other native commit from 2dd2b216 to c5754036 was ported ahead (the table below).
+3. contract.json: `nextPin` off `_cashuIdHeard`; 225 refs moved to c5754036 by git's line mapping from each ref's commit,
+   one re-found by its token (`cashuIdPublic`, which now passes `ask`); no action or push added or removed (the page asks
+   exactly the contract's actions and defines every push); BRIDGE.md regenerated, its `nextPin` sentence gone. The
+   `nextPin` mechanism (lib/refs.js, tools/contract-table.js) stays for the next entry built ahead.
+4. Fixtures: `card-gate-flows.json` (recorded again with 3.1's waits), `flashcard-counts-23.json` (the card's own work at
+   set-up, the PIN first for SEND > FOXY CARD) and `cashu-id-vectors.json` (its "about" only) copied again;
+   `flashcard-transcript-31.json` added; every other copied fixture the same bytes at c5754036 but `native-store.json`,
+   which is the native store's later copy (Android's is ahead of iOS main's).
+5. `tools/money-vectors`, `tools/tap-vectors` and `tools/seed-order-vectors` run again: only their source line moved.
+6. Conformance: `lib/flashcard-card.js` refreshed from iOS's at c5754036 (2.3, 3.0 and 3.1 by `version`); the card flow
+   run for each of the three, the load's second sheet ("Tap the card again.") counted, and no mint request while a card
+   session is open (the pickup order; a payment with `hold` is the page's one exception); the fake host answers each
+   Ecash ID by its index and records `ids`, and a several-IDs flow pushes `_cashuIdHeard`.
+
+The rest of the page's new card flows (NOT ON THE CARD YET with TRY AGAIN and LATER, the simple card's three taps, a
+stranger's load with the PIN first, the change pickup between two tills) and the tap animations are page logic that asks
+no new bridge action: iOS's own suites run them (tests/flashcard-not-yet-pin.js, flashcard-pickup.js,
+flashcard-setup-holds.js); conformance holds the native side they rest on (the card session, the gate, the sheet's
+order against the mint).
+
+Left for later: `lib/mint.js`'s `FOXY_MINT_CODES` (iOS's fake mint answering refusals in the new NUT error tables) is
+not ported; the refusal suites are page logic iOS runs, and nothing native reads a mint's codes.
+
+## The re-pin before this one (written 2026-11-21, kept)
+
+Android was pinned to iOS main at 2dd2b216. iOS was about to ship **build 2** from `b28/build2` (2a3383df on
+2026-11-21), which carries main (b84eb130: card 3.0, b21/seed-claim, mint codes, HISTORY), b22/ecash-ids (several Ecash
+IDs) and b23/card-hold-times (SheetClock); b23/review-fixes, b24/tap-animations and b26/first-load-sets add nothing
+native beyond SheetClock. Every native (Swift) change from the pin to those branches, from
+`git log --stat 2dd2b216..<branch> -- Foxy/ FoxyTests/ tools/nativetests/`, and where Android stands
+(branch `catch-up-build2`, 2026-11-21):
+
+| iOS commit | What | Android |
+|---|---|---|
+| 34c5ee64 | `CardGate.chosen` takes software 3.0 (03 and any minor, `majorThree`), the same 36 instructions; `CardGateVersionTests` | **ported**: `CardGate.MAJOR_THREE`, `CardGateVersionTest`, `CardGateTest`'s two lines, `CardGate30ReplayTest` (the fixtures below), conformance `lib/card-host.js` and `harness.test.js` |
+| 1da57312, 2e8f8a00, 0376e4b1 | the counter files' record written ahead (b21/seed-claim, android-2 M2); the sweep's hole rule narrowed; the test hooks in every build | **ported** (1da57312 ahead of the pin, 23c8cbb); 2e8f8a00's narrower hole (no event of this build from the older build's first on) and `FOXY_SEED_SWEEP_SEED` in `SeedOrderSweepTest`; 0376e4b1 is comments and hook placement only (Kotlin has no `#if`) |
+| 94ad8e11 | the card sheet's one line in a test build (SheetClock, wired into `NFCCardLink`) | **ported**: `flashcard/SheetClock.kt`, `NfcCardLink(clocked)`, `CardSheet.whenGone`; `SheetClockTest`. Android's moments are in docs/ANDROID-MAPPING.md |
+| 29f02f26 | several Ecash IDs: an `index` on every Ecash ID action, `ids` on `cashuIdInboxOpen`, `_cashuIdArrived(body, index)`, `_cashuIdHeard` | **built already** (Android's native side was the model; the contract has `index` and `ids`); `_cashuIdHeard` added to contract.json marked `nextPin` |
+| 271896e6, 1761fd6b | the inbox builds REQ keys lazily, CLOSED/NOTICE to its own CLOSE keeps the relay, a filler REQ is no ID heard, wiping | **ported** (b22/id-inbox-lazy, 80ac404, merged) |
+| (none) | the tag's address (CardAddress.swift, CardTag.swift) and FieldLog's keep rules | no change since the pin (d7a00a41, 95de5c27, 2cafe445 are in it; Android has `CardAddress.kt`, `RotatingTag.kt`); FieldLog's `[foxy] network:` and `[foxy] app:` kept in every build, which Android had missed, **ported** |
+
+No bridge action is added or removed: the build-2 page (`b28/build2` Web/) asks exactly the contract's actions, and its
+one new push is `_cashuIdHeard`.
+
+Fixtures copied ahead of the pin from iOS main b84eb130 (the same bytes on b23 and b28; fixtures/README.md):
+`flashcard-transcript-30.json`, `cashucard-vectors-30.json`, `flashcard-counts-23.json`. Not copied:
+`flashcard-transcript-keys-30.json` (the simulated card's scalars; nothing native reads it).
+
+### The steps, as written before build 2 was final
+
+1. `tools/sync-core.sh <final 40-char commit> ~/Desktop/Foxy`, then `tools/verify-core.sh`.
+2. `git -C ~/Desktop/Foxy log --stat 2a3383df..<final> -- Foxy/ FoxyTests/ tools/nativetests/`: anything native after
+   2a3383df is ported first (none was, at the time of writing).
+3. contract.json: take `nextPin` off `_cashuIdHeard` and move its two refs to the final lines; move every other ref
+   that moved (`FOXY_IOS_REF=~/Desktop/Foxy npm test` in conformance names each one); `node conformance/tools/contract-table.js
+   --write`, and in docs/BRIDGE.md drop the sentence about the one `nextPin` entry.
+4. `cmp` the three 3.0 fixtures with the final commit's `tests/fixtures` (recopy and rehash in fixtures/README.md if
+   they moved); recopy `card-gate-flows.json` if iOS recorded it again.
+5. Regenerate `tools/money-vectors` and `tools/tap-vectors`.
+6. Conformance for the new page: the card model (`lib/flashcard-card.js`) answers as 3.0 where a flow asks (iOS
+   `tests/flashcard-model-30.js`, `version: '3.0'`), the flows' words that moved (`flows-card.test.js`), the several-IDs
+   screens (`_cashuIdHeard` is then pushed into a page that defines it), and `lib/mint.js`'s `FOXY_MINT_CODES` (optional).
+7. `./gradlew` unit tests, lint, debug build; conformance; a word scan of the diff.
+
+The sections below are the branch-by-branch reading of 2026-11-20, kept for what each needs beyond the page bytes.
+
+## b21/mint-codes (122cc3b2): nothing native
+
+One reading of a mint's refusal in either NUT error table (`mintSaid`), the five numbers whose meaning changed read by
+their words, Nutshell's 11000 and every 5xx never final. **No Swift file changes**, and none is needed here: Android has
+no native reader of a mint's answers. `mintRequest` hands the page `"<status>\n<body>"` exactly as the mint sent it
+(bridge/NetBridge.kt `send`); the only decision native makes on its own is the transport's (a retry on another circuit
+when Tor's connection failed, `MintCircuit`), never on a code or words. With the pin:
+
+- `conformance/lib/mint.js` answers refusals in the old numbering only. iOS's fake mint gained `FOXY_MINT_CODES`
+  (nutshell, cdk, nutshell-old, cdk-old); port that switch if the conformance flows are to replay the page's refusal
+  suites under the new tables (optional: they are page logic, run by iOS's own suites).
+
+## b20/card-3.0-on-main (59a47ab2): the card gate, and the 2.3 money fixes
+
+Software 3.0 of the card program (D205), and two money fixes for 2.3 cards (e58ff969, 426d2e84: a payment the card may
+have signed is let go only on one of its nothing-burned words with its pieces read unspent; a signature this phone
+never saw is asked for by its payment's digest), and since 67eb9a6d the review's items 7, 9, 10 and 11 (a card's claims
+asked as the money in them needs, a 3.0 card refused room for its paid list read and emptied by its owner, a payment the
+card would refuse to make change in begun again with the change made here). The money fixes are page-only: the native
+diff at 59a47ab2 is the one at 67eb9a6d. Native:
+
+(Items 1 to 3 and 4's gate half are done ahead of the pin on `catch-up-build2`, above.)
+
+1. **`CardGate.chosen`** (flashcard/CardGate.kt) takes major `03` with any minor beside `02` with a minor of
+   `LEAST_MINOR` or more: `(b0 == 0x02 && b1 >= 0x03) || b0 == 0x03`, still four bytes ending 9000. Add
+   `MAJOR_THREE = 0x03`. The instruction list stays the same thirty-six (3.0 changed answers, not instructions):
+   REFRESH 53, LOAD_CHANGE 27, KEYSET_KEYS 38 in; 1B, 50, 52, 54, 20, 12 out.
+2. **Tests**: port `FoxyTests/CardGateVersionTests.swift` (chosen: 0203, 0204, 02ff, 0300, 0301, 03ff yes; 0200, 0202,
+   0117, 0400, ff00, 0000, 9000, 0300, 03006a82, 030090, 0300900000, 6a82, 6d00 no; the 3.0 opener never chosen; every
+   instruction allowed alike for 3.0 and 2.3) and the two lines changed in `CardGateTests.swift`.
+3. **Fixtures**, copied with the pin into `app/src/test/resources/fixtures` and named in its README:
+   `cashucard-vectors-30.json`, `flashcard-transcript-30.json`, `flashcard-transcript-keys-30.json`,
+   `flashcard-counts-23.json`. Replay the 3.0 transcript's commands through `CardGate.allows`/`chosen` (every command
+   the 3.0 applet was sent is one the gate carries) and the vectors where they touch native code (the owner's c,
+   `CardOwnerC`, and the owner key's proofs, `CardOwner`), as iOS does.
+4. **Conformance**: `conformance/lib/card-gate.js` and `lib/card-host.js` take `03 xx 9000` as chosen; the card model
+   (`lib/flashcard-card.js`) answers as 3.0 where a flow asks (iOS's `version: '3.0'` / `FOXY_CARD_VERSION`), and
+   `card-gate-flows.json` is recopied if iOS records it again.
+5. `CardOwnerGate` (the owner key's rule) reads GET_INFO answers by length (42, 43, 51, 55, 57 bytes) and GET_CARD's
+   record: check the 3.0 transcript's answers against those lengths before the re-pin; iOS changed no Swift there, so
+   a 3.0 card's answers are expected to read the same.
+
+## b20/appbugs (8c1be499): nothing native
+
+Its small cut (SECURE FOXY offered on any money and never put over a chosen protection; a card typed in dollars told in
+its own currency) is on main at aa620c3c. The rest, still on the branch: a card's piece the mint will not take ends only
+on "spent", RESTORE LOST CARD, the card screens' words. **No Swift file changes** against main: page-only, and nothing
+native here. With the pin, the conformance flows that read the card's screens (`flows-card.test.js`) may need their
+expected words moved.
+
+## Also waiting
+
+- **M2, ported ahead of the pin** (review 2026-11-20 android-2, M2). iOS b21/seed-claim (1da57312, reviewed READY)
+  writes the counter files' record ahead of every write of them and a claim's record before its bring-back; Android
+  carries it already (`CounterStore.precedeRecordLocked`, `AtomicWrite`'s `beforeRename`, `claimLocked`;
+  docs/SEED-ADOPT-ORDER.md), with iOS's `SeedOrderSweepTests` in `SeedOrderSweepTest`. When b21/seed-claim reaches
+  main, the re-pin brings its page and docs only: check `git diff <pin>...<main> -- Foxy/Keychain/CounterStore.swift`
+  against what was ported from 1da57312, and run the differential again if it moved.
+- **Beta reports**: `betaReports` is the contract's stub (`beta: false`), and `window.__foxyLaunch.beta` is false on
+  every Android build (web/LaunchFacts.kt; the build refuses `-Pfoxy.beta=true`). A closed-testing build that sends
+  reports needs iOS's `Foxy/Debug/BetaReports.swift` ported first (the queue, the notice's "seen", the collector's onion
+  set at ae73065e), and only then `BuildConfig.BETA` true with `betaSeen` from that store.
+
+## Captive Wi-Fi pill (b32/captive)
+
+The native strip is gone and `captive` rides in the `_privacy` snapshot. Until `core/` is re-pinned to a page that carries iOS b32/captive-pill (SIGN IN TO WI-FI in the price pill), Android shows no sign-in hint at all: merge this branch together with that re-pin. After a sign-in (flag cleared, network still there) Tor is asked to try again.

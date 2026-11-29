@@ -273,8 +273,8 @@ class ReleaseBuildTest {
                 if (flags!! and secure != 0) secured++
             }
         }
-        // the page's window, the seed screens', the scanner's and the native dialogs'
-        assertEquals("FLAG_SECURE is set on four windows", 4, secured)
+        // the page's window, the seed screens', the scanner's, the native dialogs' and START EMPTY's question (audit 2026-11-23)
+        assertEquals("FLAG_SECURE is set on five windows", 5, secured)
 
         // the page's window: set before any branch, so no extra or setting can skip it (FoxyAllowCapture is debug only)
         val main = foxy().single { it.className == "io.islandbitcoin.foxy.MainActivity" }

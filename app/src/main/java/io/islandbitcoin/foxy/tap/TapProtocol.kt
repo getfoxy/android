@@ -92,17 +92,25 @@ object TapProtocol {
             data object Bad : Result()
         }
 
-        private var buffer = ByteArray(0)
+        var buffer = ByteArray(0)
+            private set
 
+        /** A message that will not read lets go of everything held: the next piece starts a new one (iOS 2f0b29fd, TAP-M1). */
         fun add(piece: ByteArray): Result {
             buffer += piece
             if (buffer.size < 2) return Result.More
             val want = ((buffer[0].toInt() and 0xff) shl 8) or (buffer[1].toInt() and 0xff)
-            if (want <= 0 || want > limit) return Result.Bad
+            if (want <= 0 || want > limit) return bad()
             if (buffer.size < 2 + want) return Result.More
-            if (buffer.size != 2 + want) return Result.Bad
-            val text = TapSession.utf8(buffer.copyOfRange(2, buffer.size)) ?: return Result.Bad
-            return if (check(text)) Result.Done(text) else Result.Bad
+            if (buffer.size != 2 + want) return bad()
+            val text = TapSession.utf8(buffer.copyOfRange(2, buffer.size))
+            if (text == null || !check(text)) return bad()
+            return Result.Done(text)
+        }
+
+        private fun bad(): Result {
+            buffer = ByteArray(0)
+            return Result.Bad
         }
 
         companion object {
@@ -139,16 +147,22 @@ object TapProtocol {
                 return Progress(buffer.size, want, if (buffer.size > 2) buffer[2].toInt() and 0xff else null)
             }
 
+        /** A message that will not read leaves nothing behind it: the next one is read from its own first byte (audit 2026-11-23, TAP-C1 c). */
         fun add(piece: ByteArray): Result {
             buffer += piece
             if (buffer.size < 2) return Result.More
             val want = ((buffer[0].toInt() and 0xff) shl 8) or (buffer[1].toInt() and 0xff)
-            if (want <= 0 || want > limit) return Result.Bad
+            if (want <= 0 || want > limit) return bad()
             if (buffer.size < 2 + want) return Result.More
-            if (buffer.size != 2 + want) return Result.Bad
+            if (buffer.size != 2 + want) return bad()
             val body = buffer.copyOfRange(2, buffer.size)
             buffer = ByteArray(0)
             return Result.Done(body)
+        }
+
+        private fun bad(): Result {
+            buffer = ByteArray(0)
+            return Result.Bad
         }
     }
 }
@@ -221,6 +235,202 @@ object TapPlace {
     @Suppress("UNUSED_PARAMETER")
     fun taken(writer: String, holder: String?, listening: Boolean, linked: Boolean, early: Boolean): Boolean =
         holder == null && listening && !linked && !early
+
+    /**
+     * Whether every piece of a long write is on the input door. One answer
+     * covers the whole batch, so a piece on any other door refuses them all.
+     */
+    fun allOnInput(doors: List<java.util.UUID>, input: java.util.UUID): Boolean =
+        doors.isNotEmpty() && doors.all { it == input }
+
+    /*
+     * And how the place is given back. A first word is all it takes to hold
+     * it, so everything that ends a handshake that came to nothing gives it
+     * back: the clock, bytes that will not read, the phone leaving.
+     */
+
+    /** The handshake clock has run: before the link, whatever was half-written, the place goes. */
+    fun givenBackByClock(linked: Boolean): Boolean = !linked
+
+    /** A message that would not read, before the link: the place goes as for a stop. */
+    fun givenBackByBadBytes(linked: Boolean): Boolean = !linked
+
+    /**
+     * The holder left while something was in flight: the place goes when
+     * nothing reached the page, no answer was sent and no change is owed.
+     * Anything that did reach the page is the page's to finish.
+     */
+    fun givenBackByLeaving(paymentHeard: Boolean, resultSent: Boolean, changeOwed: Boolean): Boolean =
+        !paymentHeard && !resultSent && !changeOwed
+
+    /**
+     * A stop from the holder: the place goes, and the receiver is back on the air, only before the link. Once linked (a
+     * code on both screens, a payment heard, an answer sent, change owed) the session is the one that link made, and a
+     * stop neither clears it nor lets another phone in; what is in flight is the page's to finish, and the link's alone
+     * (iOS 367dd1ed).
+     */
+    fun givenBackByStop(linked: Boolean, paymentHeard: Boolean, resultSent: Boolean, changeOwed: Boolean): Boolean =
+        !linked && !paymentHeard && !resultSent && !changeOwed
+
+    /** The answer to a payment goes to the session that heard it, and to that phone: never to one that came after it. */
+    fun answerGoesTo(heard: Any?, from: String?, now: Any?, talkingTo: String?): Boolean =
+        heard != null && heard === now && from != null && from == talkingTo
+
+    /**
+     * What a stop asks of a link: let go now, wait for what is in flight (the first stop while busy, which sets the one
+     * deadline), or go on waiting (a stop while one waits already). A second stop while busy let go at once, and with it
+     * the payment the first had waited for (iOS 2f0b29fd, red team TAP-H4).
+     */
+    enum class StopStep { NOW, WAIT, STILL_WAITING }
+
+    fun stopStep(busy: Boolean, stopping: Boolean): StopStep = when {
+        !busy -> StopStep.NOW
+        stopping -> StopStep.STILL_WAITING
+        else -> StopStep.WAIT
+    }
+
+    /**
+     * Whether a payer's two seconds' drain, set for drain [run], closes the link when its time is up: only while that same
+     * drain is still waiting on its write; and then it closes it, whatever is still going out (iOS 3800889d).
+     */
+    fun drainEndCloses(closing: Boolean, run: Int, current: Int): Boolean = closing && run == current
+
+    /*
+     * How long the page's answer to a payment is waited for, and a stop with it (iOS a98b8458, external audit 2026-11-23).
+     *
+     * M9 after the payment (a person asked about it) gives the answer ASKING_WAIT from that M9. The bridge dropped the
+     * answer's key 30 s after the payment whatever M9 said, and a stop waited 27 s whether or not M9 had gone: a person who
+     * said yes at 35 s found no key, no M6 went, and the payer was told the payment was lost while this phone may have kept
+     * the money. An M9 before the payment (the price card) is not the payment's: its arrival set the clock back to
+     * RESULT_WAIT.
+     */
+
+    /**
+     * Seconds the bridge keeps the page's answer key from [now]: RESULT_WAIT + 5 after the payment, or ASKING_WAIT + 5
+     * after an M9 sent once it was in. Nothing left (zero or less) is dropped.
+     */
+    fun answerKeyLeft(now: Double, paidAt: Double, askingAt: Double?): Double {
+        val end = if (askingAt != null && askingAt >= paidAt) {
+            maxOf(paidAt + TapReceiverLink.RESULT_WAIT, askingAt + TapReceiverLink.ASKING_WAIT) + 5
+        } else {
+            paidAt + TapReceiverLink.RESULT_WAIT + 5
+        }
+        return end - now
+    }
+
+    /**
+     * When a waiting stop lets go: its wait from [now] (ASKING_WAIT once a person is asked, else RESULT_WAIT, and two
+     * seconds for the answer to cross), never before the one it is [waiting] on already.
+     */
+    fun stopUntil(now: Double, askingSent: Boolean, waiting: Double?): Double =
+        maxOf(waiting ?: 0.0, now + (if (askingSent) TapReceiverLink.ASKING_WAIT else TapReceiverLink.RESULT_WAIT) + 2)
+}
+
+/**
+ * How often, and how much, a payer's M12 ("say it again") makes the receiver say again: once in [GAP] seconds, and only
+ * while what waits to go out stays under [MOST_QUEUED] bytes. Each M12 put every message since the counter back in the
+ * queue, with no limit (iOS 2f0b29fd, red team TAP-M2).
+ */
+class TapAgain {
+    companion object {
+        const val GAP = 2.0
+        const val MOST_QUEUED = 256 * 1024
+    }
+
+    private var last: Double? = null
+
+    /** Whether to say again [adding] bytes now, with [queued] bytes waiting; counted as said when it answers true. */
+    fun allow(now: Double, queued: Int, adding: Int): Boolean {
+        val l = last
+        if (l != null && now - l < GAP && now >= l) return false
+        if (queued.toLong() + adding > MOST_QUEUED) return false
+        last = now
+        return true
+    }
+}
+
+/**
+ * The payer's words on their way out, piece by piece, each marked with
+ * whether it is the question "what became of it" (M12), so a write that
+ * fails is judged by the word the failed piece belonged to (`TapOutbox`).
+ */
+class TapOutbox {
+    private class Piece(val bytes: ByteArray, val question: Boolean, val ack: Boolean)
+
+    private val pieces = ArrayDeque<Piece>()
+
+    /** Whether the piece on its way now is the question's. */
+    var questionInFlight = false
+        private set
+
+    val isEmpty: Boolean get() = pieces.isEmpty()
+    val count: Int get() = pieces.size
+
+    /** A framed message, in pieces of [size]. */
+    fun add(frame: ByteArray, size: Int, question: Boolean = false, ack: Boolean = false) {
+        for (piece in TapProtocol.pieces(frame, size)) pieces.addLast(Piece(piece, question, ack))
+    }
+
+    /** The next piece to write, now on its way. */
+    fun take(): ByteArray? {
+        val next = pieces.removeFirstOrNull() ?: return null
+        questionInFlight = next.question
+        return next.bytes
+    }
+
+    /** Every piece still to go dropped but the word that the change was kept (M8): a held link that is ending (RT-TAP-C1). */
+    fun keepOnlyAcks() {
+        pieces.retainAll { it.ack }
+    }
+
+    /** Whether any piece of the word that the change was kept is still to go. */
+    val ackWaiting: Boolean get() = pieces.any { it.ack }
+
+    /** The piece on its way went. */
+    fun written() {
+        questionInFlight = false
+    }
+
+    /** Everything still to go is dropped: a piece failed, and the link carries nothing more. */
+    fun drop() {
+        pieces.clear()
+    }
+
+    /** Whether any piece of the question is still to go. */
+    val questionWaiting: Boolean get() = pieces.any { it.question }
+}
+
+/**
+ * How many handshakes may end before a code is on this screen (TapProtocol.swift `TapGuesses`).
+ *
+ * A handshake hands the other phone this side's key and nonce, and with them
+ * the four digits this side would show. One that then ends with no code on this
+ * screen is a try at the digits that no person saw, one chance in 10,000 each.
+ * They are counted ([TapSession.codeUnseen]), and after [MOST] of them this side
+ * stops: the receiver goes off the air until TAP is pressed again, which is a new
+ * receiver with a count of its own; the payer stops linking until its page starts
+ * a new listen. A code that reaches the screen is not counted: a person can see it.
+ *
+ * Three, so a real tap that fails once or twice still goes through on its own,
+ * and the other phone gets at most three unseen tries for each press.
+ */
+class TapGuesses {
+    companion object {
+        const val MOST = 3
+    }
+
+    var unseen = 0
+        private set
+
+    /** A session is over. Counted when it gave this side's key and showed no code. */
+    fun ended(codeUnseen: Boolean) {
+        if (codeUnseen) unseen++
+    }
+
+    fun ended(session: TapSession?) = ended(session?.codeUnseen == true)
+
+    /** No more handshakes on this screen. */
+    val spent: Boolean get() = unseen >= MOST
 }
 
 /**
@@ -262,5 +472,8 @@ enum class TapStage(val word: String) {
     SHAKE("shake"),
     NEARBY("nearby"),
     VERSION("version"),
+
+    /** Handshakes on this screen ended before a code was shown, as many as [TapGuesses.MOST]. */
+    PAUSED("paused"),
     OFF("off"), DENIED("denied"), UNSUPPORTED("unsupported"),
 }

@@ -37,8 +37,32 @@ class HostApprovalsTest {
     }
 
     @Test
+    fun foxysOwnSiteIsApprovedByItsExactNameOnly() {
+        assertEquals(setOf("getfoxy.io"), HostApprovals.ownSite)
+        for (yes in listOf("getfoxy.io", "GetFoxy.IO", " getfoxy.io. ")) {
+            assertTrue(yes, HostApprovals.isOwnSite(yes))
+            assertTrue(yes, approvals.isApproved(yes))
+        }
+        for (no in listOf("evil.getfoxy.io", "x.y.getfoxy.io", "getfoxy.io.evil.com", "notgetfoxy.io", "", ".")) {
+            assertFalse(no, HostApprovals.isOwnSite(no))
+            assertFalse(no, approvals.isApproved(no))
+        }
+        assertFalse(HostApprovals.approves("evil.getfoxy.io", HostApprovals.BUILT_IN + HostApprovals.EXPLORERS, emptySet()))
+        // asking for getfoxy.io succeeds immediately without showing a dialog
+        var heard: Boolean? = null
+        approvals.ask("getfoxy.io") { heard = it }
+        assertEquals(true, heard)
+        assertTrue(screen.shown.isEmpty())
+        // carrying over getfoxy.io never widens ownSite to subdomains
+        approvals.carryOver(listOf("getfoxy.io"))
+        assertTrue(approvals.isApproved("getfoxy.io"))
+        assertFalse(approvals.isApproved("evil.getfoxy.io"))
+        assertFalse(approvals.isApproved("sub.getfoxy.io"))
+    }
+
+    @Test
     fun theDefaultMintsAreApproved() {
-        assertEquals(setOf("mint.minibits.cash", "mint.westernbtc.com", "mint.macadamia.cash", "nofee.testnut.cashu.space", "testnut.cashu.space"), HostApprovals.BUILT_IN)
+        assertEquals(setOf("forge.flashapp.me", "mint.minibits.cash", "mint.westernbtc.com", "mint.macadamia.cash", "nofee.testnut.cashu.space", "testnut.cashu.space"), HostApprovals.BUILT_IN)
         for (h in HostApprovals.BUILT_IN) assertTrue(h, approvals.isApproved(h))
         assertFalse(approvals.isApproved("cashu.space"))
     }

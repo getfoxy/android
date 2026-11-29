@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Japanese (ja) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">キャンセル</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">支払い</string>
+    <string name="notify_channel_description">Foxyが開いている間に送金または受領した支払い。金額は一切表示されません。</string>
+    <string name="notify_sent">支払いを送金しました</string>
+    <string name="notify_received">支払いを受領しました</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">コードにカメラを向けてください</string>
+    <string name="scan_cancel">キャンセル</string>
+    <string name="scan_progress">スキャン中 %1$d%%\nカメラをコードに向けたままにしてください</string>
+    <string name="scan_animated_unread">アニメーションコードを読み取れませんでした。カメラを向けたまま再試行してください。</string>
+    <string name="scan_live_progress">スキャン中\nカメラをコードに向けたままにしてください</string>
+    <string name="scan_live_unread">コードを読み取れませんでした。\nカメラを向けたまま再試行してください。</string>
+    <string name="scan_prompt_token">ecashトークンをスキャン</string>
+    <string name="scan_prompt_mint">Mintのアドレスをスキャン</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">この端末本体 · Webページ外</string>
+    <string name="seed_back">戻る</string>
+    <string name="seed_your_phrase">シードフレーズ</string>
+    <string name="seed_your_phrase_body">この12個の単語があれば、どのCashuウォレットでもすべて復元できます。これを持つ人は誰でも資金を奪えます。紙に書き留め、写真の撮影やパソコンへの保存は絶対にしないでください。</string>
+    <string name="seed_words_always_english">12個のリカバリー単語は常に英語です。</string>
+    <string name="seed_no_screen_lock">この端末には画面ロックが設定されていないため、端末を手に取った人なら誰でもこの画面を開けます。「設定」で画面ロックを設定すると、Foxyが先に認証を求めるようになります。</string>
+    <string name="seed_verify_words">単語を確認</string>
+    <string name="seed_tap_to_reveal">タップして表示</string>
+    <string name="seed_tap_to_reveal_label">タップして表示</string>
+    <string name="seed_verify">確認</string>
+    <string name="seed_verify_body">12個の単語を順番どおりにタップしてください。</string>
+    <string name="seed_wrong_word">%1$d番目の単語が違います。最初からやり直してください。</string>
+    <string name="seed_backed_up">バックアップ済み</string>
+    <string name="seed_backed_up_body">この12個の単語を安全な場所に保管してください。復元できる唯一の手段です。</string>
+    <string name="seed_done">完了</string>
+    <string name="seed_restore">ウォレットを復元</string>
+    <string name="seed_look_for_balances">残高を検索</string>
+    <string name="seed_word_label">単語 %1$d</string>
+    <string name="seed_key_delete">1文字削除</string>
+    <string name="seed_word_invalid">%1$d番目の単語は2048個のシード単語に含まれていません。</string>
+    <string name="seed_phrase_invalid">この12個の単語は有効なシードフレーズではありません。1つずつ確認してください。</string>
+    <string name="seed_enter_ready">12個の単語を入力しました。残高を検索し、Mintをタップしてください。</string>
+    <string name="seed_enter_prompt">別のウォレットの12個の単語を入力してください。</string>
+    <string name="seed_paste_refusal">これらの単語はFoxy内でコピーされたものです。ご自身で書き留めた単語を入力または貼り付けてください。</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">このウォレットのシードを置き換えますか？</string>
+    <string name="seed_replace_message">ご自身で書き留めた単語のみに置き換えてください。この単語を渡した人は、このウォレットが受け取るすべての資金を奪うことができます。</string>
+    <string name="seed_replace_confirm">置き換える</string>
+    <string name="seed_replace_reason">このウォレットのシードを置き換え</string>
+    <string name="seed_delete_title">このウォレットのシードを削除しますか？</string>
+    <string name="seed_delete_message">12個の単語とFoxy内のすべてのデータがこの端末から削除されます。資金を取り戻せるのは紙などに書き留めた控えだけです。</string>
+    <string name="seed_delete_confirm">削除</string>
+    <string name="seed_delete_reason">このウォレットのシードを削除</string>
+    <string name="seed_migrate_title">このウォレットのシードを保存しますか？</string>
+    <string name="seed_migrate_message">この端末の旧バージョンFoxyでは、このウォレットの単語がアプリ内に保管されていました。ご自身で作成したウォレットの場合のみ保存してください。誰かから渡された単語を使うと、その相手が受け取った資金をすべて奪うことができます。</string>
+    <string name="seed_migrate_confirm">保存</string>
+    <string name="seed_migrate_reason">このウォレットのシードを保存</string>
+    <string name="seed_no_lock_replaced">この端末には画面ロックが設定されていないため、シード置換前に追加の確認は求められません。</string>
+    <string name="seed_no_lock_deleted">この端末には画面ロックが設定されていないため、シード削除前に追加の確認は求められません。</string>
+    <string name="seed_no_lock_saved">この端末には画面ロックが設定されていないため、シード保存前に追加の確認は求められません。</string>
+    <string name="seed_vault_open_reason">ウォレットを開く</string>
+    <string name="seed_vault_show_reason">ウォレットのシードを表示</string>
+    <string name="seed_vault_save_reason">ウォレットのシードを保存</string>
+    <string name="seed_vault_guard_on_reason">ウォレットに画面ロックを設定</string>
+    <string name="seed_vault_guard_off_reason">ウォレットの画面ロックを解除</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">Foxyのロックを解除</string>
+    <string name="bio_leave_pos">POSモードを終了</string>
+    <string name="bio_open_till">レジを開くため</string>
+    <string name="bio_close_till">レジを終了するため</string>
+    <string name="bio_cashier_codes">レジコードを表示するため</string>
+    <string name="bio_till_new_mint">新しいMintでレジを運用するため</string>
+    <string name="bio_add_mint">Mintを追加するため</string>
+    <string name="bio_add_this_mint">このMintを追加するため</string>
+    <string name="bio_use_this_mint">このMintを使用するため</string>
+    <string name="bio_keep_new_mint">新しいMintで保管するため</string>
+    <string name="bio_set_pin">PINを設定するには</string>
+    <string name="bio_change_pin">PINを変更するため</string>
+    <string name="bio_ecash_ids">Ecash ID一覧を表示するため</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">Foxyから%1$sへの接続を許可しますか？</string>
+    <string name="host_allow_message">Foxyがこのアドレスに接続するのは初めてです。Mintの追加、Mintからのトークン受け取り、Lightningアドレスへの支払い、またはWebサイトを指定するリクエストへの支払い時に発生します。心当たりがない場合は「許可しない」をタップしてください。許可すると pay.%1$s などのサブドメインも許可されます。</string>
+    <string name="host_allow_yes">許可</string>
+    <string name="host_allow_no">許可しない</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">Torなしで続行しますか？</string>
+    <string name="tor_unprotected_message">Mintや支払先にこの端末のIPアドレスが見える状態になります。FoxyはTorへの接続を継続して試み、接続でき次第切り替えます。</string>
+    <string name="tor_unprotected_no">保護を維持</string>
+    <string name="tor_unprotected_yes">Torなしで続行</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">鍵が%1$sで始まるカードです。</string>
+    <string name="card_next_held">次にかざすカードが対象です。</string>
+    <string name="card_lift_words">カードから引き出す資金のために上限が一時的に解除され、完了後に元に戻ります。</string>
+    <string name="card_lift_title">このカードの上限を一時解除しますか？</string>
+    <string name="card_lift_message">今回の出金全額に署名できるよう上限が一時的に解除され、完了後に元に戻ります。</string>
+    <string name="card_lift_yes">一時解除</string>
+    <string name="card_rate_title">このカードのビットコイン価格を変更しますか？</string>
+    <string name="card_rate_no_limit_change">上限は変更されません。</string>
+    <string name="card_rate_words">上限チェック時、1ビットコインを%1$sとして計算します。</string>
+    <string name="card_change_yes">変更</string>
+    <string name="card_limits_title">このカードの上限を変更しますか？</string>
+    <string name="card_limit_day_name">1日の上限</string>
+    <string name="card_limit_tap_name">1回の上限</string>
+    <string name="card_limit_nopin_name">PINなし上限</string>
+    <string name="card_limits_default_name">上限</string>
+    <string name="card_limit_day_changes">1日の上限が%1$sに変更されます。</string>
+    <string name="card_limit_tap_changes">1回の上限が%1$sに変更されます。</string>
+    <string name="card_limit_nopin_changes">PINなし上限が%1$sに変更されます。</string>
+    <string name="card_limit_pays_without_phone">この端末がなくても、カードはその金額まで支払えます。</string>
+    <string name="card_limit_off_one">%1$sが解除され上限なしになります。この端末がなくてもカードで任意の金額を支払えるようになります。</string>
+    <string name="card_limit_off_many">%1$sが解除され上限なしになります。この端末がなくてもカードで任意の金額を支払えるようになります。</string>
+    <string name="card_list_two">%1$sと%2$s</string>
+    <string name="card_list_three">%1$s、%2$s、%3$s</string>
+    <string name="card_pin_title">このカードのPINを変更しますか？</string>
+    <string name="card_pin_message">PINはこの端末で入力した%1$d桁の番号に変更され、以前のPINは使えなくなります。</string>
+    <string name="card_pin_yes">PINを変更</string>
+    <string name="card_pin_reason">カードのPINを変更</string>
+    <string name="card_owner_title">このカードを別のウォレットへ譲渡しますか？</string>
+    <string name="card_owner_message">以後、鍵が%1$sで始まるウォレットからの指示のみを受け付け、この端末からは操作できなくなります。</string>
+    <string name="card_owner_yes">譲渡する</string>
+    <string name="card_owner_reason">カードを別のウォレットへ譲渡</string>
+    <string name="card_move_title">このカードを別のMintへ移動しますか？</string>
+    <string name="card_move_message">%2$sで%1$sを保管し、使用できなかった残高はこの端末自身の鍵に戻ります。</string>
+    <string name="card_move_yes">移動</string>
+    <string name="card_move_reason">カードを別のMintへ移動</string>
+    <string name="card_mint_unreadable">この端末で読み取れないMint</string>
+    <string name="card_unit_bitcoin">ビットコイン</string>
+    <string name="card_unit_dollars">ドル</string>
+    <string name="card_unit_current">保有中の通貨</string>
+    <string name="card_reset_title">このカードをリセットしますか？</string>
+    <string name="card_reset_message">カードは新しい鍵で初期状態に戻り、この端末の所有ではなくなります。</string>
+    <string name="card_reset_yes">リセット</string>
+    <string name="card_reset_reason">カードをリセット</string>
+    <string name="card_give_up_title">このカードのおつりを放棄しますか？</string>
+    <string name="card_give_up_message">開始処理%1$dに伴う未受取のおつりは完全に放棄されます。</string>
+    <string name="card_give_up_yes">放棄する</string>
+    <string name="card_give_up_reason">カードのおつりを放棄</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">スキャン準備完了</string>
+    <string name="card_sheet_begin">カードを端末の背面にかざしてください</string>
+    <string name="card_sheet_tap_behind">スマートフォンの背面にかざしてください。</string>
+    <string name="card_sheet_again">もう一度ここへカードをかざしてください</string>
+    <string name="card_sheet_one_card">カードを1枚だけ端末の背面にかざしてください</string>
+    <string name="card_sheet_reading">カードを読み取り中</string>
+    <string name="card_sheet_put_away">Foxyがバックグラウンドに移行しました</string>
+    <string name="card_sheet_see_screen">画面をご覧ください。</string>
+    <string name="card_sheet_done_see_screen">完了しました。画面をご覧ください。</string>
+    <string name="card_sheet_done">完了</string>
+    <string name="card_sheet_pin_needed">カードのPINを画面で入力してください。</string>
+    <string name="card_sheet_limit_reached">上限に達しました。画面でPINを入力してください。</string>
+    <string name="card_sheet_wrong_pin">PINが違います。画面でもう一度お試しください。</string>
+    <string name="card_sheet_tap_again">もう一度カードをかざしてください。</string>
+    <string name="card_sheet_payment_failed">支払いが完了しませんでした。</string>
+    <string name="card_sheet_taken_away">カードを離すのが早すぎました。</string>
+    <string name="card_sheet_failed">うまくいきませんでした</string>
+    <string name="card_sheet_cancelled">キャンセルしました</string>
+    <string name="card_sheet_asking_mint">Mintに問い合わせ中</string>
+    <string name="card_sheet_keep_holding">そのまま長押ししてください。</string>
+    <string name="card_sheet_putting_change">おつりをカードに戻しています</string>
+    <string name="card_sheet_hold_rest">残りは長押ししてください。</string>
+    <string name="card_sheet_hold_finish">長押しして支払いを完了</string>
+    <string name="card_sheet_hold_to_pay">長押しして%1$sを支払う</string>
+    <string name="card_sheet_adding_change">おつり%1$sを追加中（%3$s個中%2$s個目）</string>
+    <string name="card_sheet_hold_add_change">長押しして%1$sのおつりを追加</string>
+    <string name="card_sheet_keep_holding_adding">そのまま長押ししてください。おつり%1$sを追加中です。</string>
+    <string name="card_sheet_paying">%1$sを支払い中</string>
+    <string name="card_sheet_paying_over_limit">%1$sを支払い中。1回あたりの上限を超過</string>
+    <string name="card_sheet_paying_over_limit_times">%1$sを支払い中。1回あたりの上限を超過 ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">かざして署名を戻します。</string>
+    <string name="card_sheet_not_tapped">カードはかざされませんでした。</string>
+    <string name="card_sheet_nothing_changed">カードには何も変更していません。</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">このバージョンの後に別バージョンのFoxyがこの端末で使用され、受け取った資金は別の保存データにあります。\n\nどちらもそのまま残されています。何も送信されていません。何も消去せず、続行する前にサポートにお問い合わせください。</string>
+    <string name="store_stop_seed_changed">この端末にあるウォレットの単語は、保存データの作成に使われたものと一致しません。\n\nどちらもそのまま残されています。何も送信されていません。12個の単語で復元するか、サポートにお問い合わせください。</string>
+    <string name="store_stop_seed_unknown">この端末にあるウォレットの単語が、保存データの作成に使われたものと一致するか確認する必要があります。\n\n何も送信されていません。「確認」をタップし、支払い時と同様に承認してください。</string>
+    <string name="store_stop_cannot_open">保存されているウォレットを開けませんでした。\n\n何も変更・削除されていません。Foxyを閉じて再度開いてください。</string>
+    <string name="store_stop_old_words">この端末には、旧バージョンのFoxyが使っていた保存データ内にウォレットの単語がまだ残っています。\n\n何も移動・送信・変更されていません。以前のバージョンをインストールして一度開き、単語を端末へ移行してから、このバージョンを再度インストールしてください。</string>
+    <string name="store_stop_newer">この端末ではより新しいバージョンのFoxyが使用されており、現在のバージョンではそのデータを読み込めません。\n\n何も送信・変更されていません。このウォレットを開くには最新版のFoxyをインストールしてください。</string>
+    <string name="store_stop_damaged">この端末に保存されたデータを読み込めませんでした。12個の単語で復元してください。\n\n何も送信されていません。破損したデータは端末に残されています。</string>
+    <string name="store_stop_check">確認</string>
+    <string name="store_stop_start_empty">新規で開始</string>
+    <string name="store_stop_check_failed">単語を読み取れなかったため、開かれませんでした。この端末に画面ロックが設定されていない場合は「設定」で設定してから「確認」をタップしてください。</string>
+    <string name="store_stop_start_empty_read_failed">単語を読み取れなかったため、何も変更されていません。「新規で開始」をタップして再試行してください。</string>
+    <string name="store_stop_start_empty_failed">「新規で開始」を今すぐ完了できませんでした。Foxyを一度閉じて再度開くと完了します。</string>
+    <string name="store_stop_confirm_title">空のウォレットで開始しますか？</string>
+    <string name="store_stop_confirm_message">読み込めなかったデータは別領域にそのまま残されます。Foxyは新規端末と同様に開き、12個の単語で資金を復元できます。</string>
+    <string name="store_stop_confirm_yes">新規で開始</string>
+</resources>

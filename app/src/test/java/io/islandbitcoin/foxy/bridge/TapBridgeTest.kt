@@ -570,6 +570,45 @@ class TapBridgeTest {
         assertEquals("{\"v\":2,\"ok\":true,\"code\":200}", (how[0] as TapPayerLink.Handover.Answered).text)
     }
 
+    /**
+     * Once a person is asked about the payment (M9), the page's answer key is kept to the asking clock, not 30 s from the
+     * payment: a yes at 35 s still reaches the payer (iOS a98b8458, external audit 2026-11-23). And it still goes once
+     * that clock has run.
+     */
+    @Test
+    fun aTapAnswerKeyIsKeptAsLongAsAPersonIsAsked() {
+        onTheAir()
+        val payer = Payer()
+        payer.linkUp()
+        val how = payer.pay("{\"proofs\":[{\"amount\":21}]}")
+        val tapKey = paidKey()
+        advance(10.0)
+        send("""{"action":"tapAsking","id":"k"}""")
+        settle()
+        advance(25.0)
+        host.evaluated.clear()
+        send("""{"action":"inboxAnswer","id":"yes","answer":"$tapKey","status":200,"text":""}""")
+        settle()
+        assertEquals("the key was dropped under a person still deciding", reply("yes", "ok"), host.evaluated.last())
+        assertEquals("{\"v\":2,\"ok\":true,\"code\":200}", (how[0] as TapPayerLink.Handover.Answered).text)
+    }
+
+    @Test
+    fun aTapAnswerKeyGoesWhenTheAskingClockHasRun() {
+        onTheAir()
+        val payer = Payer()
+        payer.linkUp()
+        payer.pay("{\"proofs\":[{\"amount\":21}]}")
+        val tapKey = paidKey()
+        advance(10.0)
+        send("""{"action":"tapAsking","id":"k"}""")
+        settle()
+        advance(TapReceiverLink.ASKING_WAIT + 5 + 0.1)
+        host.evaluated.clear()
+        send("""{"action":"inboxAnswer","id":"late","answer":"$tapKey","status":200,"text":""}""")
+        assertEquals(listOf(reply("late", null, InboxAnswers.NO_PAYMENT_WAITING)), host.evaluated.toList())
+    }
+
     @Test
     fun aTapAnswerIsStillDroppedWhenItsReceiverGaveUpAfterAPutAway() {
         send("""{"action":"inboxOpen","id":"o"}""")

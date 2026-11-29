@@ -279,7 +279,7 @@ class TapLinkTest {
         assertFalse(air.receiver.handOverChange("") { words.add(it) })
     }
 
-    /** A stop with a payment in flight waits for the answer, and goes two seconds after it. */
+    /** A stop with a payment in flight waits for the answer, and goes two seconds after it, telling the stop then (iOS 2d716b19). */
     @Test
     fun aStopWaitsForThePaymentInFlight() {
         val air = TapAir()
@@ -300,9 +300,7 @@ class TapLinkTest {
         assertFalse(air.receiverClosed)
         air.advance(0.2)
         assertTrue("two seconds after the answer", air.receiverClosed)
-        assertFalse(idle)
-        air.advance(30.0)
-        assertTrue("and the stop's own fuse still says idle", idle)
+        assertTrue("and the stop is told then, not at its own deadline", idle)
     }
 
     @Test
@@ -339,6 +337,321 @@ class TapLinkTest {
         air.receiver.unsubscribed("p")
         air.settle()
         assertTrue(air.advertising)
+    }
+
+    /** The first word from a phone that is listening, framed as the link frames it. */
+    private fun firstWord(air: TapAir): ByteArray {
+        val stranger = TapSession(TapSession.Role.PAYER, air.receiver.service) {}
+        return TapProtocol.framed((stranger.begin() as TapSession.Step.Send).bytes)!!
+    }
+
+    private fun onAir(air: TapAir) {
+        air.receiver.radioState(null)
+        air.receiver.arm()
+        air.settle()
+    }
+
+    /** One byte of a first word and then silence: the clock gives the place back all the same. */
+    @Test
+    fun oneByteAndThenSilenceGivesThePlaceBack() {
+        val air = TapAir()
+        onAir(air)
+        air.receiver.subscribed("p")
+        assertTrue(air.receiver.write("p", listOf(firstWord(air).copyOfRange(0, 1))))
+        air.settle()
+        assertFalse("the byte took the place", air.advertising)
+        air.advance(TapReceiverLink.HANDSHAKE_WAIT + 0.1)
+        assertTrue("back on the air with a byte half-written", air.advertising)
+        assertEquals(TapStage.SEARCHING, air.receiverEvents.last().first)
+        assertFalse(air.receiver.busy)
+        assertTrue(air.receiver.idle)
+        // and the next payer links and pays
+        air.payer.connecting()
+        air.payer.speak()
+        air.settle()
+        assertEquals(TapAir.OFFER, air.offer?.first)
+        assertEquals(true, air.pay("{\"proofs\":[]}").answer()["ok"])
+    }
+
+    /** One byte and then gone, before the link: the place goes with the phone. */
+    @Test
+    fun oneByteAndThenGoneGivesThePlaceBack() {
+        val air = TapAir()
+        onAir(air)
+        air.receiver.subscribed("p")
+        air.receiver.write("p", listOf(firstWord(air).copyOfRange(0, 1)))
+        air.settle()
+        assertFalse(air.advertising)
+        air.receiver.unsubscribed("p")
+        air.settle()
+        assertTrue("back on the air at once", air.advertising)
+        assertTrue(air.receiver.idle)
+        assertFalse(air.receiver.busy)
+    }
+
+    /** Bytes that will not read, before the link: the place goes at once, as for a stop. */
+    @Test
+    fun badBytesBeforeTheLinkGiveThePlaceBack() {
+        val air = TapAir()
+        onAir(air)
+        air.receiver.subscribed("p")
+        air.receiver.write("p", listOf(byteArrayOf(0xff.toByte(), 0xff.toByte(), 0x00)))
+        air.settle()
+        assertTrue("back on the air at once", air.advertising)
+        assertTrue(air.receiver.idle)
+    }
+
+    /** Linked, half a payment written, and the payer gone: nothing reached the page, so the place goes. */
+    @Test
+    fun halfAPaymentAndThenGoneGivesThePlaceBack() {
+        val air = TapAir()
+        air.link()
+        assertFalse(air.advertising)
+        // the first piece of a payment and no more
+        air.holdWrites = true
+        air.payer.send("{\"proofs\":[]}") {}
+        air.settle()
+        air.releaseWrites()
+        air.holdWrites = true
+        air.settle()
+        assertTrue("a payment is half-written", air.receiver.busy)
+        air.receiver.unsubscribed(TapAir.PAYER)
+        air.settle()
+        assertTrue(air.payments.isEmpty())
+        assertTrue("back on the air", air.advertising)
+        assertTrue(air.receiver.idle)
+        assertFalse(air.receiver.busy)
+        assertFalse("the offer may go to the next payer", air.receiver.takenOne)
+    }
+
+    /** A payment that reached the page is the page's to finish: the payer leaving does not give the place back. */
+    @Test
+    fun aPaymentThePageHasKeepsThePlace() {
+        val air = TapAir()
+        var answerLater: ((Int, String) -> Unit)? = null
+        air.paid = { _, answer -> answerLater = answer }
+        air.link()
+        air.payer.send("{\"proofs\":[]}") {}
+        air.settle()
+        assertEquals(1, air.payments.size)
+        air.receiver.unsubscribed(TapAir.PAYER)
+        air.settle()
+        assertFalse("off the air while the page answers", air.advertising)
+        assertTrue(air.receiver.busy)
+        assertTrue(air.receiver.takenOne)
+        answerLater!!(200, "")
+        air.settle()
+        assertFalse(air.receiver.busy)
+    }
+
+    /**
+     * Every road an honest payer takes to start over gets a session of its own:
+     * subscribing again, and leaving and coming back. Each first promise is the
+     * first its session hears.
+     */
+    @Test
+    fun aPayerThatStartsOverGetsASessionOfItsOwn() {
+        val made = ArrayList<TapSession>()
+        val said = ArrayList<String>()
+        val air = TapAir(receiverSession = { TapSession(TapSession.Role.RECEIVER, it) { line -> said.add(line) }.also { s -> made.add(s) } })
+        onAir(air)
+        // subscribing again mid-handshake starts it over
+        air.receiver.subscribed(TapAir.PAYER)
+        air.receiver.write(TapAir.PAYER, listOf(firstWord(air)))
+        air.settle()
+        assertEquals(1, made.size)
+        air.receiver.subscribed(TapAir.PAYER)
+        air.receiver.write(TapAir.PAYER, listOf(firstWord(air)))
+        air.settle()
+        assertEquals("a new session for the handshake started over", 2, made.size)
+        assertFalse("a promise to a fresh session is a first one", said.any { it.contains("second promise") })
+        // leaving and coming back
+        air.receiver.unsubscribed(TapAir.PAYER)
+        air.settle()
+        assertTrue(air.advertising)
+        air.payer.connecting()
+        air.payer.speak()
+        air.settle()
+        assertEquals(3, made.size)
+        assertEquals(TapAir.OFFER, air.offer?.first)
+        assertFalse(said.any { it.contains("second promise") })
+        assertTrue("the sessions did speak to the diary", said.any { it.contains("promised a key") })
+        assertEquals(true, air.pay("{\"proofs\":[]}").answer()["ok"])
+    }
+
+    /** The same session hearing a second promise lets the place go, and the next payer links. */
+    @Test
+    fun aSecondPromiseOnOneSessionGivesThePlaceBack() {
+        val said = ArrayList<String>()
+        val air = TapAir(receiverSession = { TapSession(TapSession.Role.RECEIVER, it) { line -> said.add(line) } })
+        onAir(air)
+        air.receiver.subscribed("p")
+        val word = firstWord(air)
+        air.receiver.write("p", listOf(word))
+        air.settle()
+        assertFalse(air.advertising)
+        val hellos = air.notified.size
+        air.receiver.write("p", listOf(word))
+        air.settle()
+        assertEquals("the second promise was not answered", hellos, air.notified.size)
+        assertTrue(said.any { it.contains("second promise") })
+        assertTrue("back on the air", air.advertising)
+        assertTrue(air.receiver.idle)
+        air.payer.connecting()
+        air.payer.speak()
+        air.settle()
+        assertEquals(TapAir.OFFER, air.offer?.first)
+    }
+
+    /**
+     * A phone in the middle plays payer, learns the code each fresh session
+     * would show from its hello, and starts over whenever the code does not
+     * suit it: by a second promise, by subscribing again, by going quiet past
+     * the clock, by leaving. Three of those and the receiver is off the air,
+     * says `paused`, and takes no more words; TAP is a new receiver.
+     */
+    @Test
+    fun handshakesThatShowNoCodeStopTheReceiverAfterThree() {
+        val air = TapAir()
+        onAir(air)
+        val hellos = { air.notified.size }
+        // 1: a second promise
+        air.receiver.subscribed("m")
+        val word = firstWord(air)
+        assertTrue(air.receiver.write("m", listOf(word)))
+        air.settle()
+        assertEquals("the receiver's key went out", 1, hellos())
+        air.receiver.write("m", listOf(word))
+        air.settle()
+        assertTrue("back on the air after one", air.advertising)
+        // 2: subscribing again mid-handshake
+        assertTrue(air.receiver.write("m", listOf(firstWord(air))))
+        air.settle()
+        assertEquals(2, hellos())
+        air.receiver.subscribed("m")
+        air.settle()
+        assertTrue(air.receiver.write("m", listOf(firstWord(air))))
+        air.settle()
+        assertEquals(3, hellos())
+        // 3: silence past the clock
+        air.clock.advance(TapReceiverLink.HANDSHAKE_WAIT + 0.1) { air.settle() }
+        assertFalse("off the air after three", air.advertising)
+        assertTrue(air.receiverClosed)
+        assertTrue(air.receiver.paused)
+        assertTrue("TAP builds a new receiver", air.receiver.takenOne)
+        assertEquals(TapStage.PAUSED, air.receiverEvents.last().first)
+        assertEquals(1, air.receiverEvents.count { it.first == TapStage.PAUSED })
+        // and nothing more is taken
+        air.receiver.subscribed("m")
+        assertFalse(air.receiver.write("m", listOf(firstWord(air))))
+        air.settle()
+        assertEquals("no fourth hello", 3, hellos())
+        air.receiver.arm()
+        air.settle()
+        assertFalse("arming it again does not put it on the air", air.advertising)
+    }
+
+    /** Starting over by subscribing again counts each time, and the third start over takes no new session. */
+    @Test
+    fun aThirdStartOverBySubscribingAgainTakesNoNewSession() {
+        val air = TapAir()
+        onAir(air)
+        air.receiver.subscribed("m")
+        repeat(3) { n ->
+            assertTrue(air.receiver.write("m", listOf(firstWord(air))))
+            air.settle()
+            assertEquals(n + 1, air.notified.size)
+            air.receiver.subscribed("m")
+            air.settle()
+        }
+        assertTrue("paused at the third start over", air.receiver.paused)
+        assertEquals(TapStage.PAUSED, air.receiverEvents.last().first)
+        assertFalse(air.receiver.write("m", listOf(firstWord(air))))
+        air.settle()
+        assertEquals("no fourth hello", 3, air.notified.size)
+    }
+
+    /** Leaving after the hello counts too, and a payer after two such tries still links by itself. */
+    @Test
+    fun twoHandshakesThatShowNoCodeStillLeaveTheNextOneToLink() {
+        val air = TapAir()
+        onAir(air)
+        repeat(2) {
+            air.receiver.subscribed("m")
+            assertTrue(air.receiver.write("m", listOf(firstWord(air))))
+            air.settle()
+            air.receiver.unsubscribed("m")
+            air.settle()
+            assertTrue(air.advertising)
+        }
+        assertFalse(air.receiver.paused)
+        air.payer.connecting()
+        air.payer.speak()
+        air.settle()
+        assertEquals("an honest payer links after two failed tries", TapAir.OFFER, air.offer?.first)
+        assertTrue(TapStage.PAUSED !in air.receiverEvents.map { it.first })
+    }
+
+    /** A handshake whose code reached the screen is not counted, however many there are. */
+    @Test
+    fun aCodeOnTheScreenIsNotCounted() {
+        val air = TapAir(payload = "")
+        onAir(air)
+        air.payer.connecting()
+        air.payer.speak()
+        air.settle()
+        assertNotNull(air.receiverEvents.firstOrNull { it.first == TapStage.CODE })
+        // the payer goes; the code was seen
+        air.receiver.unsubscribed(TapAir.PAYER)
+        air.settle()
+        assertFalse(air.receiver.paused)
+    }
+
+    /**
+     * Foxy comes back with the last pieces of a payment still going out and
+     * asks its question behind them. The payment's pieces go and the
+     * question's does not: that is the question failing, and the payment the
+     * receiver holds is not given up as lost.
+     */
+    @Test
+    fun aQuestionBehindAPaymentFailsAsTheQuestion() {
+        val body = "{\"proofs\":\"" + "x".repeat(900) + "\"}"
+        // how many writes the payment takes, from a run of the same payment
+        val count = TapAir().run {
+            link()
+            val before = written.size
+            pay(body)
+            written.size - before
+        }
+        assertTrue(count > 3)
+
+        val air = TapAir()
+        air.link()
+        var how: TapPayerLink.Handover? = null
+        air.failWriteAt = air.written.size + count
+        air.payer.send(body) { how = it }
+        // the first piece is out; the question queues behind the rest
+        air.payer.askAgain()
+        air.settle()
+        assertEquals(listOf(body), air.payments)
+        assertTrue("the question's piece was written and failed", air.written.size > air.failWriteAt)
+        assertEquals(true, how.answer()["ok"])
+        assertTrue(air.diary.any { it.contains("could not take the question") })
+    }
+
+    /** And a payment piece that fails with a question behind it is still the payment's. */
+    @Test
+    fun aPaymentPieceThatFailsIsStillThePayments() {
+        val body = "{\"proofs\":\"" + "x".repeat(900) + "\"}"
+        val air = TapAir()
+        air.link()
+        var how: TapPayerLink.Handover? = null
+        air.failWriteAt = air.written.size + 1
+        air.payer.send(body) { how = it }
+        air.payer.askAgain()
+        air.settle()
+        assertTrue(air.payments.isEmpty())
+        assertEquals(TapPayerLink.Handover.Lost("That phone stopped taking the payment."), how)
     }
 
     /** The radio off, or not allowed: said to the page, and nothing goes on the air. */
@@ -495,7 +808,8 @@ class TapLinkTest {
         air.link()
         air.failWrites = 1
         assertEquals(TapPayerLink.Handover.Lost("That phone stopped taking the payment."), air.pay("{\"proofs\":[]}"))
-        assertNull("not a reason to look for another receiver", air.gaveUp)
+        // its pieces spent their places in the count: the held link goes, and another is made (FOXY-MED-82)
+        assertEquals("a word did not get through", air.gaveUp)
     }
 
     /** A large payment says its size first, goes in parts, and both screens say how far it has got. */
@@ -540,12 +854,12 @@ class TapLinkTest {
     }
 
     /**
-     * As iOS (TapLink.swift:1064-1079 at 8df0bb1): every two seconds the stop
-     * is asked again, and it waits again while the write is still out and the
-     * link is up. The link closes when the link itself goes.
+     * As iOS build 3 (3800889d): the stop waits two seconds for a word still
+     * out, and then closes the link whatever is still going out. It asked the
+     * stop again, which waited again for as long as the write hung.
      */
     @Test
-    fun aPayerStopWaitsWhileAWordIsOutAndClosesWhenTheLinkGoes() {
+    fun aPayerStopWaitsWhileAWordIsOutAndClosesAfterTwoSeconds() {
         val air = TapAir()
         air.link()
         air.payer.sendQuote("{\"sats\":21}")
@@ -554,19 +868,14 @@ class TapLinkTest {
         air.advance(1.9)
         assertFalse(air.payerClosed)
         air.advance(0.2)
-        assertFalse("still out and the link still up: it waits again", air.payerClosed)
-        air.advance(20.0)
-        assertFalse(air.payerClosed)
-        air.connected = false
-        air.advance(2.0)
-        assertTrue("the next look finds the link gone and closes", air.payerClosed)
+        assertTrue("still out after two seconds: closed anyway", air.payerClosed)
     }
 
     /**
      * The page keeps the change and lets the link go with M8 the one write in
-     * flight, its acknowledgement five seconds away: the link waits for it,
-     * so the receiver hears KEPT, not NOT_HANDED and a change code for change
-     * the payer already holds.
+     * flight: the link waits for it, two seconds at the most, so the receiver
+     * hears KEPT when the word lands in time (iOS 3800889d: no longer for as
+     * long as the write hangs).
      */
     @Test
     fun aPayerStopWaitsForTheWordThatTheChangeWasKept() {
@@ -579,10 +888,8 @@ class TapLinkTest {
         air.settle()
         assertEquals(listOf("cashuBchange"), air.changes)
         air.payer.stop()
-        air.advance(2.1)
+        air.advance(1.5)
         assertFalse("M8 is still going out: the link stays", air.payerClosed)
-        air.advance(2.9)
-        assertFalse(air.payerClosed)
         assertTrue(words.isEmpty())
         air.releaseWrites()
         air.settle()

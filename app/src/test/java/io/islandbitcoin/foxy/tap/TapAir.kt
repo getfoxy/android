@@ -95,6 +95,9 @@ class TapAir(
     /** Writes fail while this says so (the next one, or all). */
     var failWrites = 0
 
+    /** The write with this place in [written] (counting from 0) fails; -1 for none. */
+    var failWriteAt = -1
+
     /** While true, the payer's writes stay in the air, unanswered, until [releaseWrites]. */
     var holdWrites = false
     private val heldWrites = ArrayList<() -> Unit>()
@@ -145,8 +148,8 @@ class TapAir(
 
         override fun write(piece: ByteArray) {
             written.add(piece)
-            if (failWrites > 0) {
-                failWrites--
+            if (failWrites > 0 || written.size - 1 == failWriteAt) {
+                if (failWrites > 0) failWrites--
                 pending.addLast { payer.wrote("the write was refused") }
                 return
             }

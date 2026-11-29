@@ -1,0 +1,23 @@
+{
+  "$comment": [
+    "seedAdopt's refusal when the vault would not answer before its write (SeedVault.writeStep, nothingWritten), one per",
+    "reason SeedVault gives a read that failed, as KeychainNothingWrittenTest takes them from its source; a class name stands",
+    "where the source names the exception's. conformance/test/seed-adopt.test.js plays each against the pinned page, which",
+    "must take it as nothing written (review 2026-11-20 android-2, L1). `notThese`: the wording before L1, which it did not."
+  ],
+  "answers": [
+    "The keychain did not answer (the keystore did not answer: KeyStoreException), so nothing was written.",
+    "The keychain did not answer (the seed is here and its key is not), so nothing was written.",
+    "The keychain did not answer (the seed's key is here and the seed is not), so nothing was written.",
+    "The keychain did not answer (the seed's key could not be read), so nothing was written.",
+    "The keychain did not answer (the seed file could not be read), so nothing was written.",
+    "The keychain did not answer (the seed file is not one this build reads), so nothing was written.",
+    "The keychain did not answer (the screen lock was not given), so nothing was written.",
+    "The keychain did not answer (this phone has no biometric or screen lock to ask), so nothing was written.",
+    "The keychain did not answer (the seed could not be opened: AEADBadTagException), so nothing was written.",
+    "The keychain did not answer (the seed is not text), so nothing was written."
+  ],
+  "notThese": [
+    "The keychain did not answer (the keystore did not answer (KeyStoreException)), so nothing was written."
+  ]
+}

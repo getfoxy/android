@@ -23,7 +23,6 @@ import io.islandbitcoin.foxy.network.Route
 import io.islandbitcoin.foxy.tor.Tor
 import io.islandbitcoin.foxy.tor.TorTransport
 import io.islandbitcoin.foxy.debug.Log
-import io.islandbitcoin.foxy.flashcard.CardAddress
 import io.islandbitcoin.foxy.flashcard.CardTapDelivery
 import io.islandbitcoin.foxy.flashcard.CardTapIntake
 import io.islandbitcoin.foxy.flashcard.CardTapRoute
@@ -60,6 +59,8 @@ import io.islandbitcoin.foxy.web.WebHost
 class MainActivity : ComponentActivity(), WebHost.Permissions {
     companion object {
         const val SPLASH_BACKSTOP_MS = SplashCover.BACKSTOP_MS
+        /** The longest Android's splash waits for the cover's still to be decoded. */
+        const val STILL_WAIT_MS = 600L
 
         /** Debug builds only: start Tor on this transport (direct, obfs4, snowflake), for the device exit test. */
         const val FORCE_TRANSPORT = "FoxyForceTransport"
@@ -85,12 +86,17 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
 
     private val main = Handler(Looper.getMainLooper())
     private var cover: SplashCover? = null
+    /** The cover's still is decoded and on it (or will not be): Android's own splash may go. Main thread. */
+    @Volatile private var stillShown = false
 
     /** A card held to the phone, on its way to this activity's page (ENG-668). */
     private val cardTaps = CardTapDelivery(
         now = { SystemClock.elapsedRealtime() },
         wait = { ms, run -> main.postDelayed(run, ms) },
         say = { Log.line("[foxy] card tap: $it") },
+        // a card's sealed files read on the seed thread, never the main one (PERF-CARD-11)
+        offMain = { task -> (application as FoxyApplication).services.seedExecutor.execute(task) },
+        toMain = { task -> main.post(task) },
     )
     private val cardIntake = CardTapIntake(
         cardTaps,
@@ -127,6 +133,25 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         bluetoothAsked.clear()
         waiting.forEach { it(granted) }
     }
+    /** A text export's "save as" screen (exportText, Build 26): the answer goes to whoever asked, once. */
+    private var exportAnswer: ((android.net.Uri?) -> Unit)? = null
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument(io.islandbitcoin.foxy.bridge.TextExport.MIME)) { uri ->
+        val done = exportAnswer
+        exportAnswer = null
+        if (done != null) return@registerForActivityResult done(uri)
+        // no one waiting (this activity was made again while the screen was up): nothing is written, and the
+        // empty document the save screen made is removed where its provider lets it be (DEVICE-TESTS, Build 26)
+        if (uri != null) {
+            val resolver = contentResolver
+            Thread({
+                try {
+                    android.provider.DocumentsContract.deleteDocument(resolver, uri)
+                } catch (e: Exception) {
+                    io.islandbitcoin.foxy.debug.Log.line("[foxy] export: an empty file was left (${e.javaClass.simpleName})")
+                }
+            }, "foxy-export").start()
+        }
+    }
     private var confirmed: ((Boolean) -> Unit)? = null
     private val confirmLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val done = confirmed
@@ -142,7 +167,16 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     }
     var host: WebHost? = null
         private set
+
+    /**
+     * A second page's activity, made while another is alive (red team A1): singleTask makes none, but should one be
+     * made all the same it is finished at once and touches nothing (no page, no hooks, no seed screens, and its
+     * finish does not shut Route or park Tor under the page that is up).
+     */
+    private var second = false
     private var putAway: PutAway? = null
+    /** The screen going off puts Foxy away at once, not after ProcessLifecycleOwner's 700 ms (FOXY-HIGH-27). */
+    private var screenOff: io.islandbitcoin.foxy.web.ScreenOff? = null
     private var confirmAnswered: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -152,7 +186,19 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (!(BuildConfig.DEBUG && intent?.getBooleanExtra(ALLOW_CAPTURE, false) == true)) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         }
-        // Android's own splash goes with the first frame, fading onto the cover below (SplashCover)
+        // after FLAG_SECURE, which nothing may branch before (ReleaseBuildTest)
+        val other = live
+        if (other != null && other !== this) {
+            second = true
+            Log.line("[foxy] a second page was asked for: the page that is up is kept, and this one finished")
+            finish()
+            return
+        }
+        /* Android's own splash stays until the cover's still is decoded (off the main thread, PERF-APP-15: a full-screen
+         * PNG decoded in onCreate held the first frame), at most [STILL_WAIT_MS], then goes, fading onto the cover below
+         * (SplashCover) */
+        splash.setKeepOnScreenCondition { !stillShown }
+        main.postDelayed({ stillShown = true }, STILL_WAIT_MS)
         splash.setOnExitAnimationListener { provider ->
             provider.view.animate().alpha(0f).setDuration(SplashCover.SYSTEM_FADE_MS).withEndAction { provider.remove() }
         }
@@ -169,7 +215,20 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         webHost.hooks.loaded = { cardTaps.pageLoaded() }
         webHost.hooks.gone = { cardTaps.pageGone() }
         webHost.hooks.readerOff = { cardIntake.readerOff() }
+        webHost.hooks.cardTapReady = { cardTaps.pageReady() }
         cardTaps.tell = ::askPageAboutCardTap
+        /* For a rotating tag's check (RotatingTag), only when a tagged address arrives: the page says which cards MY CARDS lists
+         * as this phone's now, newest seen first, and each one's c is read from its own sealed file by name
+         * (CardSecrets.forTag: no directory listed, the seed never touched), and let go when the check is done. */
+        cardTaps.ownedKeys = { done ->
+            val page = host
+            if (page == null) done(CardTapDelivery.OwnedKeys.NotYet)
+            else page.read(CardTapDelivery.KEYS_CALL) { done(CardTapDelivery.keysEvaluated(it)) }
+        }
+        cardTaps.ownedCards = { keys ->
+            val found = io.islandbitcoin.foxy.bridge.CardSecrets.forTag(services::cardSecretStore, keys, io.islandbitcoin.foxy.flashcard.RotatingTag.MOST_CARDS)
+            io.islandbitcoin.foxy.flashcard.RotatingTag.Mine(found.owned.map { io.islandbitcoin.foxy.flashcard.RotatingTag.Owned(it.first, it.second) }, found.unsure)
+        }
         webHost.create()
         cover = addCover(container)
         main.postDelayed({ cover?.down() }, SPLASH_BACKSTOP_MS)
@@ -178,13 +237,17 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         val away = PutAway(
             { host }, services.vault, ownPrompt = { services.auth.confirming },
             wentAway = { cardTaps.wentToBackground() }, resumedTold = { cardTaps.cameBack() },
+            firstStart = { services.prompts.reopen() },
+            interactive = { getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true },
         )
         putAway = away
+        PutAway.attach(away)
         // only a yes proves the stop was Foxy's own question; a no or a cancel is a return, and the PIN lock comes back
         val answered: (Boolean) -> Unit = { away.promptAnswered(it) }
         confirmAnswered = answered
         services.auth.confirmAnswered = answered
         ProcessLifecycleOwner.get().lifecycle.addObserver(away)
+        screenOff = io.islandbitcoin.foxy.web.ScreenOff { away.screenOff() }.also { it.register(this) }
 
         // native questions are asked on this activity; Tor starts as iOS starts it, with the web view
         services.inFront(this)
@@ -214,15 +277,23 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         image.scaleType = ImageView.ScaleType.CENTER_CROP
         image.setBackgroundColor(getColor(R.color.splash))
         image.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        // above whatever the web host adds later (the live pane, the paste button), and casting no shadow
+        // above whatever the web host adds later (the live pane, the card sheet), and casting no shadow
         image.outlineProvider = null
         image.translationZ = 1_000f
-        try {
-            assets.open(SplashCover.STILL).use { image.setImageBitmap(BitmapFactory.decodeStream(it)) }
-        } catch (e: java.io.IOException) {
-            // the page ships byte for byte (AssetsMatchPinTest); black, as iOS's splash colour, if it ever does not
-            Log.line("[foxy] splash still not read: ${e.javaClass.simpleName}")
-        }
+        // decoded off the main thread, and shown when it is (Android's splash waits for it: `stillShown`)
+        Thread({
+            val still = try {
+                assets.open(SplashCover.STILL).use { BitmapFactory.decodeStream(it) }
+            } catch (e: java.io.IOException) {
+                // the page ships byte for byte (AssetsMatchPinTest); black, as iOS's splash colour, if it ever does not
+                Log.line("[foxy] splash still not read: ${e.javaClass.simpleName}")
+                null
+            }
+            main.post {
+                if (still != null && coverView === image) image.setImageBitmap(still)
+                stillShown = true
+            }
+        }, "foxy-splash").start()
         container.addView(image, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         coverView = image
         // the page is uncovered from now: a card's address that was waiting for it goes (CardTapDelivery)
@@ -265,10 +336,23 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (bluetoothAsked.size == 1) bluetoothLauncher.launch(permissions.toTypedArray())
     }
 
+    override fun createDocument(name: String, done: (android.net.Uri?) -> Unit): Boolean {
+        if (isFinishing || isDestroyed || exportAnswer != null) return false
+        exportAnswer = done
+        return try {
+            exportLauncher.launch(name)
+            true
+        } catch (e: android.content.ActivityNotFoundException) {
+            exportAnswer = null
+            false
+        }
+    }
+
     // MARK: Lifecycle (P3)
 
     override fun onStart() {
         super.onStart()
+        if (second) return
         // tap to pay goes back on the air, and the sensors come back, only with the page in front (ENG-670)
         host?.foreground(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -278,10 +362,14 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
 
     override fun onResume() {
         super.onResume()
+        if (second) return
+        // back inside the 700 ms after a screen-off's put-away: ProcessLifecycleOwner sends no start, so this is the return
+        putAway?.shownAgain()
         host?.resumed()
     }
 
     override fun onStop() {
+        if (second) return super.onStop()
         // a card session is the foreground's only: it ends as Foxy leaves, as iOS's NFC session does (ENG-667)
         host?.cardPutAway()
         // the camera light never stays on behind anything else, Foxy's own screen-lock confirmation included:
@@ -292,17 +380,25 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             unregisterScreenCaptureCallback(screenshotTaken as Activity.ScreenCaptureCallback)
         }
+        // stopped with the screen off: put away now, not after ProcessLifecycleOwner's 700 ms (FOXY-HIGH-27, review L1)
+        putAway?.activityStopped()
         super.onStop()
     }
 
-    /** Android 10+ lets an app see the clipboard only with focus: a sensitive copy whose 120 s ran out while away is cleared now (S23). */
+    /**
+     * Android 10+ lets an app see the clipboard only with focus: a sensitive copy whose 120 s ran out while away is cleared
+     * now (S23), and a PASTE asked a moment before the focus came back (the biometric prompt going) is read now (ClipboardAsk).
+     */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (second) return
         if (hasFocus) (application as FoxyApplication).services.clipboard.clearIfExpired()
+        host?.focusChanged(hasFocus)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (second) return
         receiveDeepLink(intent)
         receiveCard(intent, restored = false)
     }
@@ -316,13 +412,18 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
      */
     private fun receiveCard(intent: Intent?, restored: Boolean) {
         val i = intent ?: return
-        if (!i.getBooleanExtra(CardTapRoute.EXTRA, false)) return
+        if (!i.hasExtra(CardTapRoute.EXTRA)) return
+        // only CardTapActivity's, in this process: another app's extra is no tap (red team A7)
+        val fromFoxy = CardTapRoute.fromFoxy(i.getStringExtra(CardTapRoute.EXTRA))
+        val tag = i.getStringExtra(CardTapRoute.TAG_EXTRA)
         i.removeExtra(CardTapRoute.EXTRA)
-        cardIntake.tap(CardTapIntake.replayed(restored, i.flags))
+        i.removeExtra(CardTapRoute.TAG_EXTRA)
+        if (!fromFoxy) return Log.line("[foxy] card tap: an extra from outside Foxy, not a tap")
+        cardIntake.tap(CardTapIntake.replayed(restored, i.flags), CardTapRoute.tagOf(tag))
     }
 
     /**
-     * The question CardTapDelivery asks the page (CardAddress.PAGE_CALL): true only
+     * The question CardTapDelivery asks the page (its pageCall: CardAddress.PAGE_CALL, or a rotating tag's route): true only
      * for the page's own `true`; no page, or a page without the call yet, is a no,
      * and it is asked again. No timer on the answer, as on iOS: a page slow to
      * answer is still thinking, and asking it again would queue a second
@@ -331,7 +432,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
      */
     private fun askPageAboutCardTap(done: (Boolean) -> Unit) {
         val page = host ?: return done(false)
-        page.read(CardAddress.PAGE_CALL) { done(it == "true") }
+        page.read(cardTaps.pageCall) { done(it == "true") }
     }
 
     /**
@@ -360,6 +461,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     }
 
     override fun onDestroy() {
+        if (second) return super.onDestroy()
         val services = (application as FoxyApplication).services
         services.gone(this)
         if (services.frontActivity == null) services.auth.confirmCredential = null
@@ -370,13 +472,17 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         }
         if (services.auth.confirmAnswered === confirmAnswered) services.auth.confirmAnswered = null
         confirmAnswered = null
+        screenOff?.unregister()
+        screenOff = null
         putAway?.let {
             it.cancel()
+            PutAway.detach(it)
             ProcessLifecycleOwner.get().lifecycle.removeObserver(it)
         }
         putAway = null
         main.removeCallbacksAndMessages(null)
         cardTaps.tell = null
+        cardTaps.ownedKeys = null
         if (alive?.get() === this) alive = null
         host?.destroy()
         host = null

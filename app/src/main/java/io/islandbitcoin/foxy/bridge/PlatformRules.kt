@@ -2,8 +2,8 @@ package io.islandbitcoin.foxy.bridge
 
 /**
  * The P3 doors' rules, apart from Android so the JVM tests hold them
- * (FoxyBridge.swift; SECURITY-INVARIANTS.md S24, S25): the rectangles the page
- * may put a camera pane or a paste button at, the fixed words native says
+ * (FoxyBridge.swift; SECURITY-INVARIANTS.md S24, S25): the rectangle the page
+ * may put a camera pane at, the fixed words native says
  * (the scanner's prompt, the biometric reason, the notifications), the four
  * company sites, and the notification throttle. Nothing the page writes is ever
  * shown or opened: it picks from these lists, or gets the default, or a refusal.
@@ -42,24 +42,6 @@ object PlatformRules {
         return null
     }
 
-    // MARK: The paste button (pasteStart)
-
-    const val NO_PASTE_VIEW = "Nothing to attach the button to."
-    const val PASTE_REFUSED = "That is not a place a paste button goes."
-
-    /**
-     * Whether a paste button may go at `r`: larger than 30 × 20, at most 90% of
-     * the page's width and half its height, inside it, and in its lower two
-     * thirds, where Foxy's paste affordances are. Anything that could run script
-     * in the page could otherwise park it over CONFIRM SEND and have a tap drop
-     * the clipboard into the page (FoxyBridge.swift:1163-1237).
-     */
-    fun pasteAllowed(r: Rect, viewW: Double, viewH: Double): Boolean =
-        r.w > 30 && r.h > 20 &&
-            r.w <= viewW * 0.9 && r.h <= viewH * 0.5 &&
-            r.x >= 0 && r.y >= 0 && r.x + r.w <= viewW && r.y + r.h <= viewH &&
-            r.y >= viewH * 0.33
-
     // MARK: Fixed words
 
     /** The scanner's wording, from this list or none (FoxyBridge.swift:1083). */
@@ -70,8 +52,17 @@ object PlatformRules {
         return if (text in SCANNER_PROMPTS) text else ""
     }
 
-    /** The biometric prompt's reason: one of these, never the page's own words (FoxyBridge.swift:826). */
-    val BIOMETRIC_REASONS = listOf("Unlock Foxy", "Leave POS mode")
+    /**
+     * The biometric prompt's reason: one of these, never the page's own words (FoxyBridge.swift `biometricReasons`). Every
+     * step the page puts its lock in front of says which (the till's, adding a mint, a PIN, the Ecash IDs; iOS 2d4b0d57,
+     * POS-M7), the trailing full stop left off; anything else is asked as "Unlock Foxy".
+     */
+    val BIOMETRIC_REASONS = listOf(
+        "Unlock Foxy", "Leave POS mode",
+        "To open the till", "To close the till", "To show the cashier codes",
+        "To work a till at a new mint", "To add a mint", "To add this mint", "To use this mint",
+        "To keep it at a new mint", "To set a PIN", "To change your PIN", "To see your Ecash IDs",
+    )
 
     fun biometricReason(asked: Any?): String {
         val text = asked as? String ?: ""
@@ -107,9 +98,10 @@ object PlatformRules {
     }
 
     /**
-     * The GET DOLLARS screen's four web addresses, and no others: the page says
-     * which by name, so nothing it holds can become a URL Foxy opens
-     * (FoxyBridge.swift:1042-1047). Opened in the phone's browser, outside Foxy
+     * Five web addresses and no others: the GET DOLLARS screen's four, and
+     * `foxycard`, Foxy's own page that the card's learn-more screen opens. The
+     * page says which by name, so nothing it holds can become a URL Foxy opens
+     * (FoxyBridge.swift:1154-1160). Opened in the phone's browser, outside Foxy
      * and outside Tor.
      */
     val COMPANY_SITES = mapOf(
@@ -117,6 +109,7 @@ object PlatformRules {
         "strike" to "https://strike.me",
         "river" to "https://river.com",
         "flash" to "https://getflash.io",
+        "foxycard" to "https://getfoxy.io/cashucard",
     )
 
     const val NOT_A_COMPANY = "Not one of the listed sites."

@@ -11,6 +11,8 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.security.keystore.UserNotAuthenticatedException
+import io.islandbitcoin.foxy.FoxyLang
+import io.islandbitcoin.foxy.R
 import io.islandbitcoin.foxy.debug.Log
 import java.security.GeneralSecurityException
 import java.util.concurrent.CountDownLatch
@@ -32,10 +34,38 @@ import javax.crypto.Cipher
 class DeviceAuth(private val app: Context, private val front: () -> Activity?) : SeedGate {
     enum class Result { YES, NO, UNAVAILABLE }
 
+    /**
+     * What each ask is for. Every one guards money or keys: the seed's key, the
+     * owner's yes to a card command or a seed replace or wipe, and the PIN lock
+     * in front of the wallet. So each takes a Class 3 (strong) biometric, or the
+     * screen lock where the use allows it, and never a Class 2 (weak) one, which
+     * Android lets unlock the phone but not a key (red team A4: face unlock on
+     * many phones is Class 2, and a photo can pass some of them).
+     */
+    enum class Use { SEED_KEY, SEED_KEY_OR_LOCK, OWNER_YES, PIN_LOCK, PIN_LOCK_OR_PASSCODE }
+
     companion object {
         /** No answer in two minutes is no (SeedStore.swift `ownerAnswerWait`). */
         const val ANSWER_WAIT_MS = 120_000L
+
+        /**
+         * Whether the phone has a screen lock, from KeyguardManager's answer: none to be had counts as a lock, so the owner
+         * is asked (and an ask that cannot be made is a no), never "nothing to ask, the yes stands" (FOXY-MED-78), as
+         * FoxyServices' seed environment already reads it.
+         */
+        fun deviceSecure(keyguardSays: Boolean?): Boolean = keyguardSays ?: true
         const val CANCEL = "Cancel"
+
+        /** What BiometricPrompt may take for `use` (API 30+, BiometricManager.Authenticators): strong, with the screen lock where allowed. */
+        @android.annotation.SuppressLint("InlinedApi")
+        fun allowed(use: Use): Int = when (use) {
+            Use.SEED_KEY, Use.PIN_LOCK -> BiometricManager.Authenticators.BIOMETRIC_STRONG
+            Use.SEED_KEY_OR_LOCK, Use.OWNER_YES, Use.PIN_LOCK_OR_PASSCODE ->
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+
+        /** Whether `use` takes the screen lock (a prompt with no Cancel button of Foxy's: the system's own). */
+        fun takesScreenLock(use: Use): Boolean = allowed(use) and BiometricManager.Authenticators.DEVICE_CREDENTIAL != 0
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -54,7 +84,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
 
     private val confirmation = ScreenLockConfirmation<Intent>()
 
-    val passcodeSet: Boolean get() = keyguard?.isDeviceSecure ?: false
+    val passcodeSet: Boolean get() = deviceSecure(keyguard?.isDeviceSecure)
 
     /**
      * True from the moment the screen-lock confirmation is started until its
@@ -91,7 +121,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
                 Log.line("[foxy] seed: the key would not start (${e.javaClass.simpleName})")
                 return SeedGate.Answer.No
             }
-            return when (waitFor { done -> prompt(reason, if (credential) STRONG_OR_CREDENTIAL else STRONG, c, done) }) {
+            return when (waitFor { done -> prompt(reason, if (credential) Use.SEED_KEY_OR_LOCK else Use.SEED_KEY, c, done) }) {
                 Result.YES -> SeedGate.Answer.Opened(c)
                 Result.UNAVAILABLE -> SeedGate.Answer.Unavailable
                 Result.NO -> SeedGate.Answer.No
@@ -133,7 +163,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
             return true
         }
         val answer = waitFor { done ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) prompt(reason, WEAK_OR_CREDENTIAL, null, done) else confirm(reason, done)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) prompt(reason, Use.OWNER_YES, null, done) else confirm(reason, done)
         }
         Log.line("[foxy] seed change: the screen lock ${if (answer == Result.YES) "approved" else "declined"}")
         return answer == Result.YES
@@ -149,9 +179,9 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
     fun biometric(reason: String, passcode: Boolean, done: (String) -> Unit) {
         val answer: (Result) -> Unit = { done(it.name.lowercase(java.util.Locale.ROOT)) }
         when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> prompt(reason, if (passcode) WEAK_OR_CREDENTIAL else WEAK, null, answer)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> prompt(reason, if (passcode) Use.PIN_LOCK_OR_PASSCODE else Use.PIN_LOCK, null, answer)
             passcode && passcodeSet -> confirm(reason, answer)
-            else -> prompt(reason, WEAK, null, answer)
+            else -> prompt(reason, Use.PIN_LOCK, null, answer)
         }
     }
 
@@ -176,30 +206,16 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
         return result.get()
     }
 
-    private val STRONG = 1
-    private val WEAK = 2
-    private val STRONG_OR_CREDENTIAL = 3
-    private val WEAK_OR_CREDENTIAL = 4
-
-    /** Only asked on API 30+, where the authenticators are. */
-    @android.annotation.SuppressLint("InlinedApi")
-    private fun authenticators(kind: Int): Int = when (kind) {
-        STRONG -> BiometricManager.Authenticators.BIOMETRIC_STRONG
-        WEAK -> BiometricManager.Authenticators.BIOMETRIC_WEAK
-        STRONG_OR_CREDENTIAL -> BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        else -> BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-    }
-
     /** BiometricPrompt, on the main thread; `done` once (the error codes are plain numbers before API 29). The signal that takes it down, when it went up. */
     @android.annotation.SuppressLint("InlinedApi")
-    private fun prompt(reason: String, kind: Int, crypto: Cipher?, done: (Result) -> Unit): CancellationSignal? {
+    private fun prompt(reason: String, use: Use, crypto: Cipher?, done: (Result) -> Unit): CancellationSignal? {
         val context: Context = front() ?: app
-        val credential = kind == STRONG_OR_CREDENTIAL || kind == WEAK_OR_CREDENTIAL
+        val credential = takesScreenLock(use)
         var said = false
         val once: (Result) -> Unit = { r -> if (!said) { said = true; done(r) } }
-        val builder = BiometricPrompt.Builder(context).setTitle(reason)
+        val builder = BiometricPrompt.Builder(context).setTitle(FoxyLang.localizeAuthReason(reason))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val allowed = authenticators(kind)
+            val allowed = allowed(use)
             val manager = app.getSystemService(BiometricManager::class.java)
             if (manager == null || manager.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
                 once(Result.UNAVAILABLE)
@@ -210,7 +226,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
             @Suppress("DEPRECATION")
             builder.setDeviceCredentialAllowed(true)
         }
-        if (!credential) builder.setNegativeButton(CANCEL, { it.run() }) { _, _ -> once(Result.NO) }
+        if (!credential) builder.setNegativeButton(FoxyLang.string(R.string.common_cancel, CANCEL), { it.run() }) { _, _ -> once(Result.NO) }
         val signal = CancellationSignal()
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = once(Result.YES)
@@ -242,7 +258,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
     /** KeyguardManager's screen-lock confirmation, on the main thread; `done` once. It cannot be taken down from here. */
     private fun confirm(reason: String, done: (Result) -> Unit): CancellationSignal? {
         @Suppress("DEPRECATION")
-        val intent = keyguard?.createConfirmDeviceCredentialIntent(reason, null)
+        val intent = keyguard?.createConfirmDeviceCredentialIntent(FoxyLang.localizeAuthReason(reason), null)
         confirmation.ask(intent, done)
         return null
     }

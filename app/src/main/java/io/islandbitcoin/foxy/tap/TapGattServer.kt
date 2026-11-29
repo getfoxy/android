@@ -4,6 +4,41 @@ import io.islandbitcoin.foxy.debug.Log
 import java.util.UUID
 
 /**
+ * The service a receiver handed the radio, and whether an `onServiceAdded` is the answer to it (outside audit M02, iOS
+ * 69d90b6f `TapAddAnswer`).
+ *
+ * A Bluetooth reset drops every service, and the receiver puts the same service UUID up again on the new GATT server
+ * when the radio is back. An answer for the service handed over before the reset could still arrive after it: it set
+ * `added`, the receiver went on the air advertising a service that was not up, and it was dead until TAP was pressed
+ * again. Only the answer for what was handed over since the last reset counts now, and it counts once.
+ *
+ * [TapGattServer] keys it by the [TapPeripheral] it handed the service to. Each GATT server has its own callback, so the
+ * one that answers is known for certain. That the service object Android hands back is the very one added is what AOSP's
+ * code does, but no document promises it (the same doubt the iOS review had about CoreBluetooth's), so it is not used.
+ */
+class TapAddAnswer<S : Any> {
+    private var asked: S? = null
+
+    /** [service] was handed to the radio. */
+    fun ask(service: S) {
+        asked = service
+    }
+
+    /** The radio went down (or will answer nothing): whatever was handed over before is gone with it. */
+    fun forget() {
+        asked = null
+    }
+
+    /** Whether an answer for [service] answers what was handed over; it is answered once. */
+    fun answers(service: S): Boolean {
+        val wanted = asked ?: return false
+        if (wanted !== service) return false
+        asked = null
+        return true
+    }
+}
+
+/**
  * The receiver's radio on Android: [TapReceiverLink]'s [TapReceiverLink.Radio]
  * over a GATT server and an advertiser ([TapPeripheral]), and the GATT server's
  * callbacks turned into what CoreBluetooth hands iOS's `TapReceiver`
@@ -53,11 +88,32 @@ class TapGattServer(
         /** A payer that refuses the door byte this many times running is not there (TapLink.swift:166). */
         const val MOST_DOOR_REFUSALS = 40
 
+        /** How many phones may hold a long write's pieces at once, each up to [TapGatt.MOST_PREPARED] bytes (FOXY-MED-92). */
+        const val MOST_PREPARING = 4
+
         /** A notification Android said nothing more about in this long is taken as gone, and the next one goes. */
         const val NOTIFY_STALL = 1.0
 
+        /** How long a stale credit lasts ([staleSent]): a success later than this was most likely the piece in the air's. */
+        const val STALE_FOR = 2 * NOTIFY_STALL
+
+        /**
+         * How long a spent-out credit is still remembered (L2, REVIEW-rt2): a callback this late may be the abandoned piece's
+         * or the piece in the air's, so it frees nothing and, as a failure, resends nothing (that piece may have gone).
+         */
+        const val STALE_KEPT = 10 * NOTIFY_STALL
+
         /** After the stack refused a notification, it is offered again this soon. */
         const val NOTIFY_RETRY = 0.05
+
+        /** A piece the radio would not take again at once is offered again this soon, still in the air meanwhile. */
+        const val RESEND_WAIT = 0.04
+
+        /** A notification Android says it did not send is sent again, this many times at most (audit 2026-11-23, TAP-H3 c). */
+        const val MOST_RESENDS = 3
+
+        /** The service or the advertisement that would not go up is tried once more after this long, then the page is told. */
+        const val OFF_AIR_RETRY = 1.0
     }
 
     private lateinit var link: TapReceiverLink
@@ -71,6 +127,8 @@ class TapGattServer(
     private var closed = false
     private var added = false
     private var adding = false
+    /** Which server's answer `adding` waits on: an answer from any other is a stale one from before a reset (M02). */
+    private val addAnswer = TapAddAnswer<TapPeripheral>()
     private var startPending = false
     private var advertisingNow = false
 
@@ -95,10 +153,30 @@ class TapGattServer(
     private val prepared = HashMap<String, MutableList<Pair<UUID, ByteArray>>>()
     private val preparedBytes = HashMap<String, Int>()
 
-    // one notification in the air at a time, and to whom
+    // one notification in the air at a time, and to whom: what it was, so one Android did not send goes again
     private var inFlightTo: String? = null
+    private var inFlightDoor: UUID? = null
+    private var inFlightBytes: ByteArray? = null
+    private var inFlightTries = 0
+    // whether the last notification out was a door byte: the next turn is the link's (TAP-H3 b)
+    private var lastWasDoor = false
+    // the service or the advertisement failed once: tried again, and the next failure is told the page
+    private var offAirTried = false
+    private var offAirTimer: TapClock.Timer? = null
+    /**
+     * Per phone, callbacks still owed for pieces the stall clock gave up on: Android's onNotificationSent names no piece,
+     * so the next one from that phone is the old piece's, never the new one's (review of 2026-11-23, T3).
+     */
+    private val staleSent = HashMap<String, Double>()
+
+    /** Per phone, whether the piece the stall clock gave up on was one of the link's (not a door byte). */
+    private val staleWasLinks = HashMap<String, Boolean>()
+
+    /** Per phone: a stale credit was used up since the piece in the air went, so that callback was likely this piece's. */
+    private val staleUsed = HashSet<String>()
     private var stallTimer: TapClock.Timer? = null
     private var retryTimer: TapClock.Timer? = null
+    private var resendTimer: TapClock.Timer? = null
 
     // the near doors (TapLink.swift:97-209)
     private val nearCentrals = LinkedHashMap<String, String>()
@@ -136,8 +214,10 @@ class TapGattServer(
         }
         peripheral?.close()
         peripheral = p
+        offAirTried = false
         added = false
         adding = false
+        addAnswer.forget()
         startPending = false
         advertisingNow = false
     }
@@ -147,6 +227,13 @@ class TapGattServer(
      * every central has unsubscribed, and the service has to go up again.
      */
     fun radioDown() {
+        // nothing of the old radio is tried again on the new one (review T7)
+        offAirTimer?.cancel()
+        offAirTimer = null
+        staleSent.clear()
+        staleWasLinks.clear()
+        staleUsed.clear()
+        addAnswer.forget()
         val p = peripheral ?: return
         peripheral = null
         p.close()
@@ -170,9 +257,13 @@ class TapGattServer(
         if (!added) {
             if (adding) return
             adding = true
+            addAnswer.ask(p)
             if (!p.addService(layout)) {
                 adding = false
+                addAnswer.forget()
                 say("the service would not go up")
+                // refused at once: tried again, then the page is told, as a refusal by callback (review T5)
+                offAirFailed()
             }
             return
         }
@@ -205,15 +296,22 @@ class TapGattServer(
             retrySoon()
             return false
         }
-        sent(central)
+        sent(central, layout.out.uuid, piece)
         return true
     }
 
     override fun notifyLength(central: String): Int = TapGatt.notifyLength(mtu[central] ?: TapGatt.DEFAULT_MTU)
 
+    override fun letGo(central: String) {
+        if (closed) return
+        peripheral?.disconnect(central)
+    }
+
     override fun close() {
         if (closed) return
         closed = true
+        offAirTimer?.cancel()
+        offAirTimer = null
         wantOnAir = false
         clearInFlight()
         retryTimer?.cancel()
@@ -222,6 +320,7 @@ class TapGattServer(
         peripheral = null
         added = false
         adding = false
+        addAnswer.forget()
         startPending = false
         advertisingNow = false
         mtu.clear()
@@ -237,15 +336,18 @@ class TapGattServer(
 
     // MARK: the GATT server's and the advertiser's callbacks, on the link's thread
 
-    /** BluetoothGattServerCallback.onServiceAdded. */
-    fun serviceAdded(ok: Boolean) {
+    /** BluetoothGattServerCallback.onServiceAdded, from the GATT server [from] it was asked of. */
+    fun serviceAdded(from: TapPeripheral, ok: Boolean) {
         if (closed || peripheral == null) return
+        // a service handed to a server from before a Bluetooth reset answers nothing: the radio dropped it (M02)
+        if (!addAnswer.answers(from)) return say("an answer for a service from before the radio went; ignored")
         adding = false
         if (!ok) {
             say("the service would not go up")
-            return
+            return offAirFailed()
         }
         added = true
+        offAirTried = false
         link.serviceAdded()
     }
 
@@ -259,6 +361,7 @@ class TapGattServer(
             return
         }
         advertisingNow = true
+        offAirTried = false
         link.advertising()
     }
 
@@ -268,13 +371,35 @@ class TapGattServer(
         startPending = false
         say("not advertising — error $code")
         // ADVERTISE_FAILED_FEATURE_UNSUPPORTED: this phone cannot be a peripheral after all
-        if (code == 5) link.radioState(TapStage.UNSUPPORTED)
+        if (code == 5) return link.radioState(TapStage.UNSUPPORTED)
+        offAirFailed()
+    }
+
+    /**
+     * The service or the advertisement would not go up (audit 2026-11-23): before, TAP sat dead on the screen with the
+     * page told nothing. Tried once more after [OFF_AIR_RETRY]; a second failure tells the page this phone cannot take
+     * a tap now (the QR code still can), until the radio comes up again.
+     */
+    private fun offAirFailed() {
+        if (!offAirTried) {
+            offAirTried = true
+            offAirTimer?.cancel()
+            offAirTimer = clock.after(OFF_AIR_RETRY) {
+                offAirTimer = null
+                if (!closed && wantOnAir) advertise()
+            }
+            return
+        }
+        offAirTried = false
+        say("still not on the air; the page is told")
+        link.radioState(TapStage.UNSUPPORTED)
     }
 
     /** onConnectionStateChange, connected. */
     fun connected(device: String) {
         if (closed) return
-        mtu[device] = TapGatt.DEFAULT_MTU
+        // an MTU the stack said before the connect was posted here stays: it is the one the link has (REL-CONN-57)
+        mtu.putIfAbsent(device, TapGatt.DEFAULT_MTU)
     }
 
     /** onConnectionStateChange, disconnected: every door that central held is let go of, as iOS says. */
@@ -282,6 +407,9 @@ class TapGattServer(
         if (closed) return
         prepared.remove(device)
         preparedBytes.remove(device)
+        staleSent.remove(device)
+        staleWasLinks.remove(device)
+        staleUsed.remove(device)
         val held = subscriptions.remove(device).orEmpty()
         mtu.remove(device)
         if (inFlightTo == device) {
@@ -309,6 +437,18 @@ class TapGattServer(
         }
         val p = peripheral ?: return
         if (prepare) {
+            /* Once a payer is linked, nobody else's write can be taken (TapReceiverLink.write), so another phone's pieces are
+             * refused at the first, not held; and only a few phones hold pieces at once (FOXY-MED-92). */
+            val linkedTo = link.linkedTo
+            if (linkedTo != null && linkedTo != device) {
+                p.respond(device, requestId, TapGatt.INSUFFICIENT_AUTHORIZATION, offset, null)
+                return
+            }
+            if (device !in prepared && prepared.size >= MOST_PREPARING) {
+                say("a long write from one phone more than $MOST_PREPARING; refused")
+                p.respond(device, requestId, TapGatt.PREPARE_QUEUE_FULL, offset, null)
+                return
+            }
             // a piece of a long write: queued, and answered with its own bytes (ATT Prepare Write Response)
             val total = (preparedBytes[device] ?: 0) + bytes.size
             if (total > TapGatt.MOST_PREPARED) {
@@ -343,8 +483,8 @@ class TapGattServer(
             peripheral?.respond(device, requestId, TapGatt.SUCCESS, 0, null)
             return
         }
-        // the first request's door decides, and every piece is read in the order it came (TapLink.swift:669-698)
-        val ok = link.write(device, queue.map { it.second }, inDoor = queue.first().first == layout.into.uuid)
+        // one answer covers the batch, so every piece must be on the in door; each is read in the order it came
+        val ok = link.write(device, queue.map { it.second }, inDoor = TapPlace.allOnInput(queue.map { it.first }, layout.into.uuid))
         peripheral?.respond(device, requestId, if (ok) TapGatt.SUCCESS else TapGatt.INSUFFICIENT_AUTHORIZATION, 0, null)
     }
 
@@ -386,6 +526,9 @@ class TapGattServer(
         if (v.size != 2) return answer(TapGatt.INVALID_ATTRIBUTE_LENGTH)
         val bits = (v[0].toInt() and 0xff) or ((v[1].toInt() and 0xff) shl 8)
         if (bits and 0x0002 != 0 || bits and 0x0001.inv() and 0xffff != 0) return answer(TapGatt.CCCD_IMPROPERLY_CONFIGURED)
+        // a payer linked: nobody else listens at the out door (it waits out its own connect clock, as now) (FOXY-MED-92)
+        val linkedTo = link.linkedTo
+        if (bits and 0x0001 != 0 && door == layout.out.uuid && linkedTo != null && linkedTo != device) return answer(TapGatt.WRITE_NOT_PERMITTED)
         answer(TapGatt.SUCCESS)
         val held = subscriptions.getOrPut(device) { LinkedHashSet() }
         if (bits and 0x0001 != 0) {
@@ -400,30 +543,128 @@ class TapGattServer(
     /** onNotificationSent: the radio can take the next notification. */
     fun notificationSent(device: String, status: Int) {
         if (closed) return
-        if (status != TapGatt.SUCCESS) say("a notification was not sent (status $status)")
-        if (inFlightTo == null) return
+        // a callback for a piece the stall clock already gave up on: not the piece in the air now
+        /* At most one credit, for [STALE_FOR]; and a failure is never swallowed as the abandoned piece's: that piece (or this
+         * one) did not go, and the message has a hole either way. Before, one lost callback used up every later piece's in
+         * turn, a piece a second from then on, and a failure among them was taken as sent (outside red team 2, RT-TAP-H4). */
+        /* Past [STALE_FOR] the credit is spent, but remembered up to [STALE_KEPT]: such a callback may be either piece's, so
+         * it is handled the safe way for both, freeing nothing and resending nothing (L2, REVIEW-rt2). */
+        val staleAt = staleSent.remove(device)
+        val wasLinks = staleWasLinks.remove(device) ?: false
+        val age = staleAt?.let { clock.now() - it }
+        if (age != null && age <= STALE_KEPT) {
+            val late = age > STALE_FOR
+            if (status == TapGatt.SUCCESS) {
+                if (late) say("a notification callback came ${"%.1f".format(age)}s after its piece was given up on; it frees nothing")
+                staleUsed.add(device)
+                return
+            }
+            val inAir = inFlightTo == device && inFlightDoor == layout.out.uuid
+            if (inAir) clearInFlight()
+            // with nothing of the link's in the air, the abandoned piece was the last that went: its message has the hole
+            if (inAir || wasLinks) {
+                say("a notification given up on was not sent (status $status); the message has a hole")
+                link.pieceLost(device)
+            } else {
+                say("a door byte given up on was not sent (status $status)")
+            }
+            if (inAir) ready()
+            return
+        }
+        // only the one in the air: another phone's late word frees nothing (TAP-H3 c)
+        if (inFlightTo == null || device != inFlightTo) return
+        if (status != TapGatt.SUCCESS) {
+            say("a notification was not sent (status $status)")
+            // not counted as sent: the same piece goes again, or the link's next message would be read short
+            if (!resend(device)) lostInFlight(device)
+            return
+        }
         clearInFlight()
+        ready()
+    }
+
+    /**
+     * The piece in the air did not go, and goes again: now, or [RESEND_WAIT] on when the radio will not take it yet,
+     * still in the air meanwhile so nothing goes before it. A refusal used to drop the piece on the spot, though the
+     * radio takes it a moment later (REL-CONN-57). False when no try is left: it is lost.
+     */
+    private fun resend(device: String): Boolean {
+        val door = inFlightDoor
+        val bytes = inFlightBytes
+        val p = peripheral
+        if (door == null || bytes == null || p == null || inFlightTries >= MOST_RESENDS || door !in subscriptions[device].orEmpty()) return false
+        val tries = inFlightTries + 1
+        if (p.notify(device, door, bytes)) {
+            sent(device, door, bytes)
+            inFlightTries = tries
+            return true
+        }
+        inFlightTries = tries
+        // nothing went to the stack: no callback is owed for it, so no stall clock
+        stallTimer?.cancel()
+        stallTimer = null
+        resendTimer?.cancel()
+        resendTimer = clock.after(RESEND_WAIT) {
+            resendTimer = null
+            if (closed || inFlightTo != device || inFlightBytes !== bytes) return@after
+            if (!resend(device)) lostInFlight(device)
+        }
+        return true
+    }
+
+    /**
+     * The piece in the air is lost for good: a piece of the link's message fails the message, never sent with a hole
+     * (review T4); a door byte is owed again, as one the radio refused is, within [MOST_DOOR_REFUSALS].
+     */
+    private fun lostInFlight(device: String) {
+        val door = inFlightDoor
+        clearInFlight()
+        if (door == layout.out.uuid) {
+            link.pieceLost(device)
+        } else if (door != null && device in nearCentrals) {
+            val n = (doorRefusals[device] ?: 0) + 1
+            doorRefusals[device] = n
+            if (n < MOST_DOOR_REFUSALS) doorOwedTo.add(device)
+        }
         ready()
     }
 
     // MARK: one notification at a time
 
-    private fun sent(device: String) {
+    private fun sent(device: String, door: UUID, bytes: ByteArray) {
+        staleUsed.remove(device)
         inFlightTo = device
+        inFlightDoor = door
+        inFlightBytes = bytes
+        inFlightTries = 0
+        lastWasDoor = door != layout.out.uuid
         stallTimer?.cancel()
         stallTimer = clock.after(NOTIFY_STALL) {
             stallTimer = null
             if (inFlightTo == null || closed) return@after
             say("Android said nothing of the last notification in ${NOTIFY_STALL}s; going on")
-            inFlightTo = null
+            /* one credit at most, and none where a callback was already taken as a stale one since this piece went: that
+             * callback was this piece's, and a credit now would swallow the next piece's in turn (RT-TAP-H4) */
+            inFlightTo?.let {
+                if (it !in staleUsed && it !in staleSent) {
+                    staleSent[it] = clock.now()
+                    staleWasLinks[it] = inFlightDoor == layout.out.uuid
+                }
+            }
+            clearInFlight()
             ready()
         }
     }
 
     private fun clearInFlight() {
         inFlightTo = null
+        inFlightDoor = null
+        inFlightBytes = null
+        inFlightTries = 0
         stallTimer?.cancel()
         stallTimer = null
+        resendTimer?.cancel()
+        resendTimer = null
     }
 
     private fun retrySoon() {
@@ -442,8 +683,10 @@ class TapGattServer(
      */
     private fun ready() {
         if (closed) return
-        if (doorOwedTo.isNotEmpty()) tellTurned(only = doorOwedTo.toSet())
+        // door bytes and the link's pieces take turns: re-subscribers owed a byte never hold a payment back (TAP-H3 b)
+        if (doorOwedTo.isNotEmpty() && !lastWasDoor) tellTurned(only = doorOwedTo.toSet())
         if (inFlightTo == null) link.readyToUpdate()
+        if (inFlightTo == null && doorOwedTo.isNotEmpty()) tellTurned(only = doorOwedTo.toSet())
     }
 
     // MARK: the near doors
@@ -479,8 +722,9 @@ class TapGattServer(
                 doorOwedTo.add(id)
                 continue
             }
-            if (p.notify(id, door, doorByte)) {
-                sent(id)
+            val byte = doorByte
+            if (p.notify(id, door, byte)) {
+                sent(id, door, byte)
                 doorOwedTo.remove(id)
                 doorRefusals.remove(id)
                 continue

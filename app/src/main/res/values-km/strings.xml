@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Khmer (km) native UI strings for Foxy Android. -->
+<resources>
+    <string name="app_name">Foxy</string>
+    <string name="common_cancel">បោះបង់</string>
+
+    <!-- notifications -->
+    <string name="notify_channel">ការទូទាត់</string>
+    <string name="notify_channel_description">ការទូទាត់ដែលបានផ្ញើ ឬទទួលខណៈ Foxy កំពុងបើក។ នឹងមិនបង្ហាញចំនួនទឹកប្រាក់ឡើយ។</string>
+    <string name="notify_sent">បានផ្ញើការទូទាត់</string>
+    <string name="notify_received">បានទទួលការទូទាត់</string>
+
+    <!-- the scanner -->
+    <string name="scan_point_at_code">តម្រង់កាមេរ៉ាទៅកូដ</string>
+    <string name="scan_cancel">បោះបង់</string>
+    <string name="scan_progress">កំពុងស្កេន %1$d%%\nសូមតម្រង់កាមេរ៉ាឱ្យចំកូដ</string>
+    <string name="scan_animated_unread">មិនអាចអានកូដមានចលនានោះបានទេ។ សូមតម្រង់កាមេរ៉ាលើវាដើម្បីសាកល្បងម្ដងទៀត។</string>
+    <string name="scan_live_progress">កំពុងស្កេន\nសូមតម្រង់កាមេរ៉ាឱ្យចំកូដ</string>
+    <string name="scan_live_unread">មិនអាចអានកូដនោះបានទេ។\nសូមតម្រង់កាមេរ៉ាលើវាដើម្បីសាកល្បងម្ដងទៀត។</string>
+    <string name="scan_prompt_token">ស្កេនថូខឹន ecash</string>
+    <string name="scan_prompt_mint">ស្កេនអាសយដ្ឋាន Mint</string>
+
+    <!-- the seed screens -->
+    <string name="seed_native_bar">លើទូរស័ព្ទនេះ · ក្រៅទំព័រគេហទំព័រ</string>
+    <string name="seed_back">ត្រឡប់ក្រោយ</string>
+    <string name="seed_your_phrase">ឃ្លាស្ដាររបស់អ្នក</string>
+    <string name="seed_your_phrase_body">ពាក្យទាំង 12 នេះស្ដារប្រាក់ទាំងអស់លើកាបូប Cashu ណាមួយក៏បាន។ អ្នកណាដែលមានពាក្យទាំងនេះគឺមានប្រាក់របស់អ្នក។ សូមសរសេរទុកលើក្រដាស ហាមថតរូប ឬរក្សាទុកក្នុងកុំព្យូទ័រជាដាច់ខាត។</string>
+    <string name="seed_words_always_english">ពាក្យស្ដារទាំង 12 តែងតែជាភាសាអង់គ្លេសជានិច្ច។</string>
+    <string name="seed_no_screen_lock">ទូរស័ព្ទនេះមិនមានការចាក់សោអេក្រង់ទេ ដូច្នេះអ្នកណាដែលកាន់ទូរស័ព្ទនេះក៏អាចបើកអេក្រង់នេះបានដែរ។ ការកំណត់ការចាក់សោអេក្រង់ក្នុងការកំណត់នឹងធ្វើឱ្យ Foxy សួររកវាជាមុនសិន។</string>
+    <string name="seed_verify_words">ផ្ទៀងផ្ទាត់ពាក្យ</string>
+    <string name="seed_tap_to_reveal">ប៉ះដើម្បីបង្ហាញ</string>
+    <string name="seed_tap_to_reveal_label">ប៉ះដើម្បីបង្ហាញ</string>
+    <string name="seed_verify">ផ្ទៀងផ្ទាត់</string>
+    <string name="seed_verify_body">ប៉ះពាក្យទាំង 12 តាមលំដាប់ឡើងវិញ។</string>
+    <string name="seed_wrong_word">នោះមិនមែនជាពាក្យទី %1$d ទេ។ សូមចាប់ផ្ដើមម្ដងទៀត។</string>
+    <string name="seed_backed_up">បានបម្រុងទុក</string>
+    <string name="seed_backed_up_body">រក្សាពាក្យទាំង 12 នោះនៅកន្លែងមានសុវត្ថិភាព។ វាជាមធ្យោបាយតែមួយគត់ដើម្បីស្ដារវិញ។</string>
+    <string name="seed_done">រួចរាល់</string>
+    <string name="seed_restore">ស្ដារកាបូបឡើងវិញ</string>
+    <string name="seed_look_for_balances">ស្វែងរកសមតុល្យ</string>
+    <string name="seed_word_label">ពាក្យទី %1$d</string>
+    <string name="seed_key_delete">លុបអក្សរ</string>
+    <string name="seed_word_invalid">ពាក្យទី %1$d មិនស្ថិតក្នុងបញ្ជីពាក្យស្ដារ 2048 ពាក្យទេ។</string>
+    <string name="seed_phrase_invalid">ពាក្យទាំង 12 នេះមិនមែនជាឃ្លាស្ដារត្រឹមត្រូវទេ។ សូមពិនិត្យពាក្យនីមួយៗ។</string>
+    <string name="seed_enter_ready">បានបញ្ចូលគ្រប់ 12 ពាក្យហើយ។ សូមស្វែងរកសមតុល្យ រួចប៉ះជ្រើស Mint។</string>
+    <string name="seed_enter_prompt">វាយពាក្យទាំង 12 ពីកាបូបផ្សេងរបស់អ្នក។</string>
+    <string name="seed_paste_refusal">ពាក្យទាំងនេះត្រូវបានចម្លងនៅក្នុង Foxy។ សូមវាយ ឬបិទភ្ជាប់ពាក្យដែលអ្នកបានសរសេរទុកដោយខ្លួនឯង។</string>
+
+    <!-- seed dialogs and device auth reasons -->
+    <string name="seed_replace_title">ជំនួសឃ្លាស្ដារកាបូបនេះទេ?</string>
+    <string name="seed_replace_message">ជំនួសតែដោយពាក្យដែលអ្នកបានសរសេរទុកដោយខ្លួនឯងប៉ុណ្ណោះ។ អ្នកណាដែលផ្ដល់ពាក្យទាំងនេះឱ្យអ្នកអាចយកប្រាក់ទាំងអស់ដែលកាបូបនេះទទួលបាន។</string>
+    <string name="seed_replace_confirm">ជំនួស</string>
+    <string name="seed_replace_reason">ជំនួសឃ្លាស្ដារកាបូបនេះ</string>
+    <string name="seed_delete_title">លុបឃ្លាស្ដារកាបូបនេះទេ?</string>
+    <string name="seed_delete_message">ពាក្យទាំង 12 នឹងត្រូវដកចេញពីទូរស័ព្ទនេះ រួមជាមួយអ្វីៗផ្សេងទៀតដែល Foxy រក្សាទុក។ មានតែច្បាប់ចម្លងដែលសរសេរទុកប៉ុណ្ណោះដែលអាចយកប្រាក់ត្រឡប់វិញបាន។</string>
+    <string name="seed_delete_confirm">លុប</string>
+    <string name="seed_delete_reason">លុបឃ្លាស្ដារកាបូបនេះ</string>
+    <string name="seed_migrate_title">រក្សាទុកឃ្លាស្ដារកាបូបនេះទេ?</string>
+    <string name="seed_migrate_message">Foxy កំណែចាស់លើទូរស័ព្ទនេះបានរក្សាទុកពាក្យនៃកាបូបនេះក្នុងកម្មវិធី។ រក្សាទុកតែប្រសិនបើអ្នកបង្កើតកាបូបនេះដោយខ្លួនឯងប៉ុណ្ណោះ។ អ្នកណាដែលផ្ដល់ពាក្យកាបូបឱ្យអ្នកអាចយកប្រាក់ទាំងអស់ដែលកាបូបនេះទទួលបាន។</string>
+    <string name="seed_migrate_confirm">រក្សាទុក</string>
+    <string name="seed_migrate_reason">រក្សាទុកឃ្លាស្ដារកាបូបនេះ</string>
+    <string name="seed_no_lock_replaced">ទូរស័ព្ទនេះមិនមានការចាក់សោអេក្រង់ទេ ដូច្នេះនឹងគ្មានការសួរបន្ថែមមុនពេលជំនួសឃ្លាស្ដារឡើយ។</string>
+    <string name="seed_no_lock_deleted">ទូរស័ព្ទនេះមិនមានការចាក់សោអេក្រង់ទេ ដូច្នេះនឹងគ្មានការសួរបន្ថែមមុនពេលលុបឃ្លាស្ដារឡើយ។</string>
+    <string name="seed_no_lock_saved">ទូរស័ព្ទនេះមិនមានការចាក់សោអេក្រង់ទេ ដូច្នេះនឹងគ្មានការសួរបន្ថែមមុនពេលរក្សាទុកឃ្លាស្ដារឡើយ។</string>
+    <string name="seed_vault_open_reason">បើកកាបូបរបស់អ្នក</string>
+    <string name="seed_vault_show_reason">បង្ហាញឃ្លាស្ដារកាបូបរបស់អ្នក</string>
+    <string name="seed_vault_save_reason">រក្សាទុកឃ្លាស្ដារកាបូបរបស់អ្នក</string>
+    <string name="seed_vault_guard_on_reason">បើកការចាក់សោអេក្រង់សម្រាប់កាបូបរបស់អ្នក</string>
+    <string name="seed_vault_guard_off_reason">ដកការចាក់សោអេក្រង់ចេញពីកាបូបរបស់អ្នក</string>
+
+    <!-- biometric prompt reasons -->
+    <string name="bio_unlock_foxy">ដោះសោ Foxy</string>
+    <string name="bio_leave_pos">ចេញពីមុខងារ POS</string>
+    <string name="bio_open_till">ដើម្បីបើកកន្លែងគិតប្រាក់</string>
+    <string name="bio_close_till">ដើម្បីបិទកន្លែងគិតប្រាក់</string>
+    <string name="bio_cashier_codes">ដើម្បីបង្ហាញកូដអ្នកគិតប្រាក់</string>
+    <string name="bio_till_new_mint">ដើម្បីបើកកន្លែងគិតប្រាក់នៅ Mint ថ្មី</string>
+    <string name="bio_add_mint">ដើម្បីបន្ថែម Mint</string>
+    <string name="bio_add_this_mint">ដើម្បីបន្ថែម Mint នេះ</string>
+    <string name="bio_use_this_mint">ដើម្បីប្រើ Mint នេះ</string>
+    <string name="bio_keep_new_mint">ដើម្បីរក្សាទុកនៅ Mint ថ្មី</string>
+    <string name="bio_set_pin">ដើម្បីកំណត់ PIN</string>
+    <string name="bio_change_pin">ដើម្បីប្ដូរលេខ PIN</string>
+    <string name="bio_ecash_ids">ដើម្បីមើល Ecash ID របស់អ្នក</string>
+
+    <!-- host approval dialog -->
+    <string name="host_allow_title">អនុញ្ញាតឱ្យ Foxy តភ្ជាប់ទៅ %1$s ទេ?</string>
+    <string name="host_allow_message">Foxy មិនធ្លាប់តភ្ជាប់ទៅអាសយដ្ឋាននេះពីមុនទេ។ វាកើតឡើងនៅពេលអ្នកបន្ថែម Mint ទទួលថូខឹនពី Mint ទូទាត់ទៅអាសយដ្ឋាន Lightning ឬទូទាត់សំណើដែលបញ្ជាក់គេហទំព័រ។ ប្រសិនបើអ្នកទើបតែមិនបានធ្វើសកម្មភាពទាំងនោះ សូមប៉ះ មិនអនុញ្ញាត។ ការអនុញ្ញាតក៏នឹងអនុញ្ញាតដែនរងដូចជា pay.%1$s ផងដែរ។</string>
+    <string name="host_allow_yes">អនុញ្ញាត</string>
+    <string name="host_allow_no">មិនអនុញ្ញាត</string>
+
+    <!-- continue without Tor dialog -->
+    <string name="tor_unprotected_title">បន្តដោយគ្មាន Tor ទេ?</string>
+    <string name="tor_unprotected_message">ម៉ាស៊ីនមេ Mint និងអ្នកដែលអ្នកទូទាត់នឹងឃើញអាសយដ្ឋាន IP នៃទូរស័ព្ទនេះ។ Foxy នៅតែបន្តសាកល្បង Tor ហើយនឹងប្ដូរទៅវាភ្លាមៗពេលតភ្ជាប់បាន។</string>
+    <string name="tor_unprotected_no">រក្សាការការពារ</string>
+    <string name="tor_unprotected_yes">បន្តដោយគ្មាន Tor</string>
+
+    <!-- Flashcard owner approval dialogs -->
+    <string name="card_key_begins">កាតដែលសោចាប់ផ្ដើមដោយ %1$s។</string>
+    <string name="card_next_held">កាតបន្ទាប់ដែលដាក់ជិតទូរស័ព្ទនេះ។</string>
+    <string name="card_lift_words">កម្រិតកំណត់ត្រូវបានដកបណ្ដោះអាសន្នសម្រាប់ប្រាក់ដែលដកចេញពីកាត រួចកំណត់ត្រឡប់ដូចដើមវិញ។</string>
+    <string name="card_lift_title">ដកកម្រិតកំណត់កាតនេះបណ្ដោះអាសន្នទេ?</string>
+    <string name="card_lift_message">កម្រិតកំណត់ត្រូវបានដកបណ្ដោះអាសន្នសម្រាប់ការដកប្រាក់នេះ ដើម្បីចុះហត្ថលេខាពេញចំនួន រួចកំណត់ត្រឡប់ដូចដើមវិញ។</string>
+    <string name="card_lift_yes">ដកបណ្ដោះអាសន្ន</string>
+    <string name="card_rate_title">ប្ដូរតម្លៃ Bitcoin នៃកាតនេះទេ?</string>
+    <string name="card_rate_no_limit_change">កម្រិតកំណត់របស់វានឹងមិនផ្លាស់ប្ដូរទេ។</string>
+    <string name="card_rate_words">កាតនឹងគណនា Bitcoin មួយស្មើនឹង %1$s នៅពេលពិនិត្យការទូទាត់ធៀបនឹងកម្រិតកំណត់។</string>
+    <string name="card_change_yes">ផ្លាស់ប្ដូរ</string>
+    <string name="card_limits_title">ប្ដូរកម្រិតកំណត់នៃកាតនេះទេ?</string>
+    <string name="card_limit_day_name">កម្រិតប្រចាំថ្ងៃ</string>
+    <string name="card_limit_tap_name">កម្រិតក្នុងមួយប្រតិបត្តិការ</string>
+    <string name="card_limit_nopin_name">កម្រិតមិនបាច់ប្រើ PIN</string>
+    <string name="card_limits_default_name">កម្រិតកំណត់ទាំងអស់</string>
+    <string name="card_limit_day_changes">កម្រិតប្រចាំថ្ងៃនឹងប្ដូរទៅជា %1$s។</string>
+    <string name="card_limit_tap_changes">កម្រិតក្នុងមួយប្រតិបត្តិការនឹងប្ដូរទៅជា %1$s។</string>
+    <string name="card_limit_nopin_changes">កម្រិតមិនបាច់ប្រើ PIN នឹងប្ដូរទៅជា %1$s។</string>
+    <string name="card_limit_pays_without_phone">កាតអាចទូទាត់ដល់ចំនួននោះដោយមិនបាច់ប្រើទូរស័ព្ទនេះ។</string>
+    <string name="card_limit_off_one">%1$s ត្រូវបានដកចេញ៖ គ្មានកម្រិតកំណត់ទេ ដូច្នេះកាតអាចទូទាត់ចំនួនណាក៏បានដោយមិនបាច់ប្រើទូរស័ព្ទនេះ។</string>
+    <string name="card_limit_off_many">%1$s ត្រូវបានដកចេញ៖ គ្មានកម្រិតកំណត់ទេ ដូច្នេះកាតអាចទូទាត់ចំនួនណាក៏បានដោយមិនបាច់ប្រើទូរស័ព្ទនេះ។</string>
+    <string name="card_list_two">%1$s និង %2$s</string>
+    <string name="card_list_three">%1$s, %2$s និង %3$s</string>
+    <string name="card_pin_title">ប្ដូរលេខ PIN នៃកាតនេះទេ?</string>
+    <string name="card_pin_message">លេខ PIN របស់វានឹងក្លាយជាលេខ PIN %1$d ខ្ទង់ដែលអ្នកទើបបញ្ចូលលើទូរស័ព្ទនេះ ហើយលេខ PIN ចាស់នឹងឈប់ដំណើរការ។</string>
+    <string name="card_pin_yes">ប្ដូរលេខ PIN</string>
+    <string name="card_pin_reason">ប្ដូរលេខ PIN នៃកាត</string>
+    <string name="card_owner_title">ផ្ទេរកាតនេះទៅកាបូបផ្សេងទេ?</string>
+    <string name="card_owner_message">ចាប់ពីពេលនោះទៅ កាតនឹងទទួលបញ្ជាតែពីកាបូបដែលសោចាប់ផ្ដើមដោយ %1$s ប៉ុណ្ណោះ ហើយលែងទទួលពីទូរស័ព្ទនេះទៀតហើយ។</string>
+    <string name="card_owner_yes">ផ្ទេរសិទ្ធិ</string>
+    <string name="card_owner_reason">ផ្ទេរកាតទៅកាបូបផ្សេង</string>
+    <string name="card_move_title">ផ្លាស់កាតនេះទៅ Mint ផ្សេងទេ?</string>
+    <string name="card_move_message">កាតនឹងរក្សាទុក %1$s នៅ %2$s ហើយប្រាក់ដែលមិនអាចចំណាយបាននឹងត្រឡប់ទៅសោផ្ទាល់នៃទូរស័ព្ទនេះ។</string>
+    <string name="card_move_yes">ផ្លាស់ទី</string>
+    <string name="card_move_reason">ផ្លាស់កាតទៅ Mint ផ្សេង</string>
+    <string name="card_mint_unreadable">Mint ដែលទូរស័ព្ទនេះមិនអាចអានបាន</string>
+    <string name="card_unit_bitcoin">Bitcoin</string>
+    <string name="card_unit_dollars">ដុល្លារ</string>
+    <string name="card_unit_current">រូបិយប័ណ្ណដែលកាតកាន់</string>
+    <string name="card_reset_title">កំណត់កាតនេះឡើងវិញទេ?</string>
+    <string name="card_reset_message">កាតនឹងត្រឡប់ទៅស្ថានភាពដើមជាមួយសោថ្មី ហើយទូរស័ព្ទនេះលែងជាម្ចាស់វាទៀតហើយ។</string>
+    <string name="card_reset_yes">កំណត់ឡើងវិញ</string>
+    <string name="card_reset_reason">កំណត់កាតឡើងវិញ</string>
+    <string name="card_give_up_title">បោះបង់ប្រាក់អាប់នៃកាតនេះទេ?</string>
+    <string name="card_give_up_message">ប្រាក់អាប់ដែលនៅជំពាក់ក្រោមការបើកលេខ %1$d នឹងត្រូវបោះបង់ជារៀងរហូត។</string>
+    <string name="card_give_up_yes">បោះបង់</string>
+    <string name="card_give_up_reason">បោះបង់ប្រាក់អាប់នៃកាត</string>
+
+    <!-- NFC card sheet -->
+    <string name="card_sheet_title">រួចរាល់សម្រាប់ស្កេន</string>
+    <string name="card_sheet_begin">ដាក់កាតនៅផ្នែកខាងក្រោយនៃទូរស័ព្ទ</string>
+    <string name="card_sheet_tap_behind">ប៉ះនៅខាងក្រោយទូរស័ព្ទ។</string>
+    <string name="card_sheet_again">ដាក់កាតនៅទីនេះម្ដងទៀត</string>
+    <string name="card_sheet_one_card">ដាក់កាតតែមួយសន្លឹកនៅផ្នែកខាងក្រោយនៃទូរស័ព្ទ</string>
+    <string name="card_sheet_reading">កំពុងអានកាត</string>
+    <string name="card_sheet_put_away">Foxy ត្រូវបានប្តូរទៅផ្ទៃខាងក្រោយ</string>
+    <string name="card_sheet_see_screen">សូមមើលអេក្រង់។</string>
+    <string name="card_sheet_done_see_screen">រួចរាល់។ សូមមើលអេក្រង់។</string>
+    <string name="card_sheet_done">រួចរាល់</string>
+    <string name="card_sheet_pin_needed">បញ្ចូលលេខ PIN របស់កាតលើអេក្រង់។</string>
+    <string name="card_sheet_limit_reached">ដល់កម្រិតកំណត់ហើយ។ សូមបញ្ចូល PIN លើអេក្រង់។</string>
+    <string name="card_sheet_wrong_pin">PIN ខុស។ សូមសាកល្បងម្ដងទៀតលើអេក្រង់។</string>
+    <string name="card_sheet_tap_again">ប៉ះកាតម្ដងទៀត។</string>
+    <string name="card_sheet_payment_failed">ការទូទាត់មិនបានឆ្លងកាត់ទេ។</string>
+    <string name="card_sheet_taken_away">បានដកកាតចេញលឿនពេក។</string>
+    <string name="card_sheet_failed">មិនបានជោគជ័យទេ</string>
+    <string name="card_sheet_cancelled">បានបោះបង់</string>
+    <string name="card_sheet_asking_mint">កំពុងសួរ Mint</string>
+    <string name="card_sheet_keep_holding">សូមបន្តកាន់។</string>
+    <string name="card_sheet_putting_change">កំពុងដាក់ប្រាក់អាប់ត្រឡប់លើកាត</string>
+    <string name="card_sheet_hold_rest">សូមកាន់សម្រាប់ផ្នែកដែលនៅសល់។</string>
+    <string name="card_sheet_hold_finish">សូមកាន់ដើម្បីបង់ឱ្យចប់</string>
+    <string name="card_sheet_hold_to_pay">កាន់ដើម្បីបង់ %1$s</string>
+    <string name="card_sheet_adding_change">កំពុងបញ្ចូលប្រាក់អាប់ %1$s: %2$s នៃ %3$s</string>
+    <string name="card_sheet_hold_add_change">កាន់ដើម្បីបញ្ចូលប្រាក់អាប់ %1$s</string>
+    <string name="card_sheet_keep_holding_adding">សូមបន្តកាន់។ កំពុងបញ្ចូលប្រាក់អាប់ %1$s។</string>
+    <string name="card_sheet_paying">កំពុងបង់ %1$s</string>
+    <string name="card_sheet_paying_over_limit">កំពុងបង់ %1$s។ លើសកម្រិតកំណត់ក្នុងមួយការប៉ះ</string>
+    <string name="card_sheet_paying_over_limit_times">កំពុងបង់ %1$s។ លើសកម្រិតកំណត់ក្នុងមួយការប៉ះ ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">ប៉ះដើម្បីដាក់ហត្ថលេខាត្រឡប់វិញ។</string>
+    <string name="card_sheet_not_tapped">កាតមិនត្រូវបានប៉ះទេ។</string>
+    <string name="card_sheet_nothing_changed">គ្មានអ្វីត្រូវបានប្ដូរលើកាតទេ។</string>
+
+    <!-- native store stop screen -->
+    <string name="store_stop_two_wallets">Foxy កំណែផ្សេងទៀតបានប្រើទូរស័ព្ទនេះបន្ទាប់ពីកំណែនេះ ហើយប្រាក់ដែលវាបានទទួលស្ថិតក្នុងទិន្នន័យរក្សាទុកដាច់ដោយឡែក។\n\nទាំងពីរត្រូវបានរក្សាទុកដូចដើមទាំងស្រុង។ គ្មានអ្វីត្រូវបានផ្ញើទេ។ សូមកុំលុបអ្វីទាំងអស់ ហើយសុំជំនួយមុនពេលបន្ត។</string>
+    <string name="store_stop_seed_changed">ពាក្យកាបូបលើទូរស័ព្ទនេះមិនត្រូវគ្នានឹងពាក្យដែលបានបង្កើតទិន្នន័យរក្សាទុកទេ។\n\nទាំងពីរត្រូវបានរក្សាទុកដូចដើមទាំងស្រុង។ គ្មានអ្វីត្រូវបានផ្ញើទេ។ សូមស្ដារដោយពាក្យទាំង 12 ឬសុំជំនួយ។</string>
+    <string name="store_stop_seed_unknown">Foxy ត្រូវផ្ទៀងផ្ទាត់ថាពាក្យកាបូបលើទូរស័ព្ទនេះត្រូវគ្នានឹងទិន្នន័យរក្សាទុកដែលបានបង្កើត។\n\nគ្មានអ្វីត្រូវបានផ្ញើទេ។ សូមប៉ះ ពិនិត្យ ហើយយល់ព្រមដូចពេលអ្នកទូទាត់។</string>
+    <string name="store_stop_cannot_open">Foxy មិនអាចបើកកាបូបដែលបានរក្សាទុកទេ។\n\nគ្មានអ្វីត្រូវបានផ្លាស់ប្ដូរ ឬលុបទេ។ សូមបិទ Foxy ហើយបើកឡើងវិញ។</string>
+    <string name="store_stop_old_words">ទូរស័ព្ទនេះនៅតែរក្សាទុកពាក្យកាបូបពី Foxy កំណែចាស់ជាងនេះ នៅក្នុងទិន្នន័យរក្សាទុកដែលកំណែនោះប្រើ។\n\nគ្មានអ្វីត្រូវបានផ្លាស់ទី ផ្ញើ ឬផ្លាស់ប្ដូរទេ។ សូមដំឡើងកំណែមុនហើយបើកវាម្ដង ដើម្បីឱ្យវាផ្លាស់ទីពាក្យទាំងនោះទៅទូរស័ព្ទ រួចដំឡើងកំណែនេះម្ដងទៀត។</string>
+    <string name="store_stop_newer">Foxy កំណែថ្មីជាងនេះធ្លាប់ប្រើទូរស័ព្ទនេះ ហើយកំណែបច្ចុប្បន្នមិនអាចអានទិន្នន័យរក្សាទុករបស់វាបានទេ។\n\nគ្មានអ្វីត្រូវបានផ្ញើ ឬផ្លាស់ប្ដូរទេ។ សូមដំឡើង Foxy កំណែថ្មីបំផុតដើម្បីបើកកាបូបនេះ។</string>
+    <string name="store_stop_damaged">Foxy មិនអាចអានទិន្នន័យលើទូរស័ព្ទនេះបានទេ។ សូមស្ដារឡើងវិញដោយពាក្យទាំង 12 របស់អ្នក។\n\nគ្មានអ្វីត្រូវបានផ្ញើ ហើយទិន្នន័យដែលខូចនៅតែរក្សាទុកលើទូរស័ព្ទ។</string>
+    <string name="store_stop_check">ពិនិត្យ</string>
+    <string name="store_stop_start_empty">ចាប់ផ្ដើមកាបូបទទេ</string>
+    <string name="store_stop_check_failed">មិនអាចអានពាក្យបានទេ ដូច្នេះមិនបានបើកកាបូបឡើយ។ ប្រសិនបើទូរស័ព្ទនេះគ្មានការចាក់សោអេក្រង់ សូមកំណត់មួយក្នុងការកំណត់ រួចប៉ះ ពិនិត្យ។</string>
+    <string name="store_stop_start_empty_read_failed">មិនអាចអានពាក្យបានទេ ដូច្នេះគ្មានអ្វីផ្លាស់ប្ដូរឡើយ។ សូមប៉ះ ចាប់ផ្ដើមកាបូបទទេ ដើម្បីសាកល្បងម្ដងទៀត។</string>
+    <string name="store_stop_start_empty_failed">មិនអាចធ្វើ ចាប់ផ្ដើមកាបូបទទេ បាននៅពេលនេះទេ។ បិទ Foxy ហើយបើកឡើងវិញដើម្បីបញ្ចប់វា។</string>
+    <string name="store_stop_confirm_title">ចាប់ផ្ដើមជាមួយកាបូបទទេទេ?</string>
+    <string name="store_stop_confirm_message">ទិន្នន័យដែលមិនអាចប្រើបាននឹងរក្សាទុកដោយឡែកលើទូរស័ព្ទនេះ។ បន្ទាប់មក Foxy នឹងបើកដូចលើទូរស័ព្ទថ្មី ហើយអ្នកស្ដារប្រាក់ដោយពាក្យទាំង 12 របស់អ្នក។</string>
+    <string name="store_stop_confirm_yes">ចាប់ផ្ដើមកាបូបទទេ</string>
+</resources>

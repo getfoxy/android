@@ -15,15 +15,19 @@ import java.util.concurrent.Executor
 
 /**
  * S15: the bridge serves exactly the P3 contract. Every name in the table is in
- * conformance/contract.json; the 18 P1 actions, the 7 P2 actions, the 47 P3
+ * conformance/contract.json; the 18 P1 actions, the 7 P2 actions, the 51 P3
  * actions (`bluetoothAsk`, `tapReceiveStart` and `tapReceiveStop` P3 since
- * ENG-656; `cardOwnerKey`, `cardOwnerSign` and `cardTime` since ENG-666; the card
+ * ENG-656; `cardOwnerKey` and `cardOwnerSign` since ENG-666, with `cardTime` until
+ * Build 26 took it out of the page and of iOS; the card
  * session's `cardBegin`, `cardSend`, `cardSay`, `cardAgain` and `cardEnd` since
  * ENG-667; tap to pay's receiving side, `tapChange`, `tapAsking`, `tapChangeDue`,
  * `tapTerms`, `shakeStart`, `shakeStop` and `inboxAnswer`, since ENG-670; the
  * payer's `tapPayStart`, `tapPayStop`, `tapSend`, `tapChangeKept` and `tapQuote`
- * since ENG-671; `inboxOpen`, `inboxClose` and `onionPost` since ENG-672; `nostrSend` since ENG-677) and the `p1` stubs of the LATER
- * actions are all there, and no P3 action is answered by its stub (four have
+ * since ENG-671; `inboxOpen`, `inboxClose` and `onionPost` since ENG-672; `nostrSend` since ENG-677; the Ecash ID's
+ * eight since the Ecash ID job) and the `p1` stubs of the LATER
+ * actions are all there (Build 26's `torRebuild` and `httpsPost` P3 since the
+ * catch-up's network stage; its other new doors each answered by its stub until
+ * it is built), and no P3 action is answered by its stub (`captured` and `seedProtection` have
  * one: the real handler wins); each LATER stub answers the contract's text or
  * error byte for byte; every P3 answer is one the contract lists; with no Tor,
  * each P2 action answers as its stub said P1 would; a LATER action with no stub
@@ -31,7 +35,34 @@ import java.util.concurrent.Executor
  * get no reply.
  */
 class BridgeContractTest {
+    companion object {
+        /** Build 26's doors built in stage 3 of the catch-up: P3, each keeping its `p1` stub for a P1 or P2 host. */
+        val BUILD_26_BUILT_STAGE_3 = setOf("cardOwnerApprove", "cardSendMany", "exportText")
+
+        /** The Ecash ID's doors, built in the Ecash ID job: P3, each keeping its `p1` stub for a P1 or P2 host. */
+        val FOXY_ID = setOf(
+            "cashuIdPublic", "cashuIdSign", "cashuIdSignUnblinded", "cashuIdTag", "cashuIdEphemeral",
+            "cashuIdInboxOpen", "cashuIdCopiesOpen", "cashuIdInboxClose",
+        )
+
+        /**
+         * Build 26's doors Android has not built: each answered by the stub the contract
+         * gives it (CATCHUP stage 1), named one by one so a door that is built, or one
+         * added without a stub, has to be taken off or put here by hand.
+         */
+        val BUILD_26_LATER = setOf(
+            "reminder",
+            // (cashuIdShop is gone: neither the pinned page nor iOS's table at the pin has it)
+            "tillKeyMake", "tillKeyDrop", "tillInboxOpen", "tillInboxClose",
+        )
+
+        /** iOS d7a00a41's two new actions, the beta reports: no Android build is a beta, so each is answered by its stub. */
+        val D7A0_LATER = setOf("betaStep", "betaReports")
+    }
+
     private val host = FakeHost()
+    private val POINT = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    private val LOCKED = "[\"P2PK\",{\"nonce\":\"00\",\"data\":\"$POINT\",\"tags\":[]}]"
     private val dir = TestSupport.tempDir("contract")
     private val env = SeedEnvironment(
         savedSeed = { SeedVault.SecretsSeed.Absent },
@@ -68,7 +99,8 @@ class BridgeContractTest {
         for (name in bridge.handlers.keys) assertTrue("$name is not in contract.json", name in actions)
     }
 
-    private val served = setOf("P1", "P2", "P3")
+    /** P1 to P3, and STORE: the native store's own doors, served while the store is awake (webstore/StoreLink). */
+    private val served = setOf("P1", "P2", "P3", "STORE")
 
     @Test
     fun theP1P2AndP3ActionsAndTheLaterStubsAreAllThere() {
@@ -79,7 +111,18 @@ class BridgeContractTest {
         val laterStubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }.map { it["name"] as String }.toSet()
         assertEquals(18, p1.size)
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
-        assertEquals(47, p3.size)
+        // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3;
+        // instant pay's mintQuoteSubscribe and mintQuoteUnsubscribe; less pasteStart and pasteStop (iOS 36b8a82b)
+        assertEquals(72, p3.size) // and iOS Build 29's mintStop
+        assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
+        assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
+        assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
+        assertEquals("the Ecash ID's keys are seed actions, its inboxes CashuIdBridge's", FOXY_ID, SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS)
+        assertTrue("the keeper's yes is a seed bridge action", "cardOwnerApprove" in SeedBridge.CARD_ACTIONS)
+        assertTrue("the batch is the card session's", "cardSendMany" in CardBridge.ACTIONS)
+        assertTrue("the file export is the platform's", "exportText" in PlatformBridge.ACTIONS)
+        assertEquals("Build 26's network doors are P3, served by the net bridge", NetBridge.P3_ACTIONS, p3.intersect(setOf("torRebuild", "httpsPost", "mintStop")))
+        assertFalse("cardTime went with Build 26, as on iOS", "cardTime" in p3 || "cardTime" in bridge.handlers.keys)
         assertTrue("bluetoothAsk is P3 (ENG-656)", "bluetoothAsk" in p3)
         assertTrue(
             "tap to pay's receiving side is P3 (ENG-670)",
@@ -90,21 +133,36 @@ class BridgeContractTest {
             p3.containsAll(setOf("tapPayStart", "tapPayStop", "tapSend", "tapChangeKept", "tapQuote")),
         )
         assertEquals("exactly those are the tap bridge's", TapBridge.ACTIONS, p3.intersect(TapBridge.ACTIONS))
-        assertTrue("a card's owner key and its signed time are P3 (ENG-666)", p3.containsAll(setOf("cardOwnerKey", "cardOwnerSign", "cardTime")))
+        assertTrue("a card's owner key is P3 (ENG-666)", p3.containsAll(setOf("cardOwnerKey", "cardOwnerSign")))
         assertTrue("the receive screen's TAP is P3 (ENG-656)", p3.containsAll(setOf("tapReceiveStart", "tapReceiveStop")))
         assertTrue("the card session is P3 (ENG-667)", p3.containsAll(setOf("cardBegin", "cardSend", "cardSay", "cardAgain", "cardEnd")))
         assertTrue("the onion inbox and post are P3 (ENG-672)", p3.containsAll(setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost")))
         assertTrue("nostrSend is P3 (ENG-677)", "nostrSend" in p3)
-        assertEquals("the delivery bridge's are exactly the onion's and Nostr's", DeliveryBridge.ACTIONS, setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "nostrSend"))
-        assertEquals(setOf("captured", "orbotRefresh", "orbotAccess", "seedProtection", "tapPayStart", "pasteStart", "pasteStop"), stubs)
+        assertTrue("the way opened ahead of a payment is P3 (iOS a09bf299)", p3.containsAll(setOf("onionOpen", "onionDrop")))
+        assertEquals(
+            "the delivery bridge's are exactly the onion's and Nostr's",
+            DeliveryBridge.ACTIONS,
+            setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "onionOpen", "onionDrop", "nostrSend"),
+        )
+        assertEquals(
+            setOf("captured", "seedProtection", "tapPayStart", "torRebuild", "httpsPost", "cardTapReady") + BUILD_26_BUILT_STAGE_3 +
+                FOXY_ID + BUILD_26_LATER + D7A0_LATER + "orbotRefresh" + "orbotAccess" + "cardMailLook",
+            stubs,
+        )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)
-        assertEquals(setOf("orbotRefresh", "orbotAccess"), laterStubs)
+        assertEquals(setOf("orbotRefresh", "orbotAccess") + BUILD_26_LATER + D7A0_LATER, laterStubs)
+        // the keeper's yes is built (stage 3); its stub, for a P1 or P2 host only, still declines, so no card flow that asks one goes on unasked there
+        assertEquals("Nothing was changed on the card.", ContractStubs.p1.getValue("cardOwnerApprove").error)
+        assertEquals(null, ContractStubs.p1.getValue("cardOwnerApprove").text)
         assertEquals(p1, FoxyBridge.P1_ACTIONS)
         assertEquals(p2, FoxyBridge.P2_ACTIONS)
         assertEquals(p3, FoxyBridge.P3_ACTIONS)
+        val store = actions("STORE")
+        assertEquals("the native store's batch is the one STORE action", setOf("storePut"), store)
+        assertEquals(store, FoxyBridge.STORE_ACTIONS)
         // the generated table still carries the P3 stubs; the bridge skips them for the real handlers
         assertEquals(stubs, ContractStubs.p1.keys)
-        assertEquals(p1 + p2 + p3 + laterStubs, bridge.handlers.keys)
+        assertEquals(p1 + p2 + p3 + laterStubs + store, bridge.handlers.keys)
     }
 
     @Test
@@ -114,15 +172,10 @@ class BridgeContractTest {
         env.passcodeSet = { false }
         send("""{"action":"captured","id":"c"}""")
         send("""{"action":"seedProtection","id":"s"}""")
-        send("""{"action":"pasteStart","id":"p","x":20,"y":600,"w":300,"h":60}""")
-        send("""{"action":"pasteStop","id":"q"}""")
         val got = replies().associateBy { it.first }
         assertEquals(Triple("c", "yes", null), got["c"])
         assertEquals(mapOf("mode" to "none", "passcode" to false), Json.parse(got.getValue("s").second!!))
-        assertEquals(Triple("p", "ok", null), got["p"])
-        assertEquals(Triple("q", "", null), got["q"])
-        assertEquals("pasteStop reached the real door", 1, host.pasteStops)
-        for (name in setOf("captured", "seedProtection", "pasteStart", "pasteStop")) {
+        for (name in setOf("captured", "seedProtection")) {
             assertTrue("$name has a stub in the generated table", name in ContractStubs.p1.keys)
         }
     }
@@ -138,7 +191,6 @@ class BridgeContractTest {
         val bodies = mapOf(
             "captured" to "", "scan" to ""","prompt":"Scan an ecash token"""",
             "previewStart" to ""","x":20,"y":400,"w":300,"h":200""", "previewStop" to "",
-            "pasteStart" to ""","x":20,"y":600,"w":300,"h":60""", "pasteStop" to "",
             "clipboard" to "", "copy" to ""","text":"cashuBx","sensitive":true""", "share" to ""","text":"cashuBx"""",
             "notify" to ""","kind":"received"""", "biometric" to ""","reason":"Unlock Foxy","passcode":true""",
             "openSettings" to "", "openCompany" to ""","which":"strike"""",
@@ -147,11 +199,14 @@ class BridgeContractTest {
             "bluetoothAsk" to "", "tapReceiveStart" to ""","payload":"","early":true""", "tapReceiveStop" to "",
             "cardOwnerKey" to ""","key":"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"""",
             "cardOwnerSign" to ""","key":"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798","label":"load","nonce":"000102030405060708090a0b0c0d0e0f","value":""""",
-            "cardTime" to "",
             // the card session (ENG-667) on a host that has no card link: a phone that cannot read a card
-            "cardBegin" to ""","text":"Tap behind the phone."""", "cardSend" to ""","apdu":"00a404000af0464f5859434152440100"""",
+            "cardBegin" to ""","text":"Tap behind the phone."""", "cardSend" to ""","apdu":"00a404000bf04341534855434152440100"""",
             "cardSay" to ""","text":"Keep the card there"""", "cardAgain" to ""","text":"Hold the card here again"""",
-            "cardEnd" to ""","text":"Done."""",
+            "cardEnd" to ""","text":"Done."""", "cardTimes" to "",
+            // stage 3: the batch with no session; the keeper's yes to a limit (the dialog alone, answered yes); a file with nothing to show the screen on
+            "cardSendMany" to ""","apdus":["b030000000"]""",
+            "cardOwnerApprove" to ""","label":"set-limit","figures":["day"]""",
+            "exportText" to ""","text":"cashuBx","label":"tokens"""",
             "tapChange" to ""","body":"cashuBx"""", "tapAsking" to "", "tapChangeDue" to "", "tapTerms" to ""","body":"{}"""",
             "shakeStart" to "", "shakeStop" to "", "inboxAnswer" to ""","answer":"00112233445566778899aabbccddeeff","status":200,"text":""""",
             // the payer's (ENG-671): a listen is answered only by an offer, so TAP TO PAY, which is answered at once
@@ -159,13 +214,42 @@ class BridgeContractTest {
             "tapChangeKept" to ""","kept":true""", "tapQuote" to ""","body":"{}"""",
             "inboxOpen" to "", "inboxClose" to ""","hold":30""",
             "onionPost" to ""","url":"http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd.onion/0123456789abcdef0123456789abcdef","body":"{}","timeout":30000""",
-            // ENG-677, on a host with no relay to reach (nothing wired): "No relay took the payment: …"
-            "nostrSend" to ""","target":"nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gpp4mhxue69uhhytnc9e3k7mgpz4mhxue69uhkg6nzv9ejuumpv34kytnrdaksjlyr9p","body":"{}"""",
+            // ENG-677, on a host with no relay to reach (nothing wired): "No relay took the payment: …"; the body one of the
+            // page's own messages, as nostrSend sends nothing else since B3-H11 (AND-H12)
+            "nostrSend" to ""","target":"nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gpp4mhxue69uhhytnc9e3k7mgpz4mhxue69uhkg6nzv9ejuumpv34kytnrdaksjlyr9p","body":"{\"v\":2,\"type\":\"foxy-cashu-id\",\"token\":\"cashuBo2F0gaJhaUgA\"}"""",
+            // Build 26's network doors on a host with no Tor: no control link to ask on, and the route's refusal
+            "torRebuild" to ""","silent":3""",
+            "mintStop" to ""","circuit":"0123456789abcdef"""",
+            "httpsPost" to ""","url":"https://shop.example.com/pay","body":"{}","timeout":30000""",
+            // the Ecash ID on a host with no seed: the seed actions' "no seed", and nothing to close
+            "cashuIdPublic" to ""","index":3""", "cashuIdTag" to ""","peer":"$POINT","e":"$POINT"""",
+            "cashuIdEphemeral" to ""","to":"$POINT","index":1,"locktime":1""",
+            "cashuIdSign" to ""","pieces":[{"secret":${Json.quote(LOCKED)},"e":"$POINT"}]""",
+            "cashuIdSignUnblinded" to ""","secrets":[${Json.quote(LOCKED)}]""",
+            "cashuIdInboxOpen" to ""","ids":[[0,20400]],"any":[]""", "cashuIdCopiesOpen" to ""","since":0""", "cashuIdInboxClose" to "",
+            // Build 27: a card's c from the words (no card held in this tap: "bad request"), and its secrets kept and read
+            "cardOwnerC" to ""","key":"$POINT","n":1""",
+            "cardSecretKeep" to ""","key":"$POINT","refundKey":"","c":"${"11".repeat(32)}"""", "cardSecretRead" to ""","key":"$POINT"""",
+            // b18/delivery: a card's boxes, a look with no REQ (the page asks it only with Drop Off on)
+            "cardMailLook" to ""","asks":[]""",
+            // iOS a09bf299: the way ahead of a payment, on a host with no Tor (nothing wired): Route's refusal; let go: "ok"
+            "onionOpen" to ""","url":"http://abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd.onion/0123456789abcdef0123456789abcdef","warm":"00112233"""",
+            "onionDrop" to ""","warm":"00112233"""",
+            // iOS build 3: the phone's nonce for a card's proof (no card session here: refused), NAME CARD's keyboard
+            "cardAuthNonce" to "",
+            // iOS cc1c88a7 (next pin): whether a withdrawal's read should prove the card's key (none kept here: yes)
+            "cardOwnerNeedsProof" to ""","key":"$POINT"""",
+            // PERF-CARD-13: the page's card-tap door is up (always "ok")
+            "cardTapReady" to "",
+            // iOS 439258b6 (next pin), instant pay: a quote's NUT-17 socket, on a host with no Tor (the route's refusal), and its letting go
+            "mintQuoteSubscribe" to ""","url":"https://mint.minibits.cash/Bitcoin","quote":"q1","circuit":"0123456789abcdef"""",
+            "mintQuoteUnsubscribe" to ""","url":"https://mint.minibits.cash/Bitcoin","quote":"q1"""",
+            "nameFieldStart" to ""","x":24,"y":200,"w":300,"h":40,"bx":16,"by":190,"bw":320,"bh":60,"max":24""", "nameFieldStop" to "",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
         // and each again with what the page should not send, which must still be a listed answer
         val wrong = mapOf(
-            "previewStart" to ""","x":0,"y":0,"w":1,"h":1""", "pasteStart" to ""","x":0,"y":0,"w":1,"h":1""",
+            "previewStart" to ""","x":0,"y":0,"w":1,"h":1""",
             "copy" to ""","text":""""", "share" to ""","text":""""", "notify" to ""","kind":"lure"""",
             "openCompany" to ""","which":"evil"""", "seedProtect" to ""","mode":"faceid"""", "seedAdopt" to "",
             "seedCandidateForget" to "", "tapReceiveStart" to ""","payload":"not an offer"""",
@@ -175,6 +259,14 @@ class BridgeContractTest {
             "cardOwnerKey" to ""","key":"04"""", "cardOwnerSign" to ""","key":"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798","label":"lock","nonce":"000102030405060708090a0b0c0d0e0f","value":""""",
             "inboxClose" to ""","hold":"forever"""", "onionPost" to ""","url":"https://mint.example.com/v1/swap","body":""""",
             "nostrSend" to ""","target":5,"body":""""",
+            "torRebuild" to ""","silent":"many"""", "httpsPost" to ""","url":"http://shop.example.com/pay","body":"{}"""",
+            "cardSendMany" to ""","apdus":"b030000000"""", "cardOwnerApprove" to ""","label":"load"""", "exportText" to ""","text":"   """",
+            "cashuIdPublic" to ""","index":-1""", "cashuIdTag" to ""","peer":"04"""", "cashuIdEphemeral" to ""","id":"$POINT","index":1,"locktime":1""",
+            "cashuIdSign" to ""","pieces":[]""", "cashuIdSignUnblinded" to ""","secrets":"x"""", "cashuIdInboxOpen" to ""","ids":"x","any":5""",
+            "cashuIdCopiesOpen" to ""","since":true""",
+            "cardMailLook" to ""","asks":[{"secrets":["${"11".repeat(32)}"],"since":0}]""",
+            "onionOpen" to ""","url":"http://x.onion/","warm":"ZZ"""", "onionDrop" to ""","warm":5""",
+            "mintQuoteSubscribe" to ""","url":"http://mint.minibits.cash","quote":"q\"x"""", "mintQuoteUnsubscribe" to ""","quote":5""",
         )
         for (round in listOf(bodies, wrong)) {
             for ((name, extra) in round) {
@@ -232,7 +324,7 @@ class BridgeContractTest {
     @Test
     fun eachLaterStubAnswersTheContractsTextOrErrorExactly() {
         val stubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }
-        assertEquals(2, stubs.size)
+        assertEquals(2 + BUILD_26_LATER.size + D7A0_LATER.size, stubs.size)
         for ((n, e) in stubs.withIndex()) {
             val name = e["name"] as String
             @Suppress("UNCHECKED_CAST")
@@ -248,7 +340,7 @@ class BridgeContractTest {
         // narrowed in P3: the later actions are now the LATER phase's only (seedShow, which this asked before, is served);
         // narrowed again in ENG-656: bluetoothAsk is P3, answered "unsupported" with its push (BluetoothAskTest),
         // and tapReceiveStart and tapReceiveStop are P3, answered as an iPhone without Bluetooth answers (TapReceiveTest);
-        // and in ENG-666: cardOwnerKey, cardOwnerSign and cardTime are P3, answered as iOS answers them (CardBridgeTest);
+        // and in ENG-666: cardOwnerKey, cardOwnerSign and cardTime are P3, answered as iOS answers them (CardBridgeTest; cardTime gone with Build 26);
         // and in ENG-667: the card session (cardBegin, cardSend, cardSay, cardAgain, cardEnd) is P3 (CardSessionTest);
         // and in ENG-670: tap to pay's receiving side is P3 (TapBridgeTest);
         // and in ENG-671: the payer's side is P3 too (TapPayBridgeTest);
@@ -263,7 +355,7 @@ class BridgeContractTest {
         assertFalse("bluetoothAsk is no longer unknown", later.contains("bluetoothAsk"))
         assertFalse("tapReceiveStart is no longer unknown", later.contains("tapReceiveStart"))
         assertFalse("tapReceiveStop is no longer unknown", later.contains("tapReceiveStop"))
-        for (name in listOf("cardOwnerKey", "cardOwnerSign", "cardTime")) assertFalse("$name is no longer unknown", later.contains(name))
+        for (name in listOf("cardOwnerKey", "cardOwnerSign")) assertFalse("$name is no longer unknown", later.contains(name))
         for (name in CardBridge.ACTIONS) assertFalse("$name is no longer unknown (ENG-667)", later.contains(name))
         for (name in TapBridge.ACTIONS) assertFalse("$name is no longer unknown", later.contains(name))
         for (name in listOf("tapPayStart", "tapPayStop", "tapSend", "tapChangeKept", "tapQuote")) {

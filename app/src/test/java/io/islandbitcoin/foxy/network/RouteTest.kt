@@ -59,6 +59,20 @@ class RouteTest {
         assertTrue(Route.available)
     }
 
+    /** `httpsPost`: Tor or nowhere. The open connection the person chose takes a mint's request, never one marked Tor only. */
+    @Test
+    fun aRequestForTorOnlyNeverTakesTheOpenConnection() {
+        torRunning(false)
+        Route.unprotected = true
+        Route.openDoor()
+        var called = false
+        val payment = RouteRequest(url("https://shop.example.com/pay"), "POST", body = "{}".toByteArray(), followRedirects = false, torOnly = true)
+        assertNull(Route.start(payment, "aaaaaaaaaaaaaaaa") { called = true })
+        assertEquals(0, Route.out)
+        assertFalse(called)
+        Route.unprotected = false
+    }
+
     @Test
     fun theDoorRefusesEvenWithARoute() {
         Route.unprotected = true

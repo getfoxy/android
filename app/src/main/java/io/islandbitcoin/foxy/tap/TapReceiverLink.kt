@@ -62,6 +62,9 @@ class TapReceiverLink(
 
         /** Off the air, the service taken down, every connection let go. */
         fun close()
+
+        /** That one connection let go; [unsubscribed] follows once it is down. */
+        fun letGo(central: String) {}
     }
 
     companion object {
@@ -86,9 +89,25 @@ class TapReceiverLink(
 
     var early = false
     private var session: TapSession? = null
+
+    /** Handshakes on this receiver that ended with no code on its screen. */
+    private val guesses = TapGuesses()
+
+    /** Off the air for good: as many handshakes as [TapGuesses.MOST] ended with no code shown. */
+    var paused = false
+        private set
     private var talkingTo: String? = null
     private var arriving = TapProtocol.Bytes()
-    private val queued = ArrayDeque<Pair<String, ByteArray>>()
+    /** The pieces to notify, each with its central and the message it is part of. */
+    private val queued = ArrayDeque<Triple<String, ByteArray, Int>>()
+    private var messages = 0
+    /** The message each central's last piece taken was part of ([pieceLost]). */
+    private val lastTaken = HashMap<String, Int>()
+
+    /** How many pieces of that message the radio has taken for each central ([pieceLost]). */
+    private val takenOfLast = HashMap<String, Int>()
+    /** Which change leg is the latest: an earlier leg's clock clears nothing of a later one's (review of 2026-11-23, T7). */
+    private var changeLeg = 0
     private var armed = false
     private var radioOn = false
     private var linked = false
@@ -100,6 +119,19 @@ class TapReceiverLink(
     private var changeTaken = false
     private val subscribed = ArrayList<String>()
     private var resultTimer: TapClock.Timer? = null
+    /** The session the answer's clock ([resultTimer]) runs for: a stale answer stops only its own session's clock (iOS 930000f8). */
+    private var clockFor: TapSession? = null
+    /** M9 went: the answer may take [ASKING_WAIT], and a stop waits that long for it (iOS a9d554cd). */
+    private var askingSent = false
+    /** When the last M9 went ([TapClock.now]): the bridge keeps the page's answer key to its clock ([TapPlace.answerKeyLeft]). */
+    var askingAt: Double? = null
+        private set
+    /** When a waiting stop lets go ([TapClock.now]): an M9 sent while it waits pushes it out ([TapPlace.stopUntil]). */
+    private var stopUntil = 0.0
+    /** The `whenIdle` of every stop that waits on the one deadline (iOS 2f0b29fd, TAP-H4). */
+    private val idleWaiters = ArrayList<() -> Unit>()
+    /** When the payer's M12 last made this receiver say again ([TapAgain], iOS 2f0b29fd, TAP-M2). */
+    private val again = TapAgain()
     private var resultSent = false
     private var paymentHeard = false
     private var expecting = 0L
@@ -158,7 +190,10 @@ class TapReceiverLink(
         advertise()
     }
 
-    /** The radio put the service up: on the air now, if armed (TapLink.swift `didAdd` → `advertise`). */
+    /**
+     * The radio put the service up: on the air now, if armed (TapLink.swift `didAdd` → `advertise`). The radio calls it
+     * only for the service it handed over since its last reset, never for a stale answer ([TapAddAnswer], M02).
+     */
     fun serviceAdded() {
         if (finished) return
         advertise()
@@ -170,6 +205,9 @@ class TapReceiverLink(
      */
     val idle: Boolean get() = !linked && talkingTo == null
 
+    /** The payer linked to this receiver, or null before (or after) a link: nobody else's writes can be taken then. */
+    val linkedTo: String? get() = if (linked && !finished) linkedCentral else null
+
     /** The radio says the advertisement went up. */
     fun advertising() {
         if (finished) return
@@ -178,8 +216,33 @@ class TapReceiverLink(
     }
 
     private fun advertise() {
-        if (!armed || finished || !radioOn) return
+        if (!armed || finished) return
+        // stopped by the page, the link kept only for the payment crossing: the request it closed is not offered again (FOXY-MED-83)
+        if (stopping) return
+        // back on the air only while handshakes are left on this screen
+        if (guesses.spent) return pause()
+        if (!radioOn) return
         radio.advertise()
+    }
+
+    /** The session is over: counted when it gave this phone's key and put no code on the screen ([TapGuesses]). */
+    private fun letSessionGo() {
+        guesses.ended(session)
+        session = null
+    }
+
+    /**
+     * Off the air, and told to the page, after [TapGuesses.MOST] handshakes ended
+     * with no code on this screen. Nothing is offered again until TAP is pressed,
+     * which retires this receiver and builds a new one ([takenOne]).
+     */
+    private fun pause() {
+        if (paused || finished) return
+        paused = true
+        say("${guesses.unseen} handshakes ended before a code was shown; off the air until TAP is pressed again")
+        arriving = TapProtocol.Bytes()
+        reallyStop()
+        onEvent(TapStage.PAUSED, null)
     }
 
     /** Whether this receiver is in the middle of something a teardown would break: a payment, or change owed. */
@@ -189,8 +252,8 @@ class TapReceiverLink(
             return !resultSent && (resultTimer != null || arriving.buffer.isNotEmpty())
         }
 
-    /** Whether this one has handed an offer to somebody. It cannot be armed again. */
-    val takenOne: Boolean get() = offerSent
+    /** Whether this one has handed an offer to somebody, or paused. It cannot be armed again. */
+    val takenOne: Boolean get() = offerSent || paused
 
     /** A payer has the offer and has not paid yet. */
     val withPayer: Boolean get() = linked && offerSent && !resultSent
@@ -207,7 +270,8 @@ class TapReceiverLink(
 
     /** M11: the price was agreed; here is the request, now in sats. */
     fun sendTerms(text: String): Boolean {
-        if (!linked || finished) return false
+        // terms are before the payment: none once it is here (iOS review of rt2)
+        if (!linked || finished || paymentHeard) return false
         val made = session ?: return false
         val central = payerCentral() ?: return false
         val sealed = made.sealTerms(text) ?: return false
@@ -222,8 +286,27 @@ class TapReceiverLink(
         val made = session ?: return false
         val central = payerCentral() ?: return false
         val sealed = made.sealAsking() ?: return false
+        /* Before the payment it is the price card: the page's own clock holds the link, and nothing of the payer's is here
+         * to answer for. No answer clock, and a stop is not held for it; else a person deciding for 90 s sealed a 504
+         * before the payment came (outside red team 2, RT-TAP-H1). */
+        if (!paymentHeard) {
+            push(sealed, central)
+            say("telling the payer a person is deciding the price")
+            return true
+        }
+        // the answer this clock gives is this session's and this payer's alone, as the payment's own (TAP-H2)
+        val heardBy = made
+        val heardFrom = talkingTo
         resultTimer?.cancel()
-        resultTimer = clock.after(ASKING_WAIT) { sealResult(504, "They did not answer in time.") }
+        clockFor = heardBy
+        askingSent = true
+        /* And a stop already waiting waits for this clock too: it was set at 27 s when M9 had not gone, and let the link go
+         * under a person still reading (iOS a98b8458, external audit 2026-11-23). The page's answer key is kept to it (the
+         * bridge). */
+        val now = clock.now()
+        askingAt = now
+        if (stopping) stopUntil = TapPlace.stopUntil(now, askingSent = true, waiting = stopUntil)
+        resultTimer = clock.after(ASKING_WAIT) { sealResult(504, "They did not answer in time.", heardBy, heardFrom) }
         push(sealed, central)
         say("telling the payer a person is deciding")
         return true
@@ -257,6 +340,7 @@ class TapReceiverLink(
     fun handOverChange(token: String, tell: (ChangeHandover.Word) -> Unit): Boolean {
         if (token.isEmpty()) return false
         val wait = ChangeHandover()
+        val leg = ++changeLeg
         val answer: (Boolean) -> Unit = { kept -> wait.heard(kept)?.let(tell) }
         onChangeAnswered = answer
         if (!sendChange(token)) {
@@ -267,8 +351,11 @@ class TapReceiverLink(
         clock.after(CHANGE_ANSWER_WAIT) {
             if (wait.answered) return@after
             answer(false)
-            // still listening: a late "kept" comes through the same door
-            onChangeAnswered = answer
+            // the leg is over: owed no longer, so a stop is not held for it while the payer stays near (audit 2026-11-23);
+            // only this leg's, never a later one's
+            if (leg == changeLeg) changeOwed = false
+            // still listening: a late "kept" comes through the same door, unless a later leg has it now (RT-TAP-H3)
+            if (leg == changeLeg) onChangeAnswered = answer
         }
         return true
     }
@@ -279,17 +366,48 @@ class TapReceiverLink(
      * [whenIdle] runs.
      */
     fun stop(whenIdle: (() -> Unit)? = null): Boolean {
-        if (busy && !stopping) {
-            stopping = true
-            say("a payment is crossing; the link stays until it is answered")
-            clock.after(RESULT_WAIT + 2) {
-                reallyStop()
-                whenIdle?.invoke()
+        /* A second stop while the first waits waits too, on the first's one deadline, and its `whenIdle` is called with the
+         * first's (TAP-H1 c; iOS 2f0b29fd, TAP-H4). The wait is the asking clock's once a person is asked (iOS a9d554cd). */
+        return when (TapPlace.stopStep(busy, stopping)) {
+            TapPlace.StopStep.STILL_WAITING -> {
+                whenIdle?.let { idleWaiters.add(it) }
+                false
             }
-            return false
+            TapPlace.StopStep.WAIT -> {
+                stopping = true
+                whenIdle?.let { idleWaiters.add(it) }
+                say("a payment is crossing; the link stays until it is answered")
+                stopUntil = TapPlace.stopUntil(clock.now(), askingSent, waiting = null)
+                clock.after((if (askingSent) ASKING_WAIT else RESULT_WAIT) + 2) { letGoAtStopUntil() }
+                false
+            }
+            TapPlace.StopStep.NOW -> {
+                reallyStop()
+                true
+            }
         }
+    }
+
+    /** The stop's deadline: let go, unless an M9 sent while it waited pushed it out ([stopUntil]), and then wait the rest. */
+    private fun letGoAtStopUntil() {
+        val left = stopUntil - clock.now()
+        if (stopping && !finished && left > 0.05) {
+            clock.after(left) { letGoAtStopUntil() }
+            return
+        }
+        letGoAndTellWaiters()
+    }
+
+    /**
+     * Off the air, and every stop that waited told: at the stop's own deadline, or [AFTER_RESULT] seconds after M6 when
+     * that comes first. That teardown told nobody, so the bridge held a finished receiver until the deadline (iOS
+     * 2d716b19, external audit 2026-11-23). Safe twice: the second finds nothing left to stop and nobody left to tell.
+     */
+    private fun letGoAndTellWaiters() {
         reallyStop()
-        return true
+        val waiting = idleWaiters.toList()
+        idleWaiters.clear()
+        waiting.forEach { it() }
     }
 
     /**
@@ -339,6 +457,9 @@ class TapReceiverLink(
 
     /** The place is this phone's: a session for it, off the air, and a clock on the rest of the handshake. */
     private fun takePlace(central: String) {
+        // a handshake starting over ends the one before it
+        letSessionGo()
+        if (guesses.spent) return pause()
         talkingTo = central
         arriving = TapProtocol.Bytes()
         session = newSession(service)
@@ -346,11 +467,13 @@ class TapReceiverLink(
         onEvent(TapStage.CONNECTING, null)
         handshakeTimer?.cancel()
         handshakeTimer = clock.after(HANDSHAKE_WAIT) {
-            if (linked || finished || talkingTo != central || arriving.buffer.isNotEmpty()) return@after
+            // whatever it left half-written
+            if (!TapPlace.givenBackByClock(linked) || finished || talkingTo != central) return@after
             say("that phone began and did not finish in ${HANDSHAKE_WAIT.toInt()}s; back on the air")
             subscribed.remove(central)
+            arriving = TapProtocol.Bytes()
             talkingTo = null
-            session = null
+            letSessionGo()
             linkedCentral = null
             offerSent = false
             onEvent(TapStage.SEARCHING, null)
@@ -378,6 +501,18 @@ class TapReceiverLink(
                 say("the payer has gone, so the change is no longer waited for")
                 changeAnswered(false)
             }
+            // and when nothing of it reached the page, the place goes with the phone that held it
+            if (TapPlace.givenBackByLeaving(paymentHeard, resultSent, changeOwed)) {
+                say("nothing of it reached the page; the place is given back and this phone is on the air again")
+                handshakeTimer?.cancel()
+                handshakeTimer = null
+                talkingTo = null
+                letSessionGo()
+                linked = false
+                linkedCentral = null
+                offerSent = false
+                advertise()
+            }
             return
         }
         if (linked) {
@@ -390,7 +525,7 @@ class TapReceiverLink(
         // back on the air: the person is still holding a code up
         say("that phone went away before the handshake finished")
         talkingTo = null
-        session = null
+        letSessionGo()
         linkedCentral = null
         offerSent = false
         advertise()
@@ -429,6 +564,16 @@ class TapReceiverLink(
                 TapProtocol.Bytes.Result.Bad -> {
                     arriving = TapProtocol.Bytes()
                     made.stopped("a message that would not read")
+                    // before the link, as a stop: the place goes and this phone is back on the air
+                    if (TapPlace.givenBackByBadBytes(linked)) {
+                        handshakeTimer?.cancel()
+                        handshakeTimer = null
+                        letSessionGo()
+                        talkingTo = null
+                        linkedCentral = null
+                        offerSent = false
+                        advertise()
+                    }
                 }
                 is TapProtocol.Bytes.Result.Done -> {
                     arriving = TapProtocol.Bytes()
@@ -467,16 +612,30 @@ class TapReceiverLink(
                 // asked of the payment, not of the clock: M9 starts the clock too
                 if (resultSent || paymentHeard) return
                 paymentHeard = true
+                // a price card's asking is over: the stop waits for the payment's own clock (RT-TAP-H1)
+                askingSent = false
+                // and a stop already waiting cannot cut a payment crossing now: its deadline moves out to this one's answer
+                if (stopping) stopUntil = TapPlace.stopUntil(clock.now(), askingSent = false, waiting = stopUntil)
                 expecting = 0
                 arrivedBefore = 0
                 arrivedSaid = TapProgress()
+                // the answer is this session's and this payer's alone (TapPlace.answerGoesTo, iOS 367dd1ed)
+                val heardBy = made
+                val heardFrom = talkingTo
                 // the page's word drives M6; nothing is sealed until it comes
                 resultTimer?.cancel()
-                resultTimer = clock.after(RESULT_WAIT) { sealResult(504, "Their wallet did not answer in time.") }
-                onPaid(step.text) { status, why -> clock.after(0.0) { sealResult(status, why) } }
+                clockFor = heardBy
+                resultTimer = clock.after(RESULT_WAIT) { sealResult(504, "Their wallet did not answer in time.", heardBy, heardFrom) }
+                onPaid(step.text) { status, why -> clock.after(0.0) { sealResult(status, why, heardBy, heardFrom) } }
             }
             is TapSession.Step.Again -> {
                 val frames = made.framesSince(step.from)
+                // once in two seconds, and only while the queue stays under its cap (TapAgain, iOS 2f0b29fd, TAP-M2)
+                val waiting = queued.sumOf { it.second.size }
+                if (!again.allow(clock.now(), waiting, frames.sumOf { it.size + 2 })) {
+                    say("asked to say ${frames.size} message(s) again too soon or too much; not now")
+                    return
+                }
                 say("the payer was away; saying ${frames.size} message(s) again")
                 for (f in frames) push(f, central)
             }
@@ -488,7 +647,15 @@ class TapReceiverLink(
             }
             is TapSession.Step.Stop -> {
                 made.stopped(step.why)
-                session = null
+                /* After the link the session is that link's: a stop neither clears it nor puts this phone back on the air for
+                 * another payer, whose payment would be dropped while the first one's answer went to it. The page is told the
+                 * payer has gone where nothing reached it yet, as for a payer that leaves (iOS 367dd1ed). */
+                if (!TapPlace.givenBackByStop(linked, paymentHeard, resultSent, changeOwed)) {
+                    say("the payer said stop after the link was made; this session is kept and nothing else is let in")
+                    if (!paymentHeard && !resultSent) onEvent(TapStage.GONE, null)
+                    return
+                }
+                letSessionGo()
                 talkingTo = null
                 linked = false
                 linkedCentral = null
@@ -500,7 +667,7 @@ class TapReceiverLink(
                 made.stopped("the payer speaks version ${step.theirs} of the tap; this phone speaks ${TapCrypto.VERSION}")
                 handshakeTimer?.cancel()
                 handshakeTimer = null
-                session = null
+                letSessionGo()
                 talkingTo = null
                 linked = false
                 linkedCentral = null
@@ -520,7 +687,20 @@ class TapReceiverLink(
     }
 
     /** What became of the payment, sealed as M6. Said once: the page's answer and the clock race. */
-    private fun sealResult(code: Int, why: String) {
+    private fun sealResult(code: Int, why: String, heard: TapSession? = null, from: String? = null) {
+        /* A payment's answer, to the session that heard it and that payer: another session since is somebody else, and told
+         * "paid" it would let go of money this phone never received (iOS 367dd1ed). Asked first: a stale answer touches
+         * neither the clock nor the "said" of the session now in hand, whose own answer is still to come (TAP-H2). */
+        if (heard != null && !TapPlace.answerGoesTo(heard, from, session, talkingTo)) {
+            say("the page answered $code for a payer whose session is over; nobody else is told")
+            // its own clock, still standing, stops with it ([busy] reads it); the clock of a session since is that session's (iOS 930000f8)
+            if (clockFor === heard) {
+                resultTimer?.cancel()
+                resultTimer = null
+                resultSent = true
+            }
+            return
+        }
         if (resultSent) return
         resultTimer?.cancel()
         resultTimer = null
@@ -546,7 +726,7 @@ class TapReceiverLink(
         if (stopping && !(changeOwed && !changeTaken)) {
             clock.after(AFTER_RESULT) {
                 if (changeOwed && !changeTaken) return@after
-                reallyStop()
+                letGoAndTellWaiters()
             }
         }
     }
@@ -569,15 +749,37 @@ class TapReceiverLink(
             say("a message too long to frame")
             return
         }
-        for (piece in TapProtocol.pieces(frame, radio.notifyLength(central))) queued.addLast(central to piece)
+        val id = ++messages
+        for (piece in TapProtocol.pieces(frame, radio.notifyLength(central))) queued.addLast(Triple(central, piece, id))
         pump()
     }
 
     private fun pump() {
         while (queued.isNotEmpty()) {
-            val (central, piece) = queued.first()
+            val (central, piece, id) = queued.first()
             if (!radio.notify(central, piece)) return
             queued.removeFirst()
+            takenOfLast[central] = if (lastTaken[central] == id) (takenOfLast[central] ?: 0) + 1 else 1
+            lastTaken[central] = id
+        }
+    }
+
+    /**
+     * A piece of a message to `central` was lost for good (the radio would not send it again): the rest of that message
+     * is not sent, as a message with a hole read as a whole one would be worse (review of 2026-11-23, T4).
+     */
+    fun pieceLost(central: String) {
+        val id = lastTaken[central] ?: return
+        val before = queued.size
+        queued.removeAll { it.first == central && it.third == id }
+        say("a piece did not go; the rest of that message (${before - queued.size} piece(s)) is not sent")
+        /* Part of it went before the piece that did not: the payer holds half a frame, and would read the next message as
+         * the rest of it. The link is let go instead, as a payer that walked away is (REL-CONN-57). */
+        if ((takenOfLast[central] ?: 0) > 1 && !finished) {
+            say("the payer has part of that message; the link is let go rather than left halfway through it")
+            queued.removeAll { it.first == central }
+            takenOfLast.remove(central)
+            radio.letGo(central)
         }
     }
 

@@ -26,13 +26,13 @@ class FakeOnionServices(var answer: String? = ID, var answers: Boolean = true) :
         const val ID = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwd"
     }
 
-    val added = CopyOnWriteArrayList<Int>()
+    val added = CopyOnWriteArrayList<String>()
     val removed = CopyOnWriteArrayList<String>()
     /** The answers held back while [answers] is false, for a test to give late. */
     val pending = CopyOnWriteArrayList<(String?) -> Unit>()
 
-    override fun add(localPort: Int, done: (String?) -> Unit) {
-        added.add(localPort)
+    override fun add(target: String, done: (String?) -> Unit) {
+        added.add(target)
         if (answers) done(answer) else pending.add(done)
     }
 
@@ -67,7 +67,7 @@ class OnionInboxTest {
         answerMs: Long = OnionInbox.ANSWER_PATIENCE_MS,
         openMs: Long = OnionInbox.OPEN_PATIENCE_MS,
         onPayment: (String, InboxAnswer) -> Unit = { body, answer -> payments.add(body to answer) },
-    ) = OnionInbox("a test", services, { it.run() }, readMs, answerMs, openMs, 200, onPayment).also { inboxes.add(it) }
+    ) = OnionInbox("a test", services, { it.run() }, readMs, answerMs, openMs, 200, onPayment = onPayment).also { inboxes.add(it) }
 
     private fun open(inbox: OnionInbox): String? {
         val got = LinkedBlockingQueue<Any>()
@@ -106,11 +106,39 @@ class OnionInboxTest {
 
     // MARK: The address
 
+    /**
+     * An inbox says when Tor published its address, by Tor's own word (HS_DESC UPLOADED, OnionInbox.swift `published`,
+     * iOS a09bf299), where "already published" was said of any spare Tor had given an address: not published until that
+     * word comes for its own address, in either case, the first word only, and nothing once it is closed.
+     */
+    @Test
+    fun anInboxIsPublishedOnlyByTorsWordForItsOwnAddress() {
+        val box = inbox()
+        assertEquals("no address yet", box.publishedWords)
+        assertTrue(open(box) != null)
+        assertTrue(box.publishedWords, box.publishedWords.startsWith("not published yet, made "))
+        OnionInbox.published("b".repeat(55) + "d")
+        assertTrue("another address's word is not this one's", box.publishedWords.startsWith("not published yet"))
+        OnionInbox.published(FakeOnionServices.ID.uppercase())
+        val said = box.publishedWords
+        assertTrue(said, Regex("^published \\d+ ms after it was made, \\d+ ms ago$").matches(said))
+        Thread.sleep(20)
+        OnionInbox.published(FakeOnionServices.ID)
+        assertEquals("the first word only", said.substringBefore(" after"), box.publishedWords.substringBefore(" after"))
+        // closed: its address is no longer heard of
+        box.close()
+        val again = inbox()
+        assertTrue(open(again) != null)
+        box.close()
+        OnionInbox.published(FakeOnionServices.ID)
+        assertTrue("the new inbox under the same id hears it", again.publishedWords.startsWith("published "))
+    }
+
     @Test
     fun anInboxListensOnLoopbackAndAsksTorForAnAddressForwardingToIt() {
         val inbox = inbox()
         val url = open(inbox)
-        assertEquals(listOf(inbox.localPort), services.added)
+        assertEquals(listOf("127.0.0.1:${inbox.localPort}"), services.added)
         assertTrue(inbox.localPort > 0)
         assertEquals("http://${FakeOnionServices.ID}.onion${inbox.path}", url)
         assertTrue(inbox.isOpen)
@@ -283,6 +311,35 @@ class OnionInboxTest {
         assertNull(payments.poll(100, TimeUnit.MILLISECONDS))
     }
 
+    /** Once a request's head is in, its body has its own patience, not the whole read patience (iOS 69521d2c, red team TAP-M8). */
+    @Test
+    fun aHeadWhoseBodyDripsIsDroppedAfterItsBodyPatience() {
+        val inbox = OnionInbox("a test", services, { it.run() }, lingerMs = 200, bodyPatienceMs = 300,
+            onPayment = { body, answer -> payments.add(body to answer) }).also { inboxes.add(it) }
+        open(inbox)
+        val start = System.nanoTime()
+        // a whole head, saying a body of 100, then one byte of it and nothing
+        val bytes = raw(inbox.localPort, "POST ${inbox.path} HTTP/1.1\r\nContent-Length: 100\r\n\r\n{".toByteArray())
+        assertEquals("dropped without an answer", 0, bytes.size)
+        assertTrue("dropped at its body's patience, not the read patience's 30 s", (System.nanoTime() - start) / 1_000_000 < 5_000)
+        assertNull(payments.poll(100, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun aBodyHasTenSecondsAndOneMorePer16Kb() {
+        assertEquals(10_000L, OnionInbox.BODY_PATIENCE_MS)
+        fun head(length: String) = "POST /p HTTP/1.1\r\nHost: x\r\nContent-Length: $length\r\n\r\n".toByteArray()
+        val base = OnionInbox.BODY_PATIENCE_MS
+        assertEquals(base + 100L * 1000 / 16_384, HttpRequestHead.bodyPatienceMs(head("100"), base, 262_144))
+        assertEquals(base + 16_000, HttpRequestHead.bodyPatienceMs(head("262144"), base, 262_144))
+        assertEquals("no more than the largest body allows", base + 16_000, HttpRequestHead.bodyPatienceMs(head("99999999"), base, 262_144))
+        assertEquals(base, HttpRequestHead.bodyPatienceMs(head("x"), base, 262_144))
+        assertEquals(base, HttpRequestHead.bodyPatienceMs("POST /p HTTP/1.1\r\n".toByteArray(), base, 262_144))
+        assertTrue(HttpRequestHead.headIsWhole(head("1"), "/p"))
+        assertFalse(HttpRequestHead.headIsWhole(head("1"), "/q"))
+        assertFalse(HttpRequestHead.headIsWhole("POST /p HTTP/1.1\r\n".toByteArray(), "/p"))
+    }
+
     @Test
     fun aHeadOverTheCapIs413WithoutWaitingForMore() {
         val inbox = inbox()
@@ -291,26 +348,82 @@ class OnionInboxTest {
         assertEquals(413, HttpAnswer.parse(bytes)?.status)
     }
 
+    /**
+     * REL-CONN-30: thirty-two places, as iOS (InboxPlaces). Every place held by a connection that said nothing, a payer
+     * still gets in: the oldest silent one gives its place up. It was four places, and four idle streams shut every payer
+     * out for thirty seconds.
+     */
     @Test
-    fun aFifthConnectionAtOnceIsClosed() {
+    fun silentConnectionsInEveryPlaceDoNotShutAPayerOut() {
         val inbox = inbox()
         open(inbox)
         val loop = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
-        val held = (1..4).map { Socket().apply { connect(InetSocketAddress(loop, inbox.localPort), 5_000) } }
-        Thread.sleep(300)
-        Socket().use { fifth ->
-            fifth.connect(InetSocketAddress(loop, inbox.localPort), 5_000)
-            fifth.soTimeout = 5_000
-            val read = try {
-                fifth.getInputStream().read()
-            } catch (e: java.net.SocketTimeoutException) {
-                throw AssertionError("the fifth was held open")
-            } catch (e: IOException) {
-                -1
-            }
-            assertEquals("the fifth is closed unread", -1, read)
+        val held = (1..OnionInbox.MOST_CONNECTIONS).map { Socket().apply { connect(InetSocketAddress(loop, inbox.localPort), 5_000) } }
+        val end = System.nanoTime() + 3_000_000_000L
+        while (inbox.placesHeld < OnionInbox.MOST_CONNECTIONS && System.nanoTime() < end) Thread.sleep(20)
+        assertEquals(32, inbox.placesHeld)
+        val body = """{"id":"x"}"""
+        val reply = AtomicReference<ByteArray>()
+        val t = thread {
+            reply.set(raw(inbox.localPort, "POST ${inbox.path} HTTP/1.1\r\nHost: x\r\nContent-Length: ${body.length}\r\n\r\n$body".toByteArray()))
         }
+        val (got, answer) = payments.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("the payer was shut out")
+        assertEquals(body, got)
+        answer(200, "{}")
+        t.join(10_000)
+        assertEquals(200, HttpAnswer.parse(reply.get())?.status)
+        // the oldest silent one gave its place up
+        assertEquals(-1, held[0].also { it.soTimeout = 2_000 }.getInputStream().read())
         held.forEach { it.close() }
+    }
+
+    /** A connection with no whole head gives its place up after the head's patience. */
+    @Test
+    fun aConnectionThatSaysNothingGivesItsPlaceUp() {
+        val inbox = OnionInbox("a test", services, { it.run() }, headPatienceMs = 300) { body, answer -> payments.add(body to answer) }
+            .also { inboxes.add(it) }
+        open(inbox)
+        Socket().use { s ->
+            s.connect(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), inbox.localPort), 5_000)
+            s.soTimeout = 5_000
+            assertEquals("closed after the head's patience", -1, s.getInputStream().read())
+        }
+        val end = System.nanoTime() + 2_000_000_000L
+        while (inbox.placesHeld > 0 && System.nanoTime() < end) Thread.sleep(20)
+        assertEquals(0, inbox.placesHeld)
+    }
+
+    /** An answered connection leaves its place at once and closes beside the places; a GET to the path is no payer's head. */
+    @Test
+    fun anAnsweredConnectionLeavesItsPlaceWhileItCloses() {
+        val inbox = OnionInbox("a test", services, { it.run() }, lingerMs = 5_000) { body, answer -> payments.add(body to answer) }
+            .also { inboxes.add(it) }
+        open(inbox)
+        Socket().use { s ->
+            s.connect(InetSocketAddress(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), inbox.localPort), 5_000)
+            s.getOutputStream().write("GET ${inbox.path} HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray())
+            s.getOutputStream().flush()
+            s.soTimeout = 5_000
+            val first = s.getInputStream().read(ByteArray(64))
+            assertTrue(first > 0)
+            val end = System.nanoTime() + 2_000_000_000L
+            while (inbox.placesHeld > 0 && System.nanoTime() < end) Thread.sleep(20)
+            assertEquals("an answered connection kept its place while it closed", 0, inbox.placesHeld)
+            assertEquals(1, inbox.lingeringNow)
+        }
+        assertFalse(HttpRequestHead.headIsWhole("GET /p HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray(), "/p"))
+        assertTrue(HttpRequestHead.headIsWhole("POST /p HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray(), "/p"))
+    }
+
+    @Test
+    fun inboxPlacesGiveTheOldestSilentPlaceAndNeverAPayers() {
+        val places = InboxPlaces<Int>()
+        repeat(InboxPlaces.MOST) { places.arrive(it) }
+        places.headIn(0)
+        assertEquals(true to 1, places.arrive(100))
+        (2 until InboxPlaces.MOST).forEach { places.headIn(it) }
+        places.headIn(100)
+        assertEquals(false to null, places.arrive(101))
     }
 
     // MARK: Through Tor: a payer's post to a receiver's inbox
@@ -449,10 +562,11 @@ class OnionPostTest {
         assertEquals(failed(OnionPost.Failure.Unreachable(0xF0)), post())
     }
 
+    /** Dropped mid-handshake, before the payment went: tried again as an address not yet found is (REL-CONN-29). */
     @Test
-    fun aConnectionDroppedMidHandshakeIsBroken() {
+    fun aConnectionDroppedMidHandshakeIsLostBeforeSending() {
         socks.dropNext = 1
-        assertEquals(failed(OnionPost.Failure.Broken), post())
+        assertEquals(failed(OnionPost.Failure.LostBeforeSending), post())
     }
 
     @Test
@@ -478,6 +592,40 @@ class OnionPostTest {
             }
             socks.forwardTo = server.localPort
             assertEquals(failed(OnionPost.Failure.Broken), post())
+            t.join(5_000)
+            server.close()
+        }
+    }
+
+    /** No post goes to port 0, which no service listens on (iOS 69521d2c, red team TAP-M9). */
+    @Test
+    fun portZeroIsNoPort() {
+        assertNull(OnionPost.target("http://$id.onion:0/pay"))
+        assertEquals(80, OnionPost.target("http://$id.onion/pay")?.port)
+        assertEquals(8080, OnionPost.target("http://$id.onion:8080/pay")?.port)
+        assertEquals(failed(OnionPost.Failure.NotOnion), post("http://$id.onion:0/pay"))
+        assertEquals(0, socks.connections.get())
+    }
+
+    /** An answer that closes short of its Content-Length is a connection cut half way, not what the other side said (TAP-M9). */
+    @Test
+    fun anAnswerCutShortOfItsLengthIsBroken() {
+        for ((answer, want) in listOf(
+            "HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n{\"ok\":tr" to failed(OnionPost.Failure.Broken),
+            "HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}" to OnionPost.Result.Done(200, "{\"ok\":true}"),
+        )) {
+            val server = ServerSocket(0, 5, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+            val t = thread {
+                server.accept().use { s ->
+                    s.getInputStream().read(ByteArray(4096))
+                    try {
+                        s.getOutputStream().write(answer.toByteArray())
+                    } catch (_: IOException) {
+                    }
+                }
+            }
+            socks.forwardTo = server.localPort
+            assertEquals(answer, want, post())
             t.join(5_000)
             server.close()
         }

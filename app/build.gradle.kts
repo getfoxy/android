@@ -24,6 +24,12 @@ val pageHash: String = run {
     pin
 }
 
+/* Whether the page uses the native store (webstore/StoreHost): its shell loads
+ * `.store.js`. Decided here, once, from the index.html that ships, and handed
+ * to the app as BuildConfig.PAGE_ASKS_STORE; the pinned page does not, and the
+ * whole store then sleeps (StoreAsleepTest holds the two to the same answer). */
+val pageAsksStore: Boolean = coreDir.resolve("web/index.html").readText().contains("<script src=\".store.js\"></script>")
+
 /* The relay directory seed (tor/TorSeed.kt): iOS's tor-microdescs.xz, unpacked
  * and checked against app/tor-seed/PIN when the APK is built (gradle/tor-seed.gradle.kts).
  * The app is handed the unpacked file's pin, which it checks again before Tor
@@ -167,6 +173,12 @@ android {
         versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PAGE_HASH", "\"$pageHash\"")
+        buildConfigField("boolean", "PAGE_ASKS_STORE", "$pageAsksStore")
+        // window.__foxyLaunch.beta (web/LaunchFacts): false. A closed-testing build may set -Pfoxy.beta=true only once
+        // beta reports are ported (betaReports is still the contract's stub, which says beta: false)
+        val beta = (project.findProperty("foxy.beta") as String?) == "true"
+        require(!beta) { "foxy.beta=true needs beta reports ported first (BetaReports.swift); betaReports is a stub on Android" }
+        buildConfigField("boolean", "BETA", "$beta")
         buildConfigField("String", "TOR_SEED_PLAIN_SHA256", "\"$torSeedPlainSha256\"")
     }
 
@@ -241,6 +253,8 @@ android {
         unitTests.all {
             it.systemProperty("foxy.contract", contractFile.absolutePath)
             it.systemProperty("foxy.core", coreDir.absolutePath)
+            // SeedOrderSweepTest's long triples, awake and asleep: ./gradlew … -Pfoxy.sweep=triples; ns: a record behind every copy (-Pfoxy.sweep=ns or triples,ns)
+            (project.findProperty("foxy.sweep") as String?)?.let { v -> it.systemProperty("foxy.sweep", v) }
             it.systemProperty("foxy.mergedManifest",
                 layout.buildDirectory.file("intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml")
                     .get().asFile.absolutePath)
@@ -248,6 +262,8 @@ android {
                 layout.buildDirectory.file("intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml")
                     .get().asFile.absolutePath)
             it.systemProperty("foxy.res", file("src/main/res").absolutePath)
+            // BundleLanguageTest: the bundle {} block's language split, as Gradle evaluated it (null when unset)
+            it.systemProperty("foxy.bundleLanguageSplit", bundle.language.enableSplit.toString())
             // ReleaseBuildTest: the version the builds must carry, from defaultConfig above, so a bump needs no test edit
             it.systemProperty("foxy.versionCode", defaultConfig.versionCode.toString())
             it.systemProperty("foxy.versionName", defaultConfig.versionName.toString())
@@ -277,6 +293,16 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+
+    // FOXY-HIGH-28: FoxyLang picks the language in the app (createConfigurationContext), not
+    // from the phone's system languages, so every values-* pack must be on every phone. Play's
+    // default language split would install only the system languages, and a Foxy language that
+    // is not one of them would show its native dialogs in English. BundleLanguageTest holds it.
+    bundle {
+        language {
+            enableSplit = false
         }
     }
 }

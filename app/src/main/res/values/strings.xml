@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- English only, as the iOS app is (no locale files). The seed screens' words
-     are SeedScreens.swift's, "iPhone" made "phone" and Face ID made the
-     phone's own biometric or screen lock. -->
+<!-- Base English native UI strings for Foxy Android (35-language Option B localization;
+     see FoxyLang.kt and res/values-*/strings.xml). The seed screens' words match
+     SeedScreens.swift, with "iPhone" made "phone" and Face ID made the phone's own
+     biometric or screen lock. -->
 <resources>
     <string name="app_name">Foxy</string>
+    <string name="common_cancel">Cancel</string>
 
     <!-- notifications (ForegroundNotifications.swift) -->
     <string name="notify_channel">Payments</string>
     <string name="notify_channel_description">A payment sent or received while Foxy is open. No amount is ever shown.</string>
+    <string name="notify_sent">Payment sent</string>
+    <string name="notify_received">Payment received</string>
 
     <!-- the scanner (QRScannerViewController.swift, LiveScanner.swift) -->
     <string name="scan_point_at_code">Point at the code</string>
@@ -16,19 +20,17 @@
     <string name="scan_animated_unread">That animated code could not be read. Hold the camera on it to try again.</string>
     <string name="scan_live_progress">SCANNING\nKeep the camera on the code</string>
     <string name="scan_live_unread">That code could not be read.\nHold the camera on it to try again.</string>
-
-    <!-- the paste button over the page's PASTE -->
-    <string name="paste">Paste</string>
+    <string name="scan_prompt_token">Scan an ecash token</string>
+    <string name="scan_prompt_mint">Scan the mint address</string>
 
     <!-- the seed screens (SeedScreens.swift) -->
     <string name="seed_native_bar">On this phone · not the web page</string>
     <string name="seed_back">Back</string>
     <string name="seed_your_phrase">YOUR SEED PHRASE</string>
     <string name="seed_your_phrase_body">These twelve words recover everything, on any Cashu wallet. Anyone who has them has your money. Write these down on paper, never take a photo of them or save them on a computer.</string>
+    <string name="seed_words_always_english">The 12 recovery words are always in English.</string>
     <string name="seed_no_screen_lock">This phone has no screen lock, so anyone who picks it up can open this screen. Setting one in Settings makes Foxy ask for it first.</string>
     <string name="seed_verify_words">VERIFY WORDS</string>
-    <string name="seed_hold_to_delete">HOLD TO DELETE ALL DATA</string>
-    <string name="seed_hold_to_delete_hint">Touch and hold to erase this wallet from the phone</string>
     <string name="seed_tap_to_reveal">TAP TO REVEAL</string>
     <string name="seed_tap_to_reveal_label">Tap to reveal</string>
     <string name="seed_verify">VERIFY</string>
@@ -40,4 +42,160 @@
     <string name="seed_restore">RESTORE A WALLET</string>
     <string name="seed_look_for_balances">LOOK FOR BALANCES</string>
     <string name="seed_word_label">Word %1$d</string>
+    <string name="seed_key_delete">Delete letter</string>
+    <string name="seed_word_invalid">Word %1$d is not one of the 2048 seed words.</string>
+    <string name="seed_phrase_invalid">These twelve words are not a valid seed phrase. Check each one.</string>
+    <string name="seed_enter_ready">Twelve words in. Look for balances, then tap a mint.</string>
+    <string name="seed_enter_prompt">Type the twelve words from your other wallet.</string>
+    <string name="seed_paste_refusal">These words were copied inside Foxy. Type or paste words you wrote down yourself.</string>
+
+    <!-- seed dialogs and device auth reasons (SeedBridge.kt, SeedVault.kt) -->
+    <string name="seed_replace_title">Replace this wallet\'s seed?</string>
+    <string name="seed_replace_message">Only replace it with words you wrote down yourself. Whoever gave you these words can take everything this wallet receives.</string>
+    <string name="seed_replace_confirm">Replace</string>
+    <string name="seed_replace_reason">Replace this wallet\'s seed</string>
+    <string name="seed_delete_title">Delete this wallet\'s seed?</string>
+    <string name="seed_delete_message">The twelve words are removed from this phone, with everything else Foxy holds. Only a written copy of them can bring the money back.</string>
+    <string name="seed_delete_confirm">Delete</string>
+    <string name="seed_delete_reason">Delete this wallet\'s seed</string>
+    <string name="seed_migrate_title">Save this wallet\'s seed?</string>
+    <string name="seed_migrate_message">An older Foxy on this phone kept this wallet\'s words in the app. Save them only if you made this wallet yourself. Whoever gave you a wallet\'s words can take everything it receives.</string>
+    <string name="seed_migrate_confirm">Save</string>
+    <string name="seed_migrate_reason">Save this wallet\'s seed</string>
+    <string name="seed_no_lock_replaced">This phone has no screen lock, so nothing else will be asked before the seed is replaced.</string>
+    <string name="seed_no_lock_deleted">This phone has no screen lock, so nothing else will be asked before the seed is deleted.</string>
+    <string name="seed_no_lock_saved">This phone has no screen lock, so nothing else will be asked before the seed is saved.</string>
+    <string name="seed_vault_open_reason">Open your wallet</string>
+    <string name="seed_vault_show_reason">Show your wallet\'s seed</string>
+    <string name="seed_vault_save_reason">Save your wallet\'s seed</string>
+    <string name="seed_vault_guard_on_reason">Put your screen lock in front of your wallet</string>
+    <string name="seed_vault_guard_off_reason">Take your screen lock off your wallet</string>
+
+    <!-- biometric prompt reasons (PlatformRules.kt) -->
+    <string name="bio_unlock_foxy">Unlock Foxy</string>
+    <string name="bio_leave_pos">Leave POS mode</string>
+    <string name="bio_open_till">To open the till</string>
+    <string name="bio_close_till">To close the till</string>
+    <string name="bio_cashier_codes">To show the cashier codes</string>
+    <string name="bio_till_new_mint">To work a till at a new mint</string>
+    <string name="bio_add_mint">To add a mint</string>
+    <string name="bio_add_this_mint">To add this mint</string>
+    <string name="bio_use_this_mint">To use this mint</string>
+    <string name="bio_keep_new_mint">To keep it at a new mint</string>
+    <string name="bio_set_pin">To set a PIN</string>
+    <string name="bio_change_pin">To change your PIN</string>
+    <string name="bio_ecash_ids">To see your Ecash IDs</string>
+
+    <!-- host approval dialog (HostApprovals.kt) -->
+    <string name="host_allow_title">Allow Foxy to contact %1$s?</string>
+    <string name="host_allow_message">Foxy has not contacted this address before. It happens when you add a mint, receive a token from one, pay a lightning address, or pay a request that names a website. If you did not just do one of those, tap Don\'t Allow. Allowing it also allows addresses under it, such as pay.%1$s.</string>
+    <string name="host_allow_yes">Allow</string>
+    <string name="host_allow_no">Don\'t Allow</string>
+
+    <!-- continue without Tor dialog (NetBridge.kt) -->
+    <string name="tor_unprotected_title">Continue without Tor?</string>
+    <string name="tor_unprotected_message">The mint, and anyone you pay, will see this phone\'s IP address. Foxy keeps trying Tor and switches to it as soon as it connects.</string>
+    <string name="tor_unprotected_no">Stay protected</string>
+    <string name="tor_unprotected_yes">Continue without Tor</string>
+
+    <!-- Flashcard owner approval dialogs (CardOwner.kt) -->
+    <string name="card_key_begins">The card whose key begins %1$s.</string>
+    <string name="card_next_held">The next card held to this phone.</string>
+    <string name="card_lift_words">Its limit is lifted for the money that comes off it, then put back as it was.</string>
+    <string name="card_lift_title">Lift this card\'s limit?</string>
+    <string name="card_lift_message">Its limit is lifted for this withdrawal, so that it signs for the whole amount, then put back as it was.</string>
+    <string name="card_lift_yes">Lift</string>
+    <string name="card_rate_title">Change this card\'s Bitcoin price?</string>
+    <string name="card_rate_no_limit_change">Its limits won\'t change.</string>
+    <string name="card_rate_words">It\'ll count one bitcoin as %1$s when it checks a payment against its limits.</string>
+    <string name="card_change_yes">Change</string>
+    <string name="card_limits_title">Change this card\'s limits?</string>
+    <string name="card_limit_day_name">its daily limit</string>
+    <string name="card_limit_tap_name">its limit on one payment</string>
+    <string name="card_limit_nopin_name">its allowance without a PIN</string>
+    <string name="card_limits_default_name">its limits</string>
+    <string name="card_limit_day_changes">Its daily limit changes to %1$s.</string>
+    <string name="card_limit_tap_changes">Its limit on one payment changes to %1$s.</string>
+    <string name="card_limit_nopin_changes">Its allowance without a PIN changes to %1$s.</string>
+    <string name="card_limit_pays_without_phone">The card pays that much without this phone.</string>
+    <string name="card_limit_off_one">%1$s is taken off: no limit, so the card pays any amount there without this phone.</string>
+    <string name="card_limit_off_many">%1$s are taken off: no limit, so the card pays any amount there without this phone.</string>
+    <string name="card_list_two">%1$s and %2$s</string>
+    <string name="card_list_three">%1$s, %2$s and %3$s</string>
+    <string name="card_pin_title">Change this card\'s PIN?</string>
+    <string name="card_pin_message">Its PIN becomes the %1$d-digit PIN just typed on this phone, and the PIN it has now stops working.</string>
+    <string name="card_pin_yes">Change PIN</string>
+    <string name="card_pin_reason">Change a card\'s PIN</string>
+    <string name="card_owner_title">Give this card to another wallet?</string>
+    <string name="card_owner_message">From then on it takes orders only from the wallet whose key begins %1$s, and no longer from this phone.</string>
+    <string name="card_owner_yes">Give It Away</string>
+    <string name="card_owner_reason">Give a card to another wallet</string>
+    <string name="card_move_title">Move this card to another mint?</string>
+    <string name="card_move_message">It will hold %1$s at %2$s, and money it cannot spend goes back to this phone\'s own key.</string>
+    <string name="card_move_yes">Move</string>
+    <string name="card_move_reason">Move a card to another mint</string>
+    <string name="card_mint_unreadable">a mint this phone cannot read</string>
+    <string name="card_unit_bitcoin">bitcoin</string>
+    <string name="card_unit_dollars">dollars</string>
+    <string name="card_unit_current">the currency it holds</string>
+    <string name="card_reset_title">Reset this card?</string>
+    <string name="card_reset_message">It goes back to how it came, with a new key, and this phone no longer owns it.</string>
+    <string name="card_reset_yes">Reset</string>
+    <string name="card_reset_reason">Reset a card</string>
+    <string name="card_give_up_title">Give up this card\'s change?</string>
+    <string name="card_give_up_message">The change it is owed under opening %1$d is given up for good.</string>
+    <string name="card_give_up_yes">Give Up</string>
+    <string name="card_give_up_reason">Give up a card\'s change</string>
+
+    <!-- NFC card sheet (CardSheetView.kt, CardSheetModel.kt, CardBridge.kt, NfcCardLink.kt) -->
+    <string name="card_sheet_title">Ready to Scan</string>
+    <string name="card_sheet_begin">Hold the card to the back of the phone</string>
+    <string name="card_sheet_tap_behind">Tap behind the phone.</string>
+    <string name="card_sheet_again">Hold the card here again</string>
+    <string name="card_sheet_one_card">Hold one card to the back of the phone</string>
+    <string name="card_sheet_reading">Reading the card</string>
+    <string name="card_sheet_put_away">Foxy was put away</string>
+    <string name="card_sheet_see_screen">See the screen.</string>
+    <string name="card_sheet_done_see_screen">Done. See the screen.</string>
+    <string name="card_sheet_done">Done</string>
+    <string name="card_sheet_pin_needed">Enter the card\'s PIN on the screen.</string>
+    <string name="card_sheet_limit_reached">Limit reached. Enter the PIN on the screen.</string>
+    <string name="card_sheet_wrong_pin">Wrong PIN. Try again on the screen.</string>
+    <string name="card_sheet_tap_again">Tap the card again.</string>
+    <string name="card_sheet_payment_failed">Payment did not go through.</string>
+    <string name="card_sheet_taken_away">Card taken away too soon.</string>
+    <string name="card_sheet_failed">That did not work</string>
+    <string name="card_sheet_cancelled">Cancelled</string>
+    <string name="card_sheet_asking_mint">Asking the mint</string>
+    <string name="card_sheet_keep_holding">Keep holding.</string>
+    <string name="card_sheet_putting_change">Putting change back on the card</string>
+    <string name="card_sheet_hold_rest">Hold for the rest.</string>
+    <string name="card_sheet_hold_finish">Hold to finish paying</string>
+    <string name="card_sheet_hold_to_pay">Hold to pay %1$s</string>
+    <string name="card_sheet_adding_change">Adding %1$s change: %2$s of %3$s</string>
+    <string name="card_sheet_hold_add_change">Hold to add %1$s change</string>
+    <string name="card_sheet_keep_holding_adding">Keep holding. Adding %1$s change.</string>
+    <string name="card_sheet_paying">Paying %1$s</string>
+    <string name="card_sheet_paying_over_limit">Paying %1$s. Over per tap limit</string>
+    <string name="card_sheet_paying_over_limit_times">Paying %1$s. Over per tap limit ×%2$s</string>
+    <string name="card_sheet_put_back_signatures">Tap to put back signatures.</string>
+    <string name="card_sheet_not_tapped">The card was not tapped.</string>
+    <string name="card_sheet_nothing_changed">Nothing was changed on the card.</string>
+
+    <!-- native store stop screen (StoreLaunch.kt, StoreStop.kt, StoreStopView.kt) -->
+    <string name="store_stop_two_wallets">Another version of Foxy used this phone after this one, and the money it took is in a separate store.\n\nBoth are kept exactly as they are. Nothing was sent. Do not erase anything; ask for help before going on.</string>
+    <string name="store_stop_seed_changed">The wallet\'s words on this phone are not the ones its store was made with.\n\nBoth are kept exactly as they are. Nothing was sent. Restore with your words, or ask for help.</string>
+    <string name="store_stop_seed_unknown">Foxy must check that the wallet\'s words on this phone are the ones its store was made with.\n\nNothing was sent. Tap CHECK and approve, as when you pay.</string>
+    <string name="store_stop_cannot_open">Foxy could not open its stored wallet.\n\nNothing was changed or removed. Close Foxy and open it again.</string>
+    <string name="store_stop_old_words">This phone still holds wallet words from an older version of Foxy, in the store that version kept.\n\nNothing was moved, sent or changed. Install the previous version and open it once, so it moves the words to the phone, then install this one again.</string>
+    <string name="store_stop_newer">A newer version of Foxy used this phone, and this version cannot read its store.\n\nNothing was sent or changed. Install the newest Foxy to open this wallet.</string>
+    <string name="store_stop_damaged">Foxy could not read its store on this phone. Restore with your words.\n\nNothing was sent, and the damaged store is kept on the phone.</string>
+    <string name="store_stop_check">CHECK</string>
+    <string name="store_stop_start_empty">START EMPTY</string>
+    <string name="store_stop_check_failed">The words could not be read, so nothing was opened. If this phone has no screen lock, set one in Settings. Then tap CHECK.</string>
+    <string name="store_stop_start_empty_read_failed">The words could not be read, so nothing was changed. Tap START EMPTY to try again.</string>
+    <string name="store_stop_start_empty_failed">START EMPTY could not be done now. Close Foxy and open it again: it is finished then.</string>
+    <string name="store_stop_confirm_title">Start with an empty wallet?</string>
+    <string name="store_stop_confirm_message">The store that could not be used stays on this phone, set aside. Foxy then opens as on a new phone, and you restore your money with your words.</string>
+    <string name="store_stop_confirm_yes">Start empty</string>
 </resources>

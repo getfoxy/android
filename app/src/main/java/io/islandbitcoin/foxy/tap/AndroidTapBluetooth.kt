@@ -85,6 +85,13 @@ class AndroidTapBluetooth(
 
     override fun refused(): Boolean = refusal.refused()
 
+    override fun consented(): Boolean =
+        prefs.getBoolean(APPROVED, false) || (Build.VERSION.SDK_INT >= 31 && (granted() || scanGranted()))
+
+    override fun consent() {
+        if (!prefs.getBoolean(APPROVED, false)) prefs.edit().putBoolean(APPROVED, true).apply()
+    }
+
     // MARK: the payer (ENG-671)
 
     override val pays: Boolean = BluetoothAnswer.pays(Build.VERSION.SDK_INT)
@@ -171,6 +178,8 @@ class AndroidTapBluetooth(
         const val PREFS = "foxy.tap"
         const val REFUSED = "bluetoothRefused"
         const val SCAN_REFUSED = "bluetoothScanRefused"
+        /** Foxy's own question answered APPROVE on this install (TapBluetooth.consent). */
+        const val APPROVED = "bluetoothApproved"
     }
 
     /** The main looper as a [TapClock]. */
@@ -275,7 +284,7 @@ class AndroidTapPeripheral private constructor(
 
     private val callback = object : BluetoothGattServerCallback() {
         override fun onServiceAdded(status: Int, service: BluetoothGattService) =
-            onMain { server.serviceAdded(status == BluetoothGatt.GATT_SUCCESS) }
+            onMain { server.serviceAdded(this@AndroidTapPeripheral, status == BluetoothGatt.GATT_SUCCESS) }
 
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) = onMain {
             val id = device.address
@@ -394,6 +403,17 @@ class AndroidTapPeripheral private constructor(
             g.sendResponse(d, requestId, status, offset, value)
         } catch (e: SecurityException) {
             Log.line("[tap] receive: could not answer a request (${e.javaClass.simpleName})")
+        }
+    }
+
+    override fun disconnect(device: String) {
+        val g = gatt ?: return
+        val d = devices[device] ?: return
+        if (!allowed()) return
+        try {
+            g.cancelConnection(d)
+        } catch (e: SecurityException) {
+            Log.line("[tap] receive: could not let a phone go (${e.javaClass.simpleName})")
         }
     }
 
