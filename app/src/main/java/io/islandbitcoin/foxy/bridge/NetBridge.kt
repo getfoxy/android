@@ -125,7 +125,7 @@ class NetBridge(
          * new circuits when the ones Tor has carry nothing after a return, and
          * `httpsPost`, a payment posted to the https address a payment request names.
          */
-        val P3_ACTIONS = setOf("torRebuild", "httpsPost")
+        val P3_ACTIONS = setOf("torRebuild", "httpsPost", "mintStop")
 
         /** The most `silent` a page may count (FoxyBridge.swift `handleTorRebuild`). */
         const val MOST_SILENT = 1_000
@@ -282,6 +282,12 @@ class NetBridge(
     /** The requests that move money and are not yet answered, by id: putting Foxy away waits for them. */
     val moneyInFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** GETs still out, by the page's request id: their circuit, host and how to stop them (FoxyBridge.swift `stoppable`).
+     *  Only GETs: nothing that moves money is ever on it. Let go as each is answered. */
+    private val stoppable = ConcurrentHashMap<String, Triple<String, String, () -> Unit>>()
+    /** Questions [mintStop] answered: what their own late answer, or a retry waiting its turn, must not say again. */
+    private val stopped: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     private var confirming = false
 
     fun handle(action: String, id: String, body: Map<String, Any?>) {
@@ -300,6 +306,7 @@ class NetBridge(
             "mintRequest" -> mintRequest(id, body)
             "torRebuild" -> env.silentAskings(silentCount(body["silent"]), moneyInFlight.isNotEmpty()) { words -> resolve(id, words, null) }
             "httpsPost" -> httpsPost(id, body)
+            "mintStop" -> mintStop(id, body)
             "price" -> price(id, body)
             "candles" -> candles(id, body)
             else -> resolve(id, null, "Unknown action: $action")
@@ -431,8 +438,12 @@ class NetBridge(
      * neon audit REL-CONN-54).
      */
     private fun attempt(id: String, request: RouteRequest, circuit: String, triesLeft: Int, firstDialled: Int, job: Boolean = true) {
+        // a retry that waited past a mintStop: answered already, so nothing goes
+        if (stopped.remove(id)) return
         val host = request.url.host
         val call = env.send(request, circuit) { answer ->
+            if (stopped.remove(id)) return@send
+            stoppable.remove(id)
             when (answer) {
                 is RouteAnswer.Done -> resolve(id, "${answer.status}\n" + answer.text, null)
                 RouteAnswer.TooLarge -> resolve(id, null, "The answer from $host was too large.")
@@ -461,6 +472,29 @@ class NetBridge(
             }
         }
         if (call == null) resolve(id, null, Route.REFUSAL)
+        else if (request.method == "GET") stoppable[id] = Triple(circuit, host, call)
+    }
+
+    /**
+     * {circuit}: stop the GETs still out on one circuit, the label the page gave `mintRequest` (a card clock's source
+     * beaten by another or past its time, the page's `headerStop`; FoxyBridge.swift `handleMintStop`, iOS Build 29). Each
+     * stopped one is answered as stopped, which the page no longer waits for; a POST is never on the list, so nothing
+     * that moves money is stopped this way. Answers how many were stopped.
+     */
+    private fun mintStop(id: String, body: Map<String, Any?>) {
+        val raw = body["circuit"] as? String
+        if (raw == null || MintCircuit.label(raw) != raw) return resolve(id, null, "That is not a circuit.")
+        val taken = stoppable.keys.toList().mapNotNull { q ->
+            val one = stoppable[q]?.takeIf { it.first == raw } ?: return@mapNotNull null
+            if (stoppable.remove(q, one)) q to one else null
+        }
+        for ((q, one) in taken) {
+            stopped.add(q)
+            one.third()
+            Log.line("[foxy] mint request to ${one.second} stopped")
+            resolve(q, null, "${one.second} was not waited for: it was stopped.")
+        }
+        resolve(id, "${taken.size}", null)
     }
 
     // MARK: httpsPost

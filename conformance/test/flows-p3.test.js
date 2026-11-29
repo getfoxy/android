@@ -62,8 +62,8 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
   });
   const p3 = CONTRACT.filter((e) => e.kind === 'action' && e.phase === 'P3').map((e) => e.name);
   // 71 at iOS build 4: 67 at build 3, with cardOwnerNeedsProof, cardTapReady, onionOpen, onionDrop, mintQuoteSubscribe and
-  // mintQuoteUnsubscribe, less pasteStart and pasteStop (iOS 36b8a82b)
-  assert.equal(p3.length, 71);
+  // mintQuoteUnsubscribe, less pasteStart and pasteStop (iOS 36b8a82b); 72 with Build 29's mintStop
+  assert.equal(p3.length, 72);
   // The page asks a card's owner key only inside a card session, which
   // opens with cardBegin: they are asked of a P3 host, as the page's card code asks them, by
   // the ENG-666 flows, and the session itself by the ENG-667 flows (both flows-card.test.js).
@@ -80,6 +80,8 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
   const afterAReturnOrForAWebsite = ['torRebuild', 'httpsPost'];
   // And instant pay's socket only for a receive screen's invoice at a mint that pushes quotes (NUT-17): asked by flows-instant.test.js
   afterAReturnOrForAWebsite.push('mintQuoteSubscribe', 'mintQuoteUnsubscribe');
+  // And Build 29's mintStop only when one card clock source beats another or runs late: no flow races them
+  afterAReturnOrForAWebsite.push('mintStop');
   // And a text saved outside Foxy only from the full store's list of unclaimed tokens (stage 3): asked of a P3 host by
   // the flow 'P3 (Android, stage 3): a text saved outside Foxy' in flows-build26.test.js.
   afterAReturnOrForAWebsite.push('exportText');

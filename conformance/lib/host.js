@@ -313,6 +313,8 @@ function makeHost(o) {
     /* Build 26 (FoxyBridge.swift `handleTorRebuild`, TorService.silentAskings, TorReturn.Rebuild and Restart): the page's
      * count of askings unanswered since a return. Armed by host.returned(); any host answering (`host.hostAnswered`)
      * stops the second stage. */
+    // iOS Build 29: nothing of this host's is ever out to stop
+    mintStop: () => ['0', null],
     torRebuild: (m) => [torRebuild(Math.max(0, Math.min(Number(m.silent) || 0, 1000))), null],
     orbotRefresh: () => ['none', null],
     orbotAccess: () => ['no', null],

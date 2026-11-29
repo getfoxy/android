@@ -113,7 +113,7 @@ class BridgeContractTest {
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
         // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3;
         // instant pay's mintQuoteSubscribe and mintQuoteUnsubscribe; less pasteStart and pasteStop (iOS 36b8a82b)
-        assertEquals(71, p3.size)
+        assertEquals(72, p3.size) // and iOS Build 29's mintStop
         assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
@@ -121,7 +121,7 @@ class BridgeContractTest {
         assertTrue("the keeper's yes is a seed bridge action", "cardOwnerApprove" in SeedBridge.CARD_ACTIONS)
         assertTrue("the batch is the card session's", "cardSendMany" in CardBridge.ACTIONS)
         assertTrue("the file export is the platform's", "exportText" in PlatformBridge.ACTIONS)
-        assertEquals("Build 26's network doors are P3, served by the net bridge", NetBridge.P3_ACTIONS, p3.intersect(setOf("torRebuild", "httpsPost")))
+        assertEquals("Build 26's network doors are P3, served by the net bridge", NetBridge.P3_ACTIONS, p3.intersect(setOf("torRebuild", "httpsPost", "mintStop")))
         assertFalse("cardTime went with Build 26, as on iOS", "cardTime" in p3 || "cardTime" in bridge.handlers.keys)
         assertTrue("bluetoothAsk is P3 (ENG-656)", "bluetoothAsk" in p3)
         assertTrue(
@@ -219,6 +219,7 @@ class BridgeContractTest {
             "nostrSend" to ""","target":"nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gpp4mhxue69uhhytnc9e3k7mgpz4mhxue69uhkg6nzv9ejuumpv34kytnrdaksjlyr9p","body":"{\"v\":2,\"type\":\"foxy-cashu-id\",\"token\":\"cashuBo2F0gaJhaUgA\"}"""",
             // Build 26's network doors on a host with no Tor: no control link to ask on, and the route's refusal
             "torRebuild" to ""","silent":3""",
+            "mintStop" to ""","circuit":"0123456789abcdef"""",
             "httpsPost" to ""","url":"https://shop.example.com/pay","body":"{}","timeout":30000""",
             // the Ecash ID on a host with no seed: the seed actions' "no seed", and nothing to close
             "cashuIdPublic" to ""","index":3""", "cashuIdTag" to ""","peer":"$POINT","e":"$POINT"""",

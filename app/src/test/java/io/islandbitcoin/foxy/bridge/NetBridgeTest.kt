@@ -418,4 +418,39 @@ class NetBridgeTest {
         assertEquals(mapOf("Content-Type" to "text/x"), NetBridge.passedHeaders(mapOf("Content-Type" to "text/x"), hasBody = true))
         assertEquals(emptyMap<String, String>(), NetBridge.passedHeaders(mapOf("Accept" to "x\ny"), hasBody = false))
     }
+
+    /** iOS Build 29's `mintStop`: the GETs still out on one circuit are stopped and answered; a POST never is. */
+    @Test
+    fun mintStopStopsOnlyTheGetsStillOutOnItsCircuit() {
+        tor = true
+        val x = "0123456789abcdef"; val y = "fedcba9876543210"
+        mint("g1", """{"url":"https://mint.minibits.cash/Bitcoin/v1/keys","circuit":"$x"}""")
+        mint("g2", """{"url":"https://mint.minibits.cash/Bitcoin/v1/keysets","circuit":"$x"}""")
+        mint("g3", """{"url":"https://mint.minibits.cash/Bitcoin/v1/info","circuit":"$y"}""")
+        mint("p1", """{"url":"https://mint.minibits.cash/Bitcoin/v1/swap","method":"POST","circuit":"$x","body":"{}"}""")
+        assertEquals(4, sent.size)
+        net.handle("mintStop", "s", body("""{"circuit":"$x"}"""))
+        assertEquals("the two GETs on that circuit were cancelled, nothing else",
+            listOf("/Bitcoin/v1/keys", "/Bitcoin/v1/keysets"), cancelled.map { it.url.encodedPath }.sorted())
+        assertEquals(Triple("s", "2", null), replies.last())
+        assertEquals(setOf("g1", "g2"), replies.filter { it.third?.endsWith("was not waited for: it was stopped.") == true }.map { it.first }.toSet())
+        // a stopped question's own late answer says nothing more; the others answer as ever
+        val before = replies.size
+        sent[0].done(RouteAnswer.Done(200, "{}".toByteArray(), sent[0].request.url))
+        assertEquals(before, replies.size)
+        sent[2].done(RouteAnswer.Done(200, "{}".toByteArray(), sent[2].request.url))
+        sent[3].done(RouteAnswer.Done(200, "{}".toByteArray(), sent[3].request.url))
+        assertEquals(listOf("g3", "p1"), replies.drop(before).map { it.first })
+        // answered questions are off the list: stopping again stops nothing
+        net.handle("mintStop", "s2", body("""{"circuit":"$y"}"""))
+        assertEquals(Triple("s2", "0", null), replies.last())
+    }
+
+    @Test
+    fun mintStopRefusesWhatIsNotACircuit() {
+        for (bad in listOf("""{}""", """{"circuit":"short"}""", """{"circuit":"0123456789ABCDEF"}""", """{"circuit":5}""")) {
+            net.handle("mintStop", "s", body(bad))
+            assertEquals(Triple("s", null, "That is not a circuit."), replies.last())
+        }
+    }
 }

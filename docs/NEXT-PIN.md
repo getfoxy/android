@@ -1,11 +1,22 @@
 # The build-4 re-pin (done) and what the next one needs
 
-Android is pinned to iOS **build 4 as published**, getfoxy/iOS `main` at **c493417f** ("Build 28", 28 Nov; `core/PIN`).
-Its page is byte for byte 71b3c35f's, the commit this branch was built and checked against: before pushing, iOS reworded
-two commit messages and replayed the history after them, so 71b3c35f's content is d735de04 on GitHub, and c493417f adds
-only the build number in project.yml. The page hash is unchanged (4e0064f0…fc93). The iOS commits named below (d0deb8bb,
-850dad5f, acba4461, 76377ef8, 71b3c35f and those of the iOS branches) are the local ids of that work; their content is in
-getfoxy/iOS's history under new ids. CI fetches the pin from github.com/getfoxy/iOS.
+Android is pinned to iOS **Build 29**, getfoxy/iOS `main` at **2cb3fd1d** (`core/PIN`), a fast-forward from Build 28
+(c493417f).
+
+**2cb3fd1d over c493417f (29 Nov):** a new bridge action, `mintStop` (107 actions): the GETs still out on one circuit
+are stopped and answered as stopped, never a POST; Android serves it from NetBridge (NetBridgeTest
+mintStopStopsOnlyTheGetsStillOutOnItsCircuit, mintStopRefusesWhatIsNotACircuit), gated as iOS's StoreGate leaves it.
+The page brings the rest (CLEAR re-teach, a swap sent again on its own circuit or a spare, the backup counters' guard,
+invoice expiry, the warm-up cap, the books). contract.json: 291 refs moved by git's line mapping, 4 by their token,
+none lost; vectors made again. Conformance 125 of 125. **Not ported yet (later, reliability, no bridge change):** iOS's
+Nostr RelayHealth (a relay whose listen is refused twice while another takes it is skipped 30 min by every inbox),
+BetaReports' transport words and its retry after a return, and Tor's lows N1, N2 and LOW 6 (TorService, TorReturn,
+FoxyBridge+Delivery, OnionPost).
+
+**Build 28 (c493417f):** its page is byte for byte 71b3c35f's, the commit build 4 was built and checked against: before
+pushing, iOS reworded two commit messages and replayed the history after them. The iOS commits named below (d0deb8bb,
+850dad5f, acba4461, 76377ef8, 71b3c35f and those of the iOS branches) are the local ids of that work; their content is
+in getfoxy/iOS's history under new ids.
 
 **71b3c35f over 76377ef8 (27 Nov, night):** page only. A PIN can reach only the card it was typed for, never a
 drop-off's card (fcDpTake, fcPayRun; Android has no copy of either, so the page carries it); HISTORY's status words are

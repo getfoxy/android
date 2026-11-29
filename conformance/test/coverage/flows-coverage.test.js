@@ -22,6 +22,7 @@ const pushesSeen = new Set();
 
 /* Actions no flow posts, each with the reason. Nothing else may be missing. */
 const NOT_EXERCISED = {
+  mintStop: 'iOS Build 29: the card clock asks it only when one header source has beaten another or is past its time (08b-block-headers.js headerStop); no flow races header sources. NetBridgeTest drives the Kotlin',
   isDebug: 'nothing in the page at the pinned commit asks it (it reads window.FOXY_DEBUG)',
   seedMigrate: 'Build 27: the words an older install kept in the page (foxy.seed.v1) are never given to a page that runs on the native store (foxy-store.js NEVER_COPIED), and the bring-in stops on them (StoreLaunch "oldWords"); checked statically and by flows-p1-p2 (never asked)',
   counterReserveAt: 'a recovery path (reserving a range the mint said was already signed); checked statically',
