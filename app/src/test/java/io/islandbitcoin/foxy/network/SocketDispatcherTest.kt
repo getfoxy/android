@@ -72,7 +72,8 @@ class SocketDispatcherTest {
         Route.openDoor()
         RouteHttp.forgetTorConnections()
         socks.close()
-        mint.shutdown()
+        // a server shut down while a slow runner still closes its sixty-four sockets may throw: cleanup only, the test is decided
+        try { mint.shutdown() } catch (_: java.io.IOException) {}
     }
 
     private val quiet = object : RelayListener {

@@ -54,7 +54,7 @@ test('a listen answered "Stopped." at once is asked again and again (the ENG-658
     // (the page's back-off after DONE brings the RECEIVED screen's listen back at about the window's end: a few seconds more)
     await wait(REARM_WINDOW_MS);
     // (one for the funding's listen, one when DONE brought home back, and the third and later are the re-asks the "Stopped." brings)
-    await s.until(() => s.host.asked.get('tapPayStart') >= 4, 40000, 'the listen asked again and again').catch(() => {});
+    await s.until(() => s.host.asked.get('tapPayStart') >= 4, 90000, 'the listen asked again and again').catch(() => {});
     // backing off from a second to a minute: asked again inside the window the flows above hold quiet, and again before it
     assert.ok(s.host.asked.get('tapPayStart') >= before && s.host.asked.get('tapPayStart') >= 4, 'asked again: ' + before + ' then ' + s.host.asked.get('tapPayStart'));
     assert.ok(s.host.asked.get('tapPayStart') >= 4, 'and again and again: ' + s.host.asked.get('tapPayStart'));

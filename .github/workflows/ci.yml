@@ -27,6 +27,8 @@ jobs:
           git init --quiet "$RUNNER_TEMP/ios"
           git -C "$RUNNER_TEMP/ios" fetch --quiet --depth 1 "$repo" "$commit"
           git -C "$RUNNER_TEMP/ios" cat-file -e "$commit^{commit}"
+          # and the commit whose old-store export script the store test holds Android's to (conformance/test/store-page.test.js EXPORT_PIN)
+          git -C "$RUNNER_TEMP/ios" fetch --quiet --depth 1 "$repo" a935dcbb6e2b8fc93639dd4522b212c6d7fbdb02
           echo "FOXY_IOS_REF=$RUNNER_TEMP/ios" >> "$GITHUB_ENV"
 
       - name: core/web is the pinned iOS Web/, byte for byte
