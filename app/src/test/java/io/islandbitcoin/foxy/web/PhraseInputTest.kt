@@ -83,6 +83,30 @@ class PhraseInputTest {
         assertTrue("the keyboard's Paste key", "performContextMenuAction(int)" in own)
     }
 
+    /**
+     * No system Paste and no drop into Foxy's page (the keeper's decision of 2026-12-03, "A"; iOS NoSystemPaste, Build 30):
+     * the selection menu loses its paste items, the keyboard's Paste key pastes nothing whatever the clipboard holds, and a
+     * drop is refused at its start. Held by the source, as the WebView's own menus need a device (DEVICE-TESTS).
+     */
+    @Test
+    fun noSystemPasteAndNoDropIntoThePage() {
+        assertEquals(listOf(android.R.id.paste, android.R.id.pasteAsPlainText),
+            PhraseInput.pasteItems(listOf(android.R.id.copy, android.R.id.paste, android.R.id.selectAll, android.R.id.pasteAsPlainText, android.R.id.cut)))
+        assertEquals(emptyList<Int>(), PhraseInput.pasteItems(listOf(android.R.id.copy, android.R.id.selectAll)))
+        val view = File("src/main/java/io/islandbitcoin/foxy/web/QuietKeyboardWebView.kt").readText()
+        for (door in listOf(
+            "override fun startActionMode(callback: ActionMode.Callback?): ActionMode? =",
+            "override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =",
+            "override fun onDragEvent(event: DragEvent?): Boolean = false",
+            "override fun dispatchDragEvent(event: DragEvent?): Boolean = false",
+            "inner.onCreateActionMode(mode, menu).also { withoutPaste(menu) }",
+            "inner.onPrepareActionMode(mode, menu).also { withoutPaste(menu) }",
+        )) assertTrue(door, view.contains(door))
+        val guarded = File("src/main/java/io/islandbitcoin/foxy/web/PhraseInput.kt").readText()
+        assertTrue("the Paste key pastes nothing, whatever the clipboard holds",
+            Regex("""if \(isPaste\(id\)\) \{[^}]*return true""").containsMatchIn(guarded))
+    }
+
     @Test
     fun thePagesWebViewWrapsItsInputConnection() {
         val view = File("src/main/java/io/islandbitcoin/foxy/web/QuietKeyboardWebView.kt").readText()

@@ -59,6 +59,12 @@ object PhraseInput {
         return true
     }
 
+    /**
+     * The ids of a menu's items that paste (`paste`, `pasteAsPlainText`), to be taken out of the page's text selection menu:
+     * no system Paste into Foxy's page (the keeper's decision of 2026-12-03, "A"; iOS NoSystemPaste).
+     */
+    fun pasteItems(ids: List<Int>): List<Int> = ids.filter { isPaste(it) }
+
     /** Whether a context menu action is the keyboard's Paste, which puts the clipboard into the field. */
     fun isPaste(id: Int): Boolean = id == android.R.id.paste || id == android.R.id.pasteAsPlainText
 
@@ -111,9 +117,16 @@ object PhraseInput {
             super.performHandwritingGesture(gesture, executor, consumer)
         }
 
-        /** The keyboard's Paste key: a clipboard holding a phrase pastes nothing. */
+        /**
+         * The keyboard's Paste key pastes nothing, whatever the clipboard holds: no system Paste into Foxy's page (the keeper's
+         * decision of 2026-12-03, "A"; iOS NoSystemPaste, Build 30). Every PASTE reads through the bridge (`clipboard`),
+         * where a recovery phrase is answered as nothing. A clipboard holding a phrase is still logged as such.
+         */
         override fun performContextMenuAction(id: Int): Boolean {
-            if (isPaste(id) && pastesNothing(clipboardText(), refuses)) return true
+            if (isPaste(id)) {
+                if (!pastesNothing(clipboardText(), refuses)) Log.line("[foxy] keyboard: Paste put nothing into the page (PASTE reads the clipboard)")
+                return true
+            }
             return super.performContextMenuAction(id)
         }
     }

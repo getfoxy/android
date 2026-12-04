@@ -184,6 +184,30 @@ class ClipboardAskTest {
         assertEquals(1, host.clipboardReads)
     }
 
+    /**
+     * iOS FaceLockSeen (the review of b32/paste-active, L2, Build 30): a biometric no holds every ask off until a yes, but
+     * only until Foxy goes to the background; on the way back the lock is asked afresh, and an ask is held again.
+     */
+    @Test
+    fun aNoBeforeATripAwayHoldsNothingAfterIt() {
+        focusTakenAfterBeingInFront()
+        host.biometricAnswer = "no"
+        send("""{"action":"biometric","id":"f1","reason":"Unlock Foxy"}""")
+        host.focused = false
+        ask("a")
+        assertEquals("after the no, nothing is held", Triple("a", "", null), reply("a"))
+        bridge.clipboardAway()
+        host.focused = true
+        bridge.windowFocused()
+        host.focused = false
+        now += 1_000
+        ask("b")
+        assertTrue("held again: the no was before the trip away", replies("b").isEmpty())
+        host.focused = true
+        bridge.windowFocused()
+        assertEquals(Triple("b", "lnbc80n1fromtheclipboard", null), reply("b"))
+    }
+
     @Test
     fun anEmptyReadQuietsTheNextTwoSeconds() {
         bridge.windowFocused()

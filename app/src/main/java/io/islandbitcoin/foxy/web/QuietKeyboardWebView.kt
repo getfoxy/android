@@ -1,6 +1,12 @@
 package io.islandbitcoin.foxy.web
 
 import android.content.Context
+import android.graphics.Rect
+import android.view.ActionMode
+import android.view.DragEvent
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.webkit.WebView
@@ -25,7 +31,49 @@ class QuietKeyboardWebView(context: Context) : WebView(context) {
         return connection?.let { PhraseInput.Guarded(it, refuses, clipboardText) }
     }
 
+    /*
+     * No system Paste and no drop into Foxy's page (the keeper's decision of 2026-12-03, "A"; iOS NoSystemPaste.swift,
+     * Build 30): the clipboard reaches the page only through the bridge (`clipboard`, where a recovery phrase is answered as
+     * nothing), whatever field the page made. Three doors on Android: the text selection menu's Paste items (taken out of
+     * every action mode this view starts, `withoutPaste`), the keyboard's Paste key ([PhraseInput.Guarded]
+     * `performContextMenuAction`), and a drag from another app (refused at its start, `onDragEvent`). Page script cannot undo
+     * any of it. What stays: a keyboard's own clipboard strip types the text it holds (commitText), which the phrase check
+     * of [PhraseInput.Guarded] still holds to.
+     */
+    override fun startActionMode(callback: ActionMode.Callback?): ActionMode? =
+        super.startActionMode(callback?.let { WithoutPaste(it) })
+
+    override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =
+        super.startActionMode(callback?.let { WithoutPaste(it) }, type)
+
+    /** A drop from another app: refused at its start, so the page hears nothing of it. */
+    override fun onDragEvent(event: DragEvent?): Boolean = false
+
+    override fun dispatchDragEvent(event: DragEvent?): Boolean = false
+
+    /** The page's selection menu, as WebView builds it, with every paste item taken out each time it is made or prepared. */
+    private class WithoutPaste(private val inner: ActionMode.Callback) : ActionMode.Callback2() {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean = inner.onCreateActionMode(mode, menu).also { withoutPaste(menu) }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = inner.onPrepareActionMode(mode, menu).also { withoutPaste(menu) }
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean =
+            if (PhraseInput.isPaste(item.itemId)) true else inner.onActionItemClicked(mode, item)
+
+        override fun onDestroyActionMode(mode: ActionMode) = inner.onDestroyActionMode(mode)
+
+        override fun onGetContentRect(mode: ActionMode, view: View, outRect: Rect) {
+            if (inner is ActionMode.Callback2) inner.onGetContentRect(mode, view, outRect) else super.onGetContentRect(mode, view, outRect)
+        }
+    }
+
     companion object {
         fun quiet(imeOptions: Int): Int = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+
+        /** Every paste item of `menu` taken out ([PhraseInput.pasteItems]). */
+        fun withoutPaste(menu: Menu) {
+            val ids = (0 until menu.size()).map { menu.getItem(it).itemId }
+            for (id in PhraseInput.pasteItems(ids)) menu.removeItem(id)
+        }
     }
 }

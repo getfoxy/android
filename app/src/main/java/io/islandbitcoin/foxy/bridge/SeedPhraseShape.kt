@@ -35,6 +35,56 @@ object SeedPhraseShape {
     const val WINDOW = 40
 
     /**
+     * The longest clipboard text looked at, in UTF-16 units (JavaScript's length, so the page guard counts the same): far
+     * more than the longest token or request a person pastes. Longer text is handed to the page as nothing, never read word
+     * by word (iOS SeedPhraseShape.longestText, Build 30; the Android host review, 543).
+     */
+    const val LONGEST_TEXT = 262_144
+
+    /**
+     * A Nostr secret key, as it is written: `nsec1` (the key itself) or `ncryptsec1` (the key under a password, NIP-49),
+     * followed by at least [NOSTR_KEY_LETTERS] bech32 letters, in either case. Not a phrase, but a key all the same (M17, the
+     * keeper 2026-12-02, 6c). No label words and no memory across pastes, by the same decision.
+     */
+    val NOSTR_KEY_PREFIXES = listOf("nsec1", "ncryptsec1")
+
+    /** An nsec has 58 letters after its prefix and an ncryptsec more; 50 leaves room for a few cut off. */
+    const val NOSTR_KEY_LETTERS = 50
+
+    private const val BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+    /**
+     * What the Nostr-key check leaves out before it looks (iOS review b30/security L3): every Unicode White_Space character
+     * and the invisible ones that split a word without showing, U+200B to U+200D, U+2060 and U+FEFF. All in the Basic
+     * Multilingual Plane, one UTF-16 unit each; the page guard leaves out the same list ([PagePasteGuard], handed this one).
+     */
+    val NOSTR_KEY_IGNORED: List<Int> = listOf(0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680) +
+        (0x2000..0x200A).toList() + listOf(0x2028, 0x2029, 0x202F, 0x205F, 0x3000) + listOf(0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF)
+    private val NOSTR_IGNORED_SET: Set<Int> = NOSTR_KEY_IGNORED.toHashSet()
+
+    /**
+     * Why the page is never handed `text` whatever its words are, or null: too long to look at, or a Nostr secret key (iOS
+     * SeedPhraseShape.refusedOutright, Build 30, M17).
+     */
+    fun refusedOutright(text: String): String? {
+        if (text.length > LONGEST_TEXT) return "longer than $LONGEST_TEXT characters"
+        val squeezed = StringBuilder(text.length)
+        for (ch in text) if (ch.code !in NOSTR_IGNORED_SET) squeezed.append(ch)
+        val b = squeezed.toString().lowercase(java.util.Locale.ROOT)
+        for (prefix in NOSTR_KEY_PREFIXES) {
+            if (b.length < prefix.length + NOSTR_KEY_LETTERS) continue
+            var at = b.indexOf(prefix)
+            while (at >= 0) {
+                var n = 0
+                while (at + prefix.length + n < b.length && b[at + prefix.length + n] in BECH32) n++
+                if (n >= NOSTR_KEY_LETTERS) return "a Nostr secret key"
+                at = b.indexOf(prefix, at + 1)
+            }
+        }
+        return null
+    }
+
+    /**
      * The longest part that can be one letter off a list word (iOS `longestOff`, c8c8faf1): the longest list word has eight
      * letters, so nine with one added. A longer part is never taken apart: leaving each letter out of a part of n letters
      * makes n strings of n letters, and ten 20,000-letter "words" held PASTE for 11.5 s and hundreds of megabytes on the

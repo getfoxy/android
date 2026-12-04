@@ -106,10 +106,15 @@ object ClipboardFilter {
     /**
      * What the page may be handed of clipboard text: nothing, when it holds a
      * seed phrase, as if the clipboard held nothing usable. Without the pinned
-     * wordlist nothing can be checked, so nothing is handed over.
+     * wordlist nothing can be checked, so nothing is handed over. Nothing either for a Nostr secret key or text too long
+     * to look at ([SeedPhraseShape.refusedOutright], iOS Build 30).
      */
     fun forPage(text: String, wordlist: List<String>?): String {
         if (text.isEmpty()) return text
+        SeedPhraseShape.refusedOutright(text)?.let { why ->
+            io.islandbitcoin.foxy.debug.Log.line("[foxy] clipboard: it held $why; the page was not given it")
+            return ""
+        }
         if (wordlist == null) return ""
         return if (holdsSeedPhrase(text, wordlist)) "" else text
     }

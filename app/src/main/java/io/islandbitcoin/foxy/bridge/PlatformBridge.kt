@@ -186,7 +186,14 @@ class PlatformBridge(
     fun away() {
         endClipboardWait("Foxy went to the background")
         clipboardAway = true
+        /* and a biometric "no" before it says nothing more: the lock is asked afresh on the way back. Before, the no held
+         * every ask off until a yes, past any number of trips away (iOS FaceLockSeen.wentToBackground, the review of
+         * b32/paste-active, L2) */
+        faceLastNo = false
     }
+
+    /** For a test: whether the last biometric answer was a no that still holds clipboard asks off. */
+    internal val faceNoHolds: Boolean get() = faceLastNo
 
     /** NAME CARD's field was refused because Foxy was not in front: the page is told once it is (`_nameAgain`, iOS 8d8728c7). */
     private var nameAgainOwed = false
