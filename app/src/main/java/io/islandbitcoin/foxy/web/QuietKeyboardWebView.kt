@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Rect
 import android.view.ActionMode
 import android.view.DragEvent
+import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -36,8 +37,10 @@ class QuietKeyboardWebView(context: Context) : WebView(context) {
      * Build 30): the clipboard reaches the page only through the bridge (`clipboard`, where a recovery phrase is answered as
      * nothing), whatever field the page made. Three doors on Android: the text selection menu's Paste items (taken out of
      * every action mode this view starts, `withoutPaste`), the keyboard's Paste key ([PhraseInput.Guarded]
-     * `performContextMenuAction`), and a drag from another app (refused at its start, `onDragEvent`). Page script cannot undo
-     * any of it. What stays: a keyboard's own clipboard strip types the text it holds (commitText), which the phrase check
+     * `performContextMenuAction`), and a drag from another app (refused at its start, `onDragEvent`). And a hardware keyboard's
+     * paste keys (Ctrl+V, Ctrl+Shift+V, Shift+Insert, the Paste key: a Bluetooth or USB keyboard, Samsung DeX, ChromeOS), which
+     * Chromium's own key handling would paste with, are swallowed before the keyboard app or the page hears them
+     * ([isPasteKey]; review of android-b31, M3; iOS refuses ⌘V with `paste:`). Page script cannot undo any of it. What stays: a keyboard's own clipboard strip types the text it holds (commitText), which the phrase check
      * of [PhraseInput.Guarded] still holds to.
      */
     override fun startActionMode(callback: ActionMode.Callback?): ActionMode? =
@@ -45,6 +48,18 @@ class QuietKeyboardWebView(context: Context) : WebView(context) {
 
     override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =
         super.startActionMode(callback?.let { WithoutPaste(it) }, type)
+
+    /** A hardware keyboard's paste, swallowed at every stage a key passes: before the keyboard app, at the view, and as a shortcut. */
+    override fun dispatchKeyEventPreIme(event: KeyEvent?): Boolean =
+        if (event != null && pasteKey(event)) true else super.dispatchKeyEventPreIme(event)
+
+    override fun dispatchKeyEvent(event: KeyEvent?): Boolean =
+        if (event != null && pasteKey(event)) true else super.dispatchKeyEvent(event)
+
+    override fun dispatchKeyShortcutEvent(event: KeyEvent?): Boolean =
+        if (event != null && pasteKey(event)) true else super.dispatchKeyShortcutEvent(event)
+
+    private fun pasteKey(event: KeyEvent): Boolean = isPasteKey(event.keyCode, event.isCtrlPressed, event.isShiftPressed, event.isMetaPressed)
 
     /** A drop from another app: refused at its start, so the page hears nothing of it. */
     override fun onDragEvent(event: DragEvent?): Boolean = false
@@ -69,6 +84,17 @@ class QuietKeyboardWebView(context: Context) : WebView(context) {
 
     companion object {
         fun quiet(imeOptions: Int): Int = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+
+        /**
+         * Whether a hardware key pastes: the Paste key, Ctrl+V (with Shift or not; Meta+V as well), or Shift+Insert (Ctrl+Insert
+         * copies, and is left alone). Down, repeat and up alike, so Chromium hears no part of it.
+         */
+        fun isPasteKey(keyCode: Int, ctrl: Boolean, shift: Boolean, meta: Boolean): Boolean = when (keyCode) {
+            KeyEvent.KEYCODE_PASTE -> true
+            KeyEvent.KEYCODE_V -> ctrl || meta
+            KeyEvent.KEYCODE_INSERT -> shift && !ctrl
+            else -> false
+        }
 
         /** Every paste item of `menu` taken out ([PhraseInput.pasteItems]). */
         fun withoutPaste(menu: Menu) {

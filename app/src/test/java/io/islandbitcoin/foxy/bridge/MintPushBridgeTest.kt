@@ -251,6 +251,11 @@ class MintPushBridgeTest {
         // a kind that is neither
         send("""{"action":"mintQuoteSubscribe","id":"k","url":${Json.quote(mint)},"quote":"q4","kind":"swap","circuit":"$label"}""")
         assertEquals(Triple("k", null, MintPushBridge.NOT_A_QUOTE), reply("k"))
+        // a kind there as JSON null is refused, as iOS refuses NSNull (review of android-b31, L5); no kind at all is a mint quote
+        val before = dialled.size
+        send("""{"action":"mintQuoteSubscribe","id":"n","url":${Json.quote(mint)},"quote":"q5","kind":null,"circuit":"$label"}""")
+        assertEquals(Triple("n", null, MintPushBridge.NOT_A_QUOTE), reply("n"))
+        assertEquals("nothing dialled for a null kind", before, dialled.size)
     }
 
     /** iOS TorService (the instant-pay review, note 7): Tor's new circuits end every quote socket, told CLOSED, so the page opens it again on a new one. */

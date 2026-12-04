@@ -35,12 +35,15 @@ object PhraseInput {
     const val SHORTEST = SeedPhraseShape.FEWEST * 3 + (SeedPhraseShape.FEWEST - 1)
 
     /**
-     * Whether `text` from the keyboard holds a recovery phrase and so goes in as nothing. Without the pinned list nothing
-     * can be checked: then text of as many words as a phrase is refused, and shorter text passes, so typing still works.
+     * Whether `text` from the keyboard holds a recovery phrase, or is never handed to the page whatever its words are (a
+     * Nostr secret key, or text over the length cap: [SeedPhraseShape.refusedOutright], iOS Build 30 M17), and so goes in as
+     * nothing. Without the pinned list no phrase can be checked: then text of as many words as a phrase is refused, and
+     * shorter text passes, so typing still works. (A Nostr key's form is longer than [SHORTEST], so the shortcut stays.)
      */
     fun refuses(text: CharSequence?, wordlist: List<String>?): Boolean {
         if (text == null || text.length < SHORTEST) return false
         val t = text.toString()
+        if (SeedPhraseShape.refusedOutright(t) != null) return true
         if (wordlist == null || wordlist.size != 2048) return ClipboardFilter.parts(t).size >= SeedPhraseShape.FEWEST
         return ClipboardFilter.holdsSeedPhrase(t, wordlist)
     }
@@ -48,7 +51,7 @@ object PhraseInput {
     /** What the keyboard's text becomes: itself, or nothing when [refuses] says so. */
     fun entered(text: CharSequence?, refuses: (CharSequence) -> Boolean): CharSequence? {
         if (text == null || !refuses(text)) return text
-        Log.line("[foxy] keyboard: text holding a recovery phrase was not put into the page")
+        Log.line("[foxy] keyboard: text holding a recovery phrase, a Nostr secret key or too long was not put into the page")
         return ""
     }
 

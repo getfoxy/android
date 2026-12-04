@@ -67,6 +67,13 @@ object MintPush {
                 "melt" -> MELT
                 else -> null
             }
+
+            /**
+             * The kind a page's message names: no `kind` key is a mint quote ([named]), but a `kind` that is there as JSON
+             * null is refused, as iOS refuses NSNull (review of android-b31, L5).
+             */
+            fun namedIn(body: Map<String, Any?>): Kind? =
+                if (body.containsKey("kind") && body["kind"] == null) null else named(body["kind"])
         }
     }
 

@@ -36,6 +36,28 @@ class PhraseInputTest {
         assertFalse(PhraseInput.isPaste(android.R.id.copy))
     }
 
+    /**
+     * Review of android-b31, M2: a keyboard's clipboard chip holding an nsec (or text over the length cap) commits it as
+     * typing, which the page's paste guard never sees. It goes in as nothing, with the list and without it (Build 30 M17:
+     * the page is never handed an nsec).
+     */
+    @Test
+    fun aNostrSecretKeyOrOverLongTextFromTheKeyboardGoesInAsNothing() {
+        val bech = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+        val nsec = "nsec1" + (0 until 58).map { bech[(it * 7) % bech.length] }.joinToString("")
+        val ncrypt = "ncryptsec1" + (0 until 60).map { bech[(it * 5) % bech.length] }.joinToString("")
+        val long = "a".repeat(300_000)
+        for (t in listOf(nsec, nsec.uppercase(), "my key: $nsec", ncrypt, long)) {
+            assertTrue(t.take(40), PhraseInput.refuses(t, wl))
+            assertTrue(t.take(40), PhraseInput.refuses(t, null))
+            assertEquals(t.take(40), "", PhraseInput.entered(t, refuses))
+            assertTrue(t.take(40), PhraseInput.pastesNothing(t, refuses))
+        }
+        // an npub (public) is typing like any other
+        val npub = "npub1" + (0 until 58).map { bech[(it * 7) % bech.length] }.joinToString("")
+        assertFalse(PhraseInput.refuses(npub, wl))
+    }
+
     @Test
     fun ordinaryTypingIsPassedOnUnread() {
         assertEquals("ten list words of three letters with a letter between", 39, PhraseInput.SHORTEST)

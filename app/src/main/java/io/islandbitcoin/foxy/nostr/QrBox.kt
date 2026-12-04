@@ -5,7 +5,10 @@ import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.network.MintCircuit
 import io.islandbitcoin.foxy.network.RelayListener
 import io.islandbitcoin.foxy.network.RelaySocket
+import io.islandbitcoin.foxy.network.RouteSocket
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A Cashu Card 3.3's daily mailbox: the notes payers post about money sent to the card's printed code (card33-qr SPEC.md 4,
@@ -40,8 +43,24 @@ object QrBox {
     /** A relay cut by a box's grace is given its full patience at a box of a later look begun more than this after the cut. */
     const val SPARE_AFTER_MS = 60_000L
 
-    /** The largest message one relay's socket takes: a box's whole share at most. */
-    const val LARGEST_MESSAGE = MOST_BYTES
+    /**
+     * The largest message one relay may send a box: the relay socket's own cap ([RouteSocket.LARGEST_MESSAGE], 1 MiB, iOS's
+     * `maximumMessageSize`), which [RouteSocket.start] applies, and which [run] holds each message to again (review of
+     * android-b31, L2: this said 2 MiB and was used nowhere).
+     */
+    const val LARGEST_MESSAGE = RouteSocket.LARGEST_MESSAGE
+
+    /**
+     * What one relay may hand the main thread for a box, counted on the socket's own thread before anything is posted (review
+     * of android-b31, L1; iOS reads one message at a time): twice its share of the bytes and this much more for the
+     * envelopes and what is not an event, and its `limit` of messages and [SPARE_FRAMES] more. An honest relay reaches its
+     * share or its limit first, where it is ended as full; past either, the relay is ended as not answered and its socket let go.
+     */
+    const val SPARE_FRAME_BYTES = 64 * 1024
+    const val SPARE_FRAMES = 16
+
+    /** Lowercase hex of exactly `n` letters. */
+    private fun isHex(text: String, n: Int): Boolean = text.length == n && isHex(text)
 
     data class Ask(val box: String, val since: Long, val untils: List<Long?>, val limit: Int, val most: Int)
 
@@ -111,6 +130,9 @@ object QrBox {
         return when (list[0]) {
             "EVENT" -> {
                 val ev = (if (list.size >= 3) NostrEvent.fromJson(list[2]) else null) ?: return Heard.Other
+                // NostrEvent.json writes id, pubkey and sig as they are: one that is not hex of its length would break the
+                // whole answer's JSON, and every relay's notes with it (review of android-b31, M1). Such an event is no note.
+                if (!isHex(ev.id, 64) || !isHex(ev.pubkey, 64) || !(ev.sig.isEmpty() || isHex(ev.sig, 128))) return Heard.Other
                 if (ev.kind != 1059) Heard.Other else Heard.Event(NostrEvent.json(ev))
             }
             "EOSE", "CLOSED" -> Heard.End
@@ -157,11 +179,11 @@ object QrBox {
                 // a relay stopped at its share of the bytes has more: answered `full`, so the page keeps its cursor and asks on
                 var more = false
                 var timedOut = false
-                var socket: RelaySocket? = null
+                val socket = AtomicReference<RelaySocket?>(null)
                 fun finish(ok: Boolean) {
                     if (finished) return
                     finished = true
-                    socket?.close()
+                    socket.get()?.close()
                     if (ok) {
                         cutLast.remove(address)
                         deadLast.remove(address)
@@ -195,10 +217,34 @@ object QrBox {
                     check()
                 }
                 cutters[index] = { finish(false) }
+                // counted on the socket's thread (one at a time), before anything is posted to the main thread (L1)
+                val over = AtomicBoolean(false)
+                var wireBytes = 0L
+                var wireFrames = 0
+                val mostWireBytes = 2L * share + SPARE_FRAME_BYTES
+                val mostWireFrames = ask.limit + SPARE_FRAMES
                 val listener = object : RelayListener {
                     override fun opened() {}
 
-                    override fun text(message: String) = main(Runnable {
+                    override fun text(message: String) {
+                        if (over.get()) return
+                        val size = message.toByteArray(Charsets.UTF_8).size
+                        wireBytes += size
+                        wireFrames += 1
+                        if (size > LARGEST_MESSAGE || wireBytes > mostWireBytes || wireFrames > mostWireFrames) {
+                            over.set(true)
+                            socket.get()?.close()
+                            main(Runnable {
+                                if (finished) return@Runnable
+                                Log.line("[foxy] qr box: ${NostrInbox.hostOf(address)} sent more than a box takes; let go")
+                                finish(false)
+                            })
+                            return
+                        }
+                        heardOnMain(message)
+                    }
+
+                    fun heardOnMain(message: String) = main(Runnable {
                         if (finished) return@Runnable
                         when (val h = heard(message, sub)) {
                             is Heard.Event -> {
@@ -232,7 +278,8 @@ object QrBox {
                     finish(false)
                     continue
                 }
-                socket = s
+                socket.set(s)
+                if (over.get()) s.close()
                 if (!s.send(req(sub, ask, ask.untils.getOrNull(index)))) finish(false)
             }
             check()

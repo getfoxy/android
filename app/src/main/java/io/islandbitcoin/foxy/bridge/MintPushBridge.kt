@@ -57,7 +57,7 @@ class MintPushBridge(
             return resolve(id, null, NOT_A_QUOTE)
         }
         // a mint quote (the default), or a melt quote the mint answered PENDING (`kind: "melt"`, told to `_meltPushed`, Build 30)
-        val kind = MintPush.Kind.named(body["kind"]) ?: return resolve(id, null, NOT_A_QUOTE)
+        val kind = MintPush.Kind.namedIn(body) ?: return resolve(id, null, NOT_A_QUOTE)
         val told = if (kind == MintPush.Kind.MELT) "_meltPushed" else "_quotePushed"
         val circuit = MintCircuit.label(body["circuit"])
         pushes.open(url, quote, circuit, said = { state ->
@@ -71,7 +71,7 @@ class MintPushBridge(
     private fun unsubscribe(id: String, body: Map<String, Any?>) {
         // by mint and quote; a page that names no mint lets every socket for the quote go
         val quote = body["quote"] as? String
-        val kind = MintPush.Kind.named(body["kind"])
+        val kind = MintPush.Kind.namedIn(body)
         if (quote != null && kind != null) {
             val url = (body["url"] as? String)?.let { MintPush.socketUrl(it) }
             when {

@@ -1,6 +1,8 @@
 package io.islandbitcoin.foxy.nostr
 
 import io.islandbitcoin.foxy.TestSupport
+import io.islandbitcoin.foxy.bridge.Json
+import io.islandbitcoin.foxy.network.RouteSocket
 import io.islandbitcoin.foxy.network.RelayListener
 import io.islandbitcoin.foxy.network.RelaySocket
 import org.junit.After
@@ -150,6 +152,86 @@ class QrBoxTest {
         assertEquals(listOf(true, true, true, false), results!!.map { it.ok })
         assertTrue(QrBox.RELAYS[3] in QrBox.deadLast)
         assertFalse("one that answered is cut no more", QrBox.cutLast.containsKey(QrBox.RELAYS[2]))
+    }
+
+    private fun rawEvent(sub: String, id: String, pubkey: String = "\"" + "11".repeat(32) + "\"", sig: String = "\"\""): String =
+        "[\"EVENT\",\"$sub\",{\"id\":$id,\"pubkey\":$pubkey,\"created_at\":$now,\"kind\":1059,\"tags\":[],\"content\":\"x\",\"sig\":$sig}]"
+
+    /**
+     * Review of android-b31, M1: an event whose id, pubkey or sig is not lowercase hex of its length (a `"` in the id broke
+     * the answer's JSON, and the page dropped every relay's notes) is no note; the other relays' notes all come through.
+     */
+    @Test
+    fun oneBadEventNeverBlanksTheOtherRelaysNotes() {
+        val q = "\"" // a JSON quote
+        val hex64 = q + "00".repeat(32) + q
+        for (bad in listOf(
+            rawEvent("s1", "\"x\\\",\\\"y\""),
+            rawEvent("s1", q + "AB".repeat(32) + q),
+            rawEvent("s1", q + "00".repeat(31) + q),
+            rawEvent("s1", hex64, pubkey = "\"11\\\"}\""),
+            rawEvent("s1", hex64, pubkey = q + "11".repeat(33) + q),
+            rawEvent("s1", hex64, sig = "\"a\\\"b\""),
+            rawEvent("s1", hex64, sig = q + "cd".repeat(63) + q),
+        )) {
+            assertTrue("well-formed JSON: $bad", Json.parse(bad) is List<*>)
+            assertEquals(bad, QrBox.Heard.Other, QrBox.heard(bad, "s1"))
+        }
+        assertTrue(QrBox.heard(rawEvent("s1", hex64), "s1") is QrBox.Heard.Event)
+        assertTrue(QrBox.heard(rawEvent("s1", hex64, sig = q + "cd".repeat(64) + q), "s1") is QrBox.Heard.Event)
+        // the whole look: relay 0 serves the bad event first, the rest one good note each; the answer parses and holds three
+        run(ask())
+        wires[0].listener.text(rawEvent(wires[0].sub, "\"x\\\",\\\"y\""))
+        for (w in wires) {
+            w.listener.text(event(w.sub))
+            w.listener.text("[\"EOSE\",\"${w.sub}\"]")
+        }
+        val parsed = Json.parse(QrBox.answer(results!!)) as Map<*, *>
+        val relays = parsed["relays"] as List<*>
+        assertEquals(listOf(1, 1, 1, 1), relays.map { ((it as Map<*, *>)["events"] as List<*>).size })
+    }
+
+    /**
+     * Review of android-b31, L1 and L2: what a relay hands the main thread is counted on its socket's thread first. A relay
+     * streaming notices past twice its share (and the spare), or more messages than its limit and the spare, or one message
+     * over the socket's 1 MiB cap, is let go and not answered; nothing more of it reaches the main thread. Honest relays are
+     * untouched.
+     */
+    @Test
+    fun aFloodingRelayIsLetGoBeforeTheMainThreadIsFlooded() {
+        assertEquals("the declared cap is the socket's real one", RouteSocket.LARGEST_MESSAGE, QrBox.LARGEST_MESSAGE)
+        val posted = IntArray(1)
+        fun go(most: Int, limit: Int) {
+            results = null; wires.clear(); timers.clear(); posted[0] = 0
+            QrBox.run(ask(most = most, limit = limit), QrBox.RELAYS, "c1", { u, c, l -> Wire(u, c, l).also { wires.add(it) } },
+                { posted[0]++; it.run() }, { ms, r -> timers.add(ms to r) }, { clock }) { r -> results = r }
+        }
+        // bytes: 1 KiB notices, a share of 25,000 bytes: let go past 2 x share + 64 KiB, at most that much handed on
+        go(most = 100_000, limit = 500)
+        val notice = "[\"NOTICE\",\"" + "n".repeat(1000) + "\"]"
+        val w = wires[0]
+        val before = posted[0]
+        repeat(1000) { w.listener.text(notice) }
+        assertTrue("its socket let go", w.closed)
+        val most = (2 * 25_000 + 64 * 1024) / notice.length + 2 // QrBox.SPARE_FRAME_BYTES
+        assertTrue("handed on ${posted[0] - before}, at most $most", posted[0] - before <= most)
+        for (o in wires.drop(1)) o.listener.text("[\"EOSE\",\"${o.sub}\"]")
+        assertEquals(listOf(false, true, true, true), results!!.map { it.ok })
+        // messages: tiny frames past the limit and the spare
+        go(most = 1_000_000, limit = 5)
+        val f = wires[1]
+        val b2 = posted[0]
+        repeat(10_000) { f.listener.text("[]") }
+        assertTrue(f.closed)
+        assertTrue("handed on ${posted[0] - b2}", posted[0] - b2 <= 5 + 16 + 1) // QrBox.SPARE_FRAMES
+        // one message over the socket's cap
+        go(most = QrBox.MOST_BYTES, limit = 500)
+        wires[2].listener.text("[\"NOTICE\",\"" + "n".repeat(QrBox.LARGEST_MESSAGE) + "\"]")
+        assertTrue(wires[2].closed)
+        // an honest relay at its limit is answered as before
+        go(most = 1_000_000, limit = 3)
+        for (x in wires) { repeat(3) { x.listener.text(event(x.sub)) } }
+        assertTrue(results!!.all { it.ok && it.events.size == 3 && it.full })
     }
 
     @Test
