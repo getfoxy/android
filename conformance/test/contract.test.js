@@ -92,8 +92,9 @@ function pageActions() {
   const add = (name, where) => { if (!found.has(name)) found.set(name, where); };
   for (const f of ['foxy-store.js', 'foxy-wallet.js', 'foxy-tor-gate.js', 'foxy-send-progress.js', 'foxy-receive-progress.js', 'foxy-move-progress.js', 'index.html']) {
     const src = fs.readFileSync(path.join(WEB, f), 'utf8');
-    // tillAsk posts {action, id: the cashier code's id} (08d-till.js), the code's id standing for the request's
-    for (const m of src.matchAll(/(?:bridgeAsk|nativeJson|bridgeSeed|tillAsk)\(\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
+    // tillAsk posts {action, id: the cashier code's id} (08d-till.js), the code's id standing for the request's; cardNativeProved
+    // posts through nativeJson once the card has proved itself (Build 30: cardOwnerC, cardOwnerSign, cardSecretKeep)
+    for (const m of src.matchAll(/(?:bridgeAsk|nativeJson|bridgeSeed|tillAsk|cardNativeProved)\(\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
     for (const m of src.matchAll(/(?:bridgeAsk|nativeJson)\(\s*[A-Za-z_]+\s*\?\s*'([A-Za-z][A-Za-z0-9]*)'\s*:\s*'([A-Za-z][A-Za-z0-9]*)'/g)) { add(m[1], f); add(m[2], f); }
     for (const m of src.matchAll(/action:\s*'([A-Za-z][A-Za-z0-9]*)'/g)) add(m[1], f);
   }

@@ -735,8 +735,8 @@ test('card-host.js: the gate is CardGate.kt\'s and the page\'s, every byte, and 
   const bridgeKt = fs.readFileSync(path.join(KT, 'bridge', 'CardBridge.kt'), 'utf8');
   const listed = /val INSTRUCTIONS: Set<Int> = setOf\(([\s\S]*?)\n    \)/.exec(gateKt)[1].replace(/\/\/.*$/gm, '');
   const kotlin = new Set(Array.from(listed.matchAll(/0x([0-9A-Fa-f]{2})/g), (m) => parseInt(m[1], 16)));
-  assert.equal(kotlin.size, 36);
-  assert.deepEqual([...CardHost.INSTRUCTIONS].sort((a, b) => a - b), [...kotlin].sort((a, b) => a - b), 'CardGate.kt\'s 36');
+  assert.equal(kotlin.size, 42);
+  assert.deepEqual([...CardHost.INSTRUCTIONS].sort((a, b) => a - b), [...kotlin].sort((a, b) => a - b), 'CardGate.kt\'s 42 (Build 31: the printed code of 3.3, 1F and 28 to 2C)');
   const ktHex = (name) => Array.from(new RegExp('val ' + name + ': ByteArray = byteArrayOf\\((.*)\\)$', 'm').exec(gateKt)[1].matchAll(/0x([0-9A-Fa-f]{2})/g), (m) => m[1].toLowerCase()).join('');
   assert.equal(ktHex('CASHU_APPLET'), CardHost.CASHU_APPLET, 'CardGate.kt\'s Cashu Card applet');
   assert.ok(!/FOXY_APPLET/.test(gateKt), 'the 1.x applet is chosen no more (Build 27)');
@@ -746,7 +746,7 @@ test('card-host.js: the gate is CardGate.kt\'s and the page\'s, every byte, and 
   const table = /var CARD_INS = \{([\s\S]*?)\};/.exec(page)[1];
   // (read as iOS's tests/flashcard-model.js reads it: every quoted pair of hex digits in the table, so a comment's "35" is not one)
   const pageIns = new Set(Array.from(table.matchAll(/'([0-9a-f]{2})'/g), (m) => parseInt(m[1], 16)));
-  assert.equal(pageIns.size, 35, 'the page\'s CARD_INS: 35 at Build 27');
+  assert.equal(pageIns.size, 41, 'the page\'s CARD_INS: 41 at Build 31 (35 at Build 27, and the printed code of 3.3)');
   assert.deepEqual([...pageIns].filter((x) => !kotlin.has(x)), [], 'the phone carries every instruction the page sends');
   // and carries one ahead of the page, as iOS does: the card's inbox (1E), for the pickup of money sent to a card
   assert.deepEqual([...kotlin].filter((x) => !pageIns.has(x)), [0x1e], 'the one carried ahead of the page');

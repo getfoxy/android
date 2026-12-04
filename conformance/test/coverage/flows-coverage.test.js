@@ -22,6 +22,10 @@ const pushesSeen = new Set();
 
 /* Actions no flow posts, each with the reason. Nothing else may be missing. */
 const NOT_EXERCISED = {
+  qrBoxAsk: 'iOS Build 31: a Cashu Card 3.3\'s printed-code mailbox, asked only for a 3.3 card whose viewing key this phone keeps; the fake card is 2.3. QrBoxTest drives the Kotlin',
+  qrNotePost: 'iOS Build 31: a note about money paid to a card\'s printed code; no flow pays a printed code. QrBoxTest drives the Kotlin (the shared vectors\' work)',
+  cardViewKey: 'iOS Build 31: a 3.3 card\'s viewing key, read at a PIN tap on a 3.3 card; the fake card is 2.3. CardViewKeysTest drives the Kotlin',
+  _meltPushed: 'iOS Build 30: a melt the mint answered PENDING; the fake mint answers every melt at once. MintPushBridgeTest drives the Kotlin',
   mintStop: 'iOS Build 29: the card clock asks it only when one header source has beaten another or is past its time (08b-block-headers.js headerStop); no flow races header sources. NetBridgeTest drives the Kotlin',
   isDebug: 'nothing in the page at the pinned commit asks it (it reads window.FOXY_DEBUG)',
   seedMigrate: 'Build 27: the words an older install kept in the page (foxy.seed.v1) are never given to a page that runs on the native store (foxy-store.js NEVER_COPIED), and the bring-in stops on them (StoreLaunch "oldWords"); checked statically and by flows-p1-p2 (never asked)',

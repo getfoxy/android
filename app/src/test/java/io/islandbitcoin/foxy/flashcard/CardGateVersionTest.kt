@@ -52,6 +52,7 @@ class CardGateVersionTest {
         // settlement record (1B), locking (50), the tag's switch (52) and the certificate's seal (54) stay out
         for (ins in listOf(0x53, 0x27, 0x38)) assertTrue("%02x is carried".format(ins), ins in CardGate.INSTRUCTIONS)
         for (ins in listOf(0x1B, 0x50, 0x52, 0x54, 0x20, 0x12)) assertFalse("%02x stays out".format(ins), ins in CardGate.INSTRUCTIONS)
-        assertEquals(36, CardGate.INSTRUCTIONS.size)
+        // (and 3.3's printed-QR claim, 1F and 28 to 2C, carried to every card chosen: the page sends them to a 3.3 card alone)
+        assertEquals(42, CardGate.INSTRUCTIONS.size)
     }
 }

@@ -84,6 +84,9 @@ object CardGate {
         0x45, // the owner's grant, in this tap
         0x51, // reset the card to what it was in its packet, under the owner's proof; or (P1 = 1) give up one opening of its change
         0x53, // the card's clock let roll again: a newer block header, under the owner's proof or (no owner) the PIN
+        0x1F, // 3.3: the printed code's keys; its viewing key once, sealed; one note's secret under the PIN
+        0x28, 0x29, 0x2A, 0x2B, // 3.3: a pickup from the printed code (or a waiting payment checked): begun, its pieces, the card's outputs, signed
+        0x2C, // 3.3: the pickup owed, its rows and the card's ring of pickups
     )
 
     /** A short command at its longest: four of header, a length, 255 of data and the length expected back. */

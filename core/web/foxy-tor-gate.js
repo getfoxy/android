@@ -2334,15 +2334,21 @@
    * wants to pay with. The first launch is the one with something to wait
    * for, since the relay list has to be fetched before anything can happen.
    *
-   * The stamp is written when it starts, not when it finishes, so a launch
-   * killed halfway through does not replay it on the next one. A phone that
-   * holds the old daily stamp has seen it. */
+   * The stamp is written when a frame has played (`introMark`), not when it
+   * finishes, so a launch killed halfway through does not replay it on the next
+   * one, and one killed before a frame was seen does. A phone that holds the
+   * old daily stamp has seen it. */
   function introDue() {
     try {
       if (FoxyStore.getItem('foxy.intro.seen') || FoxyStore.getItem('foxy.intro.day')) return false;
-      FoxyStore.setItem('foxy.intro.seen', introDay());
       return true;
     } catch (e) { return false; }      // no storage: no intro rather than every launch
+  }
+
+  /* The stamp itself, written once a frame of the film (or, with reduced motion, its still) has been seen: a launch killed
+   * before anything was drawn has not shown the fox, so the next one plays it. */
+  function introMark() {
+    try { FoxyStore.setItem('foxy.intro.seen', introDay()); } catch (e) {}
   }
 
   function introEnd() {
@@ -2395,6 +2401,8 @@
 
     var film = document.createElement('video');
     film.src = 'foxy-intro.mp4';
+    // the splash's own picture while the film's first frame is made, so no frame of it is black or another fox
+    film.poster = 'foxy-splash-still.png';
     film.muted = true;
     film.defaultMuted = true;
     /* Not autoplay. The element used to carry it, so WebKit started the film
@@ -2412,7 +2420,8 @@
      * two. */
     var last = document.createElement('img');
     last.src = 'foxy-intro-last.png';
-    last.style.cssText = FRAME;
+    // (not shown until the film has run: the standing fox on a first install, seconds before the sleeping one, was a jump `done` now cannot make)
+    last.style.cssText = FRAME + ';opacity:0';
     intro.appendChild(last);
 
     film.style.cssText = FRAME + (still ? ';visibility:hidden' : '');
@@ -2428,7 +2437,20 @@
 
     document.body.appendChild(intro);
     gateChanged();
-    sayCovered();
+    /* The phone's splash comes off once the picture under it is ready: the still decoded, or the film's first frame there.
+     * Said before, it came off onto a bare black layer and the picture arrived a moment after. A clock bounds the wait. */
+    var coverSaid = false;
+    function coverReady() {
+      if (coverSaid) return;
+      coverSaid = true;
+      sayCovered();
+    }
+    var shot = new Image();
+    shot.src = 'foxy-splash-still.png';
+    if (shot.decode) shot.decode().then(coverReady, coverReady);
+    else { shot.onload = coverReady; shot.onerror = coverReady; }
+    film.addEventListener('loadeddata', coverReady);
+    setTimeout(coverReady, 400);
 
     var settled = false, cleared = false, held = false;
 
@@ -2451,7 +2473,9 @@
       if (settled) return;
       settled = true;
       clearTimeout(introName);
-      film.style.visibility = 'hidden';      // the last frame is already under it
+      introMark();                           // (a film that failed showed the still: seen)
+      last.style.opacity = '1';              // the last frame goes up under the film, which is hidden next
+      film.style.visibility = 'hidden';
       nameIn();                              // it is already up, unless the film was short
       maybeEnd();
     }
@@ -2468,6 +2492,8 @@
 
     function start() {
       if (still) { done(); return; }
+      // the stamp, once a frame has played
+      film.addEventListener('playing', introMark);
       clearTimeout(introDone);
       schedule();
       film.addEventListener('loadedmetadata', schedule);
@@ -2516,7 +2542,19 @@
    * once more now, at load: a phone with a wallet on file opens on home (`homeFirst`) and may never build the
    * connecting screen that a first launch shows it under. A first launch keeps it where it was, under the fox. */
   // (it covers everything, so the phone's splash may come off over it: `sayCovered`)
-  try { if (FoxyStore.getItem(WARNED) && warningDue()) { showWarning(); sayCovered(); } } catch (e) {}
+  /* (foxy-legal.js comes right after this file in the page's load order, so its links wait for it: `showWarning` reads it as it draws) */
+  function warnAtLoad() {
+    try { if (FoxyStore.getItem(WARNED) && warningDue()) { showWarning(); sayCovered(); } } catch (e) {}
+  }
+  // (only where that file is on its way: the page asked for it; nowhere else is anything waited for)
+  if (window.FoxyLegal || !document.querySelector('script[src="foxy-legal.js"]')) warnAtLoad();
+  else {
+    var legalWaits = 0;
+    var legalT = setInterval(function () {
+      legalWaits += 1;
+      if (window.FoxyLegal || legalWaits > 40) { clearInterval(legalT); warnAtLoad(); }
+    }, 25);
+  }
 
   window.FoxyGate = FoxyGate;
 })();

@@ -14,7 +14,7 @@ import org.junit.Test
  *
  * - `flashcard-transcript-30.json` and `flashcard-transcript-31.json`, the 3.0 and 3.1 applets' own recordings: every
  *   SELECT is the Cashu Card's and its answer (03 00 or 03 01, 9000) is chosen; every other command the gate carries is
- *   one of its 36, and the only ones it refuses are the card repository's own test commands, none of which the page
+ *   one of its 42, and the only ones it refuses are the card repository's own test commands, none of which the page
  *   sends.
  * - `cashucard-vectors-30.json`, the card libraries' shared vectors: every command a receiver sends or reads is carried
  *   once the card is chosen, and the rotating tag's three addresses are this phone's to the byte.
@@ -50,7 +50,7 @@ class CardGate30ReplayTest {
         }
         assertEquals(30, selects)
         assertEquals("the gate refuses only the card repository's test commands", testOnly, refused)
-        assertTrue("everything carried is one of the 36", CardGate.INSTRUCTIONS.containsAll(carried))
+        assertTrue("everything carried is one of the 42", CardGate.INSTRUCTIONS.containsAll(carried))
         // 3.0's REFRESH, LOAD_CHANGE and KEYSET_KEYS are in the recording, and carried
         assertTrue(carried.containsAll(listOf(0x53, 0x27, 0x38)))
     }

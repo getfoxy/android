@@ -533,8 +533,11 @@ class CardOwnerGateTest {
      * not signed. iOS's own section K of tests/flashcard-gate.js asks exactly this ("its record is kept as the dollar card's it
      * proved itself in above ... whatever a later read says"): iOS met it there only because an earlier tap read GET_CARD a
      * second time after its GET_INFO (#17). [aProvedCardsRecordIsKeptAtItsGetInfoWhateverTheOrderOfTheReads]
+     *
+     * None since iOS 54796586 (Build 30, backlog 551, M04): iOS keeps the record at GET_INFO too, as this phone does, and its
+     * recording at ab276d8b refuses #206 and #227 itself.
      */
-    private val RECORD_KEPT_AT_INFO = setOf("ATTACKS" to 206, "ATTACKS" to 227)
+    private val RECORD_KEPT_AT_INFO = emptySet<Pair<String, Int>>()
 
     /**
      * FOXY-HIGH-16 in the order the attacks read a card (its key and proof, GET_CARD, then the grant and GET_INFO): the record
