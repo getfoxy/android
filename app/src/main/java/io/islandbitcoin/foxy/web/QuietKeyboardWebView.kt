@@ -2,12 +2,15 @@ package io.islandbitcoin.foxy.web
 
 import android.content.Context
 import android.graphics.Rect
+import android.os.Bundle
 import android.view.ActionMode
 import android.view.DragEvent
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.webkit.WebView
@@ -59,7 +62,42 @@ class QuietKeyboardWebView(context: Context) : WebView(context) {
     override fun dispatchKeyShortcutEvent(event: KeyEvent?): Boolean =
         if (event != null && pasteKey(event)) true else super.dispatchKeyShortcutEvent(event)
 
-    private fun pasteKey(event: KeyEvent): Boolean = isPasteKey(event.keyCode, event.isCtrlPressed, event.isShiftPressed, event.isMetaPressed)
+    private fun pasteKey(event: KeyEvent): Boolean = PhraseInput.pastes(event)
+
+    /*
+     * An accessibility service's Paste (TalkBack's, or any service's ACTION_PASTE on a field's node), which Chromium answers
+     * with a paste of its own past every other door (review of android-b31, N2; iOS's goes through the refused `paste:`):
+     * refused, and taken out of every node, so no service offers it. ACTION_SET_TEXT puts in the service's own text, not
+     * the clipboard, and stays.
+     */
+    private var providers: Pair<AccessibilityNodeProvider, AccessibilityNodeProvider>? = null
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? {
+        val inner = super.getAccessibilityNodeProvider() ?: return null
+        providers?.let { (was, wrapped) -> if (was === inner) return wrapped }
+        return WithoutPasteProvider(inner).also { providers = inner to it }
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean =
+        if (action == AccessibilityNodeInfo.ACTION_PASTE) false else super.performAccessibilityAction(action, arguments)
+
+    /** The WebView's accessibility nodes, with Paste refused and taken out of each one ([refusesAction], [withoutPaste]). */
+    internal class WithoutPasteProvider(private val inner: AccessibilityNodeProvider) : AccessibilityNodeProvider() {
+        override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? =
+            inner.createAccessibilityNodeInfo(virtualViewId)?.also { withoutPaste(it) }
+
+        override fun performAction(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean =
+            if (refusesAction(action)) false else inner.performAction(virtualViewId, action, arguments)
+
+        override fun findAccessibilityNodeInfosByText(text: String?, virtualViewId: Int): MutableList<AccessibilityNodeInfo>? =
+            inner.findAccessibilityNodeInfosByText(text, virtualViewId)?.onEach { withoutPaste(it) }
+
+        override fun findFocus(focus: Int): AccessibilityNodeInfo? = inner.findFocus(focus)?.also { withoutPaste(it) }
+
+        override fun addExtraDataToAccessibilityNodeInfo(virtualViewId: Int, info: AccessibilityNodeInfo, extraDataKey: String, arguments: Bundle?) =
+            inner.addExtraDataToAccessibilityNodeInfo(virtualViewId, info, extraDataKey, arguments)
+    }
+
 
     /** A drop from another app: refused at its start, so the page hears nothing of it. */
     override fun onDragEvent(event: DragEvent?): Boolean = false
@@ -94,6 +132,14 @@ class QuietKeyboardWebView(context: Context) : WebView(context) {
             KeyEvent.KEYCODE_V -> ctrl || meta
             KeyEvent.KEYCODE_INSERT -> shift && !ctrl
             else -> false
+        }
+
+        /** Whether an accessibility action is refused on the page: Paste alone. */
+        fun refusesAction(action: Int): Boolean = action == AccessibilityNodeInfo.ACTION_PASTE
+
+        /** `node` with Paste taken out of the actions it offers. */
+        fun withoutPaste(node: AccessibilityNodeInfo) {
+            node.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_PASTE)
         }
 
         /** Every paste item of `menu` taken out ([PhraseInput.pasteItems]). */

@@ -1,6 +1,7 @@
 package io.islandbitcoin.foxy.web
 
 import android.os.Build
+import android.view.KeyEvent
 import android.view.inputmethod.CompletionInfo
 import android.view.inputmethod.HandwritingGesture
 import android.view.inputmethod.InputConnection
@@ -68,6 +69,10 @@ object PhraseInput {
      */
     fun pasteItems(ids: List<Int>): List<Int> = ids.filter { isPaste(it) }
 
+    /** Whether `event` is a paste key ([QuietKeyboardWebView.isPasteKey]). */
+    fun pastes(event: KeyEvent): Boolean =
+        QuietKeyboardWebView.isPasteKey(event.keyCode, event.isCtrlPressed, event.isShiftPressed, event.isMetaPressed)
+
     /** Whether a context menu action is the keyboard's Paste, which puts the clipboard into the field. */
     fun isPaste(id: Int): Boolean = id == android.R.id.paste || id == android.R.id.pasteAsPlainText
 
@@ -83,7 +88,21 @@ object PhraseInput {
         target: InputConnection,
         private val refuses: (CharSequence) -> Boolean,
         private val clipboardText: () -> String,
+        private val pasteKey: (KeyEvent) -> Boolean = ::pastes,
     ) : InputConnectionWrapper(target, true) {
+        /**
+         * A key the keyboard app sends through its own connection (a keyboard with Ctrl keys, say): Chromium runs it in the
+         * page without passing the view's key dispatch, so a paste key ([QuietKeyboardWebView.isPasteKey]) is swallowed here
+         * too (review of android-b31, N1; the keeper's decision "A").
+         */
+        override fun sendKeyEvent(event: KeyEvent?): Boolean {
+            if (event != null && pasteKey(event)) {
+                Log.line("[foxy] keyboard: a paste key from the keyboard app put nothing into the page")
+                return true
+            }
+            return super.sendKeyEvent(event)
+        }
+
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
             super.commitText(entered(text, refuses), newCursorPosition)
 
