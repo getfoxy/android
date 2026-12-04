@@ -1678,3 +1678,20 @@ show the phones agree.
    **Pass:** the Pixel shows SENT within a few seconds of coming back (`no answer to the payment yet, and Foxy is away`
    and then `asking the receiver to say it again` in the log), never NOT PAID, and nothing goes over the onion for it.
    Repeat with two minutes away.
+
+## The Build 31 catch-up (android-b31, iOS ab276d8b; needs phone)
+
+1. **No system Paste, no drop.** Long-press any text field of the page (the amount, SEND's address, NAME CARD's name):
+   **Pass:** the selection menu shows no Paste; the keyboard's own Paste key puts nothing in; text dragged in from another
+   app (split screen) is refused. PASTE on SEND still reads the clipboard through Foxy (`clipboard`).
+2. **A Nostr secret key or a long text on the clipboard.** Copy an `nsec1…` (and the same split by a line break), then a
+   200 KB text, and press PASTE on SEND each time. **Pass:** nothing is pasted, the log says "the clipboard held a Nostr
+   secret key" or "longer than 262144 characters".
+3. **A Cashu Card 3.3's printed code** (needs a 3.3 card; no money beyond a test amount). Set it up on this phone with
+   the PIN, pay its printed code from another phone, then open MY CARDS. **Pass:** the deposit is found (MONEY FOUND)
+   without a tap; a reset or a hand-over of the card wipes its viewing key (`cardViewKey wipe` in the log), and so does
+   a new or restored seed.
+4. **A melt held PENDING.** Pay an invoice whose route takes a while. **Pass:** the pending screen settles within seconds
+   of the mint saying PAID (the melt socket's nudge, `_meltPushed`), or at its 30 s / 150 s sweeps as before.
+5. **First install.** Uninstall, install, open. **Pass:** the splash stays up while the page unpacks (up to 20 s), never
+   a blank page.
