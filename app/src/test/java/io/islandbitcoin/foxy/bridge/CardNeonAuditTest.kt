@@ -296,6 +296,8 @@ class CardNeonAuditTest {
             } catch (e: CounterStore.Failure.OutOfRange) {}
             // a scan to the walk's end, and its last key asked for: next never moves within one reservation of 20,000
             counters.noteP2PKServed(P2PK.LAST_SCANNED)
+            // (a restore the person started: outside one, a far find moves nothing, B4-H13)
+            counters.restoreStarted()
             assertFalse(counters.p2pkConfirm(P2PK.LAST_SCANNED - 1))
             assertFalse(counters.p2pkConfirm(CounterStore.P2PK_CONFIRM_LAST))
             assertTrue(counters.p2pkConfirm(CounterStore.P2PK_CONFIRM_LAST - 1))
@@ -373,6 +375,8 @@ class CardNeonAuditTest {
             // a real restore is never held back, and leaves the day's count as it was
             val restoring = CounterStore(d) { t }
             restoring.noteP2PKServed(P2PK.LAST_SCANNED)
+            // (one the person started on the phone's own restore screen, B4-H13)
+            restoring.restoreStarted()
             assertTrue(restoring.p2pkConfirm(15_000))
             assertEquals(15_001L, restoring.p2pkNext())
             assertEquals(20_000L to total, CounterStore.parseP2PKDay(File(d, CounterStore.P2PK_FILE_NAME).readBytes()))

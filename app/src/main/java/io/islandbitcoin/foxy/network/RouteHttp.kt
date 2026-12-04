@@ -59,8 +59,11 @@ class RouteRequest(
 
 /** How a request ended. */
 sealed class RouteAnswer {
-    /** The last hop's status and its body, collected to at most [Route.LARGEST_ANSWER]. */
-    class Done(val status: Int, val body: ByteArray, val url: HttpUrl) : RouteAnswer() {
+    /**
+     * The last hop's status and its body, collected to at most [Route.LARGEST_ANSWER]; `date`, its `Date` header as sent
+     * (the printed-QR payer dates by the mint's clock, mintRequest `clock`, Build 31), or null.
+     */
+    class Done(val status: Int, val body: ByteArray, val url: HttpUrl, val date: String? = null) : RouteAnswer() {
         val text: String get() = body.toString(Charsets.UTF_8)
     }
 
@@ -159,7 +162,8 @@ class RouteCall internal constructor(private val client: OkHttpClient, private v
     }
 
     private fun collect(r: Response, url: HttpUrl): RouteAnswer {
-        val body = r.body ?: return RouteAnswer.Done(r.code, ByteArray(0), url)
+        val date = r.header("Date")
+        val body = r.body ?: return RouteAnswer.Done(r.code, ByteArray(0), url, date)
         if (body.contentLength() > cap) {
             Log.line("[foxy] answer refused: more than $cap bytes from ${url.host}")
             return RouteAnswer.TooLarge
@@ -176,7 +180,7 @@ class RouteCall internal constructor(private val client: OkHttpClient, private v
                     return RouteAnswer.TooLarge
                 }
             }
-            RouteAnswer.Done(r.code, buffer.readByteArray(), url)
+            RouteAnswer.Done(r.code, buffer.readByteArray(), url, date)
         } catch (e: IOException) {
             RouteAnswer.Failed(e, beforeRequest = false, dialled = 0)
         }

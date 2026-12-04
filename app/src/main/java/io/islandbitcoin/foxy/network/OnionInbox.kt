@@ -185,7 +185,7 @@ interface Inbox {
     /** What this one is for, so the log tells the spare from the live one. */
     var note: String
 
-    /** "http://<56>.onion/<32 hex>", or null when it is not open (yet, or any more). */
+    /** "http://<56>.onion/<16 hex>", or null when it is not open (yet, or any more). */
     val url: String?
 
     val isOpen: Boolean
@@ -214,7 +214,7 @@ interface Inbox {
  * socket in the app (tools/check-no-network.sh): a unix socket in the app's
  * private folder, or, when that cannot be had, a port on 127.0.0.1 (iOS's).
  * Other apps on the phone can reach the port, so the request's path carries
- * 128 random bits and anything else is answered 404 without being read; but on
+ * 64 random bits ([newPath], iOS Build 30) and anything else is answered 404 without being read; but on
  * the port they can also hold all four connections by saying nothing (red
  * team A5), which the unix socket, theirs to open, rules out. What gets
  * through is only a claim of payment: the mint decides.
@@ -252,6 +252,12 @@ class OnionInbox(
     private val onPayment: (body: String, answer: InboxAnswer) -> Unit,
 ) : Inbox {
     companion object {
+        /** A request's secret path: 8 random bytes as 16 lower-case hex digits (64 bits, iOS OnionInbox.newPath, Build 30). */
+        fun newPath(): String {
+            val bytes = ByteArray(8)
+            java.security.SecureRandom().nextBytes(bytes)
+            return bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
         /** A request saying it is longer than this is refused unread: several hundred proofs. */
         const val LARGEST_PAYMENT = 256 * 1024
         const val LARGEST_HEAD = 8 * 1024
@@ -329,8 +335,12 @@ class OnionInbox(
             return "published ${published - made} ms after it was made, $age ms ago"
         }
 
-    /** "/" and 128 random bits in hex: the secret a caller needs to be heard at all. */
-    val path: String = "/" + MintCircuit.label(null)
+    /**
+     * "/" and 64 random bits in hex ([newPath]): the secret a caller needs to be heard at all. 64 since iOS Build 30
+     * (8fc89c62), to make the request's code short enough for one still QR: a request lives minutes, and 2^64 guesses
+     * through Tor are out of reach.
+     */
+    val path: String = "/" + newPath()
 
     private val lock = Any()
     private val closed = AtomicBoolean(false)

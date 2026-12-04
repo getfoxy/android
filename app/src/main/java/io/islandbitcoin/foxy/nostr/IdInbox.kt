@@ -66,6 +66,15 @@ class IdInbox private constructor(
     private val askAt: Map<String, Int> = HashMap<String, Int>().also { m -> asks.forEachIndexed { i, a -> m[a.subscription] = i } }
 
     companion object {
+        /** A relay's host, as every relay's is read (DeliveryRules.relayHost: any case, a trailing dot), or its text. */
+        fun relayKey(relay: String): String = io.islandbitcoin.foxy.bridge.DeliveryRules.relayHost(relay) ?: relay.lowercase()
+
+        /** `urls` in a random order, the ones `avoiding` names (by host) last (iOS NostrInbox.ordered). */
+        fun ordered(urls: List<String>, avoiding: Set<String>, random: java.util.Random): List<String> {
+            val mixed = urls.shuffled(random)
+            return mixed.filter { relayKey(it) !in avoiding } + mixed.filter { relayKey(it) in avoiding }
+        }
+
         /** How many of a wrap's `p` tags are read for the key it names (FOXY-MED-89): NIP-59 wraps carry one. */
         const val MOST_P_TAGS = 4
         /** Every REQ of an ID's inbox names exactly this many keys: three days of sixteen. */
@@ -369,6 +378,36 @@ class IdInbox private constructor(
     /** For a one-relay inbox: each REQ, by its place in [asks], once the relay listening has ended it. */
     var onAskEnded: ((ask: Int) -> Unit)? = null
 
+    /**
+     * Wraps whose payment the page has handled already, by id (the Ecash ID's, CashuIdBridge: handed over at each open from
+     * the page's memory, 08e-cashu-id.js `cidWraps`): neither opened nor handed on again. Set before [open]. A relay could
+     * name a new wrap with one of these ids (an id is checked only as a wrap opens), and then that wrap is not read: only a
+     * relay's own forgery, since the genuine wrap of that id was handled already (iOS NostrInbox `skipWraps`, Build 30).
+     */
+    var skipWraps: Set<String> = emptySet()
+
+    /**
+     * Where an inbox of several IDs' keys says the wrap's id too (the Ecash ID's): the payment, the index of the ID whose key
+     * it opened with, and the wrap's id, in place of [onPaymentFrom] (iOS NostrInbox `onPaymentWrap`, Build 30).
+     */
+    var onPaymentWrap: ((body: String, index: Int, wrap: String) -> Unit)? = null
+
+    /**
+     * The relays this inbox listens on: every one of [NostrInbox.RELAYS], or the Ecash ID's day inbox's
+     * [NostrInbox.LISTEN_RELAYS] (never relay.damus.io, iOS Build 30), or a test's own list. Set before [open].
+     */
+    var listenOn: List<String> = NostrInbox.RELAYS
+
+    /**
+     * For a one-relay inbox: relays (by host) tried only after every other one, so a card's box-0 look is not made at the
+     * relay its hand-off look was just made at, where another relay is there (iOS NostrInbox `avoid`, review of b30
+     * mailbox-fix L-c). Set before [open].
+     */
+    var avoid: Set<String> = emptySet()
+
+    /** The relays (by host) this listen has opened so far, for a look after it to keep apart from ([avoid]). */
+    val hostsTried: Set<String> get() = order.take(tried).map { relayKey(it) }.toSet()
+
     /** Called once: for an every-relay inbox when every relay it opened has ended every REQ or failed; for a one-relay inbox when its relay has. */
     var onEnded: (() -> Unit)? = null
 
@@ -563,10 +602,11 @@ class IdInbox private constructor(
      */
     fun open(done: (Boolean) -> Unit) {
         if (closed) return done(false)
-        val urls = NostrDelivery.relays(NostrInbox.RELAYS.take(NostrInbox.MOST_RELAYS))
+        val urls = NostrDelivery.relays(listenOn.take(NostrInbox.MOST_RELAYS))
         if (urls.isEmpty()) return done(false)
         if (oneRelay) {
-            order = urls.shuffled(java.security.SecureRandom())
+            // in a random order, the ones [avoid] names last
+            order = ordered(urls, avoid, java.security.SecureRandom())
             tried = 0
             answer = done
             tryNextRelay()
@@ -1058,6 +1098,8 @@ class IdInbox private constructor(
          * is remembered only once its wrap has opened and checked out, so a relay sending
          * a wrap that only claims the id cannot make the genuine one drop as a copy. */
         if (wrap.id.isEmpty() || wrap.id in seen) return
+        // and one the page has handled already, on an earlier open ([skipWraps]): counted for its page above, not read again
+        if (wrap.id.lowercase() in skipWraps) return
         // the key the wrap names; an inbox of one key tries that key whatever it names
         val key = named?.takeIf { secrets[it] != null } ?: secrets.keys.singleOrNull() ?: return
         val secret = secrets[key] ?: return
@@ -1165,8 +1207,13 @@ class IdInbox private constructor(
         if (seenOrder.size > SEEN_CAP) seen.remove(seenOrder.removeFirst())
         Log.line("[foxy] $label: a payment arrived")
         val from = onPaymentFrom
+        val withWrap = onPaymentWrap
         val who = named?.let { whose[it] }
-        if (from != null && who != null) from(rumor.content, who) else onPayment(rumor.content)
+        when {
+            withWrap != null && who != null -> withWrap(rumor.content, who, wrap.id)
+            from != null && who != null -> from(rumor.content, who)
+            else -> onPayment(rumor.content)
+        }
     }
 
     /**
@@ -1187,6 +1234,7 @@ class IdInbox private constructor(
         onEnded = null
         onAskEnded = null
         onPaymentFrom = null
+        onPaymentWrap = null
         relayWaiting.clear()
         relayHeld.clear()
         beingOpened.clear()

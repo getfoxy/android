@@ -3,6 +3,7 @@ package io.islandbitcoin.foxy.nostr
 import io.islandbitcoin.foxy.bridge.Json
 import io.islandbitcoin.foxy.network.Route
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -106,6 +107,63 @@ class NostrDeliveryTest {
         val grace = relays.timers.single { it.first == NostrDelivery.GRACE_AFTER_FIRST_MS }
         grace.second()
         assertEquals(listOf("wss://one.example"), (result as NostrDelivery.Result.Sent).outcome.accepted)
+    }
+
+    /**
+     * iOS Build 30 (review 2 of b30/return-speed, M1, M2): to an Ecash ID, only the relays its day inbox listens on settle a
+     * payment. relay.damus.io alone taking it is a refusal (the payer keeps the money); damus and another is not yet the
+     * quorum; and the grace starts only at a counted relay.
+     */
+    @Test
+    fun toAnEcashIdOnlyTheRelaysItsInboxReadsSettleIt() {
+        fun sendEcash(target: String) = delivery.send(payment, target, null, true) {
+            assertNull("answered once", result)
+            result = it
+        }
+        sendEcash(profile("wss://relay.damus.io", "wss://relay.primal.net", "wss://relay.minibits.cash"))
+        val id = wrapId(relays.sockets[0])
+        relays.sockets[0].listener.text("[\"OK\",\"$id\",true,\"\"]")
+        assertTrue("damus taking it arms no grace", relays.timers.none { it.first == NostrDelivery.GRACE_AFTER_FIRST_MS })
+        relays.sockets[1].listener.text("[\"OK\",\"$id\",false,\"blocked: no\"]")
+        assertNull("damus and a refusal: still waiting on the third", result)
+        relays.sockets[2].listener.text("[\"OK\",\"$id\",false,\"blocked: no\"]")
+        val refused = result as NostrDelivery.Result.Sent
+        assertEquals("taken by damus alone, which the inbox never reads", NostrDelivery.Companion.Verdict.REFUSED, refused.outcome.verdict)
+        assertEquals(listOf("wss://relay.damus.io"), refused.outcome.accepted)
+
+        // damus and one listened relay: one counted, so the grace, then taken
+        result = null
+        relays.sockets.clear(); relays.timers.clear()
+        sendEcash(profile("wss://relay.damus.io", "wss://relay.primal.net", "wss://relay.minibits.cash"))
+        val id2 = wrapId(relays.sockets[0])
+        relays.sockets[0].listener.text("[\"OK\",\"$id2\",true,\"\"]")
+        relays.sockets[1].listener.text("[\"OK\",\"$id2\",true,\"\"]")
+        assertNull("two took it, but only one the inbox reads: not the quorum", result)
+        relays.timers.single { it.first == NostrDelivery.GRACE_AFTER_FIRST_MS }.second()
+        assertEquals(NostrDelivery.Companion.Verdict.TAKEN, (result as NostrDelivery.Result.Sent).outcome.verdict)
+
+        // the same payment to anyone else: every relay counts, as before
+        result = null
+        relays.sockets.clear(); relays.timers.clear()
+        send(profile("wss://relay.damus.io", "wss://relay.primal.net"))
+        val id3 = wrapId(relays.sockets[0])
+        relays.sockets[0].listener.text("[\"OK\",\"$id3\",true,\"\"]")
+        relays.sockets[1].listener.text("[\"OK\",\"$id3\",false,\"blocked: no\"]")
+        assertEquals(NostrDelivery.Companion.Verdict.TAKEN, (result as NostrDelivery.Result.Sent).outcome.verdict)
+    }
+
+    @Test
+    fun theVerdictCountsOnlyTheListenedRelaysForAnEcashId() {
+        assertEquals(NostrDelivery.Companion.Verdict.TAKEN, NostrDelivery.verdict(1, 1, 3, true))
+        assertNull(NostrDelivery.verdict(1, 1, 3, false, counted = 0, countable = 2))
+        assertEquals(NostrDelivery.Companion.Verdict.REFUSED, NostrDelivery.verdict(1, 3, 3, false, counted = 0, countable = 2))
+        assertEquals(NostrDelivery.Companion.Verdict.TAKEN, NostrDelivery.verdict(2, 2, 3, false, counted = 2, countable = 2))
+        assertEquals(NostrDelivery.Companion.Verdict.TAKEN, NostrDelivery.verdict(1, 1, 1, false, counted = 1, countable = 1))
+        // none of the relays asked listened on: every relay counts, as before
+        assertEquals(NostrDelivery.Companion.Verdict.TAKEN, NostrDelivery.verdict(1, 1, 1, false, counted = 0, countable = 0))
+        assertFalse(NostrInbox.listened("wss://RELAY.DAMUS.IO./"))
+        assertTrue(NostrInbox.listened("wss://relay.primal.net"))
+        assertEquals(listOf("wss://relay.primal.net", "wss://relay.minibits.cash"), NostrInbox.LISTEN_RELAYS)
     }
 
     /** A NOTICE that says no is the relay's refusal at once; one that says something else is not. */

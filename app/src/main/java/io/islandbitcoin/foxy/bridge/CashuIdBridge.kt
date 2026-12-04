@@ -6,6 +6,7 @@ import io.islandbitcoin.foxy.keychain.CashuID
 import io.islandbitcoin.foxy.keychain.SeedActions
 import io.islandbitcoin.foxy.keychain.SeedEnvironment
 import io.islandbitcoin.foxy.nostr.IdInbox
+import io.islandbitcoin.foxy.nostr.NostrInbox
 import io.islandbitcoin.foxy.nostr.RelayConnect
 import java.security.SecureRandom
 import java.util.concurrent.Executor
@@ -131,6 +132,26 @@ class CashuIdBridge(
             return out.ifEmpty { listOf(today) }
         }
 
+        /** The most wrap ids the page may name as handled already (`skip`): the page keeps 512 (08e-cashu-id.js `cidWraps`). */
+        const val MOST_SKIP = 1_024
+
+        /**
+         * The page's `skip`: the ids of wraps whose payment it has handled already, kept in its memory (`cidWraps`), each 64
+         * hex characters, lowercased, at most [MOST_SKIP]; anything else dropped (iOS FoxyBridge.cashuIdSkip, Build 30).
+         */
+        fun skipIds(value: Any?): Set<String> {
+            val out = LinkedHashSet<String>()
+            for (item in (value as? List<*>) ?: emptyList<Any?>()) {
+                val text = item as? String ?: continue
+                if (text.length != 64) continue
+                val lower = text.lowercase(java.util.Locale.ROOT)
+                if (!lower.all { it in '0'..'9' || it in 'a'..'f' }) continue
+                out.add(lower)
+                if (out.size == MOST_SKIP) break
+            }
+            return out
+        }
+
         /** The page's `any`: 4-byte request ids in hex, each once, at most [MOST_ANY]. */
         fun anyIds(value: Any?): List<ByteArray> {
             val out = ArrayList<ByteArray>()
@@ -254,6 +275,7 @@ class CashuIdBridge(
         if (short) Log.line("[foxy] ecash id inbox: the listen asks less than the page named; its answer will not mark them heard")
         val plan = CashuID.listenAsks(ids, today)
         val any = anyIds(body["any"])
+        val skip = skipIds(body["skip"])
         // an ANY WALLET request is heard for a year; its payments reach back as far as a payment waits, rounded to the day
         val lastingSince = (today - 32) * 86_400L
         val mine = Any()
@@ -270,7 +292,7 @@ class CashuIdBridge(
                 problem = "the seed could not be read"
                 null
             }
-            host.post { listen(id, read, problem, any, plan, today, mine, short) }
+            host.post { listen(id, read, problem, any, plan, today, mine, short, skip) }
         }
     }
 
@@ -312,7 +334,7 @@ class CashuIdBridge(
 
     /** The day's inbox, made and opened unless a close (or another open) came while the seed was read; then the ANY WALLET one, later. */
     private fun listen(id: String, read: Read?, problem: String?, any: List<ByteArray>, plan: List<CashuID.ListenAsk>, today: Int, mine: Any,
-        short: Boolean = false) {
+        short: Boolean = false, skip: Set<String> = emptySet()) {
         if (read == null) return resolve(id, null, problem ?: "the seed could not be read")
         try {
             if (ticket !== mine) return resolve(id, "0", null)
@@ -321,7 +343,12 @@ class CashuIdBridge(
                 padSalt = read.salt, onPayment = { arrived(it, 0) }, connect = connect, main = host::post, after = after)
                 ?: return resolve(id, null, CANNOT_MAKE)
             made.relaysWanted = RELAYS_WANTED
+            // never relay.damus.io (NostrInbox.NOT_LISTENED): this inbox alone, which asks one relay at a time (iOS Build 30)
+            made.listenOn = NostrInbox.LISTEN_RELAYS
             made.onPaymentFrom = { body, index -> arrived(body, index) }
+            // with the wrap's id, which the page keeps in memory once it has handled it (`cidWraps`); and those it has, skipped
+            made.onPaymentWrap = { body, index, wrap -> arrived(body, index, wrap) }
+            made.skipWraps = skip
             /* Each ID whose REQs have all ended at the relay listening is heard for the day, and handed back as
              * such (`_cashuIdHeard`): a listen cut short keeps what it finished. */
             val (byAsk, counts) = whose(plan)
@@ -341,6 +368,7 @@ class CashuIdBridge(
             val anyHex = any.map { Bytes.hex(it) }
             val later = if (read.lasting.isEmpty()) null else IdInbox.make(read.lasting, "ecash id any wallet", PAGES, everyRelay = true,
                 onPayment = { arrived(it, 0) }, connect = connect, main = host::post, after = after)
+            later?.skipWraps = skip
             /* only now does the page count these requests as asked (a listen put away before this asks them again); never one
              * whose REQ a relay cut short or dropped lines from: the page asks that one again (iOS a6b6405a) */
             later?.onEnded = {
@@ -486,9 +514,10 @@ class CashuIdBridge(
     }
 
     /** One delivery: nobody to answer; the page decides whether it takes it. `index`: the ID whose key it opened with. */
-    private fun arrived(payment: String, index: Int) {
+    private fun arrived(payment: String, index: Int, wrap: String = "") {
         Log.line("[foxy] ecash id: a delivery arrived (${payment.toByteArray(Charsets.UTF_8).size} bytes)")
-        host.evaluate(push("_cashuIdArrived", FoxyBridge.literal(payment) + ", ${maxOf(0, index)}"))
+        // with the wrap's id third (Build 30): the page keeps it once it has handled the payment and names it in the next `skip`
+        host.evaluate(push("_cashuIdArrived", FoxyBridge.literal(payment) + ", ${maxOf(0, index)}, " + FoxyBridge.literal(wrap)))
     }
 
     /** One of this phone's own copies, read back after a restore. The page believes it only where this seed made it. */

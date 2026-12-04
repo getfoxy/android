@@ -90,6 +90,11 @@ class CounterStore(
         const val RESERVE_BURST = 256
         const val RESERVE_REFILL_S = 10L
         const val MOST_RESERVED_PER_DAY = 2_000
+        /**
+         * How long after a restore the person started ([restoreStarted]) p2pkConfirm may move `next` far: long enough for
+         * the page's walks after the words are adopted, and the cards and requests it looks at then (iOS restoreLasts).
+         */
+        const val RESTORE_LASTS_S = 60L * 60
         private const val DAY_S = 86_400L
         /** Per slot, how far typed words were read when they were adopted ([raiseReach]; iOS b19/money 78f609a6). */
         const val REACH_FILE_NAME = "foxy-reach.json"
@@ -620,6 +625,7 @@ class CounterStore(
         if (was != null && was != tag) {
             served.clear()
             p2pkServedEnd = 0
+        restoreSince = null
         }
         settledTag = tag
     }
@@ -972,6 +978,17 @@ class CounterStore(
         if (count > P2PK.MOST_RESERVED || !P2PK.indicesFit(start, count)) throw Failure.OutOfRange()
         if (start + count > P2PK.LAST_SCANNED) throw Failure.PastLockKeys()
         // the pace (RESERVE_BURST, RESERVE_REFILL_S, MOST_RESERVED_PER_DAY): refused before anything moves
+        val day = takePaceLocked(count) ?: throw Failure.TooManyLockKeys()
+        saveP2PK(start + count, day)
+        start
+    }
+
+    /**
+     * Lock held. `count` lock keys taken from the reservation pace, or null when it does not give them (nothing taken then).
+     * The bucket in memory is refilled either way; the answer is the day's count, written with the caller's own write
+     * (iOS CounterStore.takePaceLocked, B4-H13).
+     */
+    private fun takePaceLocked(count: Int): Pair<Long, Int>? {
         val t = now()
         val at = reserveAt
         if (at == null) {
@@ -986,10 +1003,32 @@ class CounterStore(
         val today = t.floorDiv(DAY_S)
         val (keptDay, keptUsed) = storedDay(today)
         val used = if (keptDay >= today) keptUsed else 0
-        if (used + count > MOST_RESERVED_PER_DAY || reserveBucket < count) throw Failure.TooManyLockKeys()
-        saveP2PK(start + count, today to used + count)
+        if (used + count > MOST_RESERVED_PER_DAY || reserveBucket < count) return null
         reserveBucket -= count
-        start
+        return today to used + count
+    }
+
+    /**
+     * When a restore the person started on the phone's own screen was adopted ([restoreStarted]): for [RESTORE_LASTS_S]
+     * after it, [p2pkConfirm] may move `next` as far as a walk found (STR-H5). Memory only, and cleared with what was
+     * served: a seed change ends it (iOS CounterStore.restoreSince, B4-H13).
+     */
+    private var restoreSince: Long? = null
+
+    /**
+     * Typed words were adopted (seedAdopt, after the person typed them on the phone's own restore screen, seedEnter): a
+     * restore the phone itself started. For [RESTORE_LASTS_S] p2pkConfirm may move `next` as far as a walk found.
+     */
+    fun restoreStarted() = synchronized(lock) { restoreSince = now() }
+
+    /** Whether a restore the person started is still running ([restoreStarted], [RESTORE_LASTS_S]). */
+    fun restoreRunning(): Boolean = synchronized(lock) { restoringLocked() }
+
+    /** Lock held. A clock that went back before the start ends it. */
+    private fun restoringLocked(): Boolean {
+        val since = restoreSince ?: return false
+        val gone = now() - since
+        return gone in 0 until RESTORE_LASTS_S
     }
 
     /** What [p2pkReserve] may still give this minute: keys in the bucket and when it was last filled (in memory; the day's count is on disk). */
@@ -1022,7 +1061,18 @@ class CounterStore(
         if (index < 0 || index >= p2pkServedEnd || index >= P2PK_CONFIRM_LAST) return@synchronized false
         val next = loadP2PK()
         if (index < next) return@synchronized true
-        saveP2PK(index + 1)
+        /* Far only during a restore the person started (B4-H13, the keeper's decision of 2026-12-02, 6b). Otherwise a page
+         * could walk one index near the end, ask its key and use up the range in three calls; so outside a restore `next`
+         * moves by at most P2PK.MOST_RESERVED, taken from the reservation pace as a reservation of that many is, and a
+         * farther find leaves `next` where it is (false). The key itself is answered either way (p2pkKey). */
+        if (restoringLocked()) {
+            saveP2PK(index + 1)
+            return@synchronized true
+        }
+        val moved = index + 1 - next
+        if (moved > P2PK.MOST_RESERVED) return@synchronized false
+        val day = takePaceLocked(moved.toInt()) ?: return@synchronized false
+        saveP2PK(index + 1, day)
         true
     }
 
@@ -1045,6 +1095,7 @@ class CounterStore(
          * it, so counterAdvance cannot reach what another seed's scan (a candidate's words) was served (iOS 22faadb6,
          * P2-H13; audit 2026-11-23 AND-H5) */
         p2pkServedEnd = 0
+        restoreSince = null
         served.clear()
         settledTag = null
         // named before anything moves, while the files can still be compared with the record
@@ -1146,6 +1197,7 @@ class CounterStore(
             if (f.exists() && !remove(f)) Log.line("[foxy] ${f.name}: could not be deleted either")
         }
         p2pkServedEnd = 0
+        restoreSince = null
         served.clear()
         val reachGone = dropReach(tag)
         val gone = !file.exists() && !p2pkFile.exists()

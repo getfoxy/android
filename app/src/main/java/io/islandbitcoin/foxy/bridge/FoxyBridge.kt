@@ -201,10 +201,17 @@ class FoxyBridge(
     cardSecretStore: (card: String) -> io.islandbitcoin.foxy.keychain.TextStore = CardSecrets.memory(),
     /** Where the card secrets' one request at a time runs: the seed executor, one thread, unless a test gives another. */
     cardSecretExecutor: java.util.concurrent.Executor? = null,
+    /**
+     * Where a 3.3 card's viewing key is kept (CardViewKeys), one {V, v} per card by its key, and how it is wiped: a sealed
+     * file in noBackupFilesDir on a phone (WebHost), memory in the JVM tests.
+     */
+    cardViewStore: Pair<(card: String) -> io.islandbitcoin.foxy.keychain.TextStore, (card: String) -> Boolean> = CardViewKeys.memory(),
+    /** Where a printed-code note's work is ground (QrBoxBridge): a thread of its own unless a test gives another. */
+    qrWorker: java.util.concurrent.Executor? = null,
 ) {
     companion object {
         /** Payments sent to another wallet: counted in [moneyInFlight] until answered, as a mint's swap is. */
-        val MONEY_DELIVERIES = setOf("onionPost", "nostrSend", "httpsPost")
+        val MONEY_DELIVERIES = setOf("onionPost", "nostrSend", "httpsPost", "qrNotePost")
 
         /** The asset loader's origin, the only one the bridge answers. */
         const val ORIGIN = "https://appassets.androidplatform.net"
@@ -247,7 +254,7 @@ class FoxyBridge(
         val P3_ACTIONS: Set<String> =
             SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + CardBridge.ACTIONS + TapBridge.ACTIONS +
                 DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS + SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS +
-                CardSecrets.ACTIONS + CardMailBridge.ACTIONS + MintPushBridge.ACTIONS
+                CardSecrets.ACTIONS + CardMailBridge.ACTIONS + MintPushBridge.ACTIONS + CardViewKeys.ACTIONS + QrBoxBridge.ACTIONS
 
         /** Main frame, asset origin, nothing else (FoxyBridge.swift `answers`). */
         fun answers(isMainFrame: Boolean, origin: String?): Boolean = isMainFrame && origin == ORIGIN
@@ -283,6 +290,11 @@ class FoxyBridge(
     private val tap = TapBridge(host, ::resolve, inboxAnswers).also { t -> platform.bluetoothPress = { t.consentFromPress() } }
     private val cards = CardBridge(host, ::resolve, cardGate, timedBuild = isDebug)
     private val cardSecrets = CardSecrets(cardSecretStore, cardSecretExecutor ?: seedExecutor, ::resolve)
+    /** A 3.3 card's viewing key (FoxyBridge+QrBox.swift `cardViewKey`), kept as c is, on the same one thread. */
+    /** A 3.3 card's printed code: its daily mailbox and the notes payers post (FoxyBridge+QrBox.swift, Build 31). */
+    private val qrBox = QrBoxBridge(host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after,
+        qrWorker ?: java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "foxy-qr-note").apply { isDaemon = true } })
+    private val cardViews = CardViewKeys(cardViewStore.first, cardViewStore.second, cardSecretExecutor ?: seedExecutor, ::resolve)
     private val delivery = DeliveryBridge(deliveryEnvironment, host, ::resolve, inboxAnswers)
     private val ids = CashuIdBridge(seedEnvironment, seedExecutor, host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
     /** A Cashu Card's boxes (FoxyBridge+CardMail.swift), behind the page's Drop Off switch, off as Foxy ships. */
@@ -481,6 +493,11 @@ class FoxyBridge(
         // a card's secret c, kept beside its card (FoxyBridge+Flashcard.swift, Build 27)
         for (action in CardSecrets.ACTIONS) {
             put(action) { id, body -> cardSecrets.handle(action, id, body) }
+        }
+        // a 3.3 card's viewing key, kept beside its card (FoxyBridge+QrBox.swift, Build 31)
+        put(CardViewKeys.ACTION) { id, body -> cardViews.handle(id, body) }
+        for (action in QrBoxBridge.ACTIONS) {
+            put(action) { id, body -> qrBox.handle(action, id, body) }
         }
         // the onion inbox and post (ENG-672): FoxyBridge+Delivery.swift's onion half
         // (`inboxAnswer` is in both sets; either way it lands in the one registry, InboxAnswers)

@@ -184,12 +184,23 @@ class NostrInboxTest {
         assertFalse(i.isOpen)
     }
 
+    /**
+     * iOS Build 30 (8fc89c62, e7f7d2b2): the nprofile names the key and ONE relay, so a request's code fits one still QR: the
+     * first of its relays that is listening, else the first. The inbox still listens on every relay.
+     */
     @Test
-    fun theNprofileNamesTheKeyAndTheFourRelaysItListensOn() {
+    fun theNprofileNamesTheKeyAndOneRelayAListeningOneFirst() {
         val i = inbox()
         val read = Bech32.nprofile(i.nprofile!!)!!
         assertArrayEquals(i.pubkey, read.pubkey)
-        assertEquals(NostrDelivery.FALLBACK_RELAYS.take(4), read.relays)
+        assertEquals("before any relay listens: the first", listOf(NostrDelivery.FALLBACK_RELAYS[0]), read.relays)
+        i.open {}
+        assertEquals("it still listens on every relay", NostrDelivery.FALLBACK_RELAYS.size, relays.sockets.size)
+        val second = relays.sockets.first { it.url == NostrDelivery.FALLBACK_RELAYS[1] }
+        second.listener.opened()
+        assertEquals("the one listening", listOf(NostrDelivery.FALLBACK_RELAYS[1]), Bech32.nprofile(i.nprofile!!)!!.relays)
+        relays.sockets.first { it.url == NostrDelivery.FALLBACK_RELAYS[0] }.listener.opened()
+        assertEquals("the first listening, in their order", listOf(NostrDelivery.FALLBACK_RELAYS[0]), Bech32.nprofile(i.nprofile!!)!!.relays)
         i.close()
     }
 

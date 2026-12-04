@@ -122,7 +122,8 @@ class CashuIdBridgeTest {
         val wrap = NostrEvent.giftWrapped("{\"to\":\"seven\"}", to)
         relay.listener.text("[\"EVENT\",\"${reqs.last()[1]}\"," + NostrEvent.json(wrap) + "]")
         assertEquals(1, pushes("_cashuIdArrived").size)
-        assertTrue(pushes("_cashuIdArrived")[0].endsWith("_cashuIdArrived(\"{\\\"to\\\":\\\"seven\\\"}\", 7)"))
+        // with the wrap's id third (iOS Build 30), which the page keeps and names in the next open's `skip`
+        assertTrue(pushes("_cashuIdArrived")[0].endsWith("_cashuIdArrived(\"{\\\"to\\\":\\\"seven\\\"}\", 7, \"${wrap.id}\")"))
         eoseAll(0)
         // two relays must each end every REQ (iOS 1f3a3cd2, EID-S3): the first let go, the second asked the same
         assertTrue("one relay of the two wanted: not answered yet", replies().none { it.first == "o" })

@@ -50,6 +50,33 @@ object MintPush {
     val STATES = setOf("UNPAID", "PAID", "ISSUED")
 
     /**
+     * What a socket follows (NUT-17's kinds): a mint quote (an invoice being paid to this phone), or a melt quote (a
+     * payment this phone made that the mint answered PENDING, iOS Build 30). A melt's socket is a nudge in the same way:
+     * what it says only starts the page's sweep, which asks the mint over HTTP and settles on that answer alone; nothing is
+     * settled, and no melt is sent again, on the socket's word (iOS MintPush.Kind).
+     */
+    enum class Kind(val nut17: String, val states: Set<String>, val waiting: String) {
+        MINT("bolt11_mint_quote", setOf("UNPAID", "PAID", "ISSUED"), "UNPAID"),
+        MELT("bolt11_melt_quote", setOf("UNPAID", "PENDING", "PAID"), "PENDING");
+
+        companion object {
+            /** The kind a page names: none (every page before Build 30) or "mint" is a mint quote, "melt" a melt quote; anything else is refused (null). */
+            fun named(value: Any?): Kind? = when (value) {
+                null -> MINT
+                "mint" -> MINT
+                "melt" -> MELT
+                else -> null
+            }
+        }
+    }
+
+    /** The most melt sockets open at once, out of [MOST_OPEN]: a held melt is rare, and the four places are the receive screen's first. */
+    const val MOST_MELT_OPEN = 1
+
+    /** How long a melt's socket is kept at most: the pending screen sweeps at 30 s and 150 s and every resume sweeps. */
+    const val LONGEST_MELT_MS = 5 * 60 * 1000L
+
+    /**
      * The socket's address for a mint's https address: wss, the same host and
      * port, its path and `/v1/ws`. Null for any other scheme, a user or password
      * in it, a query or a fragment (even empty), or a character a URL may not
@@ -74,9 +101,9 @@ object MintPush {
         quote.isNotEmpty() && quote.length <= 128 && quote.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
 
     /** NUT-17's subscribe for one bolt11 mint quote, as JSON text (its keys in order, as iOS's `.sortedKeys` writes them). */
-    fun subscribe(quote: String, subId: String): String? {
+    fun subscribe(quote: String, subId: String, kind: Kind = Kind.MINT): String? {
         if (!quoteOk(quote)) return null
-        return """{"id":0,"jsonrpc":"2.0","method":"subscribe","params":{"filters":[${Json.quote(quote)}],"kind":"bolt11_mint_quote","subId":${Json.quote(subId)}}}"""
+        return """{"id":0,"jsonrpc":"2.0","method":"subscribe","params":{"filters":[${Json.quote(quote)}],"kind":"${kind.nut17}","subId":${Json.quote(subId)}}}"""
     }
 
     /** A frame's length in UTF-8 bytes, as iOS counts it (`utf8.count`), without copying it. */
@@ -125,7 +152,7 @@ object MintPush {
      * state of UNPAID, PAID or ISSUED. Null for anything else (an answer to the
      * subscribe, an error, another quote, a frame too large).
      */
-    fun state(frame: String, subId: String, quote: String): String? {
+    fun state(frame: String, subId: String, quote: String, kind: Kind = Kind.MINT): String? {
         val o = objectOf(frame) ?: return null
         if (o["jsonrpc"] as? String != "2.0" || o["method"] as? String != "subscribe") return null
         val params = o["params"] as? Map<*, *> ?: return null
@@ -133,6 +160,6 @@ object MintPush {
         val payload = params["payload"] as? Map<*, *> ?: return null
         if (payload["quote"] as? String != quote) return null
         val state = payload["state"] as? String ?: return null
-        return state.takeIf { it in STATES }
+        return state.takeIf { it in kind.states }
     }
 }

@@ -213,6 +213,72 @@ class MintPushBridgeTest {
         }
     }
 
+    /**
+     * Build 30 (iOS 294e1bab): a melt the mint answered PENDING is followed by its NUT-17 socket, told to `_meltPushed`. Keyed
+     * apart from a mint quote of the same id, waiting through PENDING, one at a time, let go only by its mint; any other kind refused.
+     */
+    @Test
+    fun aMeltQuoteHasASocketOfItsOwnToldToMeltPushed() {
+        subscribe("m")
+        send("""{"action":"mintQuoteSubscribe","id":"melt","url":${Json.quote(mint)},"quote":"q1","kind":"melt","circuit":"$label"}""")
+        assertEquals(Triple("melt", "ok", null), reply("melt"))
+        val (m, melt) = wires
+        assertTrue("the melt subscribes to the melt kind", melt.sent.single().contains("\"kind\":\"bolt11_melt_quote\""))
+        assertTrue("the mint quote's own socket stays", !m.ended)
+        melt.say(melt.note("q1", "PENDING"))
+        assertFalse("a melt waits through PENDING", melt.ended)
+        melt.say(melt.note("q1", "PAID"))
+        assertTrue("its last word told, it goes", melt.ended)
+        assertEquals(
+            listOf(
+                """window.FoxyWallet && window.FoxyWallet._meltPushed("q1", "PENDING", "$mint")""",
+                """window.FoxyWallet && window.FoxyWallet._meltPushed("q1", "PAID", "$mint")""",
+                """window.FoxyWallet && window.FoxyWallet._meltPushed("q1", "CLOSED", "$mint")""",
+            ),
+            host.evaluated.filter { it.contains("._meltPushed(") },
+        )
+        assertTrue("the mint quote heard nothing", pushed().isEmpty())
+        // one melt socket at once
+        send("""{"action":"mintQuoteSubscribe","id":"m2","url":${Json.quote(mint)},"quote":"q2","kind":"melt","circuit":"$label"}""")
+        send("""{"action":"mintQuoteSubscribe","id":"m3","url":${Json.quote(mint)},"quote":"q3","kind":"melt","circuit":"$label"}""")
+        assertEquals(Triple("m2", "ok", null), reply("m2"))
+        assertEquals(Triple("m3", null, MintPushBridge.NOT_OPENED), reply("m3"))
+        // unsubscribe by quote alone lets a melt be; by its mint and kind it goes
+        send("""{"action":"mintQuoteUnsubscribe","id":"u1","quote":"q2"}""")
+        assertFalse(wires.last().ended)
+        send("""{"action":"mintQuoteUnsubscribe","id":"u2","url":${Json.quote(mint)},"quote":"q2","kind":"melt"}""")
+        assertTrue(wires.last().ended)
+        // a kind that is neither
+        send("""{"action":"mintQuoteSubscribe","id":"k","url":${Json.quote(mint)},"quote":"q4","kind":"swap","circuit":"$label"}""")
+        assertEquals(Triple("k", null, MintPushBridge.NOT_A_QUOTE), reply("k"))
+    }
+
+    /** iOS TorService (the instant-pay review, note 7): Tor's new circuits end every quote socket, told CLOSED, so the page opens it again on a new one. */
+    @Test
+    fun newCircuitsEndTheQuoteSockets() {
+        val tor = java.io.File("src/main/java/io/islandbitcoin/foxy/tor/Tor.kt").readText()
+        assertTrue(Regex("""onNewCircuits = \{[^}]*MintPushes\.shared\.endAll\(\)""").containsMatchIn(tor))
+        subscribe("s")
+        pushes().endAll()
+        val p = pushes()
+        bridge = bridge(p)
+        subscribe("t")
+        p.endAll()
+        assertTrue(host.evaluated.any { it.contains("._quotePushed(\"q1\", \"CLOSED\"") })
+    }
+
+    /** The instant-pay review, note 8 (iOS HostApprovals.mayHoldMintSocket): never Foxy's own site or a block explorer. */
+    @Test
+    fun noSocketToFoxysOwnSiteOrAnExplorer() {
+        for ((id, url) in listOf("own" to "https://getfoxy.io", "explorer" to "https://mempool.space", "under" to "https://api.mempool.space")) {
+            subscribe(id, url = url)
+            assertEquals(Triple(id, null, MintPushBridge.NOT_A_QUOTE), reply(id))
+        }
+        assertTrue(dialled.isEmpty())
+        assertFalse(HostApprovals.mintSocketAllowed("mempool.space", setOf("mempool.space"), emptySet()))
+        assertTrue(HostApprovals.mintSocketAllowed("mint.example", setOf("example"), emptySet()))
+    }
+
     @Test
     fun unsubscribeClosesThatMintsSocketOrEveryOneForTheQuoteAndAlwaysAnswersOk() {
         subscribe("a")

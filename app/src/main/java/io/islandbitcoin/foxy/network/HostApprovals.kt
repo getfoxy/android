@@ -67,6 +67,17 @@ class HostApprovals(
         /** Foxy's own site by its exact name ([ownSite]), never a name under it. */
         fun isOwnSite(host: String): Boolean = normal(host) in ownSite
 
+        /**
+         * [mayHoldMintSocket]'s rule, apart from storage: approved as a mint is, but never Foxy's own site or a block
+         * explorer (by name or under one), which [isApproved] also lets through and which are no mint (iOS
+         * HostApprovals.mintSocketAllowed, the instant-pay review, note 8).
+         */
+        fun mintSocketAllowed(host: String, approved: Set<String>, carried: Set<String>): Boolean {
+            val h = normal(host)
+            if (h in ownSite || h in EXPLORERS || EXPLORERS.any { h.endsWith(".$it") }) return false
+            return approves(h, approved - EXPLORERS - ownSite, carried)
+        }
+
         /** The rule, apart from storage: a host in `approved` or under one, or exactly one in `carried`. */
         fun approves(host: String, approved: Set<String>, carried: Set<String>): Boolean {
             val h = normal(host)
@@ -121,6 +132,9 @@ class HostApprovals(
             is TextStore.Read.Failed -> emptySet()
         }
     }
+
+    /** A host a mint's quote socket may be opened to (`mintQuoteSubscribe`): [mintSocketAllowed] with what is kept. */
+    fun mayHoldMintSocket(host: String): Boolean = mintSocketAllowed(host, BUILT_IN + allowed(), carried())
 
     fun isApproved(host: String): Boolean = isOwnSite(host) || approves(host, BUILT_IN + EXPLORERS + allowed(), carried())
 

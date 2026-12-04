@@ -87,7 +87,8 @@ class MoneyInFlightTest {
             bridge.onMessage("""{"action":"$action","id":"d-$action"}""", true, FoxyBridge.ORIGIN)
             assertEquals("$action: answered, no longer in flight", 0, bridge.moneyInFlight)
         }
-        assertEquals(setOf("onionPost", "nostrSend", "httpsPost"), FoxyBridge.MONEY_DELIVERIES)
+        // and a printed-code note (iOS Build 31 counts it out over Tor until answered)
+        assertEquals(setOf("onionPost", "nostrSend", "httpsPost", "qrNotePost"), FoxyBridge.MONEY_DELIVERIES)
         val src = java.io.File("src/main/java/io/islandbitcoin/foxy/bridge/FoxyBridge.kt").readText()
         val run = src.substringAfter("is Dispatch.Run -> {").substringBefore("handlers.getValue(d.action)")
         assertTrue("counted as the handler runs, past the store's gate", "net.moneyInFlight.add(d.id)" in run.substringAfter("val run = {"))
