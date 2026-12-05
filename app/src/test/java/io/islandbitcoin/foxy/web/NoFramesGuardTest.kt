@@ -7,14 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * No frames in the page ([Scripts.noFrames]): iOS Build 30's rule, ported by the keeper's decision of 2026-12-04 (d6, A).
  *
  * The JVM has no JavaScript and no browser: the attacks themselves run in node (conformance/test/no-frames.test.js, jsdom,
- * and conformance/test/no-frames-chromium.test.js, a real headless Chromium) and on a device (PageBootTest). This class
- * runs the jsdom suite where node and the conformance packages are there, and holds what can be read from the Kotlin:
+ * and conformance/test/no-frames-chromium.test.js, a real headless Chromium; the conformance job runs both) and on a
+ * device (PageBootTest). This class starts no process (tools/check-no-network.sh forbids it) and holds what can be read from the Kotlin:
  * the script is iOS's, line for line, with only the Chromium additions; it is installed first, in every frame of every
  * origin; and the native backstop refuses a frame's document.
  */
@@ -128,22 +127,5 @@ class NoFramesGuardTest {
         assertFalse(WebHost.framesDocument(false, "/assets/web/satsymbol.woff2", null))
         assertFalse(WebHost.framesDocument(false, "/assets/web/.store.js", "*/*"))
         assertFalse(WebHost.framesDocument(false, null, null))
-    }
-
-    /** The attacks, in jsdom (conformance/test/no-frames.test.js). Skipped where node or the conformance packages are not there. */
-    @Test
-    fun theAttacksKeepNoFrameInJsdom() {
-        val conformance = TestSupport.contract.parentFile
-        val path = (System.getenv("PATH") ?: "").split(File.pathSeparator) + listOf("/usr/local/bin", "/opt/homebrew/bin", "/usr/bin")
-        val node = path.map { File(it, "node") }.firstOrNull { it.canExecute() }
-        assumeTrue("node is needed to run the page script", node != null)
-        assumeTrue("the conformance packages are not installed (cd conformance && npm ci)", File(conformance, "node_modules/jsdom").isDirectory)
-        val out = File.createTempFile("noframes", ".txt").apply { deleteOnExit() }
-        val p = ProcessBuilder(node!!.path, "--test", "--test-reporter=tap", "test/no-frames.test.js")
-            .directory(conformance).redirectErrorStream(true).redirectOutput(out).start()
-        assertTrue("node answered in time", p.waitFor(240, TimeUnit.SECONDS))
-        val said = out.readText()
-        assertEquals(said.takeLast(4000), 0, p.exitValue())
-        assertTrue(said.takeLast(4000), Regex("""# fail 0""").containsMatchIn(said))
     }
 }
