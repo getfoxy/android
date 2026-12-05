@@ -168,6 +168,21 @@ class WebHost(
          */
         const val PAGE_TEXT_ZOOM = 100
 
+        /**
+         * Whether a request is a frame's document, which Foxy's page never asks for (Scripts.noFrames): a request that is
+         * not the main frame's, for a page (a path ending in .html, .htm, .xhtml or /), or asked for as a document is asked
+         * for (an Accept that starts text/html, which an image, a script, a style or a fetch never sends). Refused before
+         * the loader is asked, the native stand-in for iOS's decidePolicyFor cancelling every frame's navigation: a frame
+         * that loads Foxy's own page would run its scripts in a window the page can read. `about:blank`, `srcdoc`, `data:`
+         * and `blob:` frames ask nothing here; the page policy (frame-src 'none') and noFrames are what stop those.
+         */
+        fun framesDocument(isForMainFrame: Boolean, path: String?, accept: String?): Boolean {
+            if (isForMainFrame) return false
+            val p = (path ?: "").lowercase()
+            if (p.endsWith("/") || p.endsWith(".html") || p.endsWith(".htm") || p.endsWith(".xhtml")) return true
+            return (accept ?: "").trimStart().lowercase().startsWith("text/html")
+        }
+
         fun refusal(): WebResourceResponse =
             WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
@@ -713,7 +728,10 @@ class WebHost(
         WebViewCompat.addWebMessageListener(view, Scripts.NATIVE_OBJECT, ALLOWED_ORIGINS) { _, message, sourceOrigin, isMainFrame, _ ->
             b.onMessage(message.data, isMainFrame, sourceOrigin.toString().trimEnd('/'))
         }
-        // the shim first, then the rest, as iOS orders its user scripts
+        // no frames, first of all and in every frame of every origin, as iOS adds noFrames before any other user script
+        // (the keeper's decision of 2026-12-04, d6 A): its null contentWindow is the one that stays (Scripts.noFrames)
+        WebViewCompat.addDocumentStartJavaScript(view, Scripts.noFrames, setOf("*"))
+        // the shim, then the rest, as iOS orders its user scripts
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.shim, ALLOWED_ORIGINS)
         // every frame, whatever its origin: a blank iframe must not get WebRTC back (Scripts.noWebRTC), and no clipboard read
         // of the WebView's own, and no phrase pasted or dropped into the page's fields, before any of the page's own script
@@ -939,6 +957,11 @@ class WebHost(
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val url = request.url
+            // no frame's document, from anywhere (Scripts.noFrames' native backstop)
+            if (framesDocument(request.isForMainFrame, url.path, request.requestHeaders?.entries?.firstOrNull { it.key.equals("Accept", true) }?.value)) {
+                Log.line("[foxy] webview: a frame's document refused")
+                return refusal()
+            }
             // the store's two answers, from memory only while the store is awake (never for the pinned page)
             store?.let { s ->
                 if (s.servingCheck && PageLoads.page(url.toString()) == PAGE_URL) return storeAnswer("text/html", StoreHost.CHECK_PAGE)

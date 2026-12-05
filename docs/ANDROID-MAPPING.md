@@ -371,7 +371,11 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
    all-frames user scripts do, so the `noWebRTC` script carries the removal into
    each child frame itself (`web/Scripts.kt`; `PageBootTest` checks a blank frame
    reached through `contentWindow`, through `window[n]` straight after the
-   append, and one frame further down). The intro video with the network
+   append, and one frame further down). Since 2026-12-04 (the keeper's d6, A)
+   Android also has iOS's stricter rule, no frames at all (`Scripts.noFrames`,
+   first in every frame; SECURITY-INVARIANTS S17a), so the page can no longer
+   make the frames those checks made; the frame guards stay as the second
+   layer. The intro video with the network
    blocked is a manual check (`docs/DEVICE-TESTS.md`).
 3. **Orbot on Android.** Different API and VPN model from iOS. **Decided
    (ENG-648): not in P2.** Orbot is reported as `none`; `orbotRefresh` and

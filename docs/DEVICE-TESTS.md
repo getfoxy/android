@@ -1695,3 +1695,29 @@ show the phones agree.
    of the mint saying PAID (the melt socket's nudge, `_meltPushed`), or at its 30 s / 150 s sweeps as before.
 5. **First install.** Uninstall, install, open. **Pass:** the splash stays up while the page unpacks (up to 20 s), never
    a blank page.
+
+## No frames in the page (iOS Build 30's rule), the red team on an emulator, 2026-12-05
+
+AVD `foxy1` (Android 16, API 36, arm64), WebView 133.0.6943.137, a debug build of
+branch `android-frame-guard`, the page driven through its remote inspector:
+
+```
+adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof io.islandbitcoin.getfoxy)
+node tools/no-frames-redteam.js 9333
+```
+
+All 29 attacks of `conformance/lib/no-frames.js` kept no frame and had no frame's
+window, run one after another in the live page (createElement and createElementNS
+by every name, prefix and namespace; a name that changes between reads; every
+parser into the page and into closed shadow roots; srcdoc, about:blank, data:,
+blob:, object and embed frames by markup with their window read at once; frames
+from timers, microtasks and animation frames; the streaming markup methods; XSLT;
+document.write/open; execCommand insertHTML; window.open; mutation events; a page
+that replaced the guard's built-ins). Also tried by hand: insertAdjacentHTML
+called on a shadow root, document.write called on another document, a table
+caption, noscript/xmp/plaintext markup, `is="iframe"`, a `javascript:` URL, a
+paste: none made a frame. `fetch('index.html')` answers 403 and the field log says
+`a frame's document refused` (the native backstop). Cold launch, 8 runs each, the
+same emulator: DOMContentLoaded median 579 ms with the guard, 595 ms without;
+load 1,785 ms with, 1,872 ms without (no slowdown seen). Headless desktop
+Chromium 158: the bundle unpacked 6 to 14 ms later with the guard (2-4 %).
