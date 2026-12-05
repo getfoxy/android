@@ -5,7 +5,7 @@ import java.io.File
 /** One thread and a clock the test moves: posts run on [drain], timers when [advance] passes them. */
 class FakeScheduler : TorScheduler {
     var now = 1_000_000L
-    private val posts = ArrayDeque<() -> Unit>()
+    private val posts = java.util.concurrent.ConcurrentLinkedDeque<() -> Unit>()
     private class Timer(val at: Long, val seq: Long, val r: () -> Unit) {
         var cancelled = false
     }
