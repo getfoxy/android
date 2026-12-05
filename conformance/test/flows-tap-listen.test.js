@@ -53,11 +53,12 @@ test('a listen answered "Stopped." at once is asked again and again (the ENG-658
     const before = s.host.asked.get('tapPayStart');
     // (the page's back-off after DONE brings the RECEIVED screen's listen back at about the window's end: a few seconds more)
     await wait(REARM_WINDOW_MS);
-    // (one for the funding's listen, one when DONE brought home back, and the third and later are the re-asks the "Stopped." brings)
-    await s.until(() => s.host.asked.get('tapPayStart') >= 4, 90000, 'the listen asked again and again').catch(() => {});
-    // backing off from a second to a minute: asked again inside the window the flows above hold quiet, and again before it
-    assert.ok(s.host.asked.get('tapPayStart') >= before && s.host.asked.get('tapPayStart') >= 4, 'asked again: ' + before + ' then ' + s.host.asked.get('tapPayStart'));
-    assert.ok(s.host.asked.get('tapPayStart') >= 4, 'and again and again: ' + s.host.asked.get('tapPayStart'));
+    /* Counted from home, not from the start: the listens before DONE are answered "Stopped." too, and on a slow runner they
+     * had already made four before home was reached. Two more asks from home are the page asking again and again. The page
+     * backs off from a second to a minute at most, so two more come within two minutes however many came before; the
+     * deadline is that, with room, and is only how long a page that has stopped asking is waited for. */
+    await s.until(() => s.host.asked.get('tapPayStart') >= before + 2, 150000, 'the listen asked again and again').catch(() => {});
+    assert.ok(s.host.asked.get('tapPayStart') >= before + 2, 'asked again and again from home: ' + before + ' then ' + s.host.asked.get('tapPayStart'));
   });
   assert.ok(s.host.answered.filter((a) => a[0] === 'tapPayStart').every((a) => a[2] === 'Stopped.'));
 });

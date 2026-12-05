@@ -2,7 +2,6 @@ package io.islandbitcoin.foxy.network
 
 import okhttp3.Response
 import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -135,7 +134,7 @@ class RouteSocketTest {
     @Test
     fun aRelayOverTorByNameOnTheJobsCircuitAMessageEachWay() {
         val server = LinkedBlockingQueue<String>()
-        relay.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+        relay.enqueue(MockResponse().withWebSocketUpgrade(object : AnsweringListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 server.add(text)
                 webSocket.send("[\"OK\",\"x\",true,\"\"]")
@@ -177,7 +176,7 @@ class RouteSocketTest {
         val client = RouteHttp.socketClient(label)
         assertEquals(RouteHttp.SOCKET_PING_S * 1000, client.pingIntervalMillis.toLong())
         assertEquals("no label kept for a socket", before, RouteHttp.labelsKept)
-        relay.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {}))
+        relay.enqueue(MockResponse().withWebSocketUpgrade(object : AnsweringListener() {}))
         val heard = Heard()
         val socket = RouteSocket.open(client, "ws://relayrelay.example:${relay.port}/", heard)
         assertEquals("opened", heard.next())

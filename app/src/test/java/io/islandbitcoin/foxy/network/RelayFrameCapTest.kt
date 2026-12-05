@@ -2,7 +2,6 @@ package io.islandbitcoin.foxy.network
 
 import okhttp3.Response
 import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -87,7 +86,7 @@ class RelayFrameCapTest {
     private fun event(chars: Int) = "[\"EVENT\",\"s\",{\"content\":\"" + "A".repeat(chars) + "\"}]"
 
     private fun sendOnOpen(vararg messages: String) {
-        relay.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+        relay.enqueue(MockResponse().withWebSocketUpgrade(object : AnsweringListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 messages.forEach { webSocket.send(it) }
             }

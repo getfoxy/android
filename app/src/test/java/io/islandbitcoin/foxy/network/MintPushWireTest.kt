@@ -3,7 +3,6 @@ package io.islandbitcoin.foxy.network
 import io.islandbitcoin.foxy.bridge.Json
 import okhttp3.Response
 import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -61,7 +60,7 @@ class MintPushWireTest {
 
     /** A mint that answers the subscribe, then says what `then` makes of its subId. */
     private fun mintThatSays(seen: LinkedBlockingQueue<String>, then: (subId: String) -> List<String>) {
-        mint.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+        mint.enqueue(MockResponse().withWebSocketUpgrade(object : AnsweringListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 seen.add(text)
                 val subId = ((Json.parse(text) as Map<*, *>)["params"] as Map<*, *>)["subId"] as String
@@ -118,7 +117,7 @@ class MintPushWireTest {
     /** A frame of 16 KB is read; one byte more ends the socket before a byte of it is handed on (RouteSocket's FrameCap). */
     @Test
     fun aMintsFrameOver16KBEndsTheSocketUnread() {
-        mint.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+        mint.enqueue(MockResponse().withWebSocketUpgrade(object : AnsweringListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 webSocket.send("x".repeat(MintPush.LARGEST_FRAME))
                 webSocket.send("y".repeat(MintPush.LARGEST_FRAME + 1))
@@ -136,7 +135,7 @@ class MintPushWireTest {
     /** A relay's socket keeps its own 1 MiB: the mint's cap is the mint's alone. */
     @Test
     fun aRelaysSocketStillTakesItsLargerFrames() {
-        mint.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+        mint.enqueue(MockResponse().withWebSocketUpgrade(object : AnsweringListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 webSocket.send("x".repeat(MintPush.LARGEST_FRAME + 1))
             }
