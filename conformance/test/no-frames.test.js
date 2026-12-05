@@ -157,3 +157,17 @@ test('the pinned page makes no declarative shadow root, in its markup or anythin
   }
   assert.deepEqual(seen, []);
 });
+
+/* The review of android-frame-guard, L2: DOMParser.parseFromString is given its first two arguments only, so an older
+ * Chromium's { includeShadowRoots: true } cannot make declarative shadow roots scrub does not see into. */
+test('parseFromString gets only its first two arguments', () => {
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { runScripts: 'outside-only', url: URL0 });
+  const w = dom.window;
+  try {
+    // what the real one is handed, recorded by a stand-in put there before the guard (as the WebView's own would be)
+    w.eval("var real = DOMParser.prototype.parseFromString; window.__given = []; DOMParser.prototype.parseFromString = function () { __given.push(arguments.length); return real.apply(this, [arguments[0], arguments[1]]); };");
+    w.eval(GUARD);
+    w.eval("new DOMParser().parseFromString('<p>x</p>', 'text/html', { includeShadowRoots: true }); new DOMParser().parseFromString('<p>y</p>', 'text/html');");
+    assert.deepEqual(Array.from(w.__given), [2, 2]);
+  } finally { w.close(); }
+});

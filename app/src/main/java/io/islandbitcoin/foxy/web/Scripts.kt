@@ -44,13 +44,21 @@ object Scripts {
      * - every other method that takes markup on Element, Document, DocumentFragment, ShadowRoot, HTMLElement or
      *   CharacterData (setHTMLUnsafe's kin, the streaming `…HTMLUnsafe` calls of a later Chromium) is gone, as setHTMLUnsafe
      *   is on iOS; only getHTML and the wrapped insertAdjacentHTML stay;
-     * - a desktop Chromium's picture-in-picture window is refused (Android's WebView has none).
+     * - a desktop Chromium's picture-in-picture window is refused (Android's WebView has none);
+     * - DOMParser.parseFromString is given its first two arguments only (an older Chromium's `includeShadowRoots` made
+     *   closed declarative shadow roots).
      *
      * It is the first document-start script, in every frame of every origin, before the shim and before the frame guards
      * ([frameGuards]), as iOS adds it before noWebRTC: its null contentWindow and contentDocument are the ones that stay
      * (the frame guards wrap a getter only while it is still configurable), and its copy-only execCommand is the one the
-     * paste guard puts its own in front of. WebHost also refuses natively any request for a document that is not the
-     * main frame's ([WebHost.framesDocument]), the Android stand-in for iOS's decidePolicyFor cancelling every frame.
+     * paste guard puts its own in front of. The frame guards stay a second layer: a frame that got past this script and
+     * fires `load` where they listen (in a window's document, not in a shadow root) is found among the window's frames
+     * by its frameElement and has WebRTC removed and the paste guard put in, before the insertion that made it returns.
+     * They cannot reach a frame no window counts and no listener hears: one in a closed declarative shadow root of the
+     * page's own markup (the known limit, SECURITY-INVARIANTS S17a), which keeps WebRTC; no script can make one.
+     *
+     * WebHost also refuses natively any request for a document that is not the main frame's ([WebHost.framesDocument]),
+     * the Android stand-in for iOS's decidePolicyFor cancelling every frame.
      *
      * Tested in node (conformance/test/no-frames.test.js, jsdom; conformance/test/no-frames-chromium.test.js, the
      * same attacks in a real headless Chromium where one is installed), and on a device (PageBootTest; the same attacks in
@@ -416,13 +424,16 @@ object Scripts {
           }
           // a call whose answer a parser made (or a copy of nodes): the answer scrubbed before it is returned; `node`, the one
           // node it takes (importNode, adoptNode) or `this` (cloneNode), may not itself be a frame, which nothing could take out
+          // `node` 'two': the call is given its first two arguments only (Android, the review of android-frame-guard, L2:
+          // an older Chromium's parseFromString(markup, type, { includeShadowRoots: true }) made declarative shadow roots,
+          // closed ones too, that scrub cannot look into)
           function parsed(proto, name, node) {
             var d = proto && getDesc(proto, name);
             if (!d || typeof d.value !== 'function') return;
             var orig = d.value;
             lock(proto, name, function () {
               if (node === 'this' ? isFrameNode(this) : (node === 'first' && isFrameNode(arguments[0]))) throw refused(name);
-              var r = apply(orig, this, arguments);
+              var r = apply(orig, this, node === 'two' && arguments.length > 2 ? [arguments[0], arguments[1]] : arguments);
               scrub(r);
               return r;
             });
@@ -508,7 +519,7 @@ object Scripts {
           var XS = window.XSLTProcessor && XSLTProcessor.prototype;
           var DI = window.DOMImplementation && DOMImplementation.prototype;
           var DP = window.DOMParser && DOMParser.prototype;
-          var answers = [[DP, 'parseFromString', null], [RG, 'createContextualFragment', null],
+          var answers = [[DP, 'parseFromString', 'two'], [RG, 'createContextualFragment', null],
             [DI, 'createDocument', null], [DI, 'createHTMLDocument', null],
             [D, 'importNode', 'first'], [D, 'adoptNode', 'first'], [N, 'cloneNode', 'this'],
             // copies a range makes (the third review, L2)
@@ -651,6 +662,10 @@ object Scripts {
             var has = WeakSet.prototype.has, add = WeakSet.prototype.add;
             var listen = EventTarget.prototype.addEventListener;
             var tagName = getDesc(Element.prototype, 'tagName').get, target = getDesc(Event.prototype, 'target').get;
+            // a window's frames counted and their elements, read with the first window's getters: Scripts.noFrames answers
+            // null for every contentWindow, so the load handler finds the frame it heard among the window's frames (the
+            // review of android-frame-guard, L1)
+            var countGet = (getDesc(window, 'length') || {}).get, ownerGet = (getDesc(window, 'frameElement') || {}).get;
             var frames = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement'];
             var guarded = new WeakSet();
           } catch (e) {
@@ -669,6 +684,19 @@ object Scripts {
               noRtc(w);
               guard(w);
             } catch (e) {}
+          }
+          // the window of frame element `el`, a frame of window `w`: by its own getter where it still answers, else by the
+          // frames `w` counts, each matched by its frameElement
+          function windowFor(w, el, tag) {
+            var get = windowOf[tag], x = null;
+            if (get) { try { x = apply(get, el, []); } catch (e) { x = null; } }
+            if (x) return x;
+            var n = 0;
+            try { n = apply(countGet, w, []); } catch (e) { n = 0; }
+            for (var i = 0; i < n; i++) {
+              try { var c = w[i]; if (c && apply(ownerGet, c, []) === el) return c; } catch (e) {}
+            }
+            return null;
           }
           function guard(w) {
             var doc = w.document;
@@ -701,10 +729,7 @@ object Scripts {
               apply(listen, doc, ['load', function (e) {
                 var t, tag;
                 try { t = apply(target, e, []); tag = apply(tagName, t, []); } catch (x) { return; }
-                var get = windowOf[tag];
-                if (get) {
-                  try { strip(apply(get, t, [])); } catch (x) {}
-                }
+                try { strip(windowFor(w, t, tag)); } catch (x) {}
               }, true]);
             } catch (e) {}
             // last, once this window's own frames are guarded: whatever runs inside it cannot reach a frame of this window first
