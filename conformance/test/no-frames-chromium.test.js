@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { noFramesScript, RUNNER, ATTACKS, CONTROL, MARKUP_PAGES, KNOWN_LIMIT } = require('../lib/no-frames');
+const { noFramesScript, frameGuardsScript, RUNNER, ATTACKS, CONTROL, MARKUP_PAGES, KNOWN_LIMIT } = require('../lib/no-frames');
 const { launch, findChromium } = require('../lib/chromium');
 const { WEB } = require('../lib/page');
 
@@ -110,6 +110,41 @@ test('Scripts.noFrames in a real Chromium', { skip: CHROMIUM ? false : 'no Chrom
         });
       }
     }
+
+    /* The review of android-frame-guard, L1: the frame guards are the second layer under noFrames. A frame that gets past
+     * noFrames (here made with the WebView's own createElement and appendChild, kept by a script before the guards: what a
+     * bypass would hand a page) fires its load inside the append; the frame guards find its window by frameElement (every
+     * contentWindow answers null) and remove WebRTC and put in what they carry before the append returns. */
+    const BYPASS = "window.__raw = { make: Document.prototype.createElement, add: Node.prototype.appendChild };";
+    const CARRY = "(function (w) { try { Object.defineProperty(w, '__carried', { value: true }); } catch (e) {} })";
+    const PROBE = "(function () { var f = __raw.make.call(document, 'iframe'); __raw.add.call(document.body, f); var w = window[window.length - 1];"
+      + " var r = { rtc: w ? typeof w.RTCPeerConnection : 'no window', carried: !!(w && w.__carried), cw: f.contentWindow === null }; f.remove(); return r; })()";
+    for (const [label, scripts, expect] of [
+      ['second layer: a frame past noFrames has WebRTC removed and the paste guard\'s place carried in, by frameElement',
+        [BYPASS, GUARD, frameGuardsScript(CARRY)], { rtc: 'undefined', carried: true, cw: true }],
+      ['second layer, control: the same frame with noFrames and no frame guards keeps WebRTC',
+        [BYPASS, GUARD], { rtc: 'function', carried: false, cw: true }],
+    ]) {
+      await t.test(label, async () => {
+        const path0 = '/assets/web/layer' + scripts.length + '.html';
+        pages.set(path0, '<!doctype html><html><head>' + scripts.map((x) => '<script>' + x + '</script>').join('') + '</head><body><p>x</p></body></html>');
+        const page = await c.open(base + path0);
+        try {
+          assert.deepEqual(await page.eval(PROBE), expect);
+        } finally { await page.close(); }
+      });
+    }
+
+    await t.test('parseFromString gets only its first two arguments', async () => {
+      pages.set('/assets/web/dp.html', attackPage(GUARD, '', '<p>x</p>').replace('<script>', '<script>var realDP = DOMParser.prototype.parseFromString; window.__given = [];'
+        + ' DOMParser.prototype.parseFromString = function () { __given.push(arguments.length); return realDP.apply(this, [arguments[0], arguments[1]]); };</script><script>'));
+      const page = await c.open(base + '/assets/web/dp.html');
+      try {
+        const got = await page.eval("(function () { var d = new DOMParser().parseFromString('<div><template shadowrootmode=\"closed\"><iframe></iframe></template></div>', 'text/html', { includeShadowRoots: true });"
+          + " return { given: __given.join(','), root: d.body.firstChild && d.body.firstChild.shadowRoot !== null }; })()");
+        assert.deepEqual(got, { given: '2', root: false });
+      } finally { await page.close(); }
+    });
 
     await t.test(KNOWN_LIMIT.name, async () => {
       pages.set('/assets/web/limit.html', attackPage(GUARD, '', KNOWN_LIMIT.body));

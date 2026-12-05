@@ -60,12 +60,13 @@ class PageBootTest {
             assertTrue("unknown actions on boot: ${unknown.map { it.text }}", unknown.isEmpty())
 
             // S16: navigation and new windows go nowhere
-            val href = Page.eval(s, "location.href")
+            // the page's address without the query: each load the app starts carries its own `?load=` (PageLoads)
+            val href = Page.eval(s, "location.origin + location.pathname")
             assertEquals("\"https://appassets.androidplatform.net/assets/web/index.html\"", href)
             Page.eval(s, "setTimeout(function () { location.href = 'https://example.com/'; }, 0); 0")
             Page.eval(s, "setTimeout(function () { window.__opened = String(window.open('https://example.com/')); }, 0); 0")
             Thread.sleep(3_000)
-            assertEquals(href, Page.eval(s, "location.href"))
+            assertEquals(href, Page.eval(s, "location.origin + location.pathname"))
             assertEquals("\"null\"", Page.eval(s, "window.__opened"))
             assertTrue("still the page that booted", Page.until(s, Page.STARTED, 5_000))
         }

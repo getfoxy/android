@@ -1721,3 +1721,10 @@ paste: none made a frame. `fetch('index.html')` answers 403 and the field log sa
 same emulator: DOMContentLoaded median 579 ms with the guard, 595 ms without;
 load 1,785 ms with, 1,872 ms without (no slowdown seen). Headless desktop
 Chromium 158: the bundle unpacked 6 to 14 ms later with the guard (2-4 %).
+
+Second run, 2026-12-05, after the review's L1/L2 fixes: the red team again 29/29
+ok on the same emulator; `PageBootTest` 2/2 pass with `Page.eval` posted to the
+main thread (it no longer waits for an idle that the Tor gate's endless CSS
+animations never give). The run is slow: `ActivityScenario` itself still waits
+for that idle when it launches and closes the activity (test 1 took 9 minutes,
+test 2 three).

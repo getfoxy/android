@@ -41,6 +41,9 @@ class NoFramesGuardTest {
         assertTrue(guard.contains("lock(window, 'open', function open() { return null; });"))
         assertTrue(guard.contains("var names = ['contentWindow', 'contentDocument'];"))
         assertTrue(guard.contains("lock(proto, 'getSVGDocument', nothing)"))
+        // DOMParser.parseFromString gets its first two arguments only (review of android-frame-guard, L2)
+        assertTrue(guard.contains("[DP, 'parseFromString', 'two']"))
+        assertTrue(guard.contains("node === 'two' && arguments.length > 2 ? [arguments[0], arguments[1]] : arguments"))
         // only the language pack may be written, only while the page loads
         assertTrue(guard.contains("""var PACK = /^<script src="foxy-i18n-[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?\.js"><\/script>${'$'}/;"""))
     }
@@ -57,8 +60,8 @@ class NoFramesGuardTest {
 
     /**
      * Parity with iOS: where the iOS repository is beside this one (FOXY_IOS, or ~/Desktop/Foxy), its `noFrames` is read
-     * from FoxyWebView.swift and every line of it must be here, but for the seven this port widens (the frame names, the
-     * prototypes, the windows answered null). A change to iOS's rule that Android has not taken fails here.
+     * from FoxyWebView.swift and every line of it must be here, but for the nine this port widens (the frame names, the
+     * prototypes, the windows answered null, parseFromString's two arguments). A change to iOS's rule that Android has not taken fails here.
      */
     @Test
     fun theScriptIsIossLineForLine() {
@@ -77,8 +80,25 @@ class NoFramesGuardTest {
             "var frameProtos = [], frameKinds = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement', 'HTMLEmbedElement'];",
             "var FP0 = frameProtos[0], FP1 = frameProtos[1], FP2 = frameProtos[2], FP3 = frameProtos[3];",
             "if (isFrame[name] === 1 || pr === FP0 || pr === FP1 || pr === FP2 || pr === FP3) out(el);",
+            "var r = apply(orig, this, arguments);",
+            "var answers = [[DP, 'parseFromString', null], [RG, 'createContextualFragment', null],",
             "var kinds = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement', 'HTMLEmbedElement'];",
         ), missing)
+    }
+
+    /**
+     * The frame guards stay a second layer under noFrames (review of android-frame-guard, L1): with every contentWindow
+     * answering null, their load handler finds the frame it heard among the window's frames by frameElement, with getters
+     * taken before the page runs. Proved in Chromium by no-frames-chromium.test.js ("second layer").
+     */
+    @Test
+    fun theFrameGuardsFindAFrameWithoutContentWindow() {
+        val g = Scripts.noWebRTC
+        assertTrue(g.contains("var countGet = (getDesc(window, 'length') || {}).get, ownerGet = (getDesc(window, 'frameElement') || {}).get;"))
+        assertTrue(g.contains("if (c && apply(ownerGet, c, []) === el) return c;"))
+        assertTrue(g.contains("try { strip(windowFor(w, t, tag)); } catch (x) {}"))
+        // taken with the other built-ins, before the guard can be reached
+        assertTrue(g.substringBefore("function strip").contains("ownerGet = (getDesc(window, 'frameElement') || {}).get"))
     }
 
     @Test

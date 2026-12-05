@@ -1,19 +1,31 @@
 package io.islandbitcoin.foxy
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /** Driving the real page in the real WebView from a test: evaluate, and wait for a condition. */
 object Page {
-    /** The script's result as JSON text ("null" when the page is not there). */
+    /**
+     * The script's result as JSON text ("null" when the page is not there). Posted to the main thread, not run through
+     * `scenario.onActivity`: that waits for the main thread to go idle first (Instrumentation.waitForIdleSync), which
+     * it never does while the Tor gate's endless CSS animations draw frame after frame, and a test hung there for good
+     * (the review of android-frame-guard). `scenario` stays for the callers; the activity is the resumed MainActivity.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun eval(scenario: ActivityScenario<MainActivity>, js: String, timeoutMs: Long = 10_000): String? {
         val out = AtomicReference<String?>(null)
         val done = CountDownLatch(1)
-        scenario.onActivity { activity ->
-            val view = activity.host?.webView
+        Handler(Looper.getMainLooper()).post {
+            val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                .filterIsInstance<MainActivity>().firstOrNull()
+            val view = activity?.host?.webView
             if (view == null) {
                 done.countDown()
             } else {

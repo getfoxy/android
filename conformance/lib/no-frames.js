@@ -29,13 +29,19 @@ function trimIndent(s) {
   return lines.map((l) => l.slice(least)).join('\n');
 }
 
-/* Scripts.noFrames, as the Kotlin makes it. */
-function noFramesScript() {
+/* A raw string of Scripts.kt, as the Kotlin makes it. */
+function rawScript(name) {
   const src = fs.readFileSync(SCRIPTS, 'utf8');
-  const open = 'val noFrames = """', a = src.indexOf(open), b = src.indexOf('""".trimIndent()', a);
-  if (a < 0 || b < a) throw new Error('Scripts.noFrames is not in Scripts.kt');
+  const open = name + ' = """', a = src.indexOf(open), b = src.indexOf('""".trimIndent()', a);
+  if (a < 0 || b < a) throw new Error('Scripts.' + name + ' is not in Scripts.kt');
   return trimIndent(src.slice(a + open.length, b));
 }
+
+/* Scripts.noFrames, as the Kotlin makes it. */
+function noFramesScript() { return rawScript('val noFrames'); }
+
+/* Scripts.frameGuards(also): the frame guards (no WebRTC in any frame they reach) carrying `also`, a function of a window. */
+function frameGuardsScript(also) { return rawScript('private val FRAME_GUARDS').replace('@ALSO@', also || 'null'); }
 
 /* Defined in the page before each attack: grab() keeps every window the page counts at that moment; closedRoot() a closed
  * shadow root in the page; holdRoot(r) one whose frames the judge looks for too. Every built-in it uses is taken first, so
@@ -447,9 +453,10 @@ const MARKUP_PAGES = [
  * (no-frames.test.js). The Chromium suite asserts the limit is still what it is, so a change either way is seen. */
 const KNOWN_LIMIT = {
   name: 'known limit: a frame in a closed declarative shadow root of the page\'s own markup stays',
-  body: `<div><template shadowrootmode="closed"><iframe srcdoc="<script>parent.__closedRan = 1</script>"></iframe></template></div>`,
-  after: `window.__out = { ran: !!window.__closedRan, counted: window.length };`,
-  expect: { ran: true, counted: 0 },
+  body: `<div><template shadowrootmode="closed"><iframe srcdoc="<script>parent.__closedRan = typeof RTCPeerConnection</script>"></iframe></template></div>`,
+  after: `window.__out = { ran: window.__closedRan, counted: window.length };`,
+  // it runs, and it has WebRTC: neither noFrames nor the frame guards can reach its window
+  expect: { ran: 'function', counted: 0 },
 };
 
-module.exports = { noFramesScript, RUNNER, ATTACKS, CONTROL, MARKUP_PAGES, KNOWN_LIMIT, KINDS, trimIndent };
+module.exports = { noFramesScript, frameGuardsScript, RUNNER, ATTACKS, CONTROL, MARKUP_PAGES, KNOWN_LIMIT, KINDS, trimIndent };
