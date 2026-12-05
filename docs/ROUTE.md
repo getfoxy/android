@@ -184,6 +184,7 @@ iOS builds four walls (`Foxy/FoxyWebView.swift`):
 | No navigation | `shouldOverrideUrlLoading` returns `true` (deny) for every URL; the page is loaded once with `loadUrl` from native. `setSupportMultipleWindows(false)`, `onCreateWindow` returns `false`, `setJavaScriptCanOpenWindowsAutomatically(false)`. |
 | No file or content URLs | `setAllowFileAccess(false)`, `setAllowContentAccess(false)`, no `file://` load at all. |
 | No WebRTC, camera or microphone for the page | the iOS `noWebRTC` script via `addDocumentStartJavaScript` (all frames); `WebChromeClient.onPermissionRequest` denies everything. |
+| No frames in the page (iOS Build 30, keeper 2026-12-04 d6 A) | `Scripts.noFrames`, iOS's `noFrames` with Chromium's additions, first via `addDocumentStartJavaScript` (all frames, all origins); `shouldInterceptRequest` refuses any document a subframe asks for (`WebHost.framesDocument`). SECURITY-INVARIANTS S17a. |
 | No geolocation | `setGeolocationEnabled(false)`; `onGeolocationPermissionsShowPrompt` denies. |
 | No Google services in the WebView | manifest `android.webkit.WebView.EnableSafeBrowsing=false`, `android.webkit.WebView.MetricsOptOut=true`; `WebSettingsCompat.setSafeBrowsingEnabled(false)`. |
 | Bridge only from the page | `addWebMessageListener` with the allowed-origin rule `https://appassets.androidplatform.net` only; `isMainFrame` required. Never `addJavascriptInterface`. |
