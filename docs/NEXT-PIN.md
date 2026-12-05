@@ -38,7 +38,7 @@ here, with its test), **had** (Android had it before this branch), **LATER** (no
 |---|---|---|
 | SeedPhraseShape.swift `refusedOutright`, SeedPasteboard.swift | clipboard text over 262,144 UTF-16 units, or holding a Nostr secret key (nsec1 / ncryptsec1 and 50 bech32 letters, white space and zero-width characters left out), is never handed to the page | **done**: SeedPhraseShape.refusedOutright, ClipboardFilter.forPage (SeedPhraseShapeTest) |
 | PagePasteGuard.swift | the page guard refuses the same pastes (`outright`), and `execCommand` runs only `copy` | **done**: web/PagePasteGuard.kt TEMPLATE at ab276d8b (conformance paste-guard.test.js) |
-| FoxyWebView.swift `noFrames`, `switchOffWebRTC`; WebSchemeHandler.swift `framesAllowed` (keeper 2026-12-02, 6a) | no frame element can exist in the page (createElement refusal, every parser's answer scrubbed, frames taken out as added, window.open null, document.write only the language pack's tag, customElements.define refused), and no child frame navigation | **LATER, keeper to decide** (open question 1): Android's frame guards (Scripts.frameGuards) already reach every frame and carry the no-WebRTC and paste guards there (G-1); iOS's no-frames script is about 500 lines tuned to WebKit over four reviews and needs its own red team on Chromium |
+| FoxyWebView.swift `noFrames`, `switchOffWebRTC`; WebSchemeHandler.swift `framesAllowed` (keeper 2026-12-02, 6a) | no frame element can exist in the page (createElement refusal, every parser's answer scrubbed, frames taken out as added, window.open null, document.write only the language pack's tag, customElements.define refused), and no child frame navigation | **done** (keeper 2026-12-04, d6 A): web/Scripts.kt `noFrames`, iOS's script line for line plus Chromium's fenced frames and markup methods, first in every frame; `WebHost.framesDocument` refuses a frame's document natively, the stand-in for `framesAllowed`/`takeOutFrame`. The frame guards stay as the second layer. Known Android-only limit: a frame in a closed declarative shadow root of the page's own markup (none in the pinned page; checked). NoFramesGuardTest, conformance no-frames*.test.js, SECURITY-INVARIANTS S17a |
 | NoSystemPaste.swift (keeper 2026-12-03, "A") | no system Paste and no drop into the page: WKWebView and its content view refuse every paste action and drop; WebKit's DOM paste callout off | **done**, Android's way: QuietKeyboardWebView takes Paste out of every selection menu and refuses drops, and the keyboard's Paste key pastes nothing (PhraseInputTest). A keyboard's clipboard strip still types its text (held to the phrase check) |
 | FoxyBridge.swift `FaceLockSeen` (review of b32/paste-active, L2) | a Face ID "no" before a trip to the background no longer holds clipboard asks after it | **done**: PlatformBridge.away clears the no (ClipboardAskTest) |
 
@@ -80,8 +80,8 @@ sources older than the ones on disk (a test of this branch failed on functions t
 
 ## Open questions for the keeper
 
-1. **Frames.** iOS now removes every frame from the page (the keeper's 2026-12-02 decision 6a). Android's frame guards
-   instead reach every frame. Recommendation: port iOS's rule (no frame can exist) so both platforms run one script.
+1. ~~**Frames.**~~ Decided 2026-12-04 (d6, A): iOS's rule is ported (Scripts.noFrames); both platforms now run one
+   script, Android's with Chromium's additions.
 
 ## The build-4 re-pin (done) and what the next one needs
 
