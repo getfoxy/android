@@ -779,6 +779,11 @@ object SeedActions {
                     return SeedReply.refuse(problem(e))
                 }
                 env.counters.raiseReach(reachTo)
+                /* words the person typed on the phone's own restore screen (only seedEnter makes a candidate): a restore the
+                 * phone started, so for a while a walk's find may move the lock index far (B4-H13, the keeper 2026-12-02, 6b).
+                 * Only at the candidate's first adoption: the candidate is kept after it, and adopting it again must not
+                 * reopen the hour (iOS review b30/security L1). */
+                if (env.candidates.firstAdoption(candidate)) env.counters.restoreStarted()
                 return SeedReply.answer(json(mapOf("adopted" to false, "same" to true)))
             } else {
                 /* The files named for the seed saved now, and the record brought up to them as they are, before it is
@@ -872,6 +877,7 @@ object SeedActions {
         }
         env.step(STEP_RAISED)
         env.counters.raiseReach(reachTo)
+        if (env.candidates.firstAdoption(candidate)) env.counters.restoreStarted()
         env.step(STEP_REACHED)
         Log.line(
             if (deleted) "[foxy] seed: replaced by typed words; the old counters could not be set aside, so they were deleted, and the new ones raised to what was served"

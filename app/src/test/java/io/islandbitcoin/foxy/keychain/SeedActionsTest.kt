@@ -393,15 +393,18 @@ class SeedActionsTest {
         assertEquals(keys[180], key["pubkey"])
         assertEquals(64, (key["privkey"] as String).length)
         assertEquals(setOf("index", "privkey", "pubkey"), key.keys)
-        // the key asked for moved the index past it (iOS 22faadb6, STR-H5), so the window is now next + 1000
-        assertEquals(1481L, env.counters.p2pkNext())
-        // and one past both is still refused
+        // no restore the person started: a find 1,479 past `next` leaves it where it is (B4-H13, the keeper 2026-12-02, 6b;
+        // before, it moved to 1481), and the key is answered all the same (iOS SeedActionsTests at ab276d8b)
+        assertEquals(1L, env.counters.p2pkNext())
+        // and past both the walk and the window is still refused
         assertEquals("outside the lock-key window", run(SeedActions.p2pkKey(2481, env)).error)
     }
 
     /** STR-H5: a key a scan found on a restored phone stays answerable after a relaunch, and no new request reuses its index. */
     @Test
     fun aKeyAScanFoundIsStillAnsweredAfterARelaunch() {
+        // during a restore the person started (B4-H13, the keeper 2026-12-02, 6b: the far jump is the restore's)
+        env.counters.restoreStarted()
         val walked = run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(900, 300), env))
         assertNotNull(parsed(run(SeedActions.p2pkKey(1000, env)))["privkey"])
         assertEquals("written past the key the scan found", 1001L, env.counters.p2pkNext())
@@ -443,6 +446,83 @@ class SeedActionsTest {
         val keys = parsed(walked)["pubkeys"] as List<String>
         assertEquals(300, keys.size)
         assertEquals(keys[250], parsed(run(SeedActions.p2pkKey(250, env)))["pubkey"])
+    }
+
+    // MARK: B4-H13: the lock-key range a page could use up (the keeper's decision of 2026-12-02, 6b; iOS SeedActionsTests at ab276d8b)
+
+    /**
+     * The review's three calls: walk one index just below where a confirm may still move `next`, ask its key, and reserve.
+     * Before, `next` jumped to 19,936 and one reservation later every request was refused for good. Now the key is answered
+     * and `next` stays, so requests go on.
+     */
+    @Test
+    fun threeCallsNoLongerUseUpTheLockKeyRange() {
+        val near = CounterStore.P2PK_CONFIRM_LAST - 1
+        run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(near, 1), env))
+        assertNotNull("the key itself is answered", parsed(run(SeedActions.p2pkKey(near, env)))["privkey"])
+        assertEquals("no restore the person started: next does not jump", 0L, env.counters.p2pkNext())
+        assertFalse(env.counters.p2pkConfirm(near))
+        repeat(4) { assertNotNull("requests go on", run(SeedActions.p2pkReserve(64, env)).text) }
+        assertEquals(256L, env.counters.p2pkNext())
+    }
+
+    /** Outside a restore a find near `next` (at most P2PK.MOST_RESERVED past it) still moves it, taken from the reservation pace; a farther one does not, and neither does one the pace does not give. */
+    @Test
+    fun outsideARestoreOnlyANearFindMovesTheIndexAtThePace() {
+        var t = 2_000_000_000L
+        val counters = CounterStore(folder) { t }
+        env = SeedEnvironment(env.savedSeed, env.seedPresent, env.write, counters, env.candidates, env.wordlist, env.generate,
+            env.migrationWindowOpen, env.closeMigrationWindow, env.flags)
+        run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(0, 300), env))
+        assertTrue("64 past next", counters.p2pkConfirm(63))
+        assertEquals(64L, counters.p2pkNext())
+        assertFalse("65 past next", counters.p2pkConfirm(64 + 64))
+        assertEquals(64L, counters.p2pkNext())
+        // the burst is 256: 64 taken, three reservations of 64 take the rest, and then a near find waits too
+        repeat(3) { counters.p2pkReserve(64) }
+        assertEquals(256L, counters.p2pkNext())
+        assertFalse("the pace gives nothing now", counters.p2pkConfirm(260))
+        assertEquals(256L, counters.p2pkNext())
+        t += 5 * CounterStore.RESERVE_REFILL_S
+        assertTrue(counters.p2pkConfirm(260))
+        assertEquals(261L, counters.p2pkNext())
+    }
+
+    /**
+     * A restore the person started (typed words adopted, the same as saved or new) lets a walk's find move `next` far, for
+     * [CounterStore.RESTORE_LASTS_S]; a page cannot start one (only seedEnter makes a candidate); adopting the same candidate
+     * again does not reopen it; a seed change ends it.
+     */
+    @Test
+    fun aRestoreThePersonStartedMovesTheIndexFarForAWhile() {
+        var t = 2_000_000_000L
+        val counters = CounterStore(folder) { t }
+        env = SeedEnvironment(env.savedSeed, env.seedPresent, env.write, counters, env.candidates, env.wordlist, env.generate,
+            env.migrationWindowOpen, env.closeMigrationWindow, env.flags)
+        assertFalse(counters.restoreRunning())
+        val same = env.candidates.add(TestSupport.SAVED)
+        assertEquals("""{"adopted":false,"same":true}""", run(SeedActions.adopt(same, env) { true }).text)
+        assertTrue(counters.restoreRunning())
+        run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(1200, 300), env))
+        assertNotNull(parsed(run(SeedActions.p2pkKey(1480, env)))["privkey"])
+        assertEquals("the restore's deliberate jump (STR-H5)", 1481L, counters.p2pkNext())
+        // an hour on, it is over, and adopting the same kept candidate again does not reopen it (review b30/security L1)
+        t += CounterStore.RESTORE_LASTS_S
+        assertFalse(counters.restoreRunning())
+        run(SeedActions.adopt(same, env) { true })
+        assertFalse("the candidate's first adoption alone starts a restore", counters.restoreRunning())
+        run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(4000, 300), env))
+        assertNotNull(parsed(run(SeedActions.p2pkKey(4200, env)))["privkey"])
+        assertEquals(1481L, counters.p2pkNext())
+        // a seed change ends it
+        counters.restoreStarted()
+        assertTrue(counters.restoreRunning())
+        counters.moveAside()
+        assertFalse(counters.restoreRunning())
+        // a clock set back before the start ends it as well
+        counters.restoreStarted()
+        t -= 10
+        assertFalse(counters.restoreRunning())
     }
 
     /** B3-H8 (Android audit AND-H5): a candidate's words are served for the scan, but never widen what counterAdvance may reach. */

@@ -16,7 +16,7 @@ import io.islandbitcoin.foxy.bridge.SeedPhraseShape
  * frame guards ([Scripts.frameGuards]) into each child frame as it is reached, since Android's injection misses a
  * same-origin `about:blank` or `srcdoc` frame (review of ab4/host, M2):
  * - `Clipboard.prototype.read` and `readText` become refusals that cannot be put back (not writable, not configurable);
- * - `execCommand('paste')` does nothing;
+ * - `execCommand` runs only `copy`, the one command the page uses: `paste`, `insertHTML` and every other does nothing;
  * - a paste, a drop or the input either makes (`beforeinput`, insertFromPaste / insertFromDrop) whose text looks like a
  *   phrase ([SeedPhraseShape], the same rule, carried here with the list), in its plain text or its rich text with the tags
  *   taken out, is stopped before any of the page's listeners hears of it and before the field takes it. Other pastes and
@@ -58,6 +58,9 @@ object PagePasteGuard {
             .replace("@EXACT@", SeedPhraseShape.FEWEST_EXACT.toString())
             .replace("@WINDOW@", SeedPhraseShape.WINDOW.toString())
             .replace("@OFF@", SeedPhraseShape.longestOff.toString())
+            .replace("@LONGEST@", SeedPhraseShape.LONGEST_TEXT.toString())
+            .replace("@NOSTR@", SeedPhraseShape.NOSTR_KEY_LETTERS.toString())
+            .replace("@SPLIT@", SeedPhraseShape.NOSTR_KEY_IGNORED.joinToString(",", "[", "]"))
     }
 
     /**
@@ -121,11 +124,17 @@ object PagePasteGuard {
         }())
     """.trimIndent()
 
-    /** iOS's script (PagePasteGuard.swift `script` at acba4461), its interpolations written @LIST@, @FEWEST@, @EXACT@, @WINDOW@ and @OFF@. */
+    /**
+     * iOS's script (PagePasteGuard.swift `script` at ab276d8b, Build 31: acba4461's and Build 30's text refused outright and
+     * execCommand running only `copy`), its interpolations written @LIST@, @FEWEST@, @EXACT@, @WINDOW@, @OFF@, @LONGEST@,
+     * @NOSTR@ and @SPLIT@.
+     */
     internal val TEMPLATE = """
         (function () {
           try {
-            var LIST = @LIST@, FEWEST = @FEWEST@, EXACT = @EXACT@, WINDOW = @WINDOW@, OFF = @OFF@;
+            var LIST = @LIST@, FEWEST = @FEWEST@, EXACT = @EXACT@, WINDOW = @WINDOW@, OFF = @OFF@,
+                LONGEST = @LONGEST@, NOSTR = @NOSTR@,
+                SPLIT = @SPLIT@;
             // every built-in a paste or execCommand uses, taken now: a script in the page that replaces one later turns nothing
             // off (outside audit B4-H15). No regular expressions and no array methods after this point, for the same reason.
             var uncurry = Function.prototype.bind.bind(Function.prototype.call), apply = Reflect.apply, Str = String, Err = Error,
@@ -184,6 +193,28 @@ object PagePasteGuard {
               }
               return false;
             }
+            // SeedPhraseShape.refusedOutright, the same rule: text too long to look at, or a Nostr secret key (nsec1 or
+            // ncryptsec1 and at least NOSTR bech32 letters, either case)
+            var B32 = makeMap(null), B32S = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l';
+            for (var b = 0; b < B32S.length; b++) B32[slice(B32S, b, b + 1)] = 1;
+            // SeedPhraseShape.nostrKeyIgnored: spaces, breaks and zero-width characters, left out before the key is looked for
+            var GAP = makeMap(null);
+            for (var g = 0; g < SPLIT.length; g++) GAP[SPLIT[g]] = 1;
+            function outright(t) {
+              var x = Str(t || '');
+              if (x.length > LONGEST) return true;
+              var kept = '';
+              for (var k = 0; k < x.length; k++) { if (GAP[code(x, k)] !== 1) kept += slice(x, k, k + 1); }
+              x = lower(kept);
+              for (var i = 0; i + 5 <= x.length; i++) {
+                var at = slice(x, i, i + 5) === 'nsec1' ? i + 5 : (slice(x, i, i + 10) === 'ncryptsec1' ? i + 10 : -1);
+                if (at < 0) continue;
+                var n = 0;
+                while (at + n < x.length && B32[slice(x, at + n, at + n + 1)] === 1) n += 1;
+                if (n >= NOSTR) return true;
+              }
+              return false;
+            }
             function read(dt, type) {
               try { return Str((getData ? apply(getData, dt, [type]) : dt.getData(type)) || ''); } catch (x) {}
               try { return Str(dt.getData(type) || ''); } catch (x) { return ''; }
@@ -207,8 +238,11 @@ object PagePasteGuard {
             }
             // what a transfer carries: its plain text, and its rich text with the tags taken out; with no list, everything stops
             function stop(e, dt, data) {
-              var hit = LIST.length !== 2048 || (typeof data === 'string' && data !== '' && looksLikeOne(data));
-              if (!hit && dt) hit = looksLikeOne(read(dt, 'text/plain')) || looksLikeOne(untag(read(dt, 'text/html')));
+              var hit = LIST.length !== 2048 || (typeof data === 'string' && data !== '' && (outright(data) || looksLikeOne(data)));
+              if (!hit && dt) {
+                var plain = read(dt, 'text/plain'), rich = read(dt, 'text/html');
+                hit = outright(plain) || outright(rich) || looksLikeOne(plain) || looksLikeOne(untag(rich));
+              }
               if (!hit) return;
               prevent(e);
               stopNow(e);
@@ -227,9 +261,11 @@ object PagePasteGuard {
               var exec = Document.prototype.execCommand;
               Object.defineProperty(Document.prototype, 'execCommand', {
                 value: function (command) {
-                  // turned into text once, and that text is what runs: a name that reads "copy" here and "paste" later cannot
+                  // turned into text once, and that text is what runs: a name that reads "copy" here and "paste" later cannot.
+                  // The page uses only "copy"; every other command does nothing (the third review of b30/security-fix2, F2:
+                  // insertHTML parsed markup into an editable in a shadow root, out of every scrub's sight)
                   var c = Str(command), args = [c];
-                  if (lower(c) === 'paste') return false;
+                  if (lower(c) !== 'copy') return false;
                   for (var i = 1; i < arguments.length; i++) args[i] = arguments[i];
                   return apply(exec, this, args);
                 },

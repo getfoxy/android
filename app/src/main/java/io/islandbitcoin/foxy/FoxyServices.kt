@@ -64,6 +64,33 @@ class FoxyServices(context: Context) {
         return SealedFile(directory.resolve("foxy-card-secret-$card.bin"), cardSecretKeys, io.islandbitcoin.foxy.bridge.CardSecrets.account(card))
     }
 
+    /** The Keystore key a 3.3 card's viewing keys are sealed with: their own alias, apart from c's. */
+    private val cardViewKeys by lazy { KeystoreSeedKeys(app, CARD_VIEW_KEY) }
+
+    private fun cardViewFile(card: String): java.io.File {
+        require(card.length == 66 && card.all { it in '0'..'9' || it in 'a'..'f' }) { "not a card's key" }
+        return directory.resolve("$CARD_VIEW_FILE_PREFIX$card.bin")
+    }
+
+    /**
+     * A 3.3 card's viewing key {V, v} (bridge/CardViewKeys), one sealed file per card in `noBackupFilesDir`, named by the
+     * card's key: never backed up, gone with the app, and wiped with the seed ([wipeCardViewKeys]).
+     */
+    fun cardViewStore(card: String): io.islandbitcoin.foxy.keychain.TextStore =
+        SealedFile(cardViewFile(card), cardViewKeys, io.islandbitcoin.foxy.bridge.CardViewKeys.account(card))
+
+    /** A card's viewing key gone: true when no file is left for it. */
+    fun cardViewErase(card: String): Boolean {
+        val file = cardViewFile(card)
+        return !file.exists() || file.delete() || !file.exists()
+    }
+
+    /**
+     * Every card's viewing key gone: the seed was made, replaced or deleted, so the cards this phone read for the wallet
+     * before are not the new wallet's to read (the next PIN tap reads a card's key again). How many files went.
+     */
+    fun wipeCardViewKeys(): Int = wipeCardViewFiles(directory)
+
     private val keyguard = app.getSystemService(KeyguardManager::class.java)
 
     /** The activity in front, which native dialogs are shown on; none, and every question is a no. */
@@ -175,7 +202,7 @@ class FoxyServices(context: Context) {
         after = after,
         // it listens for as long as its code is out: a relay that goes is asked again (REL-CONN-03)
         newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main, after = after) },
-        nostrSend = { payload, target, relays, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, done) },
+        nostrSend = { payload, target, relays, ecash, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, ecash, done) },
         relays = RouteSocket::start,
         // the way to a request's onion opened ahead of its payment (onionOpen), and the payment handed to it (onionPost's warm)
         open = { url, circuit, opened -> OnionPost.open(url, circuit) { f -> main(Runnable { opened(f) }) } },
@@ -250,6 +277,9 @@ class FoxyServices(context: Context) {
         currentTag = { seedTag.current() },
         seedChanged = { seed ->
             seedTag.changedSeed(seed)
+            // every 3.3 card's viewing key goes with the wallet it was read for (CardViewKeys)
+            val gone = wipeCardViewKeys()
+            if (gone > 0) io.islandbitcoin.foxy.debug.Log.line("[foxy] cards: $gone viewing key(s) wiped with the seed")
             // the seed deleted is ERASE: the store's files set aside go with the wallet (only a store that woke has any)
             if (seed == null && storeSeedLink != null) io.islandbitcoin.foxy.webstore.StoreHost.current?.erased()
         },
@@ -262,5 +292,12 @@ class FoxyServices(context: Context) {
         /** The host approvals' Keystore key, apart from the seed's. */
         const val HOSTS_KEY = "foxy.hosts.v1"
         const val CARD_SECRETS_KEY = "foxy.card.secrets.v1"
+        /** The Keystore alias a 3.3 card's viewing keys are sealed with, and their files' names (CardViewKeys). */
+        const val CARD_VIEW_KEY = "foxy.card.views.v1"
+        const val CARD_VIEW_FILE_PREFIX = "foxy-card-view-"
+
+        /** Every viewing key's file in `dir` deleted ([CARD_VIEW_FILE_PREFIX], nothing else); how many went. */
+        fun wipeCardViewFiles(dir: java.io.File): Int =
+            (dir.listFiles() ?: emptyArray()).count { f -> f.name.startsWith(CARD_VIEW_FILE_PREFIX) && f.name.endsWith(".bin") && f.delete() }
     }
 }

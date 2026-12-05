@@ -48,25 +48,38 @@ class MintPushBridge(
         val mint = body["url"] as? String
         val url = mint?.let { MintPush.socketUrl(it) }
         val quote = body["quote"] as? String
-        // a host already approved, never asked about: the page names only the watch's own mint
+        // a host already approved, never asked about: the page names only the watch's own mint; and never Foxy's own site or
+        // a block explorer, which the approvals also let through and which are no mint (iOS HostApprovals.mayHoldMintSocket)
         val socketHost = url?.let { Route.parse("https://" + it.removePrefix("wss://"))?.host }
-        if (mint == null || url == null || quote == null || !MintPush.quoteOk(quote) || socketHost == null || !env.approvals.isApproved(socketHost)) {
+        if (mint == null || url == null || quote == null || !MintPush.quoteOk(quote) || socketHost == null ||
+            !env.approvals.isApproved(socketHost) || !env.approvals.mayHoldMintSocket(socketHost)
+        ) {
             return resolve(id, null, NOT_A_QUOTE)
         }
+        // a mint quote (the default), or a melt quote the mint answered PENDING (`kind: "melt"`, told to `_meltPushed`, Build 30)
+        val kind = MintPush.Kind.namedIn(body) ?: return resolve(id, null, NOT_A_QUOTE)
+        val told = if (kind == MintPush.Kind.MELT) "_meltPushed" else "_quotePushed"
         val circuit = MintCircuit.label(body["circuit"])
         pushes.open(url, quote, circuit, said = { state ->
-            val js = "window.FoxyWallet && window.FoxyWallet._quotePushed(${FoxyBridge.literal(quote)}, ${FoxyBridge.literal(state)}, ${FoxyBridge.literal(mint)})"
+            val js = "window.FoxyWallet && window.FoxyWallet.$told(${FoxyBridge.literal(quote)}, ${FoxyBridge.literal(state)}, ${FoxyBridge.literal(mint)})"
             host.post { host.evaluate(js) }
-        }) { opened ->
+        }, kind = kind) { opened ->
             resolve(id, if (opened) "ok" else null, if (opened) null else NOT_OPENED)
         }
     }
 
     private fun unsubscribe(id: String, body: Map<String, Any?>) {
         // by mint and quote; a page that names no mint lets every socket for the quote go
-        (body["quote"] as? String)?.let { quote ->
+        val quote = body["quote"] as? String
+        val kind = MintPush.Kind.namedIn(body)
+        if (quote != null && kind != null) {
             val url = (body["url"] as? String)?.let { MintPush.socketUrl(it) }
-            if (url != null) pushes.close(url, quote) else pushes.close(quote)
+            when {
+                url != null -> pushes.close(url, quote, kind)
+                // a melt's socket is let go by its mint only
+                kind == MintPush.Kind.MELT -> {}
+                else -> pushes.close(quote)
+            }
         }
         resolve(id, "ok", null)
     }

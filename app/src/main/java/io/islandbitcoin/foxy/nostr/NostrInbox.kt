@@ -1,5 +1,6 @@
 package io.islandbitcoin.foxy.nostr
 
+import io.islandbitcoin.foxy.bridge.DeliveryRules
 import io.islandbitcoin.foxy.bridge.Json
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.network.MintCircuit
@@ -72,6 +73,23 @@ class NostrInbox(
     companion object {
         /** The relays this inbox listens on, and its `nprofile` names: the ones NostrDelivery falls back to. */
         val RELAYS: List<String> get() = NostrDelivery.FALLBACK_RELAYS
+
+        /**
+         * Relays the Ecash ID's day inbox never listens on, by host, though they stay in [RELAYS], in every nprofile and in
+         * what a payment is sent to (iOS Build 30, the keeper): relay.damus.io took no REQ of two phones' 79 Ecash ID listens
+         * (2026-11-28). Only that inbox (CashuIdBridge); every other inbox listens on every relay of its nprofile. A payment
+         * to an Ecash ID is not counted as sent on these alone ([NostrDelivery.verdict]).
+         */
+        val NOT_LISTENED: Set<String> = setOf("relay.damus.io")
+
+        /** Whether the Ecash ID's day inbox listens on `relay` (not one of [NOT_LISTENED]), its host read as every relay's is. */
+        fun listened(relay: String): Boolean = (DeliveryRules.relayHost(relay) ?: relay.lowercase()) !in NOT_LISTENED
+
+        /** A relay's host for a log line, or "?". */
+        fun hostOf(relay: String): String = DeliveryRules.relayHost(relay) ?: "?"
+
+        /** The relays the Ecash ID's day inbox listens on: [RELAYS] less [NOT_LISTENED]. */
+        val LISTEN_RELAYS: List<String> get() = RELAYS.filter { listened(it) }
 
         /** At most this many sockets for one request. */
         const val MOST_RELAYS = 4
@@ -152,8 +170,24 @@ class NostrInbox(
     private val seenOrder = ArrayDeque<String>()
     private var closed = false
 
+    /** The relays with a socket listening now (opened, not ended), by address: [hintRelay]'s first choice. Main thread. */
+    private val listeningOn = HashSet<String>()
+
+    /**
+     * The one relay a request names (iOS Build 30, 8fc89c62, e7f7d2b2: to make its code short enough for one still QR): the
+     * first of this inbox's relays that is listening now, else the first. The inbox itself still listens on every relay, so
+     * a payer holding an older request that names three still reaches it. Android keeps no relay skip list yet (iOS
+     * RelayHealth), so "else the first" is the first of [RELAYS].
+     */
+    val hintRelay: String
+        get() {
+            val urls = NostrDelivery.relays(RELAYS.take(MOST_RELAYS))
+            return urls.firstOrNull { it in listeningOn } ?: urls.firstOrNull() ?: RELAYS.firstOrNull() ?: ""
+        }
+
+    /** What the payment request names: this inbox's key and one relay ([hintRelay]). */
     override val nprofile: String?
-        get() = if (closed) null else Bech32.nprofile(pubkey, RELAYS.take(MOST_RELAYS))
+        get() = if (closed) null else Bech32.nprofile(pubkey, hintRelay.let { if (it.isEmpty()) emptyList() else listOf(it) })
 
     /**
      * A relay is listening: live sockets alone. An open still waiting on its relays is not open: the bridge holds a
@@ -234,6 +268,7 @@ class NostrInbox(
                     up = true
                     upSince[place] = now()
                     live++
+                    listeningOn.add(relay)
                     report?.invoke(true)
                 })
             }
@@ -249,6 +284,7 @@ class NostrInbox(
                         // a socket that had been listening is done; asked again where this inbox reconnects
                         up = false
                         live--
+                        listeningOn.remove(relay)
                         Log.line("[foxy] nostr inbox: a relay stopped listening ($why)")
                     } else {
                         Log.line("[foxy] nostr inbox: a relay would not take the ask ($why)")
@@ -278,6 +314,7 @@ class NostrInbox(
                 if (up) {
                     up = false
                     live--
+                    listeningOn.remove(relay)
                 }
                 current.remove(place)
                 made.close()
@@ -388,6 +425,7 @@ class NostrInbox(
         pending.clear()
         sockets.forEach { it.close() }
         sockets.clear()
+        listeningOn.clear()
         current.clear()
         closedBy.clear()
         live = 0

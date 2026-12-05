@@ -13,7 +13,7 @@ import java.io.File
  * What the phone will carry to a card for the page, and what it will not
  * (flashcard/CardGate.kt): FoxyTests/CardGateTests.swift at getfoxy/iOS 8df0bb1,
  * ported test for test, and then every instruction byte, every class byte and
- * every P1 and P2 the gate could be handed, so the 36 are the only ones it
+ * every P1 and P2 the gate could be handed, so the 42 are the only ones it
  * carries whatever the parameters, and SET_TAG (52) is not one of them, as
  * upstream. The list is also held to the page's own (`CARD_INS` in the pinned
  * core/web), as iOS's tests/flashcard-model.js holds it: every one the page
@@ -28,9 +28,9 @@ class CardGateTest {
     private val select2 = "00a404000bf04341534855434152440100"
     private fun hex2(n: Int) = "%02x".format(n)
 
-    /** The 36 of CardGate.swift at ca41d6c9 (Build 27), as written there. */
-    private val carried = listOf("01", "10", "11", "13", "14", "15", "16", "17", "18", "19", "1a", "1c", "1d", "1e", "22", "23", "24", "25", "26", "27",
-        "30", "31", "32", "33", "34", "36", "37", "38", "40", "41", "42", "43", "44", "45", "51", "53")
+    /** The 42 of CardGate.swift at ab276d8b (Build 31): Build 27's 36 and card 3.3's printed code (1F, 28 to 2C). */
+    private val carried = listOf("01", "10", "11", "13", "14", "15", "16", "17", "18", "19", "1a", "1c", "1d", "1e", "1f", "22", "23", "24", "25", "26",
+        "27", "28", "29", "2a", "2b", "2c", "30", "31", "32", "33", "34", "36", "37", "38", "40", "41", "42", "43", "44", "45", "51", "53")
 
     @Test
     fun hexIsWholeBytesAndNothingElse() {
@@ -167,8 +167,8 @@ class CardGateTest {
 
     @Test
     fun onlyTheInstructionsThePageUsesAreCarried() {
-        // every command build/wallet/08a-flashcard.js builds: class B0, and one of these thirty-six (Build 27)
-        assertEquals(36, carried.size)
+        // every command build/wallet/08a-flashcard.js builds: class B0, and one of these forty-two (Build 31)
+        assertEquals(42, carried.size)
         assertEquals("exactly these, and the table says so", carried.map { it.toInt(16) }.toSet(), CardGate.INSTRUCTIONS)
         for (ins in carried) {
             assertNotNull("instruction $ins", CardGate.read(bytes("b0" + ins + "0000")))
@@ -242,7 +242,7 @@ class CardGateTest {
         }
     }
 
-    /** Every instruction byte under the applet's class, and every P1 and P2 for each: the 36 are carried, whatever the parameters, and nothing else is. */
+    /** Every instruction byte under the applet's class, and every P1 and P2 for each: the 42 are carried, whatever the parameters, and nothing else is. */
     @Test
     fun everyInstructionByteAndEveryParameter() {
         var allowed = 0
@@ -260,7 +260,7 @@ class CardGateTest {
                 }
             }
         }
-        assertEquals(36, allowed)
+        assertEquals(42, allowed)
         // and under every other class, none of them
         for (cla in 0..255) {
             if (cla == 0xB0) continue

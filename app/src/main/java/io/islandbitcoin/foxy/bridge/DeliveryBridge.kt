@@ -41,7 +41,7 @@ class DeliveryEnvironment(
      * One [NostrDelivery.send]: `done` on the main thread. Unset, no relay is
      * reached ([NostrDelivery] with no way out), as on a phone without Tor.
      */
-    val nostrSend: (payload: String, target: String, relays: List<String>, done: (NostrDelivery.Result) -> Unit) -> Unit = NO_RELAY,
+    val nostrSend: (payload: String, target: String, relays: List<String>, toEcashId: Boolean, done: (NostrDelivery.Result) -> Unit) -> Unit = NO_RELAY,
     /**
      * A socket to one relay, for the Ecash ID's inboxes (CashuIdBridge): a WebSocket
      * over Tor on the phone (RouteSocket), null when none can be opened. Unset,
@@ -76,8 +76,8 @@ class DeliveryEnvironment(
         )
 
         /** A delivery that reaches no relay: every socket refused, as Route refuses one without Tor. */
-        private val NO_RELAY: (String, String, List<String>, (NostrDelivery.Result) -> Unit) -> Unit = { payload, target, relays, done ->
-            NostrDelivery(connect = { _, _, _ -> null }, main = { it.run() }, after = { _, _ -> }).send(payload, target, relays, done)
+        private val NO_RELAY: (String, String, List<String>, Boolean, (NostrDelivery.Result) -> Unit) -> Unit = { payload, target, relays, ecash, done ->
+            NostrDelivery(connect = { _, _, _ -> null }, main = { it.run() }, after = { _, _ -> }).send(payload, target, relays, ecash, done)
         }
     }
 
@@ -618,12 +618,14 @@ class DeliveryBridge(
         // none Foxy will open a socket to (ws://, an IP, a LAN name, a malformed .onion), sends nothing
         val listed = Bech32.nprofile(target)?.relays ?: emptyList()
         if (listed.isNotEmpty() && NostrDelivery.relays(listed).isEmpty()) return resolve(id, null, NO_RELAY_ALLOWED)
-        env.nostrSend(sent, target, listed) { result ->
+        // {ecashId: true}: a payment to an Ecash ID's day key, settled only by the relays its day inbox listens on (Build 30)
+        env.nostrSend(sent, target, listed, body["ecashId"] == true) { result ->
             when (result) {
                 is NostrDelivery.Result.Sent -> {
                     val o = result.outcome
                     Log.line("[foxy] nostr: ${o.accepted.size} relay(s) took the payment, ${o.refused.size} did not")
-                    if (o.accepted.isEmpty()) {
+                    // refused: no relay took it, or, to an Ecash ID, none its inbox reads (iOS M2): the payer keeps it and tries again
+                    if (o.verdict != NostrDelivery.Companion.Verdict.TAKEN || o.accepted.isEmpty()) {
                         resolve(id, null, NO_RELAY_TOOK_IT + (o.refused.values.firstOrNull() ?: "no relay took it"))
                     } else {
                         resolve(id, o.accepted.size.toString(), null)

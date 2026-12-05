@@ -1,4 +1,89 @@
-# The build-4 re-pin (done) and what the next one needs
+# The Build 31 catch-up (android-b31) and what the next pin needs
+
+Target: iOS **Build 31**, `b31/final-merge` at **ab276d8b** (Build 30's twelve branches, mint racing, the printed-QR phone
+work, and their fixes). The page is pinned at the released Build 31, **101c8577**: after ab276d8b it changed only the page (the race's no-answer error became a catalog string, 97264a4d) and `project.yml`; no native file changed.
+
+## Every native iOS change from 2cb3fd1d to ab276d8b, and where Android stands
+
+Read from `git diff 2cb3fd1d ab276d8b -- Foxy/` (31 Swift files). Status is Android's on `android-b31`: **done** (ported
+here, with its test), **had** (Android had it before this branch), **LATER** (not built yet, with the reason), or
+**n/a** (nothing on Android matches).
+
+### New and changed bridge actions and pushes (the page calls these)
+
+| iOS | What | Android |
+|---|---|---|
+| FoxyBridge+QrBox.swift `qrBoxAsk` (new) | a 3.3 card's daily mailbox: one box on one fresh circuit, the four `QrBox.relays` at once, raw kind-1059 events back, per-relay share of `most`, 20 s patience, cut 3 s after the second relay ends | **done**: QrBoxBridge, nostr/QrBox.kt (QrBoxTest) |
+| FoxyBridge+QrBox.swift `qrNotePost` (new) | a note about money sent to a card's printed code: NIP-44 wrap to the box from a throwaway key, `work` tag (20 bits of SHA-256(c ‖ u64 n)), signed, posted to the four relays, answered at two | **done**: QrBoxBridge, nostr/QrBox.kt `QrNote`, ground on its own thread, counted in money in flight (QrBoxTest, the shared vectors' work) |
+| CardViewKeys.swift `cardViewKey` (new) | a card's viewing key v kept/read/wiped beside its V, in the keychain like c; never in the page's store | **done**: bridge/CardViewKeys.kt, sealed files under their own Keystore key, **wiped with the seed** (FoxyServices `seedChanged`; iOS wipes them only on a reinstall, see below) (CardViewKeysTest) |
+| FoxyBridge.swift `mintRequest` `warm: "twin"` | a second warm slot (WarmSlots): a card payment's swap raced on the spare and the twin | **LATER**: Android has never kept the spare's connection (ROUTE.md); `warm` of either kind is only a circuit label there, which is all the race needs (each ask rides its own circuit). Speed only |
+| FoxyBridge.swift `mintRequest` `clock: true` | the answer's first line is "<status> <unix seconds>" from the mint's `Date` header (the printed-QR payer dates by the mint's clock) | **done**: NetBridge `clock`, RouteAnswer.Done `date`, NetBridge.httpDate (NetBridgeTest) |
+| FoxyBridge+MintPush.swift `mintQuoteSubscribe`/`Unsubscribe` `kind: "melt"`, push `_meltPushed` | a melt the mint answered PENDING followed by its NUT-17 socket, as a nudge to the sweep; at most one melt socket, five minutes; mint sockets only to a mint (`mayHoldMintSocket`: never Foxy's site or an explorer) | **done**: MintPush.Kind, MintPushes, MintPushBridge, HostApprovals.mayHoldMintSocket (MintPushBridgeTest) |
+| FoxyBridge+Delivery.swift `nostrSend` `ecashId: true` | a payment to an Ecash ID is taken only when a relay its day inbox listens on took it (never relay.damus.io alone); else refused and the payer keeps it | **done**: NostrDelivery.verdict `counted`/`countable`, DeliveryBridge (NostrDeliveryTest, DeliveryNostrTest) |
+| FoxyBridge+CashuID.swift `cashuIdInboxOpen` `skip`, push `_cashuIdArrived(body, index, wrap)` | wraps the page handled already are not opened again; the wrap id goes back with each payment; the day inbox never listens on relay.damus.io; today's REQs first and kept open | **done**: CashuIdBridge.skipIds, IdInbox skipWraps/onPaymentWrap/listenOn (B30InboxRulesTest); today's REQs first and kept open: **LATER** (below) |
+| FoxyBridge+CardMail.swift `cardMailLook` `box: "hand"/"zero"` | a look in one kind of box keeps apart from the relays the other kind's looks used in the last 10 min | **done**: CardMailBridge.avoid/noted, IdInbox avoid/hostsTried/ordered (B30InboxRulesTest) |
+
+### Money and keys
+
+| iOS | What | Android |
+|---|---|---|
+| CounterStore.swift, SeedActions.swift, SeedCandidates.swift (B4-H13) | p2pkConfirm moves the lock index far only within an hour of a restore the person started by typing words (first adoption only); otherwise by at most `P2PK.mostReserved`, taken from the reservation pace | **done**: CounterStore.restoreStarted/restoreRunning/takePaceLocked, SeedCandidates.firstAdoption, SeedActions.adopt (SeedActionsTest, CardNeonAuditTest) |
+| CardGate.swift | card 3.3's instructions allowed through the gate: 0x1F (printed code keys, viewing key), 0x28–0x2B (a pickup from the printed code), 0x2C (pickup owed, ring) | **done**: CardGate.INSTRUCTIONS 42 (CardGateTest, the fake host's card-host.js) |
+| NativeSeedBridge.swift `adoptRecord` at GET_INFO (backlog 551, M04) | a card's record kept once GET_INFO says whether it has an owner | had (Android's RECORD_KEPT_AT_INFO, CardOwnerGate.kt) |
+| Keychain/P2PK.swift | comment only | n/a |
+
+### Security guards
+
+| iOS | What | Android |
+|---|---|---|
+| SeedPhraseShape.swift `refusedOutright`, SeedPasteboard.swift | clipboard text over 262,144 UTF-16 units, or holding a Nostr secret key (nsec1 / ncryptsec1 and 50 bech32 letters, white space and zero-width characters left out), is never handed to the page | **done**: SeedPhraseShape.refusedOutright, ClipboardFilter.forPage (SeedPhraseShapeTest) |
+| PagePasteGuard.swift | the page guard refuses the same pastes (`outright`), and `execCommand` runs only `copy` | **done**: web/PagePasteGuard.kt TEMPLATE at ab276d8b (conformance paste-guard.test.js) |
+| FoxyWebView.swift `noFrames`, `switchOffWebRTC`; WebSchemeHandler.swift `framesAllowed` (keeper 2026-12-02, 6a) | no frame element can exist in the page (createElement refusal, every parser's answer scrubbed, frames taken out as added, window.open null, document.write only the language pack's tag, customElements.define refused), and no child frame navigation | **LATER, keeper to decide** (open question 1): Android's frame guards (Scripts.frameGuards) already reach every frame and carry the no-WebRTC and paste guards there (G-1); iOS's no-frames script is about 500 lines tuned to WebKit over four reviews and needs its own red team on Chromium |
+| NoSystemPaste.swift (keeper 2026-12-03, "A") | no system Paste and no drop into the page: WKWebView and its content view refuse every paste action and drop; WebKit's DOM paste callout off | **done**, Android's way: QuietKeyboardWebView takes Paste out of every selection menu and refuses drops, and the keyboard's Paste key pastes nothing (PhraseInputTest). A keyboard's clipboard strip still types its text (held to the phrase check) |
+| FoxyBridge.swift `FaceLockSeen` (review of b32/paste-active, L2) | a Face ID "no" before a trip to the background no longer holds clipboard asks after it | **done**: PlatformBridge.away clears the no (ClipboardAskTest) |
+
+### Speed and reliability (no bridge change)
+
+| iOS | What | Android |
+|---|---|---|
+| Route.swift, WarmSlots.swift | the spare's kept connection in two slots | **LATER** (as above) |
+| NostrInbox.swift `RelayHealth` changes | relay skip record cleared only on a network move or Foxy's own Tor restart (15 s quiet after), never fewer than `relaysWanted`, skipped relays asked last | **LATER**: Android has no RelayHealth yet (owed since Build 29); reliability only |
+| NostrInbox.swift `hintRelay`, OnionInbox.swift `newPath` (8fc89c62, e7f7d2b2) | a request names one relay (one being listened on first) and a 64-bit onion path, so its code fits one still QR | **done**: NostrInbox.hintRelay (a listening relay first, else the first: no skip list on Android), OnionInbox.newPath (NostrInboxTest, OnionInboxTest) |
+| NostrInbox.swift `avoid`, `hostsTried` | card box looks keep apart (above) | **done** with cardMailLook |
+| CashuID.swift `listenAsks` order, `todayFirst`; NostrInbox `stayOpen` | today's REQs sent first and kept open | **LATER**: speed only; Android still sends today's REQs last, where they stay open, so a payment made while Foxy is in front is still heard |
+| TorService.swift, TorReturn.swift (Build 30 return speed) | a timed nudge 10 s after NEWNYM if no host answered; `networkMoved`/`torRestarted` notices for RelayHealth; quote sockets ended at NEWNYM | quote sockets ended at Tor's new circuits **done** (Tor.kt onNewCircuits, MintPushBridgeTest); the timed nudge and the networkMoved/torRestarted notices **LATER** with RelayHealth (Android's TorReturn has its own counts) |
+| TapLink.swift, TapProtocol.swift (SPD-15) | the iOS receiver offers write-without-response; the iOS payer sends all but each message's last piece that way | n/a for Android's receiver (it offers write with response only, which iOS still serves); the Android payer's quick writes are owed (LATER: needs a two-phone field test, as iOS says) |
+| FoxyWebView.swift splash backstop 20 s on a first install; LaunchBlack colour | first-install splash time | **done**: SplashCover.backstopMs, MainActivity reads the seed on the seed thread (SplashCoverTest); LaunchBlack is an iOS asset only (n/a) |
+
+### Tests, docs and fixtures
+
+FoxyTests (B4ConnNostr, NativePaste, QrBox, Route, SeedActions, SeedPhraseShape, TapProtocol, TorObserverOrder,
+TorRebuild, WebRTCBlock and others) are read for the rules each port pins. `tests/fixtures/card-gate-flows.json` and the
+new `tests/fixtures/qr-claim/*` are carried in stage 2 where the conformance suite uses them.
+
+## The re-pin to ab276d8b (stage 2)
+
+`tools/sync-core.sh ab276d8b7c5dc9ce4b32f1bc1bd704e1c4efe162 <ios clone>`, `tools/verify-core.sh`: 66 files, page hash
+`65ee8bca…6267696` (2796088f… at 2cb3fd1d). contract.json: 441 refs moved by git's line mapping, 4 found by their token,
+one rewritten by hand (`covered`'s splash backstop is now `splashBackstop`), none lost; 110 actions (107 + `qrBoxAsk`,
+`qrNotePost`, `cardViewKey`), 38 pushes (+ `_meltPushed`), 167 entries. New fields: `mintRequest` `clock` and `warm`
+"twin", `mintQuoteSubscribe`/`Unsubscribe` `kind`, `nostrSend` `ecashId`, `cashuIdInboxOpen` `skip`, `_cashuIdArrived`'s
+third argument, `cardMailLook` `box`. The page now asks `cardOwnerC`, `cardOwnerSign` and `cardSecretKeep` through
+`cardNativeProved`, which contract.test.js now reads. Fixtures: `card-gate-flows.json` from ab276d8b (iOS keeps a card's
+record at GET_INFO, so CardOwnerGateTest names no difference any more); `qr-claim-note.json` is iOS's
+`tests/fixtures/qr-claim/note.json`; money, tap and seed-order vectors made again (only their source line moved). The fake
+host: `card-gate.js` keeps the record at GET_INFO (iOS harness), `card-host.js` carries the 42 instructions;
+`flashcard-card.js` stays Android's 2.3 model (iOS's 3.3 model changes are not used here). Conformance 126 of 126.
+
+Gradle: run it with `--no-watch-fs` in a worktree under /private/tmp: with file-system watching on, a test run compiled
+sources older than the ones on disk (a test of this branch failed on functions that were there).
+
+## Open questions for the keeper
+
+1. **Frames.** iOS now removes every frame from the page (the keeper's 2026-12-02 decision 6a). Android's frame guards
+   instead reach every frame. Recommendation: port iOS's rule (no frame can exist) so both platforms run one script.
+
+## The build-4 re-pin (done) and what the next one needs
 
 Android is pinned to iOS **Build 29**, getfoxy/iOS `main` at **2cb3fd1d** (`core/PIN`), a fast-forward from Build 28
 (c493417f).

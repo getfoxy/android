@@ -94,6 +94,9 @@ class DeliveryNostrTest {
     private var sendAnswer: NostrDelivery.Result =
         NostrDelivery.Result.Sent(NostrDelivery.Outcome(listOf("wss://a.example", "wss://b.example"), mapOf("wss://c.example" to "blocked: no")))
 
+    /** Each send's `ecashId` as the bridge read it. */
+    private val ecashIds = ArrayList<Boolean>()
+
     /** The Tor daemon's generation: one more is a relaunch, which takes every address with the old one. */
     private var generation = 0
 
@@ -104,8 +107,9 @@ class DeliveryNostrTest {
         post = { _, _, _, _, done -> done(OnionPost.Result.Failed(OnionPost.Failure.NoTor)) },
         after = { ms, r -> afters.add(ms to r) },
         newNostrInbox = { onPayment -> StubNostr(onPayment).also { keys.add(it) } },
-        nostrSend = { payload, target, relays, done ->
+        nostrSend = { payload, target, relays, ecash, done ->
             sends.add(payload to target)
+            ecashIds.add(ecash)
             relaysGiven.add(relays)
             done(sendAnswer)
         },
@@ -338,9 +342,10 @@ class DeliveryNostrTest {
         assertEquals("one key", 1, made.size)
         assertEquals("three sockets, one per relay, never torn down and remade", 3, relays.sockets.size)
         assertTrue(relays.sockets.none { it.closed })
-        val nprofile = made[0].nprofile!!
         assertTrue("none answered before a relay listens (FOXY-HIGH-21)", replies().none { it.first in setOf("r1", "r2", "r3") })
         relays.sockets[1].listener.opened()
+        // (one relay named since iOS Build 30: the one listening, NostrInbox.hintRelay)
+        val nprofile = made[0].nprofile!!
         for (id in listOf("r1", "r2", "r3")) assertEquals("$id answered with the one key", nprofile, opened(id)["nostr"])
         assertEquals(3, relays.sockets.size)
     }
@@ -513,6 +518,24 @@ class DeliveryNostrTest {
         // the page's text as it wrote it (not rewritten: a drop-off batch is signed over its key order)
         assertEquals(listOf(MESSAGE to "nprofile1abc"), sends)
         assertEquals(Triple("s1", "2", null), reply("s1"))
+    }
+
+    /**
+     * iOS Build 30 (review 2 of b30/return-speed, M1, M2): `ecashId` true is handed on as a payment to an Ecash ID, anything
+     * else as any other; and an answer that names relays which took it but is not taken (none the Ecash ID's inbox reads) is
+     * the refusal, so the payer keeps the money.
+     */
+    @Test
+    fun nostrSendHandsOnEcashIdAndRefusesWhatOnlyAnUnreadRelayTook() {
+        send("""{"action":"nostrSend","id":"e1","target":"nprofile1abc","body":${Json.quote(MESSAGE)},"ecashId":true}""")
+        send("""{"action":"nostrSend","id":"e2","target":"nprofile1abc","body":${Json.quote(MESSAGE)},"ecashId":"yes"}""")
+        send("""{"action":"nostrSend","id":"e3","target":"nprofile1abc","body":${Json.quote(MESSAGE)}}""")
+        assertEquals(listOf(true, false, false), ecashIds)
+        sendAnswer = NostrDelivery.Result.Sent(
+            NostrDelivery.Outcome(listOf("wss://relay.damus.io"), mapOf("wss://relay.primal.net" to "blocked: no"), NostrDelivery.Companion.Verdict.REFUSED),
+        )
+        send("""{"action":"nostrSend","id":"e4","target":"nprofile1abc","body":${Json.quote(MESSAGE)},"ecashId":true}""")
+        assertEquals(Triple("e4", null, DeliveryBridge.NO_RELAY_TOOK_IT + "blocked: no"), reply("e4"))
     }
 
     /**

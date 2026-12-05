@@ -52,8 +52,8 @@ class StoreGateTest {
         // leaves it; PERF-CARD-13: cardTapReady, gated; iOS a09bf299: onionOpen and onionDrop, and iOS 439258b6, instant pay:
         // mintQuoteSubscribe and mintQuoteUnsubscribe, all gated, as iOS's StoreGate.swift leaves them; iOS 36b8a82b: pasteStart
         // and pasteStop gone, both free): 84 gated, 22 free
-        assertEquals(107, bridge.handlers.size) // iOS Build 29: mintStop, gated
-        assertEquals(85, gated.size)
+        assertEquals(110, bridge.handlers.size) // iOS Build 29: mintStop, gated; Build 31: qrBoxAsk, qrNotePost, cardViewKey, gated as iOS's StoreGate.swift leaves them
+        assertEquals(88, gated.size)
         for (name in listOf("mintRequest", "nostrSend", "onionPost", "onionOpen", "onionDrop", "cardSend", "tapSend", "seedWipe", "httpsPost", "share", "copy",
             "mintQuoteSubscribe", "mintQuoteUnsubscribe")) {
             assertTrue("$name is gated", name in gated)

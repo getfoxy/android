@@ -82,7 +82,20 @@ class NostrDelivery(
          * answered at the first that took it, and a payment on one relay of three was missed by a receiver whose listen
          * reads two (neon audit REL-CONN-28). So: [QUORUM] relays, or one and then every answer or the grace.
          */
-        fun verdict(accepted: Int, answered: Int, total: Int, graceOver: Boolean): Verdict? = when {
+        fun verdict(
+            accepted: Int, answered: Int, total: Int, graceOver: Boolean, counted: Int? = null, countable: Int? = null,
+        ): Verdict? = when {
+            /* `counted` of `countable` (a payment to an Ecash ID only, iOS Build 30): the relays among those that its day
+             * inbox listens on ([NostrInbox.listened]). They alone settle it: the quorum, the one before the grace, and taken at
+             * all. Taken by none of them, it is refused though another relay took it (relay.damus.io alone: the receiver never
+             * reads it), and the payer keeps the money and tries again (review 2 of b30/return-speed, M2). null, or none of the
+             * relays asked listened on: every relay counts, as before. */
+            countable != null && countable > 0 -> when {
+                (counted ?: 0) >= minOf(QUORUM, countable) -> Verdict.TAKEN
+                (counted ?: 0) >= 1 && (answered >= total || graceOver) -> Verdict.TAKEN
+                answered >= total -> Verdict.REFUSED
+                else -> null
+            }
             accepted >= minOf(QUORUM, maxOf(1, total)) -> Verdict.TAKEN
             accepted >= 1 && (answered >= total || graceOver) -> Verdict.TAKEN
             answered >= total -> Verdict.REFUSED
@@ -216,7 +229,7 @@ class NostrDelivery(
     }
 
     /** How a payment went: which relays took it, and why the others did not. */
-    data class Outcome(val accepted: List<String>, val refused: Map<String, String>)
+    data class Outcome(val accepted: List<String>, val refused: Map<String, String>, val verdict: Verdict = if (accepted.isEmpty()) Verdict.REFUSED else Verdict.TAKEN)
 
     sealed class Result {
         data class Sent(val outcome: Outcome) : Result()
@@ -229,7 +242,14 @@ class NostrDelivery(
      * Wrap `payload` for the `nprofile` a payment request names and publish it to `listed` (the relays the request names, as
      * [relays] keeps them; null: read from the nprofile here). Main thread.
      */
-    fun send(payload: String, nprofile: String, listed: List<String>?, done: (Result) -> Unit) {
+    fun send(payload: String, nprofile: String, listed: List<String>?, done: (Result) -> Unit) = send(payload, nprofile, listed, false, done)
+
+    /**
+     * The same; `toEcashId`: a payment to one of an Ecash ID's day keys (the page says so, `nostrSend`'s `ecashId`), which
+     * only the relays its day inbox listens on settle ([verdict]); false for every other, which keeps the old verdict and
+     * timing (iOS NostrDelivery.send `toEcashID`, review 2 of b30/return-speed, M1).
+     */
+    fun send(payload: String, nprofile: String, listed: List<String>?, toEcashId: Boolean, done: (Result) -> Unit) {
         val profile = Bech32.nprofile(nprofile) ?: return done(Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER)))
         val urls = relays(listed ?: profile.relays)
         if (urls.isEmpty()) return done(Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER)))
@@ -244,26 +264,37 @@ class NostrDelivery(
         var left = urls.size
         var answered = false
         var graceArmed = false
+        // to an Ecash ID: the relays its day inbox listens on, which alone settle it; all where none is. To anyone else: null.
+        val countable: Int? = if (toEcashId) urls.count { NostrInbox.listened(it) } else null
+        val counts: (String) -> Boolean = { relay -> (countable ?: 0) == 0 || NostrInbox.listened(relay) }
+        var counted = 0
         /* Every relay's publish is counted as out ([Route.hold]) until it answers or runs out of patience, after the
          * payment is answered too: Foxy put away waits a few seconds for it, as for any request out (REL-CONN-28). */
         val release = hold()
         fun settle(graceOver: Boolean) {
             // main thread; taken or refused, the outcome says which (none accepted: refused)
-            if (answered || verdict(accepted.size, urls.size - left, urls.size, graceOver) == null) return
+            if (answered) return
+            val said = verdict(accepted.size, urls.size - left, urls.size, graceOver, counted, countable) ?: return
             answered = true
-            done(Result.Sent(Outcome(accepted.toList(), refused.toMap())))
+            done(Result.Sent(Outcome(accepted.toList(), refused.toMap(), said)))
         }
         Log.line("[foxy] nostr: a wrap to ${urls.size} relay(s)")
         for (relay in urls) {
             publish(message, wrap.id, relay) { refusal ->
                 // main thread
-                if (refusal == null) accepted.add(relay) else refused[relay] = refusal
+                if (refusal == null) {
+                    accepted.add(relay)
+                    if (counts(relay)) counted++
+                } else {
+                    refused[relay] = refusal
+                }
                 left--
                 if (left == 0) {
                     release()
                     Log.line("[foxy] nostr: in all, ${accepted.size} relay(s) took the payment, ${refused.size} did not")
                 }
-                if (refusal == null && !graceArmed && !answered && left > 0) {
+                // the grace from the first counted relay that took it: one not counted alone holds it to every answer
+                if (refusal == null && counts(relay) && !graceArmed && !answered && left > 0) {
                     graceArmed = true
                     after(GRACE_AFTER_FIRST_MS) { settle(true) }
                 }
@@ -278,7 +309,7 @@ class NostrDelivery(
      * the timeout and the socket's answer race, and a relay finished twice would
      * skip `left` past 0 (NostrDelivery.swift `publish`).
      */
-    private fun publish(message: String, id: String, relay: String, done: (String?) -> Unit) {
+    fun publish(message: String, id: String, relay: String, done: (String?) -> Unit) {
         var finished = false
         var socket: RelaySocket? = null
         fun finish(refusal: String?) {

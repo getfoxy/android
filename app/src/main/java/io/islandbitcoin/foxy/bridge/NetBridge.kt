@@ -185,6 +185,21 @@ class NetBridge(
          */
         const val LEAST_RETRY_MS = 5_000L
 
+        /**
+         * An HTTP `Date` header (RFC 9110 IMF-fixdate, "Sun, 06 Nov 1994 08:49:37 GMT") as unix seconds, or null: none,
+         * empty, longer than 64 characters, not that form, or not after 1970 (iOS FoxyBridge.httpDate).
+         */
+        fun httpDate(value: String?): Long? {
+            if (value.isNullOrEmpty() || value.length > 64) return null
+            val parsed = try {
+                java.time.ZonedDateTime.parse(value, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+            } catch (e: java.time.format.DateTimeParseException) {
+                return null
+            }
+            val s = parsed.toEpochSecond()
+            return if (s > 0) s else null
+        }
+
         /** The methods a mint, a lightning-address server or an LNURL callback is asked with (FoxyBridge.swift:950-953). */
         fun mintMethod(body: Map<String, Any?>): String? {
             val method = ((body["method"] as? String) ?: "GET").uppercase()
@@ -428,16 +443,17 @@ class NetBridge(
         // counted from here, after any host approval (the page's own wait started before the alert)
         val endsBy = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(env.mintRequestMs)
         val request = RouteRequest(url, method, headers, if (method == "POST") payload else null, timeoutMs = env.mintRequestMs, endsBy = endsBy)
-        attempt(id, request, circuit, triesLeft = 1, firstDialled = 0, job = job)
+        // the page asks for the mint's clock (`clock`, Build 31): its `Date` goes back after the status, as unix seconds
+        attempt(id, request, circuit, triesLeft = 1, firstDialled = 0, job = job, clock = body["clock"] == true)
     }
 
     /**
      * `firstDialled`: the SOCKS port the first try's failed handshake used, 0 on the first try. `job`: the circuit is the
      * page's own label (a job's), kept on a retry; a label made here for a request that came with none is made again for
      * the retry, so it does not ride the circuit Tor just could not open a stream on (FoxyBridge.swift `retryCircuit`,
-     * neon audit REL-CONN-54).
+     * neon audit REL-CONN-54). `clock`: the answer's first line carries the mint's `Date` as unix seconds ([httpDate]).
      */
-    private fun attempt(id: String, request: RouteRequest, circuit: String, triesLeft: Int, firstDialled: Int, job: Boolean = true) {
+    private fun attempt(id: String, request: RouteRequest, circuit: String, triesLeft: Int, firstDialled: Int, job: Boolean = true, clock: Boolean = false) {
         // a retry that waited past a mintStop: answered already, so nothing goes
         if (stopped.remove(id)) return
         val host = request.url.host
@@ -445,14 +461,20 @@ class NetBridge(
             if (stopped.remove(id)) return@send
             stoppable.remove(id)
             when (answer) {
-                is RouteAnswer.Done -> resolve(id, "${answer.status}\n" + answer.text, null)
+                is RouteAnswer.Done -> {
+                    /* The mint's clock where the page asked for it: "<status> <unix seconds>" on the first line, from the
+                     * answer's own `Date` header (the printed-QR payer's dates go by the mint's time, never the phone's
+                     * alone: card33-qr SPEC.md 2.2, 3.1); the plain status where it has none or it does not read. */
+                    val date = if (clock) httpDate(answer.date) else null
+                    resolve(id, "${answer.status}" + (date?.let { " $it" } ?: "") + "\n" + answer.text, null)
+                }
                 RouteAnswer.TooLarge -> resolve(id, null, "The answer from $host was too large.")
                 is RouteAnswer.Failed -> {
                     val left = TimeUnit.NANOSECONDS.toMillis(request.endsBy - System.nanoTime()) - RETRY_AFTER_MS
                     if (answer.beforeRequest && triesLeft > 0 && left >= LEAST_RETRY_MS) {
                         Log.line("[foxy] mint request to $host never left (Tor's SOCKS handshake failed: ${answer.error.message}); asking again")
                         val again = if (job) circuit else MintCircuit.label(null)
-                        env.after(RETRY_AFTER_MS) { attempt(id, request, again, triesLeft - 1, answer.dialled, job) }
+                        env.after(RETRY_AFTER_MS) { attempt(id, request, again, triesLeft - 1, answer.dialled, job, clock) }
                         return@send
                     }
                     Log.line("[foxy] mint request to $host failed: ${answer.error.javaClass.simpleName} (${answer.error.message})")

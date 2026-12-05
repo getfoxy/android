@@ -120,6 +120,36 @@ class NetBridgeTest {
         assertEquals(Triple("y", "200\n{\"signatures\":[]}", null), replies.single())
     }
 
+    /** Build 31: `clock` puts the mint's `Date` after the status as unix seconds; without it, or with no date that reads, the plain status. */
+    @Test
+    fun aClockAskedCarriesTheMintsDateAfterTheStatus() {
+        tor = true
+        mint("c", """{"url":"https://mint.new.example/v1/keys","circuit":"0123456789abcdef","clock":true,"warm":"twin"}""")
+        screen.tap(HostApprovals.title("mint.new.example"), true)
+        sent.single().let { it.done(RouteAnswer.Done(200, "{}".toByteArray(), it.request.url, "Sun, 06 Nov 1994 08:49:37 GMT")) }
+        assertEquals(Triple("c", "200 784111777\n{}", null), replies.last())
+        // no Date header: the plain status
+        mint("d", """{"url":"https://mint.new.example/v1/keys","clock":true}""")
+        sent.last().let { it.done(RouteAnswer.Done(200, "{}".toByteArray(), it.request.url)) }
+        assertEquals(Triple("d", "200\n{}", null), replies.last())
+        // a date that does not read: the plain status
+        mint("e", """{"url":"https://mint.new.example/v1/keys","clock":true}""")
+        sent.last().let { it.done(RouteAnswer.Done(200, "{}".toByteArray(), it.request.url, "yesterday")) }
+        assertEquals(Triple("e", "200\n{}", null), replies.last())
+        // not asked: never added, whatever the mint sent
+        mint("f", """{"url":"https://mint.new.example/v1/keys","clock":false}""")
+        sent.last().let { it.done(RouteAnswer.Done(200, "{}".toByteArray(), it.request.url, "Sun, 06 Nov 1994 08:49:37 GMT")) }
+        assertEquals(Triple("f", "200\n{}", null), replies.last())
+    }
+
+    @Test
+    fun httpDateReadsOnlyAnImfFixdate() {
+        assertEquals(784111777L, NetBridge.httpDate("Sun, 06 Nov 1994 08:49:37 GMT"))
+        for (bad in listOf(null, "", "06 Nov 1994", "Sun, 06 Nov 1994 08:49:37 GMT" + " ".repeat(40), "Thu, 01 Jan 1970 00:00:00 GMT")) {
+            assertNull(bad, NetBridge.httpDate(bad))
+        }
+    }
+
     @Test
     fun aBodyWithNoTypeIsJsonAndAnUnlabelledRequestGetsACircuitOfItsOwn() {
         tor = true

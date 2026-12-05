@@ -246,9 +246,12 @@ As built in P2 (ENG-648). Kotlin paths are under
   Tor was not up, while Tor is on its way up, waits up to 10 s for it and is
   checked again (`TorReturn.onionWhenTorIsBack`,
   `Foxy/Tor/TorReturn.swift:441-459`). Still LATER: a spare circuit's
-  connection kept 30 s for the job that takes it (`warm`, `Route.swift:264`)
-  and a test mint's request mark (`requestId`); the Kotlin bridge ignores
-  both fields, which changes nothing but speed. None of these opens a way
+  connection kept 30 s for the job that takes it (`warm`, `Route.swift:264`;
+  since iOS Build 31 two slots, the spare's and the twin's, `warm: "twin"`,
+  WarmSlots.swift, for a card payment's swap raced on both) and a test mint's
+  request mark (`requestId`); the Kotlin bridge ignores both fields, which
+  changes nothing but speed (each raced ask still rides its own circuit).
+  `clock: true` is served: the mint's `Date` after the status (NetBridge). None of these opens a way
   around Tor: each is a request through the route or a word to Tor itself.
 - **Through Tor's SOCKS port, with Tor resolving names.** OkHttp is given no
   proxy of Java's, a `Dns` that never resolves (`TorDns`: the name kept on a
