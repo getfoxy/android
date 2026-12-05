@@ -23,7 +23,7 @@ which CI fetches).
 **Counts:** 110 actions and 2 actionless messages the page
 posts (the native store's `storePut` among them, phase STORE); 38 pushes and reads native makes into the running page
 plus 17 scripts and globals it injects before the page runs (55 native → page items); 167
-contract entries in all. Every entry cites the pinned commit (iOS Build 31, ab276d8b), the eight STORE
+contract entries in all. Every entry cites iOS Build 31 at ab276d8b (the page is pinned at 101c8577, the released Build 31; no native file differs), the eight STORE
 entries included. `pasteStart` and `pasteStop` (with the pushes `_pasted` and `_pasteAgain`) are gone: iOS build 4 took
 its paste control away, and every PASTE reads through `clipboard`.
 

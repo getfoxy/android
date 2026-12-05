@@ -1,7 +1,7 @@
 # The Build 31 catch-up (android-b31) and what the next pin needs
 
 Target: iOS **Build 31**, `b31/final-merge` at **ab276d8b** (Build 30's twelve branches, mint racing, the printed-QR phone
-work, and their fixes). A "Build 31" build-number commit may follow it; it changes only `project.yml`, never the page.
+work, and their fixes). The page is pinned at the released Build 31, **101c8577**: after ab276d8b it changed only the page (the race's no-answer error became a catalog string, 97264a4d) and `project.yml`; no native file changed.
 
 ## Every native iOS change from 2cb3fd1d to ab276d8b, and where Android stands
 
