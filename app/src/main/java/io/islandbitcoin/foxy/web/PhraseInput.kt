@@ -1,6 +1,7 @@
 package io.islandbitcoin.foxy.web
 
 import android.os.Build
+import android.view.KeyEvent
 import android.view.inputmethod.CompletionInfo
 import android.view.inputmethod.HandwritingGesture
 import android.view.inputmethod.InputConnection
@@ -35,12 +36,15 @@ object PhraseInput {
     const val SHORTEST = SeedPhraseShape.FEWEST * 3 + (SeedPhraseShape.FEWEST - 1)
 
     /**
-     * Whether `text` from the keyboard holds a recovery phrase and so goes in as nothing. Without the pinned list nothing
-     * can be checked: then text of as many words as a phrase is refused, and shorter text passes, so typing still works.
+     * Whether `text` from the keyboard holds a recovery phrase, or is never handed to the page whatever its words are (a
+     * Nostr secret key, or text over the length cap: [SeedPhraseShape.refusedOutright], iOS Build 30 M17), and so goes in as
+     * nothing. Without the pinned list no phrase can be checked: then text of as many words as a phrase is refused, and
+     * shorter text passes, so typing still works. (A Nostr key's form is longer than [SHORTEST], so the shortcut stays.)
      */
     fun refuses(text: CharSequence?, wordlist: List<String>?): Boolean {
         if (text == null || text.length < SHORTEST) return false
         val t = text.toString()
+        if (SeedPhraseShape.refusedOutright(t) != null) return true
         if (wordlist == null || wordlist.size != 2048) return ClipboardFilter.parts(t).size >= SeedPhraseShape.FEWEST
         return ClipboardFilter.holdsSeedPhrase(t, wordlist)
     }
@@ -48,7 +52,7 @@ object PhraseInput {
     /** What the keyboard's text becomes: itself, or nothing when [refuses] says so. */
     fun entered(text: CharSequence?, refuses: (CharSequence) -> Boolean): CharSequence? {
         if (text == null || !refuses(text)) return text
-        Log.line("[foxy] keyboard: text holding a recovery phrase was not put into the page")
+        Log.line("[foxy] keyboard: text holding a recovery phrase, a Nostr secret key or too long was not put into the page")
         return ""
     }
 
@@ -58,6 +62,16 @@ object PhraseInput {
         Log.line("[foxy] keyboard: a Paste of a recovery phrase put nothing into the page")
         return true
     }
+
+    /**
+     * The ids of a menu's items that paste (`paste`, `pasteAsPlainText`), to be taken out of the page's text selection menu:
+     * no system Paste into Foxy's page (the keeper's decision of 2026-12-03, "A"; iOS NoSystemPaste).
+     */
+    fun pasteItems(ids: List<Int>): List<Int> = ids.filter { isPaste(it) }
+
+    /** Whether `event` is a paste key ([QuietKeyboardWebView.isPasteKey]). */
+    fun pastes(event: KeyEvent): Boolean =
+        QuietKeyboardWebView.isPasteKey(event.keyCode, event.isCtrlPressed, event.isShiftPressed, event.isMetaPressed)
 
     /** Whether a context menu action is the keyboard's Paste, which puts the clipboard into the field. */
     fun isPaste(id: Int): Boolean = id == android.R.id.paste || id == android.R.id.pasteAsPlainText
@@ -74,7 +88,21 @@ object PhraseInput {
         target: InputConnection,
         private val refuses: (CharSequence) -> Boolean,
         private val clipboardText: () -> String,
+        private val pasteKey: (KeyEvent) -> Boolean = ::pastes,
     ) : InputConnectionWrapper(target, true) {
+        /**
+         * A key the keyboard app sends through its own connection (a keyboard with Ctrl keys, say): Chromium runs it in the
+         * page without passing the view's key dispatch, so a paste key ([QuietKeyboardWebView.isPasteKey]) is swallowed here
+         * too (review of android-b31, N1; the keeper's decision "A").
+         */
+        override fun sendKeyEvent(event: KeyEvent?): Boolean {
+            if (event != null && pasteKey(event)) {
+                Log.line("[foxy] keyboard: a paste key from the keyboard app put nothing into the page")
+                return true
+            }
+            return super.sendKeyEvent(event)
+        }
+
         override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
             super.commitText(entered(text, refuses), newCursorPosition)
 
@@ -111,9 +139,16 @@ object PhraseInput {
             super.performHandwritingGesture(gesture, executor, consumer)
         }
 
-        /** The keyboard's Paste key: a clipboard holding a phrase pastes nothing. */
+        /**
+         * The keyboard's Paste key pastes nothing, whatever the clipboard holds: no system Paste into Foxy's page (the keeper's
+         * decision of 2026-12-03, "A"; iOS NoSystemPaste, Build 30). Every PASTE reads through the bridge (`clipboard`),
+         * where a recovery phrase is answered as nothing. A clipboard holding a phrase is still logged as such.
+         */
         override fun performContextMenuAction(id: Int): Boolean {
-            if (isPaste(id) && pastesNothing(clipboardText(), refuses)) return true
+            if (isPaste(id)) {
+                if (!pastesNothing(clipboardText(), refuses)) Log.line("[foxy] keyboard: Paste put nothing into the page (PASTE reads the clipboard)")
+                return true
+            }
             return super.performContextMenuAction(id)
         }
     }

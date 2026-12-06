@@ -25,12 +25,15 @@ class PagePasteGuardTest {
         assertFalse("every value put in", js.contains("@"))
         assertTrue(js.contains("var LIST = [\"abandon\",\"ability\","))
         assertTrue(js.contains("\"zoo\"]"))
-        assertTrue(js.contains("FEWEST = ${SeedPhraseShape.FEWEST}, EXACT = ${SeedPhraseShape.FEWEST_EXACT}, WINDOW = ${SeedPhraseShape.WINDOW}, OFF = ${SeedPhraseShape.longestOff};"))
+        assertTrue(js.contains("FEWEST = ${SeedPhraseShape.FEWEST}, EXACT = ${SeedPhraseShape.FEWEST_EXACT}, WINDOW = ${SeedPhraseShape.WINDOW}, OFF = ${SeedPhraseShape.longestOff},"))
+        // iOS Build 30: text refused outright (a Nostr secret key, or too long), by the same numbers as SeedPhraseShape's
+        assertTrue(js.contains("LONGEST = ${SeedPhraseShape.LONGEST_TEXT}, NOSTR = ${SeedPhraseShape.NOSTR_KEY_LETTERS},"))
+        assertTrue(js.contains("SPLIT = " + SeedPhraseShape.NOSTR_KEY_IGNORED.joinToString(",", "[", "]") + ";"))
         // iOS c8c8faf1: one letter off only for a part of four to nine letters
         assertTrue(js.contains("if (p.length >= 4 && p.length <= OFF) {"))
         for (piece in listOf(
             "['read', 'readText'].forEach", "writable: false, configurable: false", "Foxy reads the clipboard through the phone.",
-            "if (lower(c) === 'paste') return false;",
+            "if (lower(c) !== 'copy') return false;", "outright(data) || looksLikeOne(data)",
             "window.addEventListener('paste'", "window.addEventListener('drop'", "window.addEventListener('beforeinput'",
             "insertFromPaste", "insertFromDrop", "prevent(e);", "stopNow(e);",
         )) assertTrue(piece, js.contains(piece))
@@ -42,8 +45,8 @@ class PagePasteGuardTest {
     }
 
     /**
-     * iOS B4-H15 (34355f0e, dee69b50): the template is iOS's script at acba4461 byte for byte, its five interpolations
-     * written @LIST@, @FEWEST@, @EXACT@, @WINDOW@ and @OFF@ (the SHA-256 of that text, as iOS's string is at run time). It
+     * iOS B4-H15 (34355f0e, dee69b50): the template is iOS's script at ab276d8b (Build 31; acba4461's until then) byte for
+     * byte, its eight interpolations written @LIST@, @FEWEST@, @EXACT@, @WINDOW@, @OFF@, @LONGEST@, @NOSTR@ and @SPLIT@ (the SHA-256 of that text, as iOS's string is at run time). It
      * takes every built-in a paste or execCommand uses when it runs, finds the parts with no regular expression or array
      * method, keeps its maps without a prototype, and, a built-in missing then, stops every paste, drop and pasted input.
      */
@@ -51,7 +54,7 @@ class PagePasteGuardTest {
     fun theTemplateIsIOSsScriptThatTakesItsBuiltInsWhenItRuns() {
         val t = PagePasteGuard.TEMPLATE
         val sha = MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("iOS PagePasteGuard.swift at acba4461", "4900e28733d6f99465cbf6d5a8800cefd4248ae7884e4775c2a55357e389bc6d", sha)
+        assertEquals("iOS PagePasteGuard.swift at ab276d8b", "681b4e095785d2be13086b5e0a9ed4b59fb4f17788848d7371441316603ec950", sha)
         for (taken in listOf(
             "uncurry = Function.prototype.bind.bind(Function.prototype.call), apply = Reflect.apply",
             "normalize = uncurry(String.prototype.normalize)", "prevent = uncurry(Event.prototype.preventDefault)",

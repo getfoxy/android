@@ -30,7 +30,14 @@ function raw(src, name) {
   assert.ok(a > 0 && b > a, name + ' is in its file');
   return trimIndent(src.slice(a + open.length, b));
 }
-const num = (name) => SHAPE.match(new RegExp('const val ' + name + ' = (\\d+)'))[1];
+const num = (name) => SHAPE.match(new RegExp('const val ' + name + ' = ([\\d_]+)'))[1].replace(/_/g, '');
+/* SeedPhraseShape.NOSTR_KEY_IGNORED (iOS nostrKeyIgnored): every Unicode White_Space character and the zero-width splitters */
+const SPLIT = [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680].concat(Array.from({ length: 11 }, (_, i) => 0x2000 + i),
+  [0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF]);
+/* The values PagePasteGuard.fill puts in, but the list (Build 31: the text refused outright, iOS ab276d8b). */
+const filled = (s) => s.replace('@FEWEST@', num('FEWEST')).replace('@EXACT@', num('FEWEST_EXACT')).replace('@WINDOW@', num('WINDOW'))
+  .replace('@OFF@', num('longestOff')).replace('@LONGEST@', num('LONGEST_TEXT')).replace('@NOSTR@', num('NOSTR_KEY_LETTERS'))
+  .replace('@SPLIT@', JSON.stringify(SPLIT));
 
 /* PagePasteGuard.script, as the Kotlin makes it: the frame guards (Scripts.frameGuards) carrying iOS's script, run once
  * against a stand-in window, what it puts on a window put on each window they reach, and the values put in. */
@@ -38,8 +45,7 @@ function script(list) {
   const perWindow = raw(KT, 'internal val WRAP_OPEN') + '\n' + raw(KT, 'internal val TEMPLATE') + '\n' + raw(KT, 'internal val WRAP_CLOSE');
   return raw(SCRIPTS, 'private val FRAME_GUARDS').replace('@ALSO@', perWindow)
     .replace('@LIST@', JSON.stringify(list.length === 2048 ? list : []))
-    .replace('@FEWEST@', num('FEWEST')).replace('@EXACT@', num('FEWEST_EXACT')).replace('@WINDOW@', num('WINDOW'))
-    .replace('@OFF@', num('longestOff'));
+    .replace(/@[A-Z]+@/g, (m) => (m === '@LIST@' ? m : filled(m)));
 }
 
 /* What a person's paste, drop or keyboard does at a field of document `doc`, and what the page's own listener there heard. */
@@ -151,10 +157,27 @@ test('the guard is carried into a same-origin frame a page script makes, and tha
     }
   }
   // as before the fix: iOS's script alone in the first window (Android's injection misses the frame) leaves the frame open
-  const before = page(LIST, raw(KT, 'internal val TEMPLATE').replace('@LIST@', JSON.stringify(LIST)).replace('@FEWEST@', num('FEWEST'))
-    .replace('@EXACT@', num('FEWEST_EXACT')).replace('@WINDOW@', num('WINDOW')).replace('@OFF@', num('longestOff')));
+  const before = page(LIST, filled(raw(KT, 'internal val TEMPLATE').replace('@LIST@', JSON.stringify(LIST))));
   assert.deepEqual(before.paste(phrases[0]), { heard: 0, went: false }, 'the first window was guarded');
   assert.deepEqual(at(child(before.w, 'window').document).paste(phrases[0]), { heard: 1, went: true }, 'and its frame was not');
+});
+
+/* iOS Build 30 (M17, the keeper 2026-12-02, 6c; review b30/security L3; the Android host review, 543): a Nostr secret key,
+ * whole or split by spaces, breaks or zero-width characters, and text too long to look at, are stopped as a phrase is;
+ * and execCommand runs only `copy` (iOS, the third review of b30/security-fix2, F2). */
+test('a Nostr secret key or text too long to look at is stopped, and execCommand runs only copy (iOS Build 30)', () => {
+  const p = page(LIST, undefined, OFFERED);
+  const nsec = 'nsec1' + 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'.repeat(2).slice(0, 58);
+  for (const t of [nsec, nsec.toUpperCase(), 'my key: ' + nsec + ' keep it', nsec.slice(0, 20) + '\u200b' + nsec.slice(20),
+    nsec.slice(0, 30) + '\n' + nsec.slice(30), 'ncryptsec1' + 'q'.repeat(60), 'x'.repeat(Number(num('LONGEST_TEXT')) + 1)]) {
+    assert.deepEqual(p.paste(t), { heard: 0, went: false }, 'pasted: ' + t.slice(0, 40));
+    assert.deepEqual(p.drop(t), { heard: 0, went: false }, 'dropped: ' + t.slice(0, 40));
+    assert.deepEqual(p.paste('', '<b>' + t + '</b>'), { heard: 0, went: false }, 'as rich text: ' + t.slice(0, 40));
+  }
+  // a sentence that names the prefix, and a key cut far too short, go through
+  for (const t of ['an nsec1 key starts so', 'nsec1' + 'q'.repeat(20), 'x'.repeat(1000)]) assert.deepEqual(p.paste(t), { heard: 1, went: true }, t.slice(0, 30));
+  assert.equal(p.w.document.execCommand('copy'), 'ran copy', 'the one command the page uses');
+  for (const c of ['insertHTML', 'insertText', 'paste', 'delete']) assert.equal(p.w.document.execCommand(c, false, '<iframe>'), false, c);
 });
 
 test('a part of ten letters or more is not taken apart letter by letter (iOS c8c8faf1, review of ab4/host, M1)', () => {

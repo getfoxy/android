@@ -2,7 +2,6 @@ package io.islandbitcoin.foxy.network
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -45,7 +44,7 @@ class SocketDispatcherTest {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
                 "/v1/ws", "/" -> {
                     upgrades.incrementAndGet()
-                    MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                    MockResponse().withWebSocketUpgrade(object : AnsweringListener() {
                         override fun onMessage(webSocket: WebSocket, text: String) {}
                     })
                 }

@@ -692,7 +692,9 @@ class WebHost(
             // a card yes's 90 seconds count on while the phone sleeps (CardOwnerGate)
             cardClock = { SystemClock.elapsedRealtime() },
             // a card's secrets c, sealed beside nothing else (CardSecrets)
-            cardSecretStore = services::cardSecretStore)
+            cardSecretStore = services::cardSecretStore,
+            // a 3.3 card's viewing key, sealed beside nothing else, wiped with the seed (CardViewKeys)
+            cardViewStore = services::cardViewStore to services::cardViewErase)
         bridge = b
         // a page made again while Foxy has the focus: in front since it was last away
         if (focused) b.windowFocused()

@@ -349,6 +349,9 @@ function makeGate(now) {
       if ([29, 30, 42, 43, 51, 55, 59].includes(body.length) && body[16] === 0) { g.seen.unowned = true; g.seen.owned = false; }
       if ([29, 30, 42, 43, 51, 55, 59].includes(body.length) && body[16] === 1) { g.seen.owned = true; g.seen.unowned = false; }
       adoptFigures(g.seen.key);
+      /* and its record, now that "has an owner" is known: a tap that reads GET_KEY, AUTH, the grant, GET_CARD and GET_INFO kept none, and a
+       * limit in sats was signed for a card that proved itself a dollar card (CardOwnerGate.kt RECORD_KEPT_AT_INFO, backlog 551, M04; iOS harness at ab276d8b) */
+      adoptRecord(g.seen.key);
       // the rate, said to its owner's grant alone
       if (g.seen.granted && (body.length === 51 || body.length === 55 || body.length === 59)) {
         g.seen.rate = u32(body, 44);

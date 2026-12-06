@@ -35,6 +35,8 @@ class SeedCandidates(private val random: SecureRandom = SecureRandom()) {
         var seed: NUT13.Seed? = null
         /** Per slot, the first id served and the end of the furthest range served. */
         val served = HashMap<String, Pair<String, Long>>()
+        /** seedAdopt has taken these words once (the first adoption starts a restore; a second one does not). */
+        var adopted = false
 
         /** The words only: a seed handed out may still be deriving on the seed thread, and is dropped, not wiped. */
         fun wipe() {
@@ -88,6 +90,18 @@ class SeedCandidates(private val random: SecureRandom = SecureRandom()) {
     fun servedEnds(id: String): Map<String, Long> = synchronized(lock) {
         val candidate = held[id] ?: return@synchronized emptyMap()
         candidate.served.values.associate { it.first to it.second }
+    }
+
+    /**
+     * Marks the candidate adopted. True only the first time: the restore a person starts by typing words begins at their
+     * first adoption, so a page that calls seedAdopt again with the same kept candidate cannot reopen the restore's hour
+     * ([CounterStore.restoreStarted]; iOS SeedCandidates.firstAdoption, review b30/security L1).
+     */
+    fun firstAdoption(id: String): Boolean = synchronized(lock) {
+        val candidate = held[id] ?: return@synchronized false
+        if (candidate.adopted) return@synchronized false
+        candidate.adopted = true
+        true
     }
 
     fun forget(id: String) = synchronized(lock) {

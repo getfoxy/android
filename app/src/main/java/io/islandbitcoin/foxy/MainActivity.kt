@@ -86,6 +86,9 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
 
     private val main = Handler(Looper.getMainLooper())
     private var cover: SplashCover? = null
+
+    /** No seed when Foxy started (read on the seed thread): the splash backstop is a first install's twenty seconds. */
+    @Volatile private var firstRun = false
     /** The cover's still is decoded and on it (or will not be): Android's own splash may go. Main thread. */
     @Volatile private var stillShown = false
 
@@ -231,7 +234,12 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         }
         webHost.create()
         cover = addCover(container)
-        main.postDelayed({ cover?.down() }, SPLASH_BACKSTOP_MS)
+        /* A first run (no seed when Foxy started, read on the seed thread without a prompt) gets twenty seconds, not eight
+         * (iOS Build 30): the eight-second backstop gives it the rest. */
+        services.seedExecutor.execute { firstRun = services.vault.isThere() == false }
+        main.postDelayed({
+            if (firstRun) main.postDelayed({ cover?.down() }, SplashCover.backstopMs(true) - SPLASH_BACKSTOP_MS) else cover?.down()
+        }, SPLASH_BACKSTOP_MS)
 
         // Settings' screen-lock confirmation (API 28-29) stops this activity: Foxy's own question, not a put-away
         val away = PutAway(

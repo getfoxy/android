@@ -36,6 +36,28 @@ class PhraseInputTest {
         assertFalse(PhraseInput.isPaste(android.R.id.copy))
     }
 
+    /**
+     * Review of android-b31, M2: a keyboard's clipboard chip holding an nsec (or text over the length cap) commits it as
+     * typing, which the page's paste guard never sees. It goes in as nothing, with the list and without it (Build 30 M17:
+     * the page is never handed an nsec).
+     */
+    @Test
+    fun aNostrSecretKeyOrOverLongTextFromTheKeyboardGoesInAsNothing() {
+        val bech = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+        val nsec = "nsec1" + (0 until 58).map { bech[(it * 7) % bech.length] }.joinToString("")
+        val ncrypt = "ncryptsec1" + (0 until 60).map { bech[(it * 5) % bech.length] }.joinToString("")
+        val long = "a".repeat(300_000)
+        for (t in listOf(nsec, nsec.uppercase(), "my key: $nsec", ncrypt, long)) {
+            assertTrue(t.take(40), PhraseInput.refuses(t, wl))
+            assertTrue(t.take(40), PhraseInput.refuses(t, null))
+            assertEquals(t.take(40), "", PhraseInput.entered(t, refuses))
+            assertTrue(t.take(40), PhraseInput.pastesNothing(t, refuses))
+        }
+        // an npub (public) is typing like any other
+        val npub = "npub1" + (0 until 58).map { bech[(it * 7) % bech.length] }.joinToString("")
+        assertFalse(PhraseInput.refuses(npub, wl))
+    }
+
     @Test
     fun ordinaryTypingIsPassedOnUnread() {
         assertEquals("ten list words of three letters with a letter between", 39, PhraseInput.SHORTEST)
@@ -81,6 +103,30 @@ class PhraseInputTest {
         assertTrue("commitCompletion", "commitCompletion(CompletionInfo)" in own)
         assertTrue("a handwriting gesture", "performHandwritingGesture(HandwritingGesture,Executor,IntConsumer)" in own)
         assertTrue("the keyboard's Paste key", "performContextMenuAction(int)" in own)
+    }
+
+    /**
+     * No system Paste and no drop into Foxy's page (the keeper's decision of 2026-12-03, "A"; iOS NoSystemPaste, Build 30):
+     * the selection menu loses its paste items, the keyboard's Paste key pastes nothing whatever the clipboard holds, and a
+     * drop is refused at its start. Held by the source, as the WebView's own menus need a device (DEVICE-TESTS).
+     */
+    @Test
+    fun noSystemPasteAndNoDropIntoThePage() {
+        assertEquals(listOf(android.R.id.paste, android.R.id.pasteAsPlainText),
+            PhraseInput.pasteItems(listOf(android.R.id.copy, android.R.id.paste, android.R.id.selectAll, android.R.id.pasteAsPlainText, android.R.id.cut)))
+        assertEquals(emptyList<Int>(), PhraseInput.pasteItems(listOf(android.R.id.copy, android.R.id.selectAll)))
+        val view = File("src/main/java/io/islandbitcoin/foxy/web/QuietKeyboardWebView.kt").readText()
+        for (door in listOf(
+            "override fun startActionMode(callback: ActionMode.Callback?): ActionMode? =",
+            "override fun startActionMode(callback: ActionMode.Callback?, type: Int): ActionMode? =",
+            "override fun onDragEvent(event: DragEvent?): Boolean = false",
+            "override fun dispatchDragEvent(event: DragEvent?): Boolean = false",
+            "inner.onCreateActionMode(mode, menu).also { withoutPaste(menu) }",
+            "inner.onPrepareActionMode(mode, menu).also { withoutPaste(menu) }",
+        )) assertTrue(door, view.contains(door))
+        val guarded = File("src/main/java/io/islandbitcoin/foxy/web/PhraseInput.kt").readText()
+        assertTrue("the Paste key pastes nothing, whatever the clipboard holds",
+            Regex("""if \(isPaste\(id\)\) \{[^}]*return true""").containsMatchIn(guarded))
     }
 
     @Test

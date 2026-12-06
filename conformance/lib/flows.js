@@ -169,8 +169,12 @@ async function toFundedHome(s, sats) {
   /* iOS build 4's page stays on the RECEIVED screen after the funding and lets the listen go there (tapPayStop); DONE brings home back,
    * and the home screen listens again. The flows hold the page to its listen from home. */
   const app = s.logic();
-  // (the RECEIVED screen comes up a moment after the funding settles; a page that went home by itself needs no DONE)
-  await s.until(() => app.state.screen === 'paid' || (app.state.screen === 'home' && s.host.asked.get('tapPayStart') > 1), 15000, 'the RECEIVED screen').catch(() => {});
+  /* (the RECEIVED screen comes up a moment after the funding settles; a page that went home by itself needs no DONE)
+   * Gone to it is read from the page's own "screen home → paid" line, not from a second listen: a listen answered at once
+   * (flows-tap-listen.test.js's control, "Stopped.") is asked again on home before the RECEIVED screen comes up, and on a
+   * slow runner that second ask came first, this returned, and the control sat on RECEIVED with nothing listening. */
+  const wentToPaid = () => s.page.logs.some((l) => /\bscreen \S+ \u2192 paid\b/.test(l[1]));
+  await s.until(() => app.state.screen === 'paid' || (app.state.screen === 'home' && wentToPaid()), 15000, 'the RECEIVED screen').catch(() => {});
   if (app.state.screen === 'paid') {
     const findDone = () => Array.from(w.document.querySelectorAll('*')).filter((e) => /^\s*done\s*$/i.test(e.textContent || '')).pop();
     await s.until(() => !!findDone() || app.state.screen !== 'paid', 15000, 'a DONE button on the RECEIVED screen');
@@ -179,6 +183,8 @@ async function toFundedHome(s, sats) {
     if (done) done.click();
     await s.until(() => app.state.screen === 'home' && s.host.asked.get('tapPayStart') > asked, 10000, 'home again, listening for a tap');
   }
+  // the flows read the listen from home: one left on RECEIVED would pass the quiet flows with nothing listening, and fail the control
+  assert.equal(app.state.screen, 'home', 'the funded wallet is on its home screen');
 }
 
 module.exports = {

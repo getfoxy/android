@@ -120,4 +120,30 @@ class SeedPhraseShapeTest {
         }
         assertEquals("lnbc10u1pjzq2jhpp5", ClipboardFilter.forPage("lnbc10u1pjzq2jhpp5", wl))
     }
+
+    /**
+     * iOS Build 30 (SeedPhraseShapeTests at ab276d8b; M17, the keeper 2026-12-02, 6c; review b30/security L3; the Android host
+     * review, 543): a Nostr secret key, whole or split by spaces, breaks or zero-width characters, in either case, and text too
+     * long to look at, are refused outright, and the page is handed nothing for them; a sentence naming the prefix is not.
+     */
+    @Test
+    fun aNostrSecretKeyOrTextTooLongIsRefusedOutright() {
+        val wl = TestSupport.wordlist
+        val nsec = "nsec1" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l".repeat(2).take(58)
+        val refused = listOf(
+            nsec, nsec.uppercase(), "my key: $nsec keep it", nsec.take(20) + "\u200b" + nsec.drop(20),
+            nsec.take(30) + "\n" + nsec.drop(30), nsec.take(10) + "\u3000" + nsec.drop(10), "ncryptsec1" + "q".repeat(60),
+            "x".repeat(SeedPhraseShape.LONGEST_TEXT + 1),
+        )
+        for (t in refused) {
+            assertTrue(t.take(30), SeedPhraseShape.refusedOutright(t) != null)
+            assertEquals(t.take(30), "", ClipboardFilter.forPage(t, wl))
+        }
+        assertEquals("a Nostr secret key", SeedPhraseShape.refusedOutright(nsec))
+        for (t in listOf("an nsec1 key starts so", "nsec1" + "q".repeat(49), "x".repeat(SeedPhraseShape.LONGEST_TEXT), "cashuB" + "a".repeat(400))) {
+            assertEquals(t.take(30), null, SeedPhraseShape.refusedOutright(t))
+        }
+        assertEquals("a token goes through", "cashuBabc", ClipboardFilter.forPage("cashuBabc", wl))
+        assertEquals(30, SeedPhraseShape.NOSTR_KEY_IGNORED.size)
+    }
 }

@@ -80,8 +80,13 @@ object Tor : TorRoute, OnionServices {
             hasNetwork = { NetworkKind.hasNetwork },
             onEstablished = { Route.unprotected = false },
             onPortForgotten = { RouteHttp.forgetTorConnections() },
-            // NEWNYM, and a move between networks: idle pooled connections go (evictAll closes idle ones only) (REL-CONN-23)
-            onNewCircuits = { RouteHttp.forgetTorConnections() },
+            // NEWNYM, and a move between networks: idle pooled connections go (evictAll closes idle ones only) (REL-CONN-23);
+            // and the mints' quote sockets, which would stay on the retired circuits while the polls move: ended, each told
+            // CLOSED, so the page's next pass opens it on a new circuit by its rule (iOS TorService, the instant-pay review, note 7)
+            onNewCircuits = {
+                RouteHttp.forgetTorConnections()
+                io.islandbitcoin.foxy.network.MintPushes.shared.endAll()
+            },
         )
         m.forced = forced
         if (forced != null) Log.line("[foxy] tor: the transport is forced to ${forced.wire} (debug)")

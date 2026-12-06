@@ -80,7 +80,7 @@ class MintPushes(
         }
     }
 
-    private class Open(val said: (String) -> Unit) {
+    private class Open(val said: (String) -> Unit, val kind: MintPush.Kind = MintPush.Kind.MINT) {
         var socket: RelaySocket? = null
         /** When each frame of the last second came. */
         val frames = ArrayList<Long>()
@@ -113,10 +113,14 @@ class MintPushes(
          * quote. A quote id is the mint's to choose, so the same id at two mints is
          * two sockets, and one mint's end never closes the other's.
          */
-        fun key(url: String, quote: String): String {
+        /**
+         * A melt quote's socket is keyed apart (`melt:` before the quote, which no quote id holds): a melt never ends a mint
+         * quote's socket, nor `close(quote)` a melt's (iOS MintPushes.key).
+         */
+        fun key(url: String, quote: String, kind: MintPush.Kind = MintPush.Kind.MINT): String {
             val parsed = if (url.startsWith("wss://", ignoreCase = true)) Route.parse("https://" + url.substring(6)) else null
             val mint = if (parsed == null) url.lowercase() else "wss://${parsed.host}:${parsed.port}${parsed.encodedPath}"
-            return "$mint\n$quote"
+            return "$mint\n" + (if (kind == MintPush.Kind.MELT) "melt:" else "") + quote
         }
     }
 
@@ -127,14 +131,19 @@ class MintPushes(
      * makes, or no socket can be opened (no Tor, the door shut). `done` once, on
      * the queue, before anything the socket says.
      */
-    fun open(url: String, quote: String, circuit: String, said: (String) -> Unit, done: (Boolean) -> Unit) {
+    fun open(
+        url: String, quote: String, circuit: String, said: (String) -> Unit, kind: MintPush.Kind = MintPush.Kind.MINT,
+        done: (Boolean) -> Unit,
+    ) {
         queue.post {
-            val key = key(url, quote)
+            val key = key(url, quote, kind)
             end(key, tell = false)
             val subId = UUID.randomUUID().toString().lowercase()
-            val request = MintPush.subscribe(quote, subId)
+            val request = MintPush.subscribe(quote, subId, kind)
+            val melts = open.values.count { it.kind == MintPush.Kind.MELT }
             if (!allowed() || open.size >= MintPush.MOST_OPEN || request == null) return@post done(false)
-            val entry = Open(said)
+            if (kind == MintPush.Kind.MELT && melts >= MintPush.MOST_MELT_OPEN) return@post done(false)
+            val entry = Open(said, kind)
             val listener = object : RelayListener {
                 override fun opened() {}
 
@@ -156,7 +165,8 @@ class MintPushes(
                 return@post done(false)
             }
             // the fifteen minutes, called off when the socket ends
-            entry.clock = queue.later(longestMs) { if (open[key] === entry) end(key, tell = true) }
+            val keptMs = if (kind == MintPush.Kind.MELT) minOf(longestMs, MintPush.LONGEST_MELT_MS) else longestMs
+            entry.clock = queue.later(keptMs) { if (open[key] === entry) end(key, tell = true) }
             done(true)
         }
     }
@@ -176,16 +186,17 @@ class MintPushes(
         }
         // the subscribe refused (a mint with no NUT-17 for it): nothing will come of this socket
         if (MintPush.refused(text)) return end(key, tell = true)
-        val state = MintPush.state(text, subId, quote) ?: return
+        val state = MintPush.state(text, subId, quote, entry.kind) ?: return
         if (entry.told != state) {
             entry.told = state
             entry.said(state)
         }
-        if (state != "UNPAID") end(key, tell = true)
+        // its last word told, the socket goes (a mint quote waits through UNPAID, a melt through PENDING)
+        if (state != entry.kind.waiting) end(key, tell = true)
     }
 
     /** The page let the quote go: that mint's socket for it, told nothing. */
-    fun close(url: String, quote: String) = queue.post { end(key(url, quote), tell = false) }
+    fun close(url: String, quote: String, kind: MintPush.Kind = MintPush.Kind.MINT) = queue.post { end(key(url, quote, kind), tell = false) }
 
     /** The page let the quote go and named no mint (a page from before the sockets were keyed by mint): every socket for it. */
     fun close(quote: String) = queue.post {

@@ -142,9 +142,10 @@ class OnionInboxTest {
         assertTrue(inbox.localPort > 0)
         assertEquals("http://${FakeOnionServices.ID}.onion${inbox.path}", url)
         assertTrue(inbox.isOpen)
-        // the path is "/" and 128 random bits in hex: the page's own check, foxy-wallet.js openInbox
+        // the path is "/" and 64 random bits in hex (iOS Build 30, a request's code in one still QR): the page's own check, foxy-wallet.js openInbox
         assertTrue(url!!, Regex("^http://[a-z2-7]{55}d\\.onion/[0-9a-f]{16,64}$").matches(url))
-        assertEquals(33, inbox.path.length)
+        assertEquals(17, inbox.path.length)
+        assertTrue(Regex("^[0-9a-f]{16}$").matches(OnionInbox.newPath()))
         // each inbox its own path
         assertFalse(inbox.path == inbox().path)
     }

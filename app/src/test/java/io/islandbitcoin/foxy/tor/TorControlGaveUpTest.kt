@@ -9,7 +9,9 @@ import java.io.File
 import java.io.OutputStream
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Audit 2026-11-23 (NET validation, TorValTest made real): tor-android's control link that never
@@ -139,11 +141,14 @@ class TorControlGaveUpTest {
     }
 
     /** A control link that takes the command and never answers it (Tor hung, or the socket half-dead). */
-    private fun silentLink(): TorControlConnection {
+    private fun silentLink(written: CountDownLatch = CountDownLatch(1)): TorControlConnection {
         val answers = PipedOutputStream()
         val input = PipedInputStream(answers, 4096)
         val out = object : OutputStream() {
-            override fun write(b: Int) {}
+            // the worker is inside the call (past "started", about to block on the read) once its command is written
+            override fun write(b: Int) {
+                written.countDown()
+            }
         }
         return TorControlConnection(input, out)
     }
@@ -152,12 +157,14 @@ class TorControlGaveUpTest {
     fun aCallStuckPastItsDeadlineSaysTheLinkIsWedgedAndCloseLetsItGo() {
         val worker = Executors.newSingleThreadExecutor { r -> Thread(r).apply { isDaemon = true } }
         var said = 0
-        val control = JtorctlControl(silentLink(), sched, worker, wedged = { said++ })
+        val written = CountDownLatch(1)
+        val control = JtorctlControl(silentLink(written), sched, worker, wedged = { said++ })
         val got = mutableListOf<String?>()
         control.getInfo("status/bootstrap-phase", 5_000) { got.add(it) }
         // a second call waits behind the stuck one: it is not the stuck one
         control.getInfo("traffic/read", 5_000) { got.add(it) }
-        Thread.sleep(300)
+        // no sleep: wait until the worker is truly inside the stuck call, however slow the machine is
+        assertTrue("the worker took the first call", written.await(20, TimeUnit.SECONDS))
         sched.advance(5_000)
         assertEquals("both answered empty at their deadline", listOf<String?>(null, null), got)
         assertEquals(0, said)
@@ -165,6 +172,8 @@ class TorControlGaveUpTest {
         assertEquals("said once, for the call that is running", 1, said)
         control.close()
         assertTrue(worker.isShutdown)
+        // the interrupted worker posts its late answer to the scheduler (FakeScheduler is not thread-safe): let it finish first
+        assertTrue("the stuck worker let go", worker.awaitTermination(20, TimeUnit.SECONDS))
         control.getInfo("x", 5_000) { got.add(it) }
         sched.drain()
         assertEquals("a call after close answers empty at once", 3, got.size)

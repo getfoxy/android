@@ -47,6 +47,9 @@ class SplashCoverTest {
         assertEquals(8_000L, SplashCover.BACKSTOP_MS)
         assertEquals(SplashCover.BACKSTOP_MS, MainActivity.SPLASH_BACKSTOP_MS)
         assertTrue("Android's splash is quicker than the cover's own fade", SplashCover.SYSTEM_FADE_MS < SplashCover.FADE_MS)
+        // a first install's twenty (iOS FoxyWebView splashBackstopFirstRun, Build 30)
+        assertEquals(20_000L, SplashCover.backstopMs(firstRun = true))
+        assertEquals(8_000L, SplashCover.backstopMs(firstRun = false))
     }
 
     @Test

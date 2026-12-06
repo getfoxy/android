@@ -37,6 +37,15 @@ class SplashCover(
 
         /** The page says `covered` before this (docs/BRIDGE.md `covered`); if it does not, the cover comes down anyway. */
         const val BACKSTOP_MS = 8_000L
+
+        /**
+         * A first install's backstop: twenty seconds, not eight (iOS FoxyWebView `splashBackstopFirstRun`, Build 30): the page
+         * unpacks itself the first time, and the splash lifted on it still unpacking (the keeper's handoff, item 5).
+         */
+        const val BACKSTOP_FIRST_RUN_MS = 20_000L
+
+        /** The backstop for this launch: a first run (no seed when Foxy started) gets [BACKSTOP_FIRST_RUN_MS]. */
+        fun backstopMs(firstRun: Boolean): Long = if (firstRun) BACKSTOP_FIRST_RUN_MS else BACKSTOP_MS
     }
 
     var isUp = true

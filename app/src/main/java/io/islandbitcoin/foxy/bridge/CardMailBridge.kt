@@ -43,6 +43,28 @@ class CardMailBridge(
         const val PAGES = 2
 
         const val NOT_A_BOX = "That is not a card's box."
+
+        /** How long a look's relays are kept from the other kind of box's looks (iOS `cardMailApartFor`). */
+        const val APART_FOR_S = 10 * 60L
+
+        /** The relays (by host) one kind of a card's box was looked in at, and when last (iOS CardMailHosts). */
+        data class Hosts(val hosts: Set<String>, val at: Long)
+
+        /**
+         * The relays a look in `box` keeps apart from: every relay the other kind's looks were made at within [APART_FOR_S].
+         * None for a look that names no box (iOS FoxyBridge.cardMailAvoid).
+         */
+        fun avoid(box: String?, record: Map<String, Hosts>, now: Long): Set<String> {
+            if (box == null) return emptySet()
+            return record.filter { (kind, h) -> kind != box && now - h.at < APART_FOR_S }.values.flatMap { it.hosts }.toSet()
+        }
+
+        /** `record` with the relays a look in `box` was made at: added to that kind's own within [APART_FOR_S], else in their place. */
+        fun noted(box: String, hosts: Set<String>, record: Map<String, Hosts>, now: Long): Map<String, Hosts> {
+            if (hosts.isEmpty()) return record
+            val had = record[box]?.takeIf { now - it.at < APART_FOR_S }?.hosts ?: emptySet()
+            return record + (box to Hosts(had + hosts, now))
+        }
         const val CANNOT_OPEN = "The card's box could not be opened."
 
         /** A number as iOS's NSNumber reads it: a Double, never a Boolean or a string, and finite. */
@@ -96,6 +118,15 @@ class CardMailBridge(
     private var inbox: IdInbox? = null
     private var waiting: ((String) -> Unit)? = null
 
+    /**
+     * Which of a card's boxes the open look is in ("hand" for the hand-off box, "zero" for box 0), and the relays each kind of
+     * look was made at lately: a look in one kind is made at a relay the other kind's looks of the last [APART_FOR_S] were not
+     * made at, where another relay is there. The page looks in the two one after the other, and a relay that had both in a
+     * row could tie them by their timing (iOS review of b30 mailbox-fix L-c). The relays stay here; the page is never told.
+     */
+    private var box: String? = null
+    private var hostsByBox: Map<String, Hosts> = emptyMap()
+
     fun handle(action: String, id: String, body: Map<String, Any?>) {
         if (action == "cardMailLook") look(id, body)
     }
@@ -109,6 +140,9 @@ class CardMailBridge(
             asks.forEach { w -> w.secrets.forEach { Bytes.wipe(it) } }
         } ?: return resolve(id, null, CANNOT_OPEN)
         number(body["relays"])?.let { made.relaysWanted = maxOf(1, minOf(3, it.toInt())) }
+        val named = (body["box"] as? String)?.takeIf { it == "hand" || it == "zero" }
+        made.avoid = avoid(named, hostsByBox, now())
+        box = named
         inbox = made
         waiting = { found -> resolve(id, found, null) }
         made.open { ok ->
@@ -129,6 +163,10 @@ class CardMailBridge(
     fun close(answer: Int = 0, cut: Map<Int, Long> = emptyMap()) {
         val open = inbox
         val w = waiting
+        // (the relays this look was made at, for the other kind of box's looks to keep apart from, [avoid])
+        val kind = box
+        if (open != null && kind != null) hostsByBox = noted(kind, open.hostsTried, hostsByBox, now())
+        box = null
         inbox = null
         waiting = null
         open?.close()
