@@ -89,6 +89,21 @@ jobs:
       - name: tor-android signed by the pinned Guardian Project key (tools/verify-tor-android.sh)
         run: tools/verify-tor-android.sh && tools/verify-tor-android.test.sh
 
+      # getfoxy/card is private: a read-only deploy key (secret CARD_DEPLOY_KEY) lets the next
+      # step fetch the pinned applet. Only that one repository goes over SSH; GitHub's ed25519
+      # host key is pinned (api.github.com/meta), not scanned.
+      - name: Read-only access to getfoxy/card
+        env:
+          CARD_DEPLOY_KEY: ${{ secrets.CARD_DEPLOY_KEY }}
+        run: |
+          [ -n "$CARD_DEPLOY_KEY" ] || { echo "CARD_DEPLOY_KEY is not set" >&2; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$CARD_DEPLOY_KEY" > ~/.ssh/getfoxy_card
+          chmod 600 ~/.ssh/getfoxy_card
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > ~/.ssh/known_hosts
+          git config --global url."git@github.com:getfoxy/card".insteadOf https://github.com/getfoxy/card
+          git config --global core.sshCommand "ssh -i ~/.ssh/getfoxy_card -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+
       # ENG-667: the bridge, CardGate and the debug build's SimCardLink against getfoxy/card's own
       # applet at tools/cardsim.PIN, built with that repository's tooling (Maven) and run in jCardSim
       - name: The card session against the real applet in jCardSim
