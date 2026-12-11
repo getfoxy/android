@@ -6,7 +6,7 @@
 // from NUT13.swift and P2PK.swift). Each case builds a folder (counter and lock-key files, a record of some kind naming
 // some of them, the record's own files renamed into set-asides of some naming and stamp, other set-asides, files written
 // again after the record, a reach), then asks belongTo with a tag, and writes down what came of it: a refusal, the
-// counter and index the store then answers, the reach, the record's tag, and the folder's names with stamps as S.
+// counter, index and quote keys' index the store then answers, the reach, the record's tag, and the folder's names with stamps as S.
 // The Kotlin replay is io.islandbitcoin.foxy.keychain.SeedOrderVectorsTest (docs/SEED-ADOPT-ORDER.md, Android).
 import Foundation
 
@@ -59,9 +59,9 @@ for (i, c) in cases.enumerated() {
     let extra = c["extra"] as! String
     let counterURL = dir.appendingPathComponent("foxy-counters.json"), indexURL = dir.appendingPathComponent("foxy-p2pk.json")
     let seedURL = dir.appendingPathComponent("foxy-counters-seed.json")
-    // the files as the record's seed left them: counter 5000, index 10
+    // the files as the record's seed left them: counter 5000, index 10, quote keys' index 50 (Build 33)
     writeJSON([KS: 5000], counterURL)
-    writeJSON(["next": 10], indexURL)
+    writeJSON(["next": 10, "quote": 50], indexURL)
     settle()
     switch record {
     case "malformed": try! Data("not json".utf8).write(to: seedURL)
@@ -98,7 +98,7 @@ for (i, c) in cases.enumerated() {
     case "untagged-now-other": writeJSON([KS: 7000], dir.appendingPathComponent("foxy-counters.replaced.\(recSec + 1).json"))
     case "tagged-use":
         writeJSON([KS: 6000], dir.appendingPathComponent("foxy-counters.replaced.100.\(TAGS[use]!).json"))
-        writeJSON(["next": 30], dir.appendingPathComponent("foxy-p2pk.replaced.100.\(TAGS[use]!).json"))
+        writeJSON(["next": 30, "quote": 70], dir.appendingPathComponent("foxy-p2pk.replaced.100.\(TAGS[use]!).json"))
     default: break
     }
     settle()
@@ -116,6 +116,7 @@ for (i, c) in cases.enumerated() {
     let fresh = CounterStore(directory: dir)
     o["counter"] = (try? fresh.next(KS)).map { NSNumber(value: $0) } ?? NSNull()
     o["index"] = (try? fresh.p2pkNext()).map { NSNumber(value: $0) } ?? NSNull()
+    o["quote"] = (try? fresh.p2pkQuoteNext()).map { NSNumber(value: $0) } ?? NSNull()
     o["reach"] = NSNumber(value: fresh.reach(KS))
     let tag = (try? fresh.seedTag()) ?? nil
     o["seedTag"] = tag.map { t in TAGS.first { $0.value == t }?.key ?? t } ?? NSNull()
