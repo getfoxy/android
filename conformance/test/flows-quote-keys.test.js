@@ -18,12 +18,27 @@ const { record, flow, askAsPage } = require('../lib/flows');
 record(__filename);
 
 const read = (s, key, dflt) => { try { const v = JSON.parse(s.window.FoxyStore.getItem(key)); return v === null ? dflt : v; } catch (e) { return dflt; } };
+/* The page's background top-ups done: both pools full (primeLocks resolves once the lock pool is, and starts the quote keys
+ * after it), and neither index moved for a second (twenty looks 50 ms apart). */
+async function settled(s) {
+  await s.W.primeLocks();
+  await s.W.primeQuoteKeys();
+  let last = null;
+  let still = 0;
+  await s.until(() => {
+    const now = s.host.state.p2pkNext + '/' + s.host.state.p2pkQuoteNext;
+    still = now === last ? still + 1 : 0;
+    last = now;
+    return still >= 20;
+  }, 30000, 'the key pools settled');
+}
 const answeredWithUse = (s, name) => s.host.answered.filter((a) => a[0] === name && a[1] && JSON.parse(a[1]).use === 'quote').length;
 
 test('quote keys: an invoice\'s key is a quote key from its own index, and the words find it again', async () => {
   await flow({ seed: true, tor: 'up', nut20: true }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
+    await settled(s); // the connect's own lock-pool top-up done first, so it cannot land between the readings below
     const locksBefore = s.host.state.p2pkNext;
 
     // made ahead: a peek that says "quote", then four from the quote keys' own index, each private half checked
@@ -63,11 +78,17 @@ test('quote keys: a `use` the phone does not know is refused, never read as a lo
   await flow({ seed: true, tor: 'up' }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
-    const before = s.host.state.p2pkNext;
+    // The connect tops the lock pool up (and then the quote keys) in the background, and that moves both indexes on its own
+    // time: let it finish first, so what is compared below is the refused asks' doing only. (Under load the top-up could
+    // land between the reading before and the one after, and the test failed with nothing wrong.)
+    await settled(s);
+    const before = [s.host.state.p2pkNext, s.host.state.p2pkQuoteNext];
+    const reservesBefore = s.host.answered.filter((a) => a[0] === 'p2pkReserve' && !a[2]).length;
     for (const [action, extra] of [['p2pkReserve', { count: 1 }], ['p2pkPubkeys', { start: 0, count: 1 }], ['p2pkKey', { index: 0 }]]) {
       await assert.rejects(askAsPage(s, action, Object.assign({ use: 'Quote' }, extra)), /bad request/, action);
     }
-    assert.equal(s.host.state.p2pkNext, before, 'nothing moved');
+    assert.equal(s.host.answered.filter((a) => a[0] === 'p2pkReserve' && !a[2]).length, reservesBefore, 'no reservation answered meanwhile');
+    assert.deepEqual([s.host.state.p2pkNext, s.host.state.p2pkQuoteNext], before, 'nothing moved');
     const lock = JSON.parse(await askAsPage(s, 'p2pkReserve', { count: 0, use: 'lock' }));
     assert.equal(lock.use, undefined, 'a lock key\'s answer is as it was');
     const quote = JSON.parse(await askAsPage(s, 'p2pkReserve', { count: 0, use: 'quote' }));
