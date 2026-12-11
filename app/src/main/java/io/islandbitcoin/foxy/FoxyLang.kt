@@ -218,6 +218,7 @@ object FoxyLang {
         "To set a PIN" -> string(R.string.bio_set_pin, reason)
         "To change your PIN" -> string(R.string.bio_change_pin, reason)
         "To see your Ecash IDs" -> string(R.string.bio_ecash_ids, reason)
+        "Send everything" -> string(R.string.bio_send_everything, reason)
         SeedVault.OPEN_REASON -> string(R.string.seed_vault_open_reason, reason)
         SeedVault.SHOW_REASON -> string(R.string.seed_vault_show_reason, reason)
         SeedVault.SAVE_REASON -> string(R.string.seed_vault_save_reason, reason)
@@ -238,6 +239,8 @@ object FoxyLang {
     fun localizeScannerPrompt(context: Context, prompt: String): String = when (prompt) {
         "Scan an ecash token" -> string(context, R.string.scan_prompt_token)
         "Scan the mint address" -> string(context, R.string.scan_prompt_mint)
+        // iOS Build 33 translates FIND LOST MONEY's scan title, though its scanner shows only the two above (scannerPrompts)
+        "Scan what they sent" -> string(context, R.string.scan_prompt_sent)
         else -> prompt
     }
 
@@ -245,6 +248,8 @@ object FoxyLang {
     fun localizeNotification(context: Context, text: String): String = when (text) {
         "Payment sent" -> string(context, R.string.notify_sent)
         "Payment received" -> string(context, R.string.notify_received)
+        // SOMETHING NEW's one line (iOS Build 34 SomethingNew.body); shown once Android has it (NEXT-PIN.md, P4)
+        "You have something new in Foxy" -> string(context, R.string.notify_something_new)
         else -> text
     }
 

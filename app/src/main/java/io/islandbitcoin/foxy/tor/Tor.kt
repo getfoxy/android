@@ -50,6 +50,9 @@ object Tor : TorRoute, OnionServices {
     /** The page is told on every change (the bridge's _privacy push). Main thread. */
     @Volatile var onChange: (() -> Unit)? = null
 
+    /** Tor took NEWNYM: the page lets its spare go (`_newCircuits`, iOS Build 34). Set by the page's host. Main thread. */
+    @Volatile var newCircuits: (() -> Unit)? = null
+
     /** Whether the page's bridge has money out (its moneyInFlight), set by the page's host: a relaunch waits for it. */
     @Volatile var moneyOut: () -> Boolean = { false }
 
@@ -87,6 +90,7 @@ object Tor : TorRoute, OnionServices {
                 RouteHttp.forgetTorConnections()
                 io.islandbitcoin.foxy.network.MintPushes.shared.endAll()
             },
+            onNewnym = { main.post { newCircuits?.invoke() } },
         )
         m.forced = forced
         if (forced != null) Log.line("[foxy] tor: the transport is forced to ${forced.wire} (debug)")

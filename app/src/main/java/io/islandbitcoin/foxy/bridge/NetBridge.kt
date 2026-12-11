@@ -609,6 +609,9 @@ class NetBridge(
     private fun price(id: String, body: Map<String, Any?>) {
         if (!env.available()) return resolve(id, "", Route.REFUSAL)
         val bridged = env.bridged()
+        /* (iOS Build 34) `source` ("flash", "mempool" or "kraken": one source asked on its own, for the one price at Forge) is
+         * not served yet: the walk answers it, as it answers a page before Build 34 (NEXT-PIN.md, P2c). A walk's figure is
+         * refused by the page as Flash's ("<usd> <time>"), so Forge's price falls back to the market's, never a wrong one. */
         val agree = body["agree"] as? Boolean ?: false
         PriceWalk(
             sources = PRICE_SOURCES, together = 2,

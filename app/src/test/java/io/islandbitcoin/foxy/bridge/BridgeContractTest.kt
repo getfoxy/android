@@ -58,6 +58,12 @@ class BridgeContractTest {
 
         /** iOS d7a00a41's two new actions, the beta reports: no Android build is a beta, so each is answered by its stub. */
         val D7A0_LATER = setOf("betaStep", "betaReports")
+
+        /**
+         * iOS Build 34's two new actions, not built on Android yet (NEXT-PIN.md): REPORT A PROBLEM (P3 of the catch-up) and
+         * SOMETHING NEW (P4), each answered by its stub, as iOS answers where the feature is off.
+         */
+        val B34_LATER = setOf("problemReport", "somethingNew")
     }
 
     private val host = FakeHost()
@@ -146,13 +152,13 @@ class BridgeContractTest {
         )
         assertEquals(
             setOf("captured", "seedProtection", "tapPayStart", "torRebuild", "httpsPost", "cardTapReady") + BUILD_26_BUILT_STAGE_3 +
-                FOXY_ID + BUILD_26_LATER + D7A0_LATER + "orbotRefresh" + "orbotAccess" + "cardMailLook" +
+                FOXY_ID + BUILD_26_LATER + D7A0_LATER + B34_LATER + "orbotRefresh" + "orbotAccess" + "cardMailLook" +
                 // Build 31's printed code: served on a P3 host, stubbed for a P1 or P2 one
                 setOf("qrBoxAsk", "qrNotePost", "cardViewKey"),
             stubs,
         )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)
-        assertEquals(setOf("orbotRefresh", "orbotAccess") + BUILD_26_LATER + D7A0_LATER, laterStubs)
+        assertEquals(setOf("orbotRefresh", "orbotAccess") + BUILD_26_LATER + D7A0_LATER + B34_LATER, laterStubs)
         // the keeper's yes is built (stage 3); its stub, for a P1 or P2 host only, still declines, so no card flow that asks one goes on unasked there
         assertEquals("Nothing was changed on the card.", ContractStubs.p1.getValue("cardOwnerApprove").error)
         assertEquals(null, ContractStubs.p1.getValue("cardOwnerApprove").text)
@@ -329,7 +335,7 @@ class BridgeContractTest {
     @Test
     fun eachLaterStubAnswersTheContractsTextOrErrorExactly() {
         val stubs = entries.filter { it["kind"] == "action" && it["p1"] != null && it["phase"] !in served }
-        assertEquals(2 + BUILD_26_LATER.size + D7A0_LATER.size, stubs.size)
+        assertEquals(2 + BUILD_26_LATER.size + D7A0_LATER.size + B34_LATER.size, stubs.size)
         for ((n, e) in stubs.withIndex()) {
             val name = e["name"] as String
             @Suppress("UNCHECKED_CAST")
@@ -338,6 +344,15 @@ class BridgeContractTest {
             send("""{"action":"$name","id":"s$n","on":true,"url":"https://mint.example","method":"GET","hosts":["a.b"]}""")
             assertEquals(name, listOf(Triple("s$n", p1["text"] as String?, p1["error"] as String?)), replies())
         }
+    }
+
+    @Test
+    fun newnymIsPushedToThePageAsIosPushesIt() {
+        host.evaluated.clear()
+        bridge.pushNewCircuits()
+        assertEquals(listOf("window.FoxyWallet && window.FoxyWallet._newCircuits && window.FoxyWallet._newCircuits()"), host.evaluated)
+        val e = entries.single { it["name"] == "_newCircuits" }
+        assertEquals("the contract's target is the one evaluated", e["target"], host.evaluated.single())
     }
 
     @Test

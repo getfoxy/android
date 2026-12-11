@@ -9,6 +9,7 @@
     <string name="notify_channel_description">Maksu, joka lähetetään tai vastaanotetaan Foxyn ollessa auki. Summaa ei koskaan näytetä.</string>
     <string name="notify_sent">Maksu lähetetty</string>
     <string name="notify_received">Maksu vastaanotettu</string>
+    <string name="notify_something_new">Sinulla on jotain uutta Foxyssa</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Kohdista koodiin</string>
@@ -19,6 +20,7 @@
     <string name="scan_live_unread">Koodia ei voitu lukea.\nYritä uudelleen pitämällä kameraa sen päällä.</string>
     <string name="scan_prompt_token">Skannaa ecash-token</string>
     <string name="scan_prompt_mint">Skannaa mintin osoite</string>
+    <string name="scan_prompt_sent">Skannaa, mitä he lähettivät</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Tässä puhelimessa · ei verkkosivulla</string>
@@ -82,6 +84,7 @@
     <string name="bio_set_pin">PIN-koodin asettamiseksi</string>
     <string name="bio_change_pin">PIN-koodisi vaihtamiseksi</string>
     <string name="bio_ecash_ids">Ecash ID -tunnustesi näkemiseksi</string>
+    <string name="bio_send_everything">Lähetä kaikki</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Sallitaanko Foxyn yhdistää osoitteeseen %1$s?</string>

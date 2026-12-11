@@ -9,6 +9,7 @@
     <string name="notify_channel_description">การชำระเงินที่ส่งหรือรับขณะที่เปิด Foxy อยู่ จะไม่มีการแสดงจำนวนเงินเด็ดขาด</string>
     <string name="notify_sent">ส่งการชำระเงินแล้ว</string>
     <string name="notify_received">ได้รับการชำระเงินแล้ว</string>
+    <string name="notify_something_new">คุณมีอะไรใหม่ใน Foxy</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">เล็งกล้องไปที่รหัส</string>
@@ -19,6 +20,7 @@
     <string name="scan_live_unread">ไม่สามารถอ่านรหัสนั้นได้\nเล็งกล้องค้างไว้เพื่อลองใหม่</string>
     <string name="scan_prompt_token">สแกนโทเค็น ecash</string>
     <string name="scan_prompt_mint">สแกนที่อยู่ Mint</string>
+    <string name="scan_prompt_sent">สแกนสิ่งที่เขาส่งมา</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">บนโทรศัพท์เครื่องนี้ · นอกหน้าเว็บ</string>
@@ -82,6 +84,7 @@
     <string name="bio_set_pin">เพื่อตั้ง PIN</string>
     <string name="bio_change_pin">เพื่อเปลี่ยน PIN ของคุณ</string>
     <string name="bio_ecash_ids">เพื่อดู Ecash ID ของคุณ</string>
+    <string name="bio_send_everything">ส่งทุกอย่าง</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">อนุญาตให้ Foxy ติดต่อ %1$s หรือไม่?</string>

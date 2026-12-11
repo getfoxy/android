@@ -722,6 +722,8 @@ class WebHost(
         }.also { if (inFront) it.enable() }
         // every change of Tor's or of the network is pushed to the page (_privacy), and Tor up warms an onion address
         Tor.onChange = { bridge?.torChanged() }
+        // Tor's new circuits (NEWNYM): the page lets its spare go (`_newCircuits`, iOS Build 34)
+        Tor.newCircuits = { bridge?.pushNewCircuits() }
         Tor.moneyOut = { (bridge?.moneyInFlight ?: 0) > 0 }
         // a seed written or deleted closes every seed screen, so none shows words from before (L4)
         services.vault.onChanged = { main.post { bridge?.seedChanged() } }
@@ -920,6 +922,7 @@ class WebHost(
         live = null
         destroyed = true
         Tor.onChange = null
+        Tor.newCircuits = null
         Tor.moneyOut = { false }
         services.vault.onChanged = {}
         services.vault.forgetNativeSeed()

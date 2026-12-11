@@ -118,6 +118,11 @@ class TorMachine(
      * in flight is cut (REL-CONN-23; TorService.swift's `Route.letJobsGo`).
      */
     private val onNewCircuits: () -> Unit = {},
+    /**
+     * Tor took NEWNYM, and only then (not a move between networks): the page's spare rides a retired circuit and is let go
+     * (iOS Build 34 TorService `newCircuits` → the page's `_newCircuits`; outside review of Build 31, M3).
+     */
+    private val onNewnym: () -> Unit = {},
 ) {
     companion object {
         /** The longest a relaunch for a control link given up while Tor was up waits for money out over it. */
@@ -1008,6 +1013,7 @@ class TorMachine(
         ctrl.signal("NEWNYM", 4_000) { took ->
             // idle pooled connections ride the circuits Tor has just retired: they go, none in flight is cut (REL-CONN-23)
             if (took) onNewCircuits()
+            if (took) onNewnym()
             done(took)
         }
         true

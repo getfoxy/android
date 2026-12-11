@@ -12,6 +12,7 @@
     <string name="notify_channel_description">A payment sent or received while Foxy is open. No amount is ever shown.</string>
     <string name="notify_sent">Payment sent</string>
     <string name="notify_received">Payment received</string>
+    <string name="notify_something_new">You have something new in Foxy</string>
 
     <!-- the scanner (QRScannerViewController.swift, LiveScanner.swift) -->
     <string name="scan_point_at_code">Point at the code</string>
@@ -22,6 +23,7 @@
     <string name="scan_live_unread">That code could not be read.\nHold the camera on it to try again.</string>
     <string name="scan_prompt_token">Scan an ecash token</string>
     <string name="scan_prompt_mint">Scan the mint address</string>
+    <string name="scan_prompt_sent">Scan what they sent</string>
 
     <!-- the seed screens (SeedScreens.swift) -->
     <string name="seed_native_bar">On this phone · not the web page</string>
@@ -85,6 +87,7 @@
     <string name="bio_set_pin">To set a PIN</string>
     <string name="bio_change_pin">To change your PIN</string>
     <string name="bio_ecash_ids">To see your Ecash IDs</string>
+    <string name="bio_send_everything">Send everything</string>
 
     <!-- host approval dialog (HostApprovals.kt) -->
     <string name="host_allow_title">Allow Foxy to contact %1$s?</string>

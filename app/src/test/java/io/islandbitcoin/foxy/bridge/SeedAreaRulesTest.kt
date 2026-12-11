@@ -27,6 +27,8 @@ class SeedAreaRulesTest {
         assertEquals("Unlock Foxy", PlatformRules.biometricReason("To close the till and send 1 BTC"))
         assertEquals("Unlock Foxy", PlatformRules.biometricReason("To close the till."))
         assertEquals("Unlock Foxy", PlatformRules.biometricReason("Approve sending 1 BTC"))
-        assertEquals(13, PlatformRules.BIOMETRIC_REASONS.size)
+        // iOS Build 34: SEND ALL asks before it sends
+        assertEquals("Send everything", PlatformRules.biometricReason("Send everything"))
+        assertEquals(14, PlatformRules.BIOMETRIC_REASONS.size)
     }
 }
