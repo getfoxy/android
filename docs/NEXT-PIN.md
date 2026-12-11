@@ -50,6 +50,11 @@ iOS Build 33's NUT-20 quote keys (26ff83e0, 500870ca), ported from 9c904b80:
   refused), the fake mint can say NUT-20 (`nut20`) and shows its quotes; flows-quote-keys.test.js runs the page's
   primeQuoteKeys, an invoice locked to a quote key, and claimQuoteFromWords after the record, the history hint, the pool
   and both indexes are gone. contract.json: the three actions' replies may carry `use`; behaviour says Android serves it.
+- Emulator, 2026-12-11 (foxy1, API 36, read-only, debug build of 7656547; testnut.cashu.space, fake sats): primeQuoteKeys
+  answered quote keys 8 to 11 (the lock keys' next, 8, left alone; foxy-p2pk.json `{"next":8,"quote":12,…}`); an invoice of
+  100 locked to quote key 9; `pm clear`; the same twelve words typed on RESTORE A WALLET and adopted (the scan kept 64
+  fake sats); `claimQuoteFromWords` walked the quote path, found key 9 and testnut took its NUT-20 signature: claimed 100.
+  The new seed's file after: `{"next":0,"quote":10}`.
 
 ## Every native iOS change from 101c8577 to 9c904b80, and where Android stands
 
