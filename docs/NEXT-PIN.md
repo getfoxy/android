@@ -69,6 +69,14 @@ its test; each test fails before its fix.
 - P2a: the paste guard and the phrase check (M8, M12, L8, LOW-1), card viewing keys (L9), MintPush (L10) done; the tap
   stall (L12) and the control link (H10) n/a, with why; the Ecash ID heard-day (H13, LOW-4, LOW-5) page only.
 - P2c: the price action's `source` (Flash, mempool, Kraken) done, Tor only for Flash.
+- Emulator, 2026-12-11 (foxy1, API 36, read-only, no snapshot; debug build of 52d8c18; AOSP LatinIME the keyboard; nothing
+  paid): Tor up, the page at Forge asked Flash itself: `[foxy] price 46659.199218999995 from flash in 1.5s` over Tor,
+  verdict "ok" against Kraken's 46,664 and mempool's onion's 46,666, and the headline shown as Flash's. The paste guard in
+  the app's own WebView (Chrome 133): all 43 hidden cases of lib/paste-guard.js stopped and the 11 fine ones heard by the
+  page, as paste events with their clipboard data. With a phrase on the clipboard and LatinIME up on a page field, the Paste
+  key (279) and Ctrl+V put nothing in and the page heard no paste (the native doors, QuietKeyboardWebView); typing
+  through LatinIME still went in. (A keyboard's clipboard strip, PhraseInput.Guarded's commitText check, was not reached:
+  LatinIME has none.)
 - P2d, confirmed as P1 left them: SEND ALL's lock reason "Send everything" (PlatformRules.BIOMETRIC_REASONS, FoxyLang, 35
   packs), `mintRequest` `notMint` (in the contract's schema, ignored: no beta reports), and the scanner's title. The page's
   FIND LOST MONEY scanner asks `scan` with "Scan what they sent", which neither iOS's `scannerPrompts` nor Android's
