@@ -78,6 +78,13 @@ class SeedEnvironment(
      * STR-M7). SeedVault.resetProtection.
      */
     val resetProtection: () -> Unit = {},
+    /**
+     * Every 3.3 card's viewing key let go (FoxyServices.wipeCardViewKeys; iOS SeedEnvironment.forgetCardViews, H14), for the
+     * two ways the old wallet's keys outlived it that [seedChanged] does not hear (iOS outside review of Build 32, L9): an
+     * adoption the vault would not answer for, and a create that finds no seed. A card's secret is not touched. Nothing by
+     * default, so a test reaches no files.
+     */
+    val forgetCardViews: () -> Unit = {},
 )
 
 /** An action's answer to the page: JSON text, or a plain error. Never both. */
@@ -264,6 +271,10 @@ object SeedActions {
             SeedVault.SecretsSeed.Failed -> return SeedReply.refuse("the seed could not be read")
             SeedVault.SecretsSeed.Absent -> {}
         }
+        /* No seed: no wallet owns a card viewing key left on the phone. An ERASE cut off between its delete and its wipe of
+         * the keys left the old wallet's for the next one to read (iOS outside review of Build 32, L9; H14). Here, before
+         * anything can refuse: the write below is not the only way out of this function. */
+        env.forgetCardViews()
         val wordlist = env.wordlist() ?: return SeedReply.refuse("the wordlist could not be checked")
         // counters, a lock-key index or a reach with no seed beside them belong to a seed that is gone; the new one starts from zero
         val leftover = env.counters.holdsAnything()
@@ -848,6 +859,9 @@ object SeedActions {
              * for the seed saved before: whichever seed is there at its next use sets them aside or takes them back. */
             if (written.startsWith(SeedVault.UNKNOWN_OUTCOME)) {
                 Log.line("[foxy] seed: typed words may have been written; the vault would not say")
+                // the new seed is likely written: the old one's card viewing keys go as on success (H14; iOS Build 32, L9).
+                // A card's keys are learned again at its next tap.
+                env.forgetCardViews()
                 return SeedReply.refuse("$REPLACED_UNCHECKED (${written.removePrefix(SeedVault.UNKNOWN_OUTCOME)})")
             }
             return SeedReply.refuse(written)

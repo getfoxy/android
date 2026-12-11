@@ -275,6 +275,11 @@ class FoxyServices(context: Context) {
         seedRefused = storeSeedTag?.let { tag -> { seed -> tag.refusesSeed(seed) } },
         // the seed's tag when known without a prompt (docs/SEED-ADOPT-ORDER.md, settleCounters and seedWipe's settle)
         currentTag = { seedTag.current() },
+        // the two L9 edges seedChanged does not hear: an adoption the vault would not answer for, a create with no seed
+        forgetCardViews = {
+            val gone = wipeCardViewKeys()
+            if (gone > 0) io.islandbitcoin.foxy.debug.Log.line("[foxy] cards: $gone viewing key(s) let go with the old wallet")
+        },
         seedChanged = { seed ->
             seedTag.changedSeed(seed)
             // every 3.3 card's viewing key goes with the wallet it was read for (CardViewKeys)
