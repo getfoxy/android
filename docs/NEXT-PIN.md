@@ -56,6 +56,25 @@ iOS Build 33's NUT-20 quote keys (26ff83e0, 500870ca), ported from 9c904b80:
   fake sats); `claimQuoteFromWords` walked the quote path, found key 9 and testnut took its NUT-20 signature: claimed 100.
   The new seed's file after: `{"next":0,"quote":10}`.
 
+## Hardening, one price, small items (P2a, P2c, P2d, ab34/p2)
+
+Stacked on ab34/quote-keys (3bb1869). Each row below marked "(P2a, ab34/p2)" or "(P2c, ab34/p2)" says what was done and
+its test; each test fails before its fix.
+
+- First, the reviewer's note on P2b: conformance flows-quote-keys.test.js read the lock index before and after while the
+  connect's background lock-pool top-up (and the quote keys after it) could land between, so under load (eight copies at
+  once) two of eight runs failed with nothing wrong. Both cases now wait for primeLocks and primeQuoteKeys and for neither
+  index to move for a second (`settled`); the refusal case also checks no reservation was answered meanwhile. Ten copies
+  at once: ten passes.
+- P2a: the paste guard and the phrase check (M8, M12, L8, LOW-1), card viewing keys (L9), MintPush (L10) done; the tap
+  stall (L12) and the control link (H10) n/a, with why; the Ecash ID heard-day (H13, LOW-4, LOW-5) page only.
+- P2c: the price action's `source` (Flash, mempool, Kraken) done, Tor only for Flash.
+- P2d, confirmed as P1 left them: SEND ALL's lock reason "Send everything" (PlatformRules.BIOMETRIC_REASONS, FoxyLang, 35
+  packs), `mintRequest` `notMint` (in the contract's schema, ignored: no beta reports), and the scanner's title. The page's
+  FIND LOST MONEY scanner asks `scan` with "Scan what they sent", which neither iOS's `scannerPrompts` nor Android's
+  SCANNER_PROMPTS lists, so that scanner opens with no title on both platforms (an iOS-side omission, copied as is; the
+  string is translated in all 35 packs, ready for when iOS lists it). Nothing else left for P2d.
+
 ## Every native iOS change from 101c8577 to 9c904b80, and where Android stands
 
 Read from `git diff 101c8577 9c904b80 -- Foxy/` (62 files, 28 of them Swift).
@@ -105,6 +124,13 @@ The spare's warm slots (speed), Nostr RelayHealth and Tor's timed nudge (reliabi
   screen asks once, hears "refused", and never asks by itself again, even after P4; turning the switch on says
   notifications are off. Ship no Android build of this pin to people before P4, or accept that P4 relies on the switch.
 - **REPORT A PROBLEM shows on Android** and fails at SEND with "Reports cannot be sent from this build." until P3.
+- **Flash's price is Tor only on Android** (P2c). iOS asks Flash on the open connection too, in "continue without Tor";
+  Android refuses it there, so at Forge without Tor the market's price is shown (no warning line: the page has no Flash
+  figure to weigh). A keeper's choice if the two should match.
+- **The paste guard's reading of a comment closed as `<!-->`** (both platforms, the template is iOS's): rich text with one
+  after every word hides every other word from the guard while Chromium (and, by the HTML standard, WebKit) shows them all.
+  Proved in a real Chromium (paste-guard-chromium.test.js's diagnostic). The page has no contenteditable and reads no
+  clipboard data, so only a script reading a paste event's rich text could get it; for iOS to fix first, then copy.
 
 
 Target: iOS **Build 31**, `b31/final-merge` at **ab276d8b** (Build 30's twelve branches, mint racing, the printed-QR phone
