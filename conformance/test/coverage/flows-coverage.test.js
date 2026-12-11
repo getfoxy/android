@@ -35,6 +35,7 @@ const NOT_EXERCISED = {
   captured: 'nothing in the page at the pinned commit asks it: iOS 0b5044bc (CAP-M3) took the page\'s capture code out',
   nameFieldStart: 'NAME CARD\'s keyboard (iOS build 3): the page asks it only with window.webkit.messageHandlers.foxy and on the NAME CARD screen of a card set-up, which no flow reaches; NameFieldTest holds the Kotlin',
   nameFieldStop: 'as nameFieldStart; NameFieldTest',
+  problemReport: 'iOS Builds 33 and 34: REPORT A PROBLEM, opened from the menu, a payment or FIND LOST MONEY, which no flow reaches; LATER on Android (its stub, BridgeContractTest), the fake host answers it as iOS does (lib/host.js)',
 };
 
 test('coverage: every action in the contract was posted by a flow, or is accounted for', (t) => {

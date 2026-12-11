@@ -239,7 +239,7 @@ function makeHost(o) {
     inbox: null, nostr: null,
     // Build 26's doors, served as iOS serves them (phase unset) and stubbed on a P3 host
     tor_return: { lastAsked: 0, rebuiltAt: 0, heard: false, restarted: false, times: [], lastNudge: 0 },
-    notifications: opts.notifications || 'notDetermined', reminderOn: false,
+    notifications: opts.notifications || 'notDetermined', reminderOn: false, newOn: false,
     exportAnswer: 'saved', cardYes: true,
     cardSecrets: new Map(),
     tillKeys: new Map(), tillOpen: new Set(), cid: { open: false, copies: false, days: [], any: [], ids: [] },
@@ -319,7 +319,15 @@ function makeHost(o) {
     orbotRefresh: () => ['none', null],
     orbotAccess: () => ['no', null],
     hostsKnown: () => ['ok', null],
-    price: () => (routeOk() ? ['65000.5', null] : NO('Foxy is not connected to Tor.')),
+    /* Build 34: `source` asks one on its own (FoxyBridge.swift `priceOne`): Flash's as "<usd> <seconds>", mempool's or
+     * Kraken's as the walk's figure; anything else refused */
+    price: (m) => {
+      if (!routeOk()) return NO('Foxy is not connected to Tor.');
+      if (m.source === undefined) return ['65000.5', null];
+      if (m.source === 'flash') return ['65010.25 ' + Math.floor(Date.now() / 1000), null];
+      if (m.source === 'mempool' || m.source === 'kraken') return ['65000.5', null];
+      return ['', 'No such price source.'];
+    },
     candles: () => (routeOk() ? J([[1790000000, 64000.1], [1790003600, 65000.5]]) : NO('Foxy is not connected to Tor.')),
     mintRequest: (m) => {
       if (!routeOk()) return NO('Foxy is not connected to Tor.');
@@ -439,6 +447,32 @@ function makeHost(o) {
       }
       state.reminderOn = false;
       return ['refused', null];
+    },
+    /* Build 34, as iOS answers them (SomethingNew.swift `handle`), the permission o.notifications says: 'first' is
+     * "skip" where notifications are allowed already and otherwise asks (a person who is asked says yes); 'status' the switch */
+    somethingNew: (m) => {
+      const op = m.op;
+      if (!['first', 'on', 'off', 'status'].includes(op)) return ['', 'unknown op'];
+      if (op === 'status') return [state.newOn ? 'on' : 'off', null];
+      if (op === 'off') { state.newOn = false; return ['ok', null]; }
+      if (state.notifications === 'authorized') {
+        if (op === 'first') return ['skip', null];
+        state.newOn = true;
+        return ['ok', null];
+      }
+      if (state.notifications === 'notDetermined') { state.notifications = 'authorized'; state.newOn = true; return ['ok', null]; }
+      return ['refused', null];
+    },
+    /* Builds 33 and 34 (FoxyBridge+Problem.swift): the phone's line and facts; a report, a reply's look and an answer go to
+     * no collector here, so each is answered as an onion nobody publishes answers */
+    problemReport: (m) => {
+      switch (m.op) {
+        case 'info': return J({ build: '34', ios: '26', phone: 'iPhone17,1' });
+        case 'facts': return J({ build: '34', ios: '26', phone: 'iPhone17,1', net: 'wifi', lowData: false, lowPower: false, heat: 'nominal', beta: [] });
+        case 'send': case 'reply': case 'answer':
+          return NO('Our server did not answer.');
+        default: return NO('Unknown problemReport step.');
+      }
     },
     exportText: (m) => {
       const text = String(m.text || '');
