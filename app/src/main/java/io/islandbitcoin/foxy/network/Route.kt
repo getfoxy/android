@@ -261,6 +261,10 @@ object Route {
         urlProblem(target, torRunning)?.let { return it }
         val from = normalHost(original?.host)
         if (from.isEmpty() || from != normalHost(target.host)) return REDIRECT_ELSEWHERE
+        /* (outside audit #3, M11; beyond iOS, whose Route.swift has the same gap) and the way it was asked: no other scheme (an
+         * onion's https made http), no other port of the host, and no name or password put into the address */
+        if (original == null || original.scheme != target.scheme || original.port != target.port) return REDIRECT_ELSEWHERE
+        if (target.username.isNotEmpty() || target.password.isNotEmpty()) return REDIRECT_ELSEWHERE
         return null
     }
 
