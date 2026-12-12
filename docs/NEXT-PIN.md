@@ -256,23 +256,32 @@ What changed:
 - All three launchers are RequestMultiplePermissions: an empty result is unanswered (QuestionLeft.answer), logged, never a
   refusal. The camera's unanswered answer cancels the scan ("Cancelled.", QuestionLeft.cameraRefusal), not "Camera access
   is off": the scanner and the live pane never open the camera without the permission either way.
-- QuestionLeft.Record (preferences file `foxy.questions`, made lazily: nothing read at launch) keeps each question asked
-  with this run's mark, cleared by an answer, "unanswered" on an empty one. A mark from another run is a question left
-  when the process went.
-- TapBluetooth.leftUnanswered (AndroidTapBluetooth: the record's Bluetooth entry, and the permissions not all granted):
-  home's listen (TapPayer) and a receiver made again when Foxy is back (TapBridge.back, TapReceiver.byItself) say `denied`
-  and ask nothing; tap never starts without Bluetooth. The receive screen's TAP (a fresh receiver from the page; over
-  `denied` the page stops and starts one) asks again, as before.
+- One question on screen at a time (QuestionLeft.OneAtATime, review M2): a request made while another question is up comes
+  back from Android at once and empty, which read as unanswered though nobody saw it (foxy1, the first home screen's
+  notification question up and APPROVE's Bluetooth ask: "the bluetooth question went unanswered" and the page told
+  `denied` at once). Now the second waits and is put when the first is answered.
+- Bluetooth is asked only by a person's step (review M1): APPROVE on Foxy's own question and the receive screen's TAP (a
+  fresh receiver from the page; over `denied` the page stops and starts one). What starts by itself never asks, whatever
+  the reason the permissions are missing (never answered, unused-app auto-revoke, a revoke in Settings, an older build
+  whose APPROVE asked only the receiver's): home's listen (TapPayer) says `denied` and looks again when APPROVE or TAP
+  brings a grant (TapPayer.lookAgain); a receiver made again when Foxy is back (TapBridge.back, TapReceiver.byItself) says
+  `denied`. Tap never starts without Bluetooth. TapBluetooth.askScan went with it; nothing records which question went
+  unanswered any more (the first round's per-question record had no reader left), the log says it.
+- iOS (fe25a351): the page starts nothing Bluetooth until Foxy's own question is answered, but after that its home listen
+  (TapLink.swift TapPayer.start) makes a CBCentralManager whatever iOS's own authorization is, so a question left
+  `.notDetermined` (APPROVE, then Foxy gone with iOS's alert up) is put again by iOS at the next listen, a launch included.
+  Android does not, by the keeper's rule: this is a deliberate difference, not a port gap.
 
-Tests (fail at fa7fd57): QuestionLeftTest +3 (each question saved and closed; the record per question; the camera's
-unanswered answer) and +1 source check (every launcher records, reads empty as unanswered, every question saved; the
-record lazy; the scanner reads it); the restart's forwarding, loop guard and return were already held (nit 1 of
-notify-ask). BluetoothLeftTest 5: home's listen with a left question asks nothing and scans nothing, also after Foxy is
-back; the receive screen asks; a receiver made again by itself does not, the press after does; with nothing left a listen
-asks as before; the source check. With QuestionLeft and the TapBluetooth default in place and the rest at fa7fd57, 4 of
-them fail (the two Bluetooth behaviours and both source checks); the others do not compile there.
+Tests: QuestionLeftTest +4 (each question saved and closed; one question at a time, the notification-and-Bluetooth case;
+the camera's unanswered answer; a source check that every launcher reads empty as unanswered, goes through OneAtATime and
+is saved); the restart's forwarding, loop guard and return were already held (nit 1 of notify-ask). BluetoothLeftTest 5:
+home's listen never asks, at launch or on the way back; nor with only the payer's permissions missing; the receive screen's
+TAP asks and the listen goes on; APPROVE the same; a receiver made again by itself does not ask, the press after does.
+TapPayerTest's "asked once" test turned round (a listen never asks; a refusal is denied with no dialog; a grant is looked
+at). With OneAtATime and TapPayer's change in place and MainActivity, TapReceiver and TapBridge at the branch's first
+round, 4 fail; the first round's own test asserted that a listen asks (the reviewer's M1).
 
-Launch: nothing added on the launch path (the record is read only when a question is near). Cold launches seen in the
+Launch: nothing added on the launch path. Cold launches seen in the
 check (TotalTime, foxy1, load about 3 to 5): before, camera 923/869, Bluetooth 976/985 with the question back; now
 camera 899/897, Bluetooth 854/897, notifications 876/914. Not a timing protocol, only the check's own launches.
 
@@ -280,6 +289,12 @@ Checks (JDK 17): verify-core OK (66 files, page hash bf3269c6…5eefea); conform
 worktree has no node_modules, run with the main checkout's on NODE_PATH); contract-table --check; Gradle testDebugUnitTest
 2,498 tests (9 skipped, none failed), lintDebug, assembleDebug, assembleDebugAndroidTest. Instrumented suite (foxy1, fresh
 install): 60 tests, 53 passed, 0 failed, 7 skipped by design, as at fa7fd57.
+
+After the review fixes (foxy1, the same script and `askleft/two.sh`, the notification question up and APPROVE's Bluetooth
+ask at once): before, "the bluetooth question went unanswered" and `denied` at once with no Bluetooth question ever seen;
+now nothing comes back while the notification question is up, and the Bluetooth question goes up once it is closed.
+check.sh: camera and Bluetooth PASS again (launches 880 to 917 ms). Checks again: unit 2,498 (9 skipped, none failed),
+lint, assemble, conformance 225 (217 pass, 8 skipped), contract-table; instrumented 60 (53 passed, 7 skipped, 0 failed).
 
 Only a real phone proves the vendor's permission controller behaves the same, as for notify-ask.
 
