@@ -260,15 +260,19 @@ class TapPayer(
             say("the Bluetooth permissions were refused before; not asking again")
             return deny()
         }
-        say("asking for the Bluetooth permissions")
-        b.askScan { granted ->
-            if (finished) return@askScan
-            if (!granted) {
-                say("the Bluetooth permissions were refused")
-                return@askScan deny()
-            }
-            follow()
-        }
+        /* A listen always starts by itself (home, the send screens): it never puts the system's question up, at launch
+         * or after (the keeper's rule of 2026-12-12, QuestionLeft). Only a person's step asks: APPROVE on Foxy's own
+         * question and the receive screen's TAP, which ask the payer's permissions too (BluetoothAnswer.askedAtApprove);
+         * a grant they bring is looked at here then ([lookAgain]), as one made in Settings is on the way back. */
+        say("the Bluetooth permissions are not granted; a listen does not ask")
+        deny()
+    }
+
+    /** The system's question was answered by a person's step (APPROVE, TAP): a listen denied for want of it goes on if granted. */
+    fun lookAgain() {
+        if (finished || !started || !denied || heldForConsent || !bluetooth.scanPermitted()) return
+        say("the Bluetooth permissions are granted now")
+        follow()
     }
 
     private fun deny() {

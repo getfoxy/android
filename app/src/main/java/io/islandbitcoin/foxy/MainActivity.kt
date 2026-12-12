@@ -27,6 +27,7 @@ import io.islandbitcoin.foxy.flashcard.CardTapDelivery
 import io.islandbitcoin.foxy.flashcard.CardTapIntake
 import io.islandbitcoin.foxy.flashcard.CardTapRoute
 import io.islandbitcoin.foxy.notify.QuestionLeft
+import io.islandbitcoin.foxy.notify.QuestionLeft.Question
 import io.islandbitcoin.foxy.web.DeepLink
 import io.islandbitcoin.foxy.web.PutAway
 import io.islandbitcoin.foxy.web.WebHost
@@ -117,29 +118,44 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     /** Whether onCreate made a splash cover at all, up or down (SplashCoverViewTest). */
     internal val coverMade: Boolean get() = cover != null
 
-    private val cameraAsked = ArrayList<(Boolean) -> Unit>()
-    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    /* Each of Foxy's system questions (QuestionLeft): asked once for everyone waiting, one on screen at a time (a second
+     * request while one is up would come back empty at once, unseen), and an empty result (the question finished under the
+     * person) read as unanswered, never as a refusal: Android keeps the permission undecided, so the next step that needs
+     * it asks again; nothing asks it by itself. */
+    private val asking = QuestionLeft.OneAtATime()
+
+    private fun answered(q: Question, result: Map<String, Boolean>): Boolean? {
+        val granted = QuestionLeft.answer(result)
+        if (granted == null) Log.line("[foxy] the ${q.key} question went unanswered")
+        return granted
+    }
+
+    private val cameraAsked = ArrayList<(Boolean?) -> Unit>()
+    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        // unanswered: the scan is cancelled and the camera not opened (QuestionLeft.cameraRefusal)
+        val granted = answered(Question.CAMERA, result)
         val waiting = cameraAsked.toList()
         cameraAsked.clear()
         waiting.forEach { it(granted) }
+        asking.answered(Question.CAMERA)
     }
     private val notificationsAsked = ArrayList<(Boolean) -> Unit>()
     private val notificationsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        /* unanswered (the question finished under the person, QuestionLeft): a no for whoever asked, and Android keeps it
-         * undecided, so the next step that needs it asks again; nothing asks it by itself */
-        val granted = QuestionLeft.answer(result)
-        if (granted == null) Log.line("[foxy] the notification question went unanswered")
+        // unanswered: a no for whoever asked (the page's contract, which is iOS's)
+        val granted = answered(Question.NOTIFICATIONS, result)
         val waiting = notificationsAsked.toList()
         notificationsAsked.clear()
         waiting.forEach { it(granted == true) }
+        asking.answered(Question.NOTIFICATIONS)
     }
     private val bluetoothAsked = ArrayList<(Boolean?) -> Unit>()
     private val bluetoothLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        // an empty map is a request cancelled or interrupted, not answered: null, so it is not kept as a refusal
-        val granted: Boolean? = if (result.isEmpty()) null else result.values.all { it }
+        // unanswered: null, so it is not kept as a refusal (BluetoothRefusal)
+        val granted = answered(Question.BLUETOOTH, result)
         val waiting = bluetoothAsked.toList()
         bluetoothAsked.clear()
         waiting.forEach { it(granted) }
+        asking.answered(Question.BLUETOOTH)
     }
     /** A text export's "save as" screen (exportText, Build 26): the answer goes to whoever asked, once. */
     private var exportAnswer: ((android.net.Uri?) -> Unit)? = null
@@ -202,9 +218,10 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
             finish()
             return
         }
-        /* A system question left in this task (QuestionLeft, the keeper's rule of 2026-12-12): the notification question
-         * left as the task's base by a Force stop or a crash costs every launch on top of it ~100 ms, so this one launch
-         * starts again in a cleared task; one restored from Recents over this activity is finished at once. */
+        /* A system question left in this task (QuestionLeft, the keeper's rule of 2026-12-12): any of Foxy's questions (the
+         * camera, the notifications, Bluetooth) left as the task's base by a Force stop or a crash costs every launch on top
+         * of it ~100 ms, so this one launch starts again in a cleared task; one restored from Recents over this activity is
+         * finished at once. */
         when (QuestionLeft.atCreate(
             taskRoot = isTaskRoot,
             restored = savedInstanceState != null,
@@ -223,7 +240,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
                 return
             }
             QuestionLeft.Act.CLEAR_ABOVE -> {
-                Log.line("[foxy] the notification question came back from Recents: closed, not asked again")
+                Log.line("[foxy] a question (${savedInstanceState?.getString(QuestionLeft.WHICH) ?: "?"}) came back from Recents: closed, not asked again")
                 // singleTask: brought to the front with what is over it finished (the question, unanswered); onNewIntent
                 // has nothing to read in it
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -348,11 +365,13 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
 
     // MARK: WebHost.Permissions
 
-    override fun camera(done: (Boolean) -> Unit) {
+    override fun camera(done: (Boolean?) -> Unit) {
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return done(true)
         if (isFinishing || isDestroyed) return done(false)
         cameraAsked.add(done)
-        if (cameraAsked.size == 1) cameraLauncher.launch(Manifest.permission.CAMERA)
+        if (cameraAsked.size == 1) {
+            asking.ask(Question.CAMERA) { cameraLauncher.launch(arrayOf(Manifest.permission.CAMERA)) }
+        }
     }
 
     override fun notifications(done: (Boolean) -> Unit) {
@@ -363,7 +382,9 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         }
         if (isFinishing || isDestroyed) return done(false)
         notificationsAsked.add(done)
-        if (notificationsAsked.size == 1) notificationsLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        if (notificationsAsked.size == 1) {
+            asking.ask(Question.NOTIFICATIONS) { notificationsLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
+        }
     }
 
     /**
@@ -374,7 +395,9 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return done(true)
         if (isFinishing || isDestroyed) return done(null)
         bluetoothAsked.add(done)
-        if (bluetoothAsked.size == 1) bluetoothLauncher.launch(permissions.toTypedArray())
+        if (bluetoothAsked.size == 1) {
+            asking.ask(Question.BLUETOOTH) { bluetoothLauncher.launch(permissions.toTypedArray()) }
+        }
     }
 
     override fun createDocument(name: String, done: (android.net.Uri?) -> Unit): Boolean {
@@ -391,10 +414,14 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
 
     // MARK: Lifecycle (P3)
 
-    /** Whether the notification question is up, for [QuestionLeft.Act.CLEAR_ABOVE] after the process is gone. */
+    /** Whether one of Foxy's questions is up, and which, for [QuestionLeft.Act.CLEAR_ABOVE] after the process is gone. */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (notificationsAsked.isNotEmpty()) outState.putBoolean(QuestionLeft.OPEN, true)
+        val up = QuestionLeft.up(cameraAsked.isNotEmpty(), notificationsAsked.isNotEmpty(), bluetoothAsked.isNotEmpty())
+        if (up.isNotEmpty()) {
+            outState.putBoolean(QuestionLeft.OPEN, true)
+            outState.putString(QuestionLeft.WHICH, QuestionLeft.names(up))
+        }
     }
 
     override fun onStart() {

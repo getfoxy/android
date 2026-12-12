@@ -139,7 +139,6 @@ class TapPayBridgeTest {
             "off" to { _, b -> b.powerNow = TapBluetooth.Power.OFF },
             "denied" to { _, b ->
                 b.scanGranted = false
-                b.grantScanOnAsk = false
             },
         )
         for ((stage, setup) in setups) {
@@ -339,7 +338,6 @@ class TapPayBridgeTest {
         send("""{"action":"tapPayStart","id":"p1"}""")
         air.settle()
         assertEquals(1, bt.asks)
-        assertEquals(0, bt.scanAsks)
     }
 
     /**
@@ -357,7 +355,7 @@ class TapPayBridgeTest {
         assertEquals(reply("bt-1", "allowed"), host.evaluated.last())
         send("""{"action":"tapPayStart","id":"p1"}""")
         air.settle()
-        assertEquals(0, bt.scanAsks)
+        assertEquals(0, bt.asks)
         assertEquals(payTap("unsupported"), host.evaluated.last())
         assertTrue("no scanner was made", air.centrals.isEmpty())
     }

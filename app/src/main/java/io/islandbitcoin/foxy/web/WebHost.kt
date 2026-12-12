@@ -100,8 +100,8 @@ class WebHost(
      * (registered in onCreate: a launcher cannot be registered after STARTED).
      */
     interface Permissions {
-        /** CAMERA, asked if not granted; `done(granted)`. */
-        fun camera(done: (Boolean) -> Unit)
+        /** CAMERA, asked if not granted; `done(true)` granted, `done(false)` refused, `done(null)` unanswered (QuestionLeft). */
+        fun camera(done: (Boolean?) -> Unit)
 
         /** POST_NOTIFICATIONS (API 33+), asked if not granted; `done(granted)`. */
         fun notifications(done: (Boolean) -> Unit)
@@ -123,7 +123,7 @@ class WebHost(
 
         companion object {
             val NONE = object : Permissions {
-                override fun camera(done: (Boolean) -> Unit) = done(false)
+                override fun camera(done: (Boolean?) -> Unit) = done(false)
                 override fun notifications(done: (Boolean) -> Unit) = done(false)
                 override fun bluetooth(permissions: List<String>, done: (Boolean?) -> Unit) = done(null)
             }
@@ -339,8 +339,10 @@ class WebHost(
         // OPEN SETTINGS after this is the camera's (the app's page in Settings), not SOMETHING NEW's
         io.islandbitcoin.foxy.notify.SomethingNew.refusedAt = null
         permissions.camera { granted ->
+            val refused = io.islandbitcoin.foxy.notify.QuestionLeft.cameraRefusal(granted)
             when {
-                !granted -> done(null, PlatformRules.CAMERA_DENIED)
+                // refused, or unanswered (cancelled): the scanner is not opened, so the camera is not either
+                refused != null -> done(null, refused)
                 !usable() -> done(null, PlatformRules.NO_SCANNER_VIEW)
                 !ScannerActivity.start(activity, prompt, done) -> done(null, PlatformRules.NO_SCANNER_VIEW)
             }
@@ -353,7 +355,7 @@ class WebHost(
         val px = pixels(rect)
         pane.show(px[0], px[1], px[2], px[3], onCode)
         if (activity.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            permissions.camera { granted -> if (granted) live?.permissionGranted() }
+            permissions.camera { granted -> if (granted == true) live?.permissionGranted() }
         }
         return true
     }

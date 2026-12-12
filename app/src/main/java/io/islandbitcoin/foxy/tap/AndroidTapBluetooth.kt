@@ -114,14 +114,6 @@ class AndroidTapBluetooth(
         ::scanGranted,
     )
 
-    override fun askScan(done: (Boolean) -> Unit) {
-        if (scanPermitted()) return done(true)
-        askPermissions(scanNeeded) { answer ->
-            scanRefusal.answered(answer)
-            done(scanPermitted())
-        }
-    }
-
     override fun scanRefused(): Boolean = scanRefusal.refused()
 
     override fun central(payer: TapPayer): TapCentral? {
