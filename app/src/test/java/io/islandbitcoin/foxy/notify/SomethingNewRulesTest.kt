@@ -241,6 +241,19 @@ class SomethingNewRulesTest {
         assertEquals(big.last().json, b.held!!.last())
     }
 
+    /** Review of P4, L3: a wrap the inbox has already read is never kept for the open, whether it comes alone or among others. */
+    @Test
+    fun holdDropsWrapsTheInboxAlreadyRead() {
+        val read = r.heldEvent(wrapObject(String.format("%064x", 21)))!!
+        val fresh = r.heldEvent(wrapObject(String.format("%064x", 22)))!!
+        val k = SomethingNewRules.Kept(salt = hex(64, '0'), wraps = listOf(read.id))
+        assertNull("alone: nothing kept", r.hold(k, listOf(read)).held)
+        assertEquals("among others: only the unread one", listOf(fresh.json), r.hold(k, listOf(read, fresh, read)).held)
+        // and one read after it was kept goes at the next drop
+        val kept = r.hold(SomethingNewRules.Kept(salt = hex(64, '0')), listOf(read, fresh))
+        assertEquals(listOf(fresh.json), r.dropHeld(kept.copy(wraps = listOf(read.id)), emptySet()).held)
+    }
+
     /** The wrap is kept sealed: the kept file names neither the key it is for (the secret) nor what it carries. */
     @Test
     fun noSecretInTheKeptFile() {
