@@ -23,8 +23,8 @@ replied to it, and sends your answer if we ask you something).
 
 Foxy connects to these services to do what you ask of it. Each request goes
 over Tor, which Foxy runs inside the app, so the service sees a Tor exit or an
-onion connection and your IP address stays hidden from it. Requests carry a generic browser
-User-Agent and no cookies.
+onion connection and your IP address stays hidden from it. Requests carry no
+app name and no cookies.
 
 - **Cashu mints.** The mints your wallet uses: the default mint
   (forge.flashapp.me), the other mints Foxy lists (mint.minibits.cash and
@@ -65,7 +65,9 @@ User-Agent and no cookies.
   a temporary onion address of its own on your phone and listens on three
   Nostr relays (relay.damus.io, relay.primal.net and
   relay.minibits.cash) under a key made for that one request. When you pay a
-  request, Foxy delivers to the onion address or the relays the request names.
+  request, Foxy delivers to the onion address, the relays or the web address
+  the request names. A web address gets the same question as a new mint the
+  first time, and the payment goes to it over Tor only.
   Over Nostr the payment is encrypted to the receiver (NIP-44 inside NIP-59
   gift wraps), so a relay sees an encrypted message. Over an onion address it
   travels inside Tor from end to end. A payment to your Ecash ID is left at
@@ -111,8 +113,9 @@ Two exceptions leave Foxy's Tor:
   the app is closed. During that time a row across the app reads IP ADDRESS
   EXPOSED, and mints, price sources, Lightning address servers, the block
   explorers' ordinary addresses and ASK FOXY's questions to getfoxy.io are
-  reached over HTTPS from your own IP address. Onion addresses, Nostr relays
-  and problem reports are reached over Tor only.
+  reached over HTTPS from your own IP address. Onion addresses, Nostr relays,
+  payments to a request's web address and problem reports are reached over
+  Tor only.
 - The links that open a company's site (Cash App, Strike, River and Flash) or
   Foxy's own page about the card (getfoxy.io) open in your phone's browser,
   outside Foxy. Those sites' own privacy policies apply there.
@@ -124,8 +127,7 @@ Two exceptions leave Foxy's Tor:
   chip (StrongBox) where it has one. The key cannot be taken out of the phone
   and works only while the phone is unlocked. When you turn on the lock for
   your seed in settings, the key also needs your fingerprint, face or screen
-  lock for every read (on Android 9 and 10, within 10 seconds of your screen
-  lock).
+  lock for every read.
 - **Your wallet.** Your ecash, history, contacts, notes and settings are kept
   in Foxy's private storage on the phone. Nothing of Foxy's is in Android's
   cloud backup or a device-to-device transfer. Your recovery words are the way
@@ -167,15 +169,19 @@ Two exceptions leave Foxy's Tor:
   only whether it succeeded. A Foxy PIN, if you set one, is stored as a
   salted hash.
 - **Notifications.** "Payment sent" and "Payment received" notifications are
-  created on the phone itself, carry no amount, and show only while Foxy
-  runs. SOMETHING NEW's notification is described below. Notifications are
+  created on the phone itself and carry no amount. They are made only while
+  Foxy runs. On the lock screen a Foxy notification shows only its title,
+  "Foxy", with its text hidden. SOMETHING NEW's notification is described below. Notifications are
   turned off in Android's own settings for Foxy.
 - **Clipboard.** When you copy a sensitive value, such as an ecash token, Foxy
   marks it sensitive, so Android hides it from clipboard previews, and clears
   it 120 seconds later if it is still Foxy's copy. Foxy reads the clipboard
-  only when you tap PASTE. The Paste in the text menu and the keyboard's
-  Paste key put nothing into Foxy's screens, and nothing can be dropped into
-  them. A keyboard's own clipboard bar can still type text into a field.
+  only when you tap PASTE, or press the keyboard's Paste key. The Paste key
+  puts nothing into Foxy's screens: Foxy reads the clipboard then only to note
+  in its log whether it held recovery words. The text menu has no Paste.
+  On Android 12 and later, Android shows its own message each time Foxy reads
+  the clipboard. Nothing can be dropped into Foxy's screens. A keyboard's own
+  clipboard bar can still type text into a field.
 - **Screen.** Every Foxy screen is protected from capture, so a screenshot or
   a screen recording of it is blank. On Android 14 and later, Android tells
   Foxy when a screenshot is taken, so the app can tell you what the picture
@@ -210,7 +216,7 @@ Each mint has its own terms.
 |---|---|
 | Internet, network state | Tor and the services above. Foxy takes Tor off the network while the phone has none |
 | Camera | Scanning QR codes, asked the first time you scan |
-| Nearby devices (Bluetooth advertise, connect and scan; on Android 9 to 11, Bluetooth and Bluetooth admin) | Tap to pay. Foxy asks first, on its own Bluetooth screen. Android asks after you tap APPROVE, or the first time you tap TAP. If you tapped REJECT, Bluetooth stays off until you tap TAP yourself or turn BLUETOOTH TAP on in settings. A listen Foxy starts by itself never asks. The scan is declared never used for location, and Foxy asks for no location permission |
+| Nearby devices (Bluetooth advertise, connect and scan; on Android 11, Bluetooth and Bluetooth admin) | Tap to pay. Foxy asks first, on its own Bluetooth screen. Android asks after you tap APPROVE, or the first time you tap TAP. If you tapped REJECT, Bluetooth stays off until you tap TAP yourself or turn BLUETOOTH TAP on in settings. A listen Foxy starts by itself never asks. The scan is declared never used for location, and Foxy asks for no location permission |
 | Notifications | "Payment sent" and "Payment received", asked the first time one is due; and SOMETHING NEW, asked once on the first home screen on Android 13 and later, and again only when you turn SOMETHING NEW on |
 | Run at startup | Only to keep SOMETHING NEW's background check after the phone restarts, and only while SOMETHING NEW is on. Foxy does nothing at startup itself |
 | NFC | The Foxy Card, limited to the Foxy card applet |
@@ -242,8 +248,8 @@ view runs with Safe Browsing and its usage reports turned off.
 
 ## Problem reports (REPORT A PROBLEM)
 
-REPORT A PROBLEM (on a payment's detail, and at the end of FIND LOST MONEY)
-sends Island Bitcoin a report, only when you press SEND. Before
+REPORT A PROBLEM (under MENU, HELP, from ASK FOXY's "Report a problem", on a
+payment's detail, and at the end of FIND LOST MONEY) sends Island Bitcoin a report, only when you press SEND. Before
 SEND, SEE WHAT IS SENT shows every character that will go, and SEND sends
 exactly that. It goes over Tor only, on a circuit of its own, only while Foxy
 is in front, to Island Bitcoin's collector (path /p), so it carries no IP
@@ -292,8 +298,8 @@ code.
 A reply can ask you for more facts. Foxy shows such a request only if it
 carries our signature. It names what it wants from a fixed list: the app's line
 and language; the screen (its size, density, display size, font scale, and
-light or dark); the phone (free memory and battery, both rounded, Battery
-Saver and how hot it is); the network (its kind and Data Saver); how many
+light or dark); the phone (free memory to the nearest 50 MB, battery to the
+nearest 10 percent, Battery Saver and how hot it is); the network (its kind and Data Saver); how many
 contacts you have; your settings; the money journal for a stretch of time; or
 one payment's record. Foxy never sends free storage or anything that
 identifies the phone. Foxy shows the exact answer first. APPROVE sends it, and
@@ -325,10 +331,11 @@ While it is on:
   invoices and bitcoin addresses still waiting to be paid, and may collect one
   paid invoice Foxy made ready earlier.
 - When it finds something, the notification says "You have something new in
-  Foxy", with no amount, and is hidden on the lock screen.
-- It keeps a small file in Foxy's private storage, out of every backup: salted
-  hashes of what it already told you, the ids of messages it read, the day's
-  requests, and the messages it found, still sealed.
+  Foxy", with no amount. On the lock screen it shows only its title, "Foxy".
+- It keeps a small file in Foxy's private storage, out of every backup: a
+  random salt, salted hashes of what it already told you, a tag of your seed
+  (a hash of a public key, never your words), the ids of messages it read,
+  the day's requests, and the messages it found, still sealed.
 
 ## Children
 
