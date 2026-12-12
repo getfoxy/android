@@ -78,7 +78,7 @@ class OwnPromptTest {
                   return real.apply(this, arguments);
                 };
               }
-              window.webkit.messageHandlers.foxy.postMessage($message);
+              FoxyStore.post($message);
               return 0;
             })()
         """.trimIndent())

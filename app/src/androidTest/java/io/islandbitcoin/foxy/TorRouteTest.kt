@@ -49,7 +49,11 @@ class TorRouteTest {
         return false
     }
 
-    /** Posts a message from the page and keeps its answer, as [text, error] JSON, in window.__answers[id]. */
+    /**
+     * Posts a message from the page, through the page's own `FoxyStore.post` (a gated action posted without the page's
+     * last batch is refused by StoreGate before it runs), and keeps its answer, as [text, error] JSON, in
+     * window.__answers[id].
+     */
     private fun post(s: ActivityScenario<MainActivity>, id: String, message: String) {
         Page.eval(s, """
             (function () {
@@ -62,7 +66,7 @@ class TorRouteTest {
                   return real.apply(this, arguments);
                 };
               }
-              window.webkit.messageHandlers.foxy.postMessage($message);
+              FoxyStore.post($message);
               return 0;
             })()
         """.trimIndent())
@@ -156,6 +160,9 @@ class TorRouteTest {
             post(s, "t0", """{ action: 'mintRequest', id: 't0', url: 'https://mint.minibits.cash/Bitcoin/v1/info', method: 'GET' }""")
             val ok = answer(s, "t0", 120_000)
             assertTrue("answered over Tor: ${ok[1]}", ok[0]?.startsWith("200\n") == true)
+            // the page's own requests (the mint's info, prices) are in flight now and then: one ending as t1 starts
+            // would hide t1 from the count, so the count starts from none out
+            assertTrue("the page's own requests settle", waitFor(30_000) { Route.out == 0 })
             val before = Route.out
             post(s, "t1", """{ action: 'mintRequest', id: 't1', url: 'https://mint.minibits.cash/Bitcoin/v1/info', method: 'GET' }""")
             assertTrue("the request is out", waitFor(10_000) { Route.out > before })
