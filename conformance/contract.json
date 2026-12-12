@@ -226,11 +226,11 @@
     "kind": "action",
     "name": "problemReport",
     "domain": "debug",
-    "phase": "LATER",
+    "phase": "P3",
     "p1": {
       "text": null,
       "error": "Reports cannot be sent from this build.",
-      "why": "No REPORT A PROBLEM on Android yet (P3 of the Build 34 catch-up, NEXT-PIN.md): every op answered as iOS answers a build that may not send one (ProblemReports.maySend false). The page reads info and facts as {} and shows the error at SEND, at a reply's look and at APPROVE or DENY; nothing leaves the phone. `replyEnd` gets the same answer (iOS answers it \"ok\" on every build): the page fires it as a screen goes and catches any error, and with no watch ever begun there is no circuit to close."
+      "why": "A P1 or P2 host has no REPORT A PROBLEM: every op answered as iOS answers a build that may not send one (ProblemReports.maySend false). The page reads info and facts as {} and shows the error at SEND, at a reply's look and at APPROVE or DENY; nothing leaves the phone. `replyEnd` gets the same answer (iOS answers it \"ok\" on every build): the page fires it as a screen goes and catches any error, and with no watch ever begun there is no circuit to close. A P3 host serves it (bridge/ProblemBridge.kt, Build 34 catch-up P3)."
     },
     "payloadSchema": {
       "fields": {

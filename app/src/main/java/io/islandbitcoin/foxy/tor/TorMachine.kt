@@ -54,6 +54,12 @@ interface TorControl {
      */
     fun watchCircuits(timeoutMs: Long = 5_000, done: (Boolean) -> Unit) = done(false)
 
+    /**
+     * `CLOSECIRCUIT <id>` (TorService.swift `closeCircuits`, iOS Build 34): whether Tor answered 250. A control link that
+     * cannot send one answers false.
+     */
+    fun closeCircuit(id: String, timeoutMs: Long = 5_000, done: (Boolean) -> Unit) = done(false)
+
     /** The link is let go (a relaunch, or its daemon ended): its worker stops; nothing more is asked of it. */
     fun close() {}
 }
@@ -1151,6 +1157,22 @@ class TorMachine(
             val ends = onions.toEnd(answer?.let { OnionLedger.detachedIds(it) })
             if (ends.isNotEmpty()) Log.line("[foxy] tor: ${ends.size} onion address(es) left up are ended")
             ends.forEach { sendDelOnion(ctrl, it) }
+        }
+    }
+
+    /**
+     * (iOS Build 34 review of reply-fast, M2; TorService.swift `closeCircuits(login:)`) Every circuit Tor lists as made for
+     * the SOCKS login `login` is closed: a case screen's watch that went, so a payment that starts now shares Tor with nothing
+     * of it. With no control link, nothing (the circuits age out as Tor's own do).
+     */
+    fun closeCircuits(login: String) {
+        val ctrl = control ?: return
+        ctrl.getInfo("circuit-status", 5_000) { answer ->
+            if (control !== ctrl || answer == null) return@getInfo
+            val ids = TorReturn.circuitIDs(login, listOf(answer))
+            // how many, never which: the login names a case screen's visit
+            if (ids.isNotEmpty()) Log.line("[foxy] tor: a watch's ${ids.size} circuit(s) closed")
+            for (id in ids) ctrl.closeCircuit(id, 5_000) {}
         }
     }
 
