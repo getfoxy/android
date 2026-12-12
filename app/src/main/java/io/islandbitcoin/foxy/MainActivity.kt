@@ -118,14 +118,14 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     /** Whether onCreate made a splash cover at all, up or down (SplashCoverViewTest). */
     internal val coverMade: Boolean get() = cover != null
 
-    /* Each of Foxy's system questions (QuestionLeft): asked once for everyone waiting, recorded while it is up, and an empty
-     * result (the question finished under the person) read as unanswered, never as a refusal: Android keeps the permission
-     * undecided, so the next step that needs it asks again; nothing asks it by itself. */
-    private val questions by lazy { QuestionLeft.record(this) }
+    /* Each of Foxy's system questions (QuestionLeft): asked once for everyone waiting, one on screen at a time (a second
+     * request while one is up would come back empty at once, unseen), and an empty result (the question finished under the
+     * person) read as unanswered, never as a refusal: Android keeps the permission undecided, so the next step that needs
+     * it asks again; nothing asks it by itself. */
+    private val asking = QuestionLeft.OneAtATime()
 
     private fun answered(q: Question, result: Map<String, Boolean>): Boolean? {
         val granted = QuestionLeft.answer(result)
-        questions.answered(q, granted)
         if (granted == null) Log.line("[foxy] the ${q.key} question went unanswered")
         return granted
     }
@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         val waiting = cameraAsked.toList()
         cameraAsked.clear()
         waiting.forEach { it(granted) }
+        asking.answered(Question.CAMERA)
     }
     private val notificationsAsked = ArrayList<(Boolean) -> Unit>()
     private val notificationsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -145,14 +146,16 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         val waiting = notificationsAsked.toList()
         notificationsAsked.clear()
         waiting.forEach { it(granted == true) }
+        asking.answered(Question.NOTIFICATIONS)
     }
     private val bluetoothAsked = ArrayList<(Boolean?) -> Unit>()
     private val bluetoothLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        // unanswered: null, so it is not kept as a refusal (BluetoothRefusal), and kept as left (TapBluetooth.leftUnanswered)
+        // unanswered: null, so it is not kept as a refusal (BluetoothRefusal)
         val granted = answered(Question.BLUETOOTH, result)
         val waiting = bluetoothAsked.toList()
         bluetoothAsked.clear()
         waiting.forEach { it(granted) }
+        asking.answered(Question.BLUETOOTH)
     }
     /** A text export's "save as" screen (exportText, Build 26): the answer goes to whoever asked, once. */
     private var exportAnswer: ((android.net.Uri?) -> Unit)? = null
@@ -367,8 +370,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (isFinishing || isDestroyed) return done(false)
         cameraAsked.add(done)
         if (cameraAsked.size == 1) {
-            questions.asked(Question.CAMERA)
-            cameraLauncher.launch(arrayOf(Manifest.permission.CAMERA))
+            asking.ask(Question.CAMERA) { cameraLauncher.launch(arrayOf(Manifest.permission.CAMERA)) }
         }
     }
 
@@ -381,8 +383,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (isFinishing || isDestroyed) return done(false)
         notificationsAsked.add(done)
         if (notificationsAsked.size == 1) {
-            questions.asked(Question.NOTIFICATIONS)
-            notificationsLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            asking.ask(Question.NOTIFICATIONS) { notificationsLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
         }
     }
 
@@ -395,8 +396,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (isFinishing || isDestroyed) return done(null)
         bluetoothAsked.add(done)
         if (bluetoothAsked.size == 1) {
-            questions.asked(Question.BLUETOOTH)
-            bluetoothLauncher.launch(permissions.toTypedArray())
+            asking.ask(Question.BLUETOOTH) { bluetoothLauncher.launch(permissions.toTypedArray()) }
         }
     }
 

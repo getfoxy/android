@@ -1,6 +1,5 @@
 package io.islandbitcoin.foxy.notify
 
-import android.content.Context
 import io.islandbitcoin.foxy.bridge.PlatformRules
 
 /**
@@ -25,12 +24,14 @@ import io.islandbitcoin.foxy.bridge.PlatformRules
  * Foxy's icon in the launcher needs nothing: singleTask brings the task back cleared down to MainActivity, the question
  * finished unanswered.
  *
- * Unanswered (the request cancelled, its grant results empty: [answer] null) is a question not answered: Android keeps the
- * permission undecided, so the next step that needs it asks again. [Record] keeps it, per question: asked and never
- * answered by an earlier run (the process went with it up), or come back empty. What reads it: tap's listen on home and a
- * receiver made again by itself do not put a Bluetooth question left this way up again (TapBluetooth.leftUnanswered); the
- * receive screen's TAP does. The camera and the notification questions are asked only by a step already (a scan, the live
- * pane, the switch; the page's one first ask is marked asked before it is put), so nothing more reads theirs.
+ * Unanswered (the request cancelled, its grant results empty: [answer] null) is a question not answered, never a refusal:
+ * Android keeps the permission undecided, so the next step that needs it asks again, and only such a step: nothing that
+ * starts by itself puts a question up (tap's listen and a receiver made again when Foxy is back say `denied` and ask
+ * nothing; the receive screen's TAP and APPROVE ask). It is logged ("the <question> question went unanswered").
+ *
+ * One question at a time ([OneAtATime]): Android answers a second request at once, empty, while another is on screen
+ * (the first home screen's notification ask meeting a Bluetooth ask), which would read as unanswered though nobody saw
+ * it; so a second question waits for the first to be answered, and is put then.
  */
 object QuestionLeft {
     /** In MainActivity's saved state: one of Foxy's questions was up when it was saved. */
@@ -77,42 +78,31 @@ object QuestionLeft {
     }
 
     /**
-     * Which questions were left unanswered, per question, kept across runs: [asked] writes this run's mark, an answer
-     * clears it, an empty one writes [UNANSWERED]. A mark from another run is a question that run put and never heard
-     * answered.
+     * Foxy's questions, one on screen at a time: [ask] puts it up now, or once the one up is answered ([answered]); then
+     * the next waiting is put. Main thread.
      */
-    class Record(private val store: Store, private val run: String = RUN) {
-        interface Store {
-            fun get(key: String): String?
-            fun put(key: String, value: String)
-            fun remove(key: String)
+    class OneAtATime {
+        private var up: Question? = null
+        private val waiting = ArrayDeque<Pair<Question, () -> Unit>>()
+
+        /** The question on screen, if any. */
+        val showing: Question? get() = up
+
+        fun ask(q: Question, launch: () -> Unit) {
+            if (up != null) {
+                waiting.addLast(q to launch)
+                return
+            }
+            up = q
+            launch()
         }
 
-        fun asked(q: Question) = store.put(q.key, run)
-
-        fun answered(q: Question, answer: Boolean?) = if (answer == null) store.put(q.key, UNANSWERED) else store.remove(q.key)
-
-        /** Put and not answered: by an earlier run, or empty in this one. Not one up now in this run. */
-        fun left(q: Question): Boolean {
-            val mark = store.get(q.key) ?: return false
-            return mark != run
+        /** [q]'s answer came back (a restored activity's too, with nothing up here): the next question waiting goes up. */
+        fun answered(q: Question) {
+            if (up == q) up = null
+            if (up != null) return
+            val next = waiting.removeFirstOrNull() ?: return
+            ask(next.first, next.second)
         }
-    }
-
-    const val UNANSWERED = "unanswered"
-
-    /** This process's mark: a question asked by it and still up is not "left". Made only when a question is near, never at launch. */
-    private val RUN: String by lazy { java.util.UUID.randomUUID().toString() }
-
-    /** Where the record is kept: a small preferences file of its own (no backup), read only when a question is near. */
-    private const val PREFS = "foxy.questions"
-
-    fun record(context: Context): Record {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return Record(object : Record.Store {
-            override fun get(key: String): String? = prefs.getString(key, null)
-            override fun put(key: String, value: String) = prefs.edit().putString(key, value).apply()
-            override fun remove(key: String) = prefs.edit().remove(key).apply()
-        })
     }
 }
