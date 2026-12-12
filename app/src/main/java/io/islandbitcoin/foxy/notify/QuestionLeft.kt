@@ -94,7 +94,15 @@ object QuestionLeft {
                 return
             }
             up = q
-            launch()
+            // (review L1) a launch that throws never leaves its question "up": the next one waiting still goes up, and the
+            // throw goes on to the caller as it did before questions were queued
+            try {
+                launch()
+            } catch (e: RuntimeException) {
+                if (up == q) up = null
+                waiting.removeFirstOrNull()?.let { ask(it.first, it.second) }
+                throw e
+            }
         }
 
         /** [q]'s answer came back (a restored activity's too, with nothing up here): the next question waiting goes up. */

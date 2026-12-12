@@ -137,4 +137,20 @@ class QuestionLeftTest {
         val web = File("src/main/java/io/islandbitcoin/foxy/web/WebHost.kt").readText()
         assertTrue("the scanner reads an unanswered camera question", "QuestionLeft.cameraRefusal(" in web)
     }
+
+    /** (review L1 of ask-left) a launch that throws leaves no question "up": the next one waiting goes up at once. */
+    @Test
+    fun aLaunchThatThrowsJamsNothing() {
+        val one = QuestionLeft.OneAtATime()
+        val went = mutableListOf<String>()
+        try {
+            one.ask(QuestionLeft.Question.CAMERA) { throw IllegalStateException("launcher not registered") }
+        } catch (e: IllegalStateException) {
+            went += "threw"
+        }
+        assertEquals(null, one.showing)
+        one.ask(QuestionLeft.Question.BLUETOOTH) { went += "bluetooth" }
+        assertEquals(listOf("threw", "bluetooth"), went)
+        assertEquals(QuestionLeft.Question.BLUETOOTH, one.showing)
+    }
 }
