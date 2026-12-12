@@ -160,6 +160,50 @@ Native-ops (the plan's last phase, ab34/native-ops): every row above is done, ha
 9c904b80..fe25a351's native diff is left for Android to build. What stays LATER is the Build 31 carry-over below (speed and
 reliability: warm slots, RelayHealth, today's REQs first, the payer's quick writes) and `reminder` and the till's four (D7).
 
+## Outside audit #3: REPORT A PROBLEM, the secret checks and the network LOWs (ab34/r3-problem)
+
+From the outside audit #3, Part B (Local/reports/build34/OUTSIDE-AUDIT-R3-2026-12-12.md) and its verification
+(VERIFY-FIX-r3-android.md). Every test named fails at 4fd3538.
+
+- **AND-H3** (iOS dd1cdc61, and beyond it): `ProblemBridge.closeAll` from `FoxyBridge.letGo` (the page told each lookup
+  ended), `pageGone` and `pageStarted`: every watch ends (`ReplyWatches.endAll`), its lookups in flight stopped and its
+  circuits closed. Lookups in flight are kept by request id, so two of one watch are both stopped and each answer clears
+  only its own. `reply` and `answer` post only while `host.inFront()`, asked right before the post (iOS does not yet).
+  OutsideAudit3ProblemTest (h3_*).
+- **M1**: `FoxySeal.i2osp` gives 0 for a shift of 32 or more (Int.ushr took it mod 32). OutsideAudit3ScrubTest.m1_*.
+- **M11**: `ProblemReports.holdsNever` reads the text also as a person sees it, NFKC with iOS's invisible characters out
+  (iOS ad68611d), and knows a WIF key (`FieldLog.WIF`; not 64 hex: a report's own `rk` is 64 hex); FieldLog takes out
+  `ncryptsec1`, `[xyztuv]prv` and WIF; `replyClaim`/`reportClaim` are claimed only right before the post, after the watch's
+  check, the proof of work and the in-front check, and given back (`OnionSpacing.giveBack`) when Tor did not take the post;
+  `reportClaim` waits when the clock went back past a batch; `Route.redirectProblem` refuses another scheme, another port
+  and a user or password; PagePasteGuard's `entity` reads a numbered entity with no ';' as HTML does (`&#97bandon`). That
+  last one breaks the byte-for-byte match with iOS's PagePasteGuard.swift: the pinned SHA in PagePasteGuardTest is now
+  `70f522ae…a69b32`, and **iOS must take the same change** (then the pin is iOS's again). OutsideAudit3ScrubTest,
+  OutsideAudit3NetworkTest, OutsideAudit3ProblemTest.m11_*, conformance paste-guard.test.js (the numbered entity).
+- **LOWs**: `TorMachine.closeCircuits` only for `reply-w-<16 hex>` and circuit ids of digits
+  (TorMachineTest.onlyAWatchsLoginIsClosed); `ClearAddress.isPublic` IPv6 only in 2000::/3, not Teredo or 2001:db8::/32
+  (OutsideAudit3NetworkTest.low_*); `facts` answered only where the build may send (maySend is true on every build today, so
+  this has no failing test); the answer's check on the worker (OutsideAudit3ProblemTest.low_theAnswerIsCheckedOnTheWorker;
+  about 19 ms for a 64 KB answer on a Mac); WebTransport's names removed with WebRTC's (ScriptsTest.webTransportIsRemovedToo,
+  nowebrtc-harness.js); docs: SECURITY-INVARIANTS S32 (42 instructions, the 11 batch instructions), S36, the new S40
+  (REPORT A PROBLEM), BRIDGE.md (`problemReport`, `cardSend`, `cardSendMany`). docs/PRIVACY.md is the FOXY writer's.
+- **iOS has the same gaps**: the in-front check before a lookup's and an answer's post; ending the watches when the app is
+  put away (`closeForBackground`); the claim given back when Tor did not take the post; `reportClaim` with the clock gone
+  back; WIF in `never`; LogRedaction's ncryptsec1, xprv and WIF; `Route.redirects` (scheme, port, userinfo); the paste
+  guard's numbered entity with no ';'; the answer's check off the main queue; WebTransport in `noWebRTC`. (The IPv6
+  ranges and closeCircuits' shapes are Android's own: iOS's open connection has no address list, and its login is fixed.)
+- **Review of r3-problem (MERGE AFTER FIXES)**: M-1, the WIF rule had refused about 1 in 840 payment hashes (hex between
+  zeros has a WIF's shape): a WIF is now refused only where it is one (`FieldLog.isWif`: Base58Check, the double SHA-256
+  checksum, version 0x80 or 0xEF, a 32-byte key or 33 ending 0x01), in the report check and the field log; L-1, the field
+  log takes a WIF out last, after long hex, so no part of a hash is left; L-2, every format character (`\p{Cf}`: tag
+  characters, U+FFF9-FFFB, U+1BCA0-3) is taken out with the invisible list before the secret check. **iOS's
+  `ProblemReports.invisible` and the page's `hcRefuse` should take out `\p{Cf}` the same way.** OutsideAudit3ScrubTest
+  review* (each fails at 1c9a8ae but `reviewM1_realWifsOfEveryKindAreRefused`, which guards the refusal kept).
+- Checks at the branch's head: `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` green (2,537 unit tests,
+  9 skipped, 0 failed); conformance `npm test` 219 passed, 8 skipped, 0 failed; `contract-table.js --check` and
+  `tools/verify-core.sh` (66 files, page hash `bf3269c6…5eefea`) OK. No emulator run: nothing here is on launch, pay or
+  receive.
+
 ## SOMETHING NEW (P4, ab34/p4-new)
 
 iOS Build 34's SOMETHING NEW (docs/NOTIFICATIONS.md and Foxy/Notify at fe25a351) with the keeper's Android decisions D1 to

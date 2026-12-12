@@ -131,6 +131,10 @@ class TorMachine(
     private val onNewnym: () -> Unit = {},
 ) {
     companion object {
+        /** The only SOCKS login [closeCircuits] closes: a case screen's watch (ReplyWatches.circuitName). */
+        val WATCH_LOGIN = Regex("reply-w-[0-9a-f]{16}")
+        /** A circuit id as Tor gives it: digits only. */
+        val CIRCUIT_ID = Regex("[0-9]{1,16}")
         /** The longest a relaunch for a control link given up while Tor was up waits for money out over it. */
         const val WEDGED_MONEY_WAIT_MS: Long = 20_000
         /** About twenty seconds of asking for the SOCKS listener at [TorReturn.pollDelayMs]'s pace (PERF-APP-07). */
@@ -1166,10 +1170,12 @@ class TorMachine(
      * of it. With no control link, nothing (the circuits age out as Tor's own do).
      */
     fun closeCircuits(login: String) {
+        // (outside audit #3, LOW) only a watch's login, of its one shape, and only circuit ids of digits are ever asked to close
+        if (!WATCH_LOGIN.matches(login)) return
         val ctrl = control ?: return
         ctrl.getInfo("circuit-status", 5_000) { answer ->
             if (control !== ctrl || answer == null) return@getInfo
-            val ids = TorReturn.circuitIDs(login, listOf(answer))
+            val ids = TorReturn.circuitIDs(login, listOf(answer)).filter { CIRCUIT_ID.matches(it) }
             // how many, never which: the login names a case screen's visit
             if (ids.isNotEmpty()) Log.line("[foxy] tor: a watch's ${ids.size} circuit(s) closed")
             for (id in ids) ctrl.closeCircuit(id, 5_000) {}

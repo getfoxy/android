@@ -650,7 +650,10 @@ object Scripts {
           var names = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceCandidate',
             'RTCSessionDescription', 'RTCRtpSender', 'RTCRtpReceiver', 'RTCRtpTransceiver',
             'RTCIceTransport', 'RTCDtlsTransport', 'RTCSctpTransport', 'RTCCertificate',
-            'RTCPeerConnectionIceEvent', 'RTCDataChannelEvent', 'RTCTrackEvent'];
+            'RTCPeerConnectionIceEvent', 'RTCDataChannelEvent', 'RTCTrackEvent',
+            // (outside audit #3, LOW) WebTransport too: HTTP/3 over UDP, which no proxy setting is sure to carry
+            'WebTransport', 'WebTransportError', 'WebTransportBidirectionalStream', 'WebTransportDatagramDuplexStream',
+            'WebTransportReceiveStream', 'WebTransportSendStream'];
           function noRtc(w) {
             for (var i = 0; i < names.length; i++) {
               try { defineProperty(w, names[i], { __proto__: null, value: undefined, writable: false, configurable: false }); } catch (e) {}

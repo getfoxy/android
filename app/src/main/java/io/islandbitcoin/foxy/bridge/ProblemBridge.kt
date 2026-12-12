@@ -100,13 +100,19 @@ class ProblemBridge(
             if (failure == OnionPost.Failure.TimedOut) HelpTeam.ANSWER_NOT_REACHED else failure.serviceText
     }
 
-    /** Each watch's lookup in flight (its page id and its post), stopped when its screen goes (`replyEnd`). Main thread. */
-    private val replyInFlight = HashMap<String, Pair<String, OnionPost.Handle>>()
+    /**
+     * The watches' lookups in flight, by the page's request id, each with its watch and its post (iOS dd1cdc61, outside audit
+     * #2 Medium #5a): two lookups of one watch in flight at once are both stopped when its screen goes, and each answer
+     * clears only its own entry. Main thread.
+     */
+    private class InFlight(val watch: String, val handle: OnionPost.Handle)
+    private val replyInFlight = HashMap<String, InFlight>()
 
     fun handle(id: String, body: Map<String, Any?>) {
         when (body["op"] as? String) {
             "info" -> resolve(id, Json.write(env.info()), null)
-            "facts" -> env.worker.execute {
+            // (outside audit #3, LOW) the phone's facts go to a report or an answer only: none on a build that sends neither
+            "facts" -> if (!ProblemReports.maySend(env.isBeta)) resolve(id, null, CANNOT) else env.worker.execute {
                 val text = try {
                     env.facts()
                 } catch (e: RuntimeException) {
@@ -139,14 +145,17 @@ class ProblemBridge(
         // (iOS audit review R1) only while Foxy is in front: never from the background or with the door shut
         if (!host.inFront()) return resolve(id, null, ProblemReports.REPORT_AWAY)
         // (iOS audit H7) never within two minutes of a beta batch, either side (none on Android: D5, so this always goes)
-        val wait = env.spacing.reportClaim(env.now())
+        val claim = env.spacing.claimMark(env.now())
+        val wait = env.spacing.reportClaim(claim.at)
         if (wait > 0) return resolve(id, null, ProblemReports.reportNotYet(wait))
-        env.post(url, report, ProblemReports.circuitName("problem-"), TIMEOUT_MS, ANSWER_MS) { result ->
+        val handle = env.post(url, report, ProblemReports.circuitName("problem-"), TIMEOUT_MS, ANSWER_MS) { result ->
             when (result) {
                 is OnionPost.Result.Done -> resolve(id, result.status.toString(), null)
                 is OnionPost.Result.Failed -> resolve(id, null, result.failure.serviceText)
             }
         }
+        // (outside audit #3, M11) Tor never took it (answered at once): the claim given back, so it holds no batch back
+        if (handle == null) env.spacing.giveBack(claim)
     }
 
     private fun reply(id: String, body: Map<String, Any?>) {
@@ -164,7 +173,6 @@ class ProblemBridge(
         } else {
             ProblemReports.circuitName("reply-")
         }
-        if (!env.spacing.replyClaim(env.now())) return resolve(id, null, ProblemReports.REPLY_NOT_NOW)
         val hour = ProblemReports.lookupHour(env.now())
         // the lookup's proof of work (M2), off the main thread: a fraction of a second
         env.worker.execute {
@@ -175,13 +183,28 @@ class ProblemBridge(
                 if (watch.isNotEmpty() && !env.watches.mayPost(watch, moneyOut(), cardUp())) {
                     return@post resolve(id, null, ProblemReports.REPLY_WATCH_ENDED)
                 }
+                // (outside audit #3, AND-H3) only while Foxy is in front, asked right before the post: none from the background
+                if (!host.inFront()) return@post resolve(id, null, ProblemReports.REPLY_WATCH_ENDED)
+                /* (iOS dd1cdc61, Medium #5b) the spacing is claimed only now, right before the post: a lookup refused above, or
+                 * one whose proof of work found no key, notes nothing and holds no beta batch back */
+                val claim = env.spacing.claimMark(env.now())
+                if (!env.spacing.replyClaim(claim.at)) return@post resolve(id, null, ProblemReports.REPLY_NOT_NOW)
+                var kept = false
+                var finished = false
                 val handle = env.post(url, lookup, circuit, TIMEOUT_MS, ANSWER_MS) { result ->
                     host.post {
-                        if (watch.isNotEmpty() && replyInFlight[watch]?.first == id) replyInFlight.remove(watch)
+                        finished = true
+                        // (Medium #5a) its own entry only; one already taken by `replyEnd` was told the page as ended
+                        if (kept && replyInFlight.remove(id) == null) return@post
                         replyAnswered(id, key, caseCode, result)
                     }
                 }
-                if (watch.isNotEmpty() && handle != null) replyInFlight[watch] = id to handle
+                // (outside audit #3, M11) Tor never took it (answered at once): the claim given back
+                if (handle == null) env.spacing.giveBack(claim)
+                if (watch.isNotEmpty() && handle != null && !finished) {
+                    replyInFlight[id] = InFlight(watch, handle)
+                    kept = true
+                }
             }
         }
     }
@@ -206,14 +229,32 @@ class ProblemBridge(
      * posted on its name, and its circuits closed, so a payment that starts now shares Tor with nothing of it.
      */
     private fun replyEnd(id: String, body: Map<String, Any?>) {
-        val watch = body["watch"] as? String ?: ""
-        replyInFlight.remove(watch)?.let { (pending, handle) ->
-            handle.stop()
-            resolve(pending, null, ProblemReports.REPLY_WATCH_ENDED)
-        }
-        env.watches.end(watch)?.let { env.closeCircuits(it) }
+        endReplyWatch(body["watch"] as? String ?: "", tellPage = true)
         resolve(id, "ok", null)
     }
+
+    /**
+     * The screen of a watch went (`watch`), or the page itself or Foxy's foreground (null: every watch): its lookups in
+     * flight stopped (told the page as ended where `tellPage`), nothing more posted on its name, and its circuits closed
+     * (iOS dd1cdc61 `endReplyWatch`). Main thread.
+     */
+    private fun endReplyWatch(watch: String?, tellPage: Boolean) {
+        val ending = replyInFlight.filter { watch == null || it.value.watch == watch }
+        for ((pending, entry) in ending) {
+            replyInFlight.remove(pending)
+            entry.handle.stop()
+            if (tellPage) resolve(pending, null, ProblemReports.REPLY_WATCH_ENDED)
+        }
+        val logins = if (watch == null) env.watches.endAll() else listOfNotNull(env.watches.end(watch))
+        for (login in logins) env.closeCircuits(login)
+    }
+
+    /**
+     * (Outside audit #3, AND-H3) The page went or is loading again (`tellPage` false: no one to tell), or Foxy was put away
+     * (true: the page is told its lookups ended): every screen's watch ends, its lookups stopped and its circuits closed.
+     * Main thread.
+     */
+    fun closeAll(tellPage: Boolean) = endReplyWatch(null, tellPage)
 
     private fun answer(id: String, body: Map<String, Any?>) {
         // the person's APPROVE or DENY of a team's request: sealed to the team's inbox keys and posted with the case's secret to /a
@@ -222,18 +263,26 @@ class ProblemBridge(
         val caseCode = body["case"] as? String ?: ""
         val text = (body["body"] as? String ?: "").toByteArray(Charsets.UTF_8)
         if (!ProblemReports.isKey(key) || !ProblemReports.isCaseCode(caseCode)) return resolve(id, null, NOT_A_KEY)
-        HelpTeam.answerCheck(text, caseCode)?.let { why -> return resolve(id, null, "This answer could not be sent ($why).") }
         val url = if (HelpTeam.INBOX_KEYS.isEmpty()) null else HelpTeam.answerURL(env.destination())
         if (url == null) return resolve(id, null, ANSWERS_CANNOT)
-        if (!env.spacing.replyClaim(env.now())) return resolve(id, null, ProblemReports.REPLY_NOT_NOW)
         val hour = ProblemReports.lookupHour(env.now())
         env.worker.execute {
+            // (outside audit #3, LOW) the check on the worker, as the report's: tens of milliseconds on a large answer
+            HelpTeam.answerCheck(text, caseCode)?.let { why -> return@execute resolve(id, null, "This answer could not be sent ($why).") }
             val post = HelpTeam.answerPost(key, caseCode, text, hour = hour) ?: return@execute resolve(id, null, ANSWERS_CANNOT)
-            env.post(url, post, ProblemReports.circuitName("answer-"), TIMEOUT_MS, ANSWER_MS) { result ->
-                when (result) {
-                    is OnionPost.Result.Done -> resolve(id, result.status.toString(), null)
-                    is OnionPost.Result.Failed -> resolve(id, null, answerFailureText(result.failure))
+            host.post {
+                // (outside audit #3, AND-H3) only while Foxy is in front, asked right before the post
+                if (!host.inFront()) return@post resolve(id, null, HelpTeam.ANSWER_AWAY)
+                // (outside audit #3, M11) the spacing claimed right before the post, after the proof of work, as a lookup's
+                val claim = env.spacing.claimMark(env.now())
+                if (!env.spacing.replyClaim(claim.at)) return@post resolve(id, null, ProblemReports.REPLY_NOT_NOW)
+                val handle = env.post(url, post, ProblemReports.circuitName("answer-"), TIMEOUT_MS, ANSWER_MS) { result ->
+                    when (result) {
+                        is OnionPost.Result.Done -> resolve(id, result.status.toString(), null)
+                        is OnionPost.Result.Failed -> resolve(id, null, answerFailureText(result.failure))
+                    }
                 }
+                if (handle == null) env.spacing.giveBack(claim)
             }
         }
     }

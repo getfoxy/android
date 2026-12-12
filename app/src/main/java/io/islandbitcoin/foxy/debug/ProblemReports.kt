@@ -140,8 +140,31 @@ object ProblemReports {
         return n
     }
 
-    /** Whether a text holds one of [NEVER]'s shapes. */
-    fun holdsNever(s: String): Boolean = neverCompiled.any { it.matcher(s).find() }
+    /**
+     * (iOS ad68611d, outside audit #2 M1-M3) The characters a person does not see, taken out before [NEVER] is read: the
+     * page's own list (26x-help-chat.js `hcRefuse`), as iOS has it.
+     */
+    private val invisible = Regex(
+        // (review of r3-problem, L-2) and every format character (\p{Cf}: tag characters, U+FFF9-FFFB, U+1BCA0-3, ...)
+        "[\\p{Cf}\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0]",
+    )
+
+    /*
+     * (Outside audit #3, M11; review of r3-problem, M-1) and a WIF private key (beyond iOS), only a real one (its checksum,
+     * version and length: FieldLog.isWif), so a payment's hash of that shape still goes. 64 hex is not refused: a report's
+     * own `rk` is 64 hex.
+     */
+    private fun holdsAsWritten(s: String): Boolean = neverCompiled.any { it.matcher(s).find() } || FieldLog.holdsWif(s)
+
+    /**
+     * Whether a text holds one of [NEVER]'s shapes: as it is, and (iOS ad68611d) as a person reads it, NFKC (fullwidth
+     * letters are letters) with invisible characters taken out, as the page's `hcRefuse` reads it.
+     */
+    fun holdsNever(s: String): Boolean {
+        if (holdsAsWritten(s)) return true
+        val seen = invisible.replace(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC), "")
+        return seen != s && holdsAsWritten(seen)
+    }
 
     /**
      * (iOS audit M1) Whether any key or string anywhere in a decoded JSON value holds one of [NEVER]'s shapes. Deeper than
@@ -518,11 +541,24 @@ class OnionSpacing {
     fun reportClaim(now: Long = System.currentTimeMillis()): Double = synchronized(lock) {
         betaAt?.let { b ->
             val since = now - b
-            if (since in 0 until GAP_MS) return (GAP_MS - since) / 1000.0
+            // (outside audit #3, M11) the clock gone back past the batch: it waits, as betaWait does, never goes at once
+            if (since < 0) return (minOf(-since, 2 * GAP_MS) + GAP_MS) / 1000.0
+            if (since < GAP_MS) return (GAP_MS - since) / 1000.0
         }
         replyAt = now
         0.0
     }
+
+    /**
+     * (Outside audit #3, M11) A claim about to be made at `at`, with what it notes over: given to [giveBack] when the post
+     * never went (Tor did not take it), so the claim holds no beta batch back. The bridge claims on the main thread alone.
+     */
+    class Mark internal constructor(val at: Long, internal val before: Long?)
+
+    fun claimMark(at: Long): Mark = synchronized(lock) { Mark(at, replyAt) }
+
+    /** The claim of `mark` taken back, where nothing was noted after it. */
+    fun giveBack(mark: Mark) = synchronized(lock) { if (replyAt == mark.at) replyAt = mark.before }
 
     /** True, and the lookup noted, when no batch went within [GAP_MS] before now and none is planned within it after. */
     fun replyClaim(now: Long = System.currentTimeMillis()): Boolean = synchronized(lock) {
@@ -576,6 +612,21 @@ class ReplyWatches {
     /** Whether a lookup of this watch may be posted now: not ended, no money moving, no card sheet up. */
     fun mayPost(label: String, moneyOut: Boolean, cardUp: Boolean): Boolean = synchronized(lock) {
         !moneyOut && !cardUp && bound[label] != null && label !in ended
+    }
+
+    /**
+     * (iOS dd1cdc61, outside audit #2 NEW-H3) The page went or Foxy was put away: every watch ends (never asked on again).
+     * The circuit names to close.
+     */
+    fun endAll(): List<String> = synchronized(lock) {
+        val labels = bound.keys.toList()
+        for (label in labels) {
+            bound.remove(label)
+            ended.add(label)
+            if (ended.size > MOST / 2) ended.remove(ended.first())
+        }
+        order.clear()
+        labels.map(::circuitName)
     }
 
     /** The screen went: the watch ends (never asked on again). The circuit name to close, or null for a watch never begun. */

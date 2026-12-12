@@ -384,6 +384,8 @@ class FoxyBridge(
         cardMail.close()
         // and every mint's quote socket, each told CLOSED: the watch polls on, and may try one again once Foxy is back
         mintPush.putAway()
+        // (outside audit #3, AND-H3) and every screen's reply watch: its lookups stopped (the page told), its circuits closed
+        problems.closeAll(tellPage = true)
     }
 
     /**
@@ -418,6 +420,8 @@ class FoxyBridge(
         store?.pageGone()
         // and no mint's quote socket for a page that is gone (instant pay): the next page's watches open their own
         mintPush.pageGone()
+        // (iOS dd1cdc61, outside audit #3 AND-H3) and no reply lookup of a screen's watch, nor its circuit, for a page that is gone
+        problems.closeAll(tellPage = false)
     }
 
     /**
@@ -432,6 +436,8 @@ class FoxyBridge(
         net.pageStarted()
         // and a page loaded again holds no quote socket of the page before (iOS's reloadFromFile reaches pageGone)
         mintPush.pageGone()
+        // (outside audit #3, AND-H3) nor any reply watch of the page before, its lookups stopped and its circuits closed
+        problems.closeAll(tellPage = false)
     }
 
     /** Foxy's page left the screen (the activity stopped): nothing is advertised while it is away (ENG-670). Main thread. */
