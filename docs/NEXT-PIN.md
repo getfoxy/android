@@ -105,6 +105,10 @@ From the outside audit #3, Part B (Local/reports/build34/OUTSIDE-AUDIT-R3-2026-1
   back; WIF in `never`; LogRedaction's ncryptsec1, xprv and WIF; `Route.redirects` (scheme, port, userinfo); the paste
   guard's numbered entity with no ';'; the answer's check off the main queue; WebTransport in `noWebRTC`. (The IPv6
   ranges and closeCircuits' shapes are Android's own: iOS's open connection has no address list, and its login is fixed.)
+- Checks at the branch's head: `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` green (2,537 unit tests,
+  9 skipped, 0 failed); conformance `npm test` 219 passed, 8 skipped, 0 failed; `contract-table.js --check` and
+  `tools/verify-core.sh` (66 files, page hash `bf3269c6…5eefea`) OK. No emulator run: nothing here is on launch, pay or
+  receive.
 
 ## SOMETHING NEW (P4, ab34/p4-new)
 
