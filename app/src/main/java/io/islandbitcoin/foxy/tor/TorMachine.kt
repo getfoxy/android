@@ -1169,7 +1169,10 @@ class TorMachine(
         val ctrl = control ?: return
         ctrl.getInfo("circuit-status", 5_000) { answer ->
             if (control !== ctrl || answer == null) return@getInfo
-            for (id in TorReturn.circuitIDs(login, listOf(answer))) ctrl.closeCircuit(id, 5_000) {}
+            val ids = TorReturn.circuitIDs(login, listOf(answer))
+            // how many, never which: the login names a case screen's visit
+            if (ids.isNotEmpty()) Log.line("[foxy] tor: a watch's ${ids.size} circuit(s) closed")
+            for (id in ids) ctrl.closeCircuit(id, 5_000) {}
         }
     }
 
