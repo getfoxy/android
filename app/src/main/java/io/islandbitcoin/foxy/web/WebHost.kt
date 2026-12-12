@@ -344,6 +344,8 @@ class WebHost(
                 // refused, or unanswered (cancelled): the scanner is not opened, so the camera is not either
                 refused != null -> done(null, refused)
                 !usable() -> done(null, PlatformRules.NO_SCANNER_VIEW)
+                // answered after Foxy went away (outside audit #3, M8): not opened over FOXY IS LOCKED
+                !inFront -> done(null, PlatformRules.SCAN_CANCELLED)
                 !ScannerActivity.start(activity, prompt, done) -> done(null, PlatformRules.NO_SCANNER_VIEW)
             }
         }
@@ -351,11 +353,12 @@ class WebHost(
 
     override fun previewShow(rect: PlatformRules.Rect, onCode: (String) -> Unit): Boolean {
         val pane = live ?: return false
-        if (!usable()) return false
+        if (!usable() || !inFront) return false
         val px = pixels(rect)
         pane.show(px[0], px[1], px[2], px[3], onCode)
         if (activity.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            permissions.camera { granted -> if (granted == true) live?.permissionGranted() }
+            // a yes that comes back with Foxy away binds nothing: the page asks for the pane again once its lock is down (M8)
+            permissions.camera { granted -> if (granted == true && inFront && usable()) live?.permissionGranted() }
         }
         return true
     }
