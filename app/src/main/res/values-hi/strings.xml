@@ -10,6 +10,7 @@
     <string name="notify_sent">भुगतान भेजा गया</string>
     <string name="notify_received">भुगतान प्राप्त हुआ</string>
     <string name="notify_something_new">Foxy में आपके लिए कुछ नया है</string>
+    <string name="notify_channel_new">कुछ नया</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">कोड की ओर कैमरा रखें</string>

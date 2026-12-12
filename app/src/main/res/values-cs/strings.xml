@@ -10,6 +10,7 @@
     <string name="notify_sent">Platba odeslána</string>
     <string name="notify_received">Platba přijata</string>
     <string name="notify_something_new">Ve Foxy máš něco nového</string>
+    <string name="notify_channel_new">NĚCO NOVÉHO</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Namiřte na kód</string>

@@ -10,6 +10,7 @@
     <string name="notify_sent">Pembayaran terkirim</string>
     <string name="notify_received">Pembayaran diterima</string>
     <string name="notify_something_new">Ada yang baru di Foxy</string>
+    <string name="notify_channel_new">ADA YANG BARU</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Arahkan ke kode</string>

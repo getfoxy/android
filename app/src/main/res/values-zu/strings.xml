@@ -10,6 +10,7 @@
     <string name="notify_sent">Inkokhelo ithunyelwe</string>
     <string name="notify_received">Inkokhelo yamukelwe</string>
     <string name="notify_something_new">Unokuthile okusha ku-Foxy</string>
+    <string name="notify_channel_new">OKUTHILE OKUSHA</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Khomba kukhodi</string>

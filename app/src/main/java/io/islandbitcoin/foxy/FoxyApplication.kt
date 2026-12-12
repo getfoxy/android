@@ -12,6 +12,13 @@ class FoxyApplication : Application() {
     companion object {
         /** The WebView's own folder in the app's data folder (Chromium's `app_webview`). */
         const val WEBVIEW_DIR = "app_webview"
+
+        /**
+         * How many of Foxy's activities are resumed now (main thread): none is the background SOMETHING NEW's job runs in
+         * (iOS audit L4: only in the background, never while Foxy is merely in front with a system sheet over it).
+         */
+        @Volatile var resumedActivities = 0
+            private set
     }
 
     lateinit var services: FoxyServices
@@ -55,5 +62,17 @@ class FoxyApplication : Application() {
         services.migrationWindow.noteLaunch(java.io.File(dataDir, WEBVIEW_DIR))
         // the one notification channel, made with the process (P3)
         Notifier.createChannel(FoxyLang.localizedContext(this))
+        // (Build 34) SOMETHING NEW: its switch, kept file and job; the job looked at off the main thread (speed)
+        io.islandbitcoin.foxy.notify.SomethingNewAndroid.install(this)
+        io.islandbitcoin.foxy.notify.SomethingNewAndroid.settleJob()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: android.app.Activity) { resumedActivities++ }
+            override fun onActivityPaused(activity: android.app.Activity) { resumedActivities = maxOf(0, resumedActivities - 1) }
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: android.app.Activity) {}
+            override fun onActivityStopped(activity: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {}
+        })
     }
 }

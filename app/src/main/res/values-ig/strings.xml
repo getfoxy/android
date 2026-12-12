@@ -10,6 +10,7 @@
     <string name="notify_sent">Ezigala ụgwọ</string>
     <string name="notify_received">Anatala ụgwọ</string>
     <string name="notify_something_new">Ị nwere ihe ọhụrụ na Foxy</string>
+    <string name="notify_channel_new">IHE ỌHỤRỤ</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Tụọ aka na koodu</string>

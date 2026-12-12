@@ -71,7 +71,8 @@ class ManifestTest {
                 "POST_NOTIFICATIONS (payments), USE_BIOMETRIC (the PIN lock, the seed's device protection) and " +
                 "DETECT_SCREEN_CAPTURE (_screenshot), NFC (a card session, ENG-667), ENG-670's BLUETOOTH_ADVERTISE and " +
                 "BLUETOOTH_CONNECT (tap to pay's receiver; BLUETOOTH and BLUETOOTH_ADMIN before API 31), ENG-671's " +
-                "BLUETOOTH_SCAN (the payer, API 31+ only), and nothing else: $permissions",
+                "BLUETOOTH_SCAN (the payer, API 31+ only), Build 34's RECEIVE_BOOT_COMPLETED (SOMETHING NEW's one job kept " +
+                "across a reboot while the switch is on, JobInfo.setPersisted), and nothing else: $permissions",
             setOf(
                 "android.permission.INTERNET",
                 "android.permission.ACCESS_NETWORK_STATE",
@@ -85,11 +86,20 @@ class ManifestTest {
                 "android.permission.BLUETOOTH_ADMIN",
                 "android.permission.BLUETOOTH_SCAN",
                 "android.permission.NFC",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
                 "$applicationId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
             ),
             permissions,
         )
         assertFalse("never a foreground service", permissions.any { it.contains("FOREGROUND_SERVICE") })
+        assertFalse("never the battery-optimisation question (D4)", permissions.any { it.contains("IGNORE_BATTERY_OPTIMIZATIONS") })
+        // SOMETHING NEW's job is JobScheduler's alone, and nothing of Foxy's runs at boot (no receiver for it)
+        val job = elements(merged, "service").single { it.getAttributeNS(android, "name").endsWith(".notify.SomethingNewJob") }
+        assertEquals("android.permission.BIND_JOB_SERVICE", job.getAttributeNS(android, "permission"))
+        assertEquals("false", job.getAttributeNS(android, "exported"))
+        assertFalse(elements(merged, "receiver").any { r ->
+            r.getElementsByTagName("action").let { l -> (0 until l.length).any { (l.item(it) as org.w3c.dom.Element).getAttributeNS(android, "name") == "android.intent.action.BOOT_COMPLETED" } }
+        })
         assertTrue("no permission of its own is declared beyond the receiver one", elements(merged, "permission").all {
             it.getAttributeNS(android, "name") == "$applicationId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         })

@@ -336,6 +336,8 @@ class WebHost(
 
     override fun scan(prompt: String, done: (String?, String?) -> Unit) {
         if (!usable()) return done(null, PlatformRules.NO_SCANNER_VIEW)
+        // OPEN SETTINGS after this is the camera's (the app's page in Settings), not SOMETHING NEW's
+        io.islandbitcoin.foxy.notify.SomethingNew.refusedAt = null
         permissions.camera { granted ->
             when {
                 !granted -> done(null, PlatformRules.CAMERA_DENIED)
@@ -488,6 +490,16 @@ class WebHost(
     /** This app's own page in Settings, and nothing else (a camera or notification permission refused once). */
     override fun openSettings(): String? {
         if (!usable()) return PlatformRules.NO_SETTINGS
+        /* (Build 34) Under SOMETHING NEW's NOTIFICATIONS ARE OFF (refused in the last ten minutes): the app's notification
+         * settings, where they are allowed (the keeper's D3); any other OPEN SETTINGS, the app's own page, as before */
+        if (io.islandbitcoin.foxy.notify.SomethingNew.notificationSettingsWanted()) {
+            try {
+                activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
+                return null
+            } catch (e: ActivityNotFoundException) {
+                Log.line("[foxy] the notification settings would not open; the app's page instead")
+            }
+        }
         return try {
             activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
             null
@@ -682,8 +694,55 @@ class WebHost(
      * checked first ([supported]); without them nothing is loaded.
      */
     @SuppressLint("RequiresFeature")
+    /** SOMETHING NEW's question, on this page's activity (handed to SomethingNewAndroid while the page is up). */
+    private val newAsker: ((Boolean) -> Unit) -> Unit = { done -> permissions.notifications(done) }
+
+    /**
+     * (Build 34) SOMETHING NEW's run in this page (SomethingNewWake), while it is loaded: never a page made for the run (D2).
+     * The page's `newBackground` is called as iOS's callAsyncJavaScript calls it, and its answer read back under a ticket of
+     * its own. Null with no page loaded. Main thread.
+     */
+    fun newPage(): io.islandbitcoin.foxy.notify.SomethingNewWake.Page? {
+        if (destroyed || webView == null || bridge == null || !pageFinished) return null
+        return object : io.islandbitcoin.foxy.notify.SomethingNewWake.Page {
+            override fun ready(done: (Boolean) -> Unit) {
+                var answered = false
+                val once = { ok: Boolean -> if (!answered) { answered = true; done(ok) } }
+                read("!!(window.FoxyWallet && window.FoxyWallet.newBackground)") { once(it == "true") }
+                main.postDelayed({ once(false) }, 2_000)
+            }
+
+            override fun run(ms: Long, done: (List<String>, Int, Boolean, Int, Int) -> Unit) {
+                val ticket = io.islandbitcoin.foxy.keychain.Bytes.hex(ByteArray(8).also { java.security.SecureRandom().nextBytes(it) })
+                var answered = false
+                val began = SystemClock.elapsedRealtime()
+                fun once(found: List<String>, checks: Int, cut: Boolean, collected: Int, quotes: Int) {
+                    if (answered) return
+                    answered = true
+                    done(found, checks, cut, collected, quotes)
+                }
+                evaluate(io.islandbitcoin.foxy.notify.NewRun.start(ticket, ms))
+                fun look() {
+                    if (answered) return
+                    if (SystemClock.elapsedRealtime() - began > ms + 500) return once(emptyList(), 0, true, 0, 0)
+                    read(io.islandbitcoin.foxy.notify.NewRun.result(ticket)) { raw ->
+                        val r = io.islandbitcoin.foxy.notify.NewRun.read(raw)
+                        if (r != null) once(r.found, r.checks, r.cut, r.collected, r.quotes) else main.postDelayed({ look() }, 250)
+                    }
+                }
+                main.postDelayed({ look() }, 250)
+            }
+
+            override fun routeAfterRun() {
+                bridge?.routeToPageAfterRun()
+            }
+        }
+    }
+
     fun create() {
         destroyed = false
+        // SOMETHING NEW's question is asked on this activity (MainActivity's POST_NOTIFICATIONS launcher)
+        io.islandbitcoin.foxy.notify.SomethingNewAndroid.asker = newAsker
         if (!supported()) {
             Log.line("[foxy] this phone's WebView lacks a feature Foxy needs; the page is not loaded")
             return
@@ -921,6 +980,7 @@ class WebHost(
         live?.destroy()
         live = null
         destroyed = true
+        if (io.islandbitcoin.foxy.notify.SomethingNewAndroid.asker === newAsker) io.islandbitcoin.foxy.notify.SomethingNewAndroid.asker = null
         Tor.onChange = null
         Tor.newCircuits = null
         Tor.moneyOut = { false }

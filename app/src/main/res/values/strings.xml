@@ -13,6 +13,7 @@
     <string name="notify_sent">Payment sent</string>
     <string name="notify_received">Payment received</string>
     <string name="notify_something_new">You have something new in Foxy</string>
+    <string name="notify_channel_new">SOMETHING NEW</string>
 
     <!-- the scanner (QRScannerViewController.swift, LiveScanner.swift) -->
     <string name="scan_point_at_code">Point at the code</string>

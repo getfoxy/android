@@ -10,6 +10,7 @@
     <string name="notify_sent">An tura biya</string>
     <string name="notify_received">An karɓi biya</string>
     <string name="notify_something_new">Kana da wani sabon abu a Foxy</string>
+    <string name="notify_channel_new">WANI SABON ABU</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Nuna kan lambar</string>

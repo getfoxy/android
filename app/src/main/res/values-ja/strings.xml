@@ -10,6 +10,7 @@
     <string name="notify_sent">支払いを送金しました</string>
     <string name="notify_received">支払いを受領しました</string>
     <string name="notify_something_new">Foxyに新着があります</string>
+    <string name="notify_channel_new">新着のお知らせ</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">コードにカメラを向けてください</string>

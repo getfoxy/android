@@ -10,6 +10,7 @@
     <string name="notify_sent">Pago enviado</string>
     <string name="notify_received">Pago recibido</string>
     <string name="notify_something_new">Tienes algo nuevo en Foxy</string>
+    <string name="notify_channel_new">ALGO NUEVO</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Apunta al código</string>
