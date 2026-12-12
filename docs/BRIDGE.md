@@ -1270,30 +1270,30 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "p2pkReserve", id, count, use }`
 - **Payload:** `count`: integer, `use`: string?
 - **Called from:** `Web/foxy-wallet.js:13772`
-- **Native:** Reserve 0..64 lock-key indexes on NUT-13's P2PK path m/129373'/10'/0'/0'/i (last level normal) and answer their compressed PUBLIC keys; the index is written first. count=0 is a peek. `use` (iOS Build 34): absent or "lock" a lock key (NUT-13's path), "quote" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else "bad request". Android (until P2b of the Build 34 catch-up, NEXT-PIN.md) does not read `use` and answers lock keys with no `use`, which the page takes as a phone that derives no quote keys: it asks one peek (count 0, nothing moved) a launch and keeps random quote keys, as before.
-- **Reply:** FoxyWallet._scanResult(id, text, error) — json {start: integer, next: integer, pubkeys: string[]}
-- **Errors:** "bad request"; "no seed"; "the seed could not be read"
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:528`, `Foxy/Bridge/NativeSeedBridge.swift:489-495`, `Foxy/Keychain/SeedActions.swift:536-554`, `Foxy/Keychain/P2PK.swift:289-300`, `Foxy/Bridge/NativeSeedBridge.swift:159`
+- **Native:** Reserve 0..64 lock-key indexes on NUT-13's P2PK path m/129373'/10'/0'/0'/i (last level normal) and answer their compressed PUBLIC keys; the index is written first. count=0 is a peek. `use` (iOS Build 33, pinned with Build 34): absent or "lock" a lock key (NUT-13's path), "quote" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else "bad request". The quote keys' index is `"quote"` in the lock keys' file, its absence the lock keys' `next`: no pace, no daily most and no 20,000, at most 64 a call, refused past 2^31 − 1 ("past the last quote key", the page then makes a random key). Android (P2b): SeedBridge.p2pkUseCheck, SeedActions.p2pkReserve(use), CounterStore.p2pkQuoteReserve, P2PK.Use.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — json {start: integer, next: integer, pubkeys: string[], use: string?}
+- **Errors:** "bad request"; "no seed"; "the seed could not be read"; "past the last quote key"
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift:528`, `Foxy/Bridge/NativeSeedBridge.swift:489-495`, `Foxy/Keychain/SeedActions.swift:536-554`, `Foxy/Keychain/P2PK.swift:289-300`, `Foxy/Bridge/NativeSeedBridge.swift:159`, `Foxy/Keychain/CounterStore.swift:1112`
 
 #### `p2pkPubkeys` — P1
 
 - **Shape:** page → native, action: `{ action: "p2pkPubkeys", id, start, count, use }`
 - **Payload:** `start`: integer, `count`: integer, `use`: string?
 - **Called from:** `Web/foxy-wallet.js:13745`, `Web/foxy-wallet.js:16454`, `Web/foxy-wallet.js:44983`
-- **Native:** Public keys only, 1..300 at a time, no index past 20000; moves nothing but notes the scan's reach (which p2pkKey may then answer). `use` (iOS Build 34): absent or "lock" a lock key (NUT-13's path), "quote" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else "bad request". Android (until P2b of the Build 34 catch-up, NEXT-PIN.md) does not read `use` and answers lock keys with no `use`, which the page takes as a phone that derives no quote keys: it asks one peek (count 0, nothing moved) a launch and keeps random quote keys, as before.
-- **Reply:** FoxyWallet._scanResult(id, text, error) — json {start: integer, next: integer, pubkeys: string[]}
+- **Native:** Public keys only, 1..300 at a time, no index past 20000; moves nothing but notes the scan's reach (which p2pkKey may then answer). `use` (iOS Build 33, pinned with Build 34): absent or "lock" a lock key (NUT-13's path), "quote" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else "bad request". A quote walk (`use` "quote") has no 20,000: any 1..300 normal children (p2pkQuotePubkeysCheck), its `next` the quote keys' index, and it opens quote keys only (its own served end): a quote walk opens no lock key and a lock walk no quote key. Android (P2b): SeedBridge.p2pkQuotePubkeysCheck, SeedActions.p2pkPubkeys(use), CounterStore.noteQuoteServed.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — json {start: integer, next: integer, pubkeys: string[], use: string?}
 - **Errors:** "bad request"; "no seed"; "the seed could not be read"
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:529`, `Foxy/Bridge/NativeSeedBridge.swift:499-505`, `Foxy/Keychain/SeedActions.swift:570-587`, `Foxy/Bridge/NativeSeedBridge.swift:159`
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift:529`, `Foxy/Bridge/NativeSeedBridge.swift:499-505`, `Foxy/Keychain/SeedActions.swift:570-587`, `Foxy/Bridge/NativeSeedBridge.swift:159`, `Foxy/Bridge/NativeSeedBridge.swift:148`
 
 #### `p2pkKey` — P1
 
 - **Shape:** page → native, action: `{ action: "p2pkKey", id, index, use }`
 - **Payload:** `index`: integer, `use`: string?
 - **Called from:** `Web/foxy-wallet.js:4966`, `Web/foxy-wallet.js:4969`, `Web/foxy-wallet.js:16467`
-- **Native:** One lock key's private half, only within 1000 of the last index reserved or inside a range this session's scan served. The chain code is never answered. `use` (iOS Build 34): absent or "lock" a lock key (NUT-13's path), "quote" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else "bad request". Android (until P2b of the Build 34 catch-up, NEXT-PIN.md) does not read `use` and answers lock keys with no `use`, which the page takes as a phone that derives no quote keys: it asks one peek (count 0, nothing moved) a launch and keeps random quote keys, as before.
-- **Reply:** FoxyWallet._scanResult(id, text, error) — json {index: integer, privkey: string, pubkey: string}
+- **Native:** One lock key's private half, only within 1000 of the last index reserved or inside a range this session's scan served. The chain code is never answered. `use` (iOS Build 33, pinned with Build 34): absent or "lock" a lock key (NUT-13's path), "quote" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else "bad request". A quote key's window is the quote keys' own index and walks; a key a walk found moves the quote keys' index past it (CounterStore.p2pkQuoteConfirm) by at most 100,000 (P2PK.quoteConfirmMost) outside a restore the person started, however far during one, and never the lock keys'. Android (P2b): SeedActions.p2pkKey(use), CounterStore.p2pkQuoteConfirm.
+- **Reply:** FoxyWallet._scanResult(id, text, error) — json {index: integer, privkey: string, pubkey: string, use: string?}
 - **Errors:** "bad request"; "outside the lock-key window"; "no seed"; "the seed could not be read"
-- **iOS:** `Foxy/Bridge/FoxyBridge.swift:530`, `Foxy/Bridge/NativeSeedBridge.swift:510-516`, `Foxy/Keychain/SeedActions.swift:597-644`, `Foxy/Keychain/P2PK.swift:306-309`, `Foxy/Bridge/NativeSeedBridge.swift:159`
+- **iOS:** `Foxy/Bridge/FoxyBridge.swift:530`, `Foxy/Bridge/NativeSeedBridge.swift:510-516`, `Foxy/Keychain/SeedActions.swift:597-644`, `Foxy/Keychain/P2PK.swift:306-309`, `Foxy/Bridge/NativeSeedBridge.swift:159`, `Foxy/Keychain/CounterStore.swift:1140`
 
 ### Clipboard, paste and share
 
@@ -2435,9 +2435,9 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `counterAdvance` | page → native | action | P1 | `keysetId`: string, `next`: integer | json {keysetId: string, next: integer} | Foxy/Bridge/FoxyBridge.swift:523 |
 | `counterSnapshot` | page → native | action | P1 | — | json {counters: object, reach: object} | Foxy/Bridge/FoxyBridge.swift:524 |
 | `restoreSecrets` | page → native | action | P1 | `keysetId`: string, `start`: integer, `count`: integer, `candidate`: string? | json {keysetId: string, start: integer, secrets: string[], blindingFactors: string[]} | Foxy/Bridge/FoxyBridge.swift:525 |
-| `p2pkReserve` | page → native | action | P1 | `count`: integer, `use`: string? | json {start: integer, next: integer, pubkeys: string[]} | Foxy/Bridge/FoxyBridge.swift:528 |
-| `p2pkPubkeys` | page → native | action | P1 | `start`: integer, `count`: integer, `use`: string? | json {start: integer, next: integer, pubkeys: string[]} | Foxy/Bridge/FoxyBridge.swift:529 |
-| `p2pkKey` | page → native | action | P1 | `index`: integer, `use`: string? | json {index: integer, privkey: string, pubkey: string} | Foxy/Bridge/FoxyBridge.swift:530 |
+| `p2pkReserve` | page → native | action | P1 | `count`: integer, `use`: string? | json {start: integer, next: integer, pubkeys: string[], use: string?} | Foxy/Bridge/FoxyBridge.swift:528 |
+| `p2pkPubkeys` | page → native | action | P1 | `start`: integer, `count`: integer, `use`: string? | json {start: integer, next: integer, pubkeys: string[], use: string?} | Foxy/Bridge/FoxyBridge.swift:529 |
+| `p2pkKey` | page → native | action | P1 | `index`: integer, `use`: string? | json {index: integer, privkey: string, pubkey: string, use: string?} | Foxy/Bridge/FoxyBridge.swift:530 |
 | `seedShow` | page → native | action | P3 | `verify`: boolean | json {verified: boolean, revealed: boolean?} | Foxy/Bridge/FoxyBridge.swift:539 |
 | `seedEnter` | page → native | action | P3 | — | json {candidate: string} | Foxy/Bridge/FoxyBridge.swift:540 |
 | `seedAdopt` | page → native | action | P3 | `candidate`: string, `counters`: object?, `reach`: object? | json {adopted: boolean, same: boolean?} | Foxy/Bridge/FoxyBridge.swift:541 |

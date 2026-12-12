@@ -7,11 +7,19 @@ import io.islandbitcoin.foxy.TestSupport.body
 import io.islandbitcoin.foxy.bridge.SeedBridge.Check
 import io.islandbitcoin.foxy.keychain.Bytes
 import io.islandbitcoin.foxy.keychain.CardOwner
+import io.islandbitcoin.foxy.keychain.CounterStore
+import io.islandbitcoin.foxy.keychain.Flags
+import io.islandbitcoin.foxy.keychain.NUT13
+import io.islandbitcoin.foxy.keychain.P2PK
 import io.islandbitcoin.foxy.keychain.SeedActions
+import io.islandbitcoin.foxy.keychain.SeedCandidates
+import io.islandbitcoin.foxy.keychain.SeedEnvironment
+import io.islandbitcoin.foxy.keychain.SeedVault
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Executor
 
 /**
  * The seed actions' argument checks, before anything is read: ported from
@@ -184,6 +192,72 @@ class SeedBridgeTest {
         for (index in listOf(0L, 1L, 20_000L, 0x7FFF_FFFFL)) assertEquals(Check.Ok(index), SeedBridge.p2pkKeyCheck(body("index" to index)))
         for (index in listOf<Any?>(-1, 0x8000_0000L, 1L shl 40, 1.5, "7", true, null)) assertEquals("$index", bad, SeedBridge.p2pkKeyCheck(body("index" to index)))
         assertEquals(bad, SeedBridge.p2pkKeyCheck(body()))
+    }
+
+    /** The `use` of a p2pk action (iOS Build 33): absent, null or "lock" a lock key, "quote" a quote key, anything else refused. */
+    @Test
+    fun aP2pkUseIsALockAQuoteOrRefused() {
+        assertEquals(Check.Ok(P2PK.Use.LOCK), SeedBridge.p2pkUseCheck(body()))
+        assertEquals(Check.Ok(P2PK.Use.LOCK), SeedBridge.p2pkUseCheck(TestSupport.body("""{"use": null}""")))
+        assertEquals(Check.Ok(P2PK.Use.LOCK), SeedBridge.p2pkUseCheck(body("use" to "lock")))
+        assertEquals(Check.Ok(P2PK.Use.QUOTE), SeedBridge.p2pkUseCheck(body("use" to "quote")))
+        for (b in listOf<Any?>("Quote", "", "ecash-id", " quote", 1, true, listOf("quote"), mapOf("use" to "quote"))) {
+            assertEquals("$b", bad, SeedBridge.p2pkUseCheck(body("use" to b)))
+        }
+    }
+
+    /** A quote walk reaches past the lock keys' 20,000, to the last normal child and not past it; a lock walk keeps its own. */
+    @Test
+    fun aQuoteWalkReachesPastTheLockKeysEnd() {
+        assertEquals(Check.Ok(SeedActions.P2PKRange(1_000_000, 300)), SeedBridge.p2pkQuotePubkeysCheck(body("start" to 1_000_000, "count" to 300)))
+        assertEquals(Check.Ok(SeedActions.P2PKRange(2_147_483_647, 1)), SeedBridge.p2pkQuotePubkeysCheck(body("start" to 2_147_483_647L, "count" to 1)))
+        assertEquals(bad, SeedBridge.p2pkQuotePubkeysCheck(body("start" to 2_147_483_647L, "count" to 2)))
+        assertEquals(bad, SeedBridge.p2pkQuotePubkeysCheck(body("start" to 0, "count" to 301)))
+        assertEquals(bad, SeedBridge.p2pkQuotePubkeysCheck(body("start" to -1, "count" to 1)))
+        assertEquals(bad, SeedBridge.p2pkQuotePubkeysCheck(body("start" to 0)))
+        assertEquals(bad, SeedBridge.p2pkPubkeysCheck(body("start" to 1_000_000, "count" to 300)))
+    }
+
+    /** The three actions as the page sends them, through SeedBridge.handle: `use` read first, refused before anything moves. */
+    @Test
+    fun theThreeActionsTakeUseAndSayIt() {
+        val dir = TestSupport.tempDir("seed-bridge-quote")
+        try {
+            val counters = CounterStore(dir)
+            val env = SeedEnvironment(
+                savedSeed = { SeedVault.SecretsSeed.Found(NUT13.seed(TestSupport.ABANDON_ABOUT)) }, seedPresent = { true }, write = { null },
+                counters = counters, candidates = SeedCandidates(), wordlist = { TestSupport.wordlist }, generate = { TestSupport.MADE },
+                migrationWindowOpen = { false }, closeMigrationWindow = {}, flags = Flags(dir),
+            )
+            val answers = ArrayList<Triple<String, String?, String?>>()
+            val seeds = SeedBridge({ env }, Executor { it.run() }, { i, t, e -> answers.add(Triple(i, t, e)) }, host = null)
+            fun ask(action: String, json: String): Pair<String?, String?> {
+                seeds.handle(action, "x", TestSupport.body(json))
+                val a = answers.removeAt(answers.size - 1)
+                return a.second to a.third
+            }
+            val q1 = "035dcb73989818122722cdabff491f0e721566840f78c9f20cb07711db3fd957c6"
+            assertEquals("{\"start\":0,\"next\":0,\"pubkeys\":[],\"use\":\"quote\"}" to null, ask("p2pkReserve", """{"count":0,"use":"quote"}"""))
+            assertEquals("{\"start\":0,\"next\":0,\"pubkeys\":[]}" to null, ask("p2pkReserve", """{"count":0}"""))
+            assertEquals(null to "bad request", ask("p2pkReserve", """{"count":2,"use":"Quote"}"""))
+            assertEquals(null to "bad request", ask("p2pkReserve", """{"count":2,"use":7}"""))
+            assertEquals(0L, counters.p2pkQuoteNext())
+            val reserved = ask("p2pkReserve", """{"count":2,"use":"quote"}""").first!!
+            assertTrue(reserved, reserved.endsWith(",\"use\":\"quote\"}"))
+            assertTrue(reserved, reserved.contains(q1))
+            assertEquals(2L, counters.p2pkQuoteNext())
+            assertEquals(0L, counters.p2pkNext())
+            assertEquals("{\"index\":1,\"privkey\":\"3a46dfaae6d3a843f2fc16e7aa1448668cdc029e9c821f8c3207f889e874515c\",\"pubkey\":\"$q1\",\"use\":\"quote\"}" to null,
+                ask("p2pkKey", """{"index":1,"use":"quote"}"""))
+            assertEquals(null to "bad request", ask("p2pkKey", """{"index":1,"use":"ecash-id"}"""))
+            // a quote walk past 20,000; a lock walk there refused
+            val walk = ask("p2pkPubkeys", """{"start":1000000,"count":3,"use":"quote"}""").first!!
+            assertTrue(walk, walk.startsWith("{\"start\":1000000,\"next\":2,") && walk.endsWith(",\"use\":\"quote\"}"))
+            assertEquals(null to "bad request", ask("p2pkPubkeys", """{"start":1000000,"count":3}"""))
+            assertEquals(null to "bad request", ask("p2pkPubkeys", """{"start":1000000,"count":3,"use":"lock2"}"""))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

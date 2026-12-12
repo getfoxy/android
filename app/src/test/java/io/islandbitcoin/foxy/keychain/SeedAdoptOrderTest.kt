@@ -461,6 +461,32 @@ class SeedAdoptOrderTest {
         }
     }
 
+    /**
+     * The quote keys' index (`"quote"` in foxy-p2pk.json, iOS Build 33) goes aside and comes back with the lock keys': a seed
+     * that comes back never hands out its own quote keys a second time (iOS SeedAdoptOrderTests, the same numbers).
+     */
+    @Test
+    fun aSeedThatComesBackTakesBackItsOwnQuoteIndex() {
+        oldSeedInUse()
+        val p = Process()
+        assertEquals("none made yet: from the lock keys' next", 10L, quoteStart(p))
+        repeat(29) { quoteStart(p) }
+        assertEquals("the lock keys' index untouched", 10L, p.counters.p2pkNext())
+        val b = p.candidates.add(typedOther)
+        assertNull(restore(p, b, 0, 1_000).error)
+        assertEquals("{\"adopted\":true}", SeedActions.adopt(b, p.env, mapOf(a to 900L), mapOf(a to 950L)) { true }.text)
+        assertEquals("B takes none of A's quote index", 0L, quoteStart(p))
+        val q = Process()
+        val back = q.candidates.add(saved)
+        assertNull(restore(q, back, 0, 1_000).error)
+        assertEquals("{\"adopted\":true}", SeedActions.adopt(back, q.env, mapOf(a to 300L)) { true }.text)
+        val r = Process()
+        assertEquals("A's own quote index back, not B's and not the lock keys'", 40L, quoteStart(r))
+        assertEquals("and its lock index as before", 10L, lockStart(r))
+    }
+
+    private fun quoteStart(p: Process): Long? = start(SeedActions.p2pkReserve(1, p.env, P2PK.Use.QUOTE), "quote key")
+
     /** Set aside as `unknown` (no record vouched for them), files are never brought back to any seed. */
     @Test
     fun filesSetAsideAsUnknownAreNeverBroughtBack() {

@@ -6,6 +6,7 @@ import io.islandbitcoin.foxy.bridge.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -361,6 +362,138 @@ class SeedActionsTest {
         val second = run(SeedActions.p2pkReserve(2, env))
         assertEquals(8L, int(parsed(second)["start"]))
         assertEquals(Bytes.hex(P2PK.key(NUT13.seed(TestSupport.SAVED), 3).publicKey), keys[3])
+    }
+
+    // MARK: A mint quote's NUT-20 key (iOS Build 33, SeedActionsTests.swift)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun pubkeys(reply: SeedReply) = parsed(reply)["pubkeys"] as List<String>
+
+    /**
+     * A quote key comes from an index of its own and from its own path: a reservation for a quote leaves the lock keys'
+     * index where it was; its answer says "quote"; its private half, asked for by index, is the words' at m/129373'/30'/0'/0'/i.
+     */
+    @Test
+    fun aQuoteKeyIsReservedFromItsOwnIndexOnItsOwnPath() {
+        val locks = run(SeedActions.p2pkReserve(2, env))
+        assertEquals(0L, int(parsed(locks)["start"]))
+        assertNull("a lock key's answer is as it was", parsed(locks)["use"])
+        // a peek says the quote keys' next, and says it is theirs
+        val peek = run(SeedActions.p2pkReserve(0, env, P2PK.Use.QUOTE))
+        assertEquals("none written yet: the lock keys' next stands for it", "{\"start\":2,\"next\":2,\"pubkeys\":[],\"use\":\"quote\"}", peek.text)
+        val quote = run(SeedActions.p2pkReserve(1, env, P2PK.Use.QUOTE))
+        assertEquals(2L, int(parsed(quote)["start"]))
+        assertEquals(3L, int(parsed(quote)["next"]))
+        assertEquals("quote", parsed(quote)["use"])
+        assertEquals("the lock keys' index did not move (review H2)", 2L, env.counters.p2pkNext())
+        assertEquals(3L, env.counters.p2pkQuoteNext())
+        val words = NUT13.seed(TestSupport.SAVED)
+        assertEquals(Bytes.hex(P2PK.key(words, 2, P2PK.Use.QUOTE).publicKey), pubkeys(quote).first())
+        assertNotEquals(Bytes.hex(P2PK.key(words, 2).publicKey), pubkeys(quote).first())
+
+        val key = parsed(run(SeedActions.p2pkKey(2, env, P2PK.Use.QUOTE)))
+        assertEquals("quote", key["use"])
+        assertEquals(setOf("index", "privkey", "pubkey", "use"), key.keys)
+        assertEquals(pubkeys(quote).first(), key["pubkey"])
+        assertEquals(Bytes.hex(P2PK.key(words, 2, P2PK.Use.QUOTE).privateKey), key["privkey"])
+        // the lock key of the same index is a different key, and its answer has no `use`
+        val lockKey = parsed(run(SeedActions.p2pkKey(2, env)))
+        assertNull(lockKey["use"])
+        assertNotEquals(key["pubkey"], lockKey["pubkey"])
+
+        // a restore's walk of the quote path moves nothing and says which path it walked
+        val walk = run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(0, 3), env, P2PK.Use.QUOTE))
+        assertEquals("quote", parsed(walk)["use"])
+        assertEquals("the quote keys' next", 3L, int(parsed(walk)["next"]))
+        assertEquals(pubkeys(quote).first(), pubkeys(walk)[2])
+        assertEquals(2L, env.counters.p2pkNext())
+        assertEquals("a quote walk opens no lock key", 0L, env.counters.highestP2PKServed())
+        assertEquals(3L, env.counters.highestQuoteServed())
+    }
+
+    /** A quote walk goes past the lock keys' 20,000; its find is answered and moves the quote index past it (L5); the lock keys' window is not widened. */
+    @Test
+    fun aQuoteWalkPastTheLockKeysEndFindsAndConfirms() {
+        // a lock walk opens no quote key
+        run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(5_000, 300), env))
+        assertEquals("outside the lock-key window", run(SeedActions.p2pkKey(5_100, env, P2PK.Use.QUOTE)).error)
+        assertNotNull(run(SeedActions.p2pkKey(5_100, env)).text)
+        val walk = run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(60_000, 3), env, P2PK.Use.QUOTE))
+        val words = NUT13.seed(TestSupport.SAVED)
+        assertEquals(Bytes.hex(P2PK.key(words, 60_001, P2PK.Use.QUOTE).publicKey), pubkeys(walk)[1])
+        assertNotNull(run(SeedActions.p2pkKey(60_001, env, P2PK.Use.QUOTE)).text)
+        assertEquals("a restored phone's next invoice never reuses a key it found", 60_002L, env.counters.p2pkQuoteNext())
+        assertEquals("outside the lock-key window", run(SeedActions.p2pkKey(60_001, env)).error)
+        assertEquals(0L, env.counters.p2pkNext())
+        // a quote key past the quote window and every walk is refused as a lock key's is
+        assertEquals("outside the lock-key window", run(SeedActions.p2pkKey(200_000, env, P2PK.Use.QUOTE)).error)
+    }
+
+    /**
+     * The point of it: a phone whose data is gone, given the same words, finds the quote key an invoice was made with (the
+     * mint names its public key) by walking the quote path, and opens it; its next invoice takes a key past the one found.
+     */
+    @Test
+    fun aRestoreFromTheWordsFindsAQuoteKey() {
+        // the old phone made invoices: 4 primed, then 40 more
+        run(SeedActions.p2pkReserve(4, env, P2PK.Use.QUOTE))
+        repeat(10) { run(SeedActions.p2pkReserve(4, env, P2PK.Use.QUOTE)) }
+        val made = pubkeys(run(SeedActions.p2pkReserve(1, env, P2PK.Use.QUOTE))).single()
+        assertEquals(45L, env.counters.p2pkQuoteNext())
+        val madeKey = Bytes.hex(P2PK.key(NUT13.seed(TestSupport.SAVED), 44, P2PK.Use.QUOTE).privateKey)
+
+        // the new phone: the same words, no files
+        val other = TestSupport.tempDir("seed-actions-restored")
+        try {
+            val v = StubVault()
+            val restored = SeedEnvironment(
+                savedSeed = { v.savedSeed() }, seedPresent = { v.words != null }, write = { null },
+                counters = CounterStore(other), candidates = SeedCandidates(), wordlist = { TestSupport.wordlist },
+                generate = { TestSupport.MADE }, migrationWindowOpen = { false }, closeMigrationWindow = {}, flags = Flags(other),
+            )
+            assertEquals("outside the lock-key window", run(SeedActions.p2pkKey(1_044, restored, P2PK.Use.QUOTE)).error)
+            // the page's walk: a peek, then 300 a question from the newest index it knows
+            val peek = parsed(run(SeedActions.p2pkReserve(0, restored, P2PK.Use.QUOTE)))
+            assertEquals("quote", peek["use"])
+            assertEquals(0L, int(peek["next"]))
+            val walked = pubkeys(run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(0, 300), restored, P2PK.Use.QUOTE)))
+            val at = walked.indexOf(made)
+            assertEquals(44, at)
+            val key = parsed(run(SeedActions.p2pkKey(at.toLong(), restored, P2PK.Use.QUOTE)))
+            assertEquals(made, key["pubkey"])
+            assertEquals(madeKey, key["privkey"])
+            assertEquals("quote", key["use"])
+            assertEquals("its next invoice takes a key past the one found", 45L, restored.counters.p2pkQuoteNext())
+            assertEquals(45L, int(parsed(run(SeedActions.p2pkReserve(1, restored, P2PK.Use.QUOTE)))["start"]))
+            assertEquals("the lock keys untouched", 0L, restored.counters.p2pkNext())
+        } finally {
+            other.deleteRecursively()
+        }
+    }
+
+    /** Outside a restore the person started, a find moves the quote index by at most QUOTE_CONFIRM_MOST; during one, as far as it was. */
+    @Test
+    fun aFarQuoteFindMovesTheIndexOnlyDuringARestore() {
+        val far = 1_000_000L
+        run(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(far, 300), env, P2PK.Use.QUOTE))
+        assertNotNull("the key is answered either way", run(SeedActions.p2pkKey(far + 5, env, P2PK.Use.QUOTE)).text)
+        assertEquals("a page cannot run the quote index on in one call", 0L, env.counters.p2pkQuoteNext())
+        env.counters.restoreStarted()
+        assertNotNull(run(SeedActions.p2pkKey(far + 5, env, P2PK.Use.QUOTE)).text)
+        assertEquals(far + 6, env.counters.p2pkQuoteNext())
+        assertEquals(0L, env.counters.p2pkNext())
+    }
+
+    /** No seed, no quote index: a reservation that cannot derive spends none. */
+    @Test
+    fun aQuoteReservationWithNoSeedMovesNothing() {
+        vault.words = null
+        assertEquals("no seed", run(SeedActions.p2pkReserve(4, env, P2PK.Use.QUOTE)).error)
+        assertEquals(0L, env.counters.p2pkQuoteNext())
+        vault.words = TestSupport.SAVED
+        vault.failRead = true
+        assertEquals("the seed could not be read", run(SeedActions.p2pkReserve(4, env, P2PK.Use.QUOTE)).error)
+        assertEquals(0L, env.counters.p2pkQuoteNext())
     }
 
     @Test

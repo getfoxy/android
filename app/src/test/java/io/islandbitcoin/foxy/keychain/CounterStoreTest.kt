@@ -361,6 +361,124 @@ class CounterStoreTest {
         assertEquals(0L, store().p2pkNext())
     }
 
+    // MARK: The quote keys' index (iOS Build 33, CounterStoreTests.swift; review of b33/receive-keys H2)
+
+    /** A quote key takes an index of its own count, never the lock keys': their 20,000 and their pace are left alone. */
+    @Test
+    fun quoteKeysHaveTheirOwnIndexAndLeaveTheLockKeysBudgetAlone() {
+        val s = store()
+        assertEquals(0L, s.p2pkReserve(2))
+        // none written yet: the lock keys' next stands for it
+        assertEquals(2L, s.p2pkQuoteReserve(0))
+        assertEquals(2L, s.p2pkQuoteReserve(1))
+        assertEquals("the lock keys' index did not move", 2L, s.p2pkNext())
+        assertEquals(3L, s.p2pkQuoteNext())
+        assertEquals("and a lock key still takes the lock keys' next", 2L, s.p2pkReserve(1))
+        // 64,000 quote keys: past the lock keys' 20,000 and far past a day's 2,000, with no pace
+        repeat(1_000) { s.p2pkQuoteReserve(64) }
+        assertEquals(3L + 64_000, s.p2pkQuoteNext())
+        assertEquals("the lock keys' index untouched", 3L, s.p2pkNext())
+        // the lock keys' pace untouched: the burst is all there (256, three taken)
+        repeat(3) { s.p2pkReserve(64) }
+        assertEquals(3L + 192, s.p2pkNext())
+        // on disk beside next (and the day's count), and an older build reads next alone as it always did
+        val data = File(folder, CounterStore.P2PK_FILE_NAME).readBytes()
+        assertEquals(3L + 192, CounterStore.parseP2PK(data))
+        assertEquals(3L + 64_000, CounterStore.parseP2PKQuote(data))
+        assertEquals("the day's count kept beside it", 1_800_000_000L / 86_400 to 195, CounterStore.parseP2PKDay(data))
+        val fresh = store()
+        assertEquals("a fresh store reads it back", 3L + 64_000, fresh.p2pkQuoteNext())
+        // a lock key written after keeps the quote keys' count, and a quote key written after keeps the day's
+        fresh.p2pkReserve(1)
+        assertEquals(3L + 64_000, store().p2pkQuoteNext())
+        store().p2pkQuoteReserve(1)
+        assertEquals(1_800_000_000L / 86_400 to 196, CounterStore.parseP2PKDay(File(folder, CounterStore.P2PK_FILE_NAME).readBytes()))
+        assertEquals(3L + 193, store().p2pkNext())
+        // at most 64 a call, as a lock key's
+        fails<CounterStore.Failure.OutOfRange> { s.p2pkQuoteReserve(65) }
+    }
+
+    /** The last normal child: refused (the page then makes a random key), never past it, never a lock key. */
+    @Test
+    fun theQuoteIndexStopsAtTheLastNormalChild() {
+        File(folder, CounterStore.P2PK_FILE_NAME).writeText("""{"next": 7, "quote": 2147483646}""")
+        val s = store()
+        fails<CounterStore.Failure.PastQuoteKeys> { s.p2pkQuoteReserve(3) }
+        assertEquals("the last two normal children", 0x7FFF_FFFEL, s.p2pkQuoteReserve(2))
+        assertEquals(0x8000_0000L, s.p2pkQuoteNext())
+        fails<CounterStore.Failure.PastQuoteKeys> { s.p2pkQuoteReserve(1) }
+        assertEquals("a peek still answers", 0x8000_0000L, s.p2pkQuoteReserve(0))
+        assertEquals("the lock keys untouched", 7L, s.p2pkNext())
+        assertEquals("past the last quote key", CounterStore.Failure.PastQuoteKeys().text)
+        // a quote this build cannot read is none: the lock keys' next stands for it, and the lock keys still answer
+        for (bad in listOf("""{"next": 9, "quote": -1}""", """{"next": 9, "quote": "4"}""", """{"next": 9, "quote": true}""",
+            """{"next": 9, "quote": 4.5}""", """{"next": 9, "quote": 2147483649}""")) {
+            File(folder, CounterStore.P2PK_FILE_NAME).writeText(bad)
+            assertEquals(bad, 9L, store().p2pkQuoteNext())
+            assertEquals(bad, 9L, store().p2pkNext())
+        }
+        // one past the last is still read (every index used), and refuses
+        File(folder, CounterStore.P2PK_FILE_NAME).writeText("""{"next": 9, "quote": 2147483648}""")
+        fails<CounterStore.Failure.PastQuoteKeys> { store().p2pkQuoteReserve(1) }
+    }
+
+    /** A key a walk found moves the quote index past it (L5), only inside what a walk served, by at most QUOTE_CONFIRM_MOST. */
+    @Test
+    fun aQuoteKeyAWalkFoundMovesTheQuoteIndexPastIt() {
+        val s = store()
+        assertFalse("nothing walked", s.p2pkQuoteConfirm(10))
+        assertEquals(0L, s.p2pkQuoteNext())
+        s.noteQuoteServed(60_300)
+        assertTrue(s.p2pkQuoteConfirm(60_000))
+        assertEquals(60_001L, s.p2pkQuoteNext())
+        assertEquals("the lock keys untouched", 0L, s.p2pkNext())
+        assertEquals("a quote walk opens no lock key", 0L, s.highestP2PKServed())
+        assertTrue("below next: already past it", s.p2pkQuoteConfirm(5))
+        assertEquals("never lowered", 60_001L, s.p2pkQuoteNext())
+        s.noteQuoteServed(400_000)
+        assertFalse("farther than a confirm may move it", s.p2pkQuoteConfirm(60_001 + P2PK.QUOTE_CONFIRM_MOST))
+        assertEquals(60_001L, s.p2pkQuoteNext())
+        assertTrue("exactly as far as it may", s.p2pkQuoteConfirm(60_000 + P2PK.QUOTE_CONFIRM_MOST))
+        assertEquals(60_001L + P2PK.QUOTE_CONFIRM_MOST, s.p2pkQuoteNext())
+        assertFalse("outside what was walked", s.p2pkQuoteConfirm(400_000))
+        // during a restore the person started: however far (the old phone's keys may be far on)
+        val t = store()
+        t.noteQuoteServed(400_000)
+        t.restoreStarted()
+        assertTrue(t.p2pkQuoteConfirm(300_000))
+        assertEquals(300_001L, t.p2pkQuoteNext())
+        // and the lock keys' confirm is not widened by a quote walk
+        assertFalse(t.p2pkConfirm(10))
+        assertEquals(0L, t.p2pkNext())
+        // the last normal child is never confirmed past
+        val u = store()
+        u.noteQuoteServed(P2PK.LARGEST_NEXT)
+        u.restoreStarted()
+        assertFalse(u.p2pkQuoteConfirm(P2PK.LAST_INDEX))
+    }
+
+    /** The quote index belongs to the seed, as the lock index does: set aside with it, and the new seed starts again. */
+    @Test
+    fun theQuoteIndexGoesAsideWithTheLockIndex() {
+        val s = store(1_800_000_700)
+        s.p2pkReserve(4)
+        s.p2pkQuoteReserve(9)
+        s.noteQuoteServed(500)
+        s.moveAside()
+        val aside = File(folder, "foxy-p2pk.replaced.1800000700.unknown.json")
+        assertEquals("kept with the lock index, under one stamp", 13L, CounterStore.parseP2PKQuote(aside.readBytes()))
+        assertEquals(4L, CounterStore.parseP2PK(aside.readBytes()))
+        assertEquals(0L, s.p2pkQuoteNext())
+        assertEquals(0L, s.highestQuoteServed())
+        assertEquals(0L, store().p2pkQuoteNext())
+        // a discard clears it too
+        s.p2pkQuoteReserve(5)
+        s.noteQuoteServed(50)
+        assertTrue(s.discard())
+        assertEquals(0L, s.p2pkQuoteNext())
+        assertEquals(0L, s.highestQuoteServed())
+    }
+
     @Test
     fun anIndexAloneIsStillMovedAside() {
         val s = store(1_800_000_600)

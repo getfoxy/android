@@ -468,63 +468,72 @@ object SeedActions {
 
     // MARK: The keys a payment request locks ecash to
 
-    fun p2pkReserve(count: Int, env: SeedEnvironment): SeedReply = try {
+    fun p2pkReserve(count: Int, env: SeedEnvironment, use: P2PK.Use = P2PK.Use.LOCK): SeedReply = try {
+        /* `use`: a lock key's path or a quote key's (iOS Build 33), each from its own index (CounterStore.p2pkQuoteReserve:
+         * the quote keys' has no pace and no 20,000); the answer says which */
+        val quote = use == P2PK.Use.QUOTE
         if (count <= 0) {
             // a peek, settled as counterReserve's is
             settleCounters(env)
-            val next = env.counters.p2pkReserve(0)
-            SeedReply.answer(P2PK.pubkeysReply(next, next, emptyList()))
+            val next = if (quote) env.counters.p2pkQuoteReserve(0) else env.counters.p2pkReserve(0)
+            SeedReply.answer(P2PK.pubkeysReply(next, next, emptyList(), use))
         } else {
             // the seed before the index: without one, no index is used up
             val seed = seedForCounters(env)
-            val start = env.counters.p2pkReserve(count)
-            val keys = P2PK.publicKeys(seed, start, count)
-            SeedReply.answer(P2PK.pubkeysReply(start, start + count, keys))
+            val start = if (quote) env.counters.p2pkQuoteReserve(count) else env.counters.p2pkReserve(count)
+            val keys = P2PK.publicKeys(seed, start, count, use)
+            SeedReply.answer(P2PK.pubkeysReply(start, start + count, keys, use))
         }
     } catch (e: Exception) {
         SeedReply.refuse(problem(e))
     }
 
     /** p2pkPubkeys: moving nothing, and not stopped by an index file that cannot be read. */
-    fun p2pkPubkeys(range: P2PKRange, env: SeedEnvironment): SeedReply = try {
+    fun p2pkPubkeys(range: P2PKRange, env: SeedEnvironment, use: P2PK.Use = P2PK.Use.LOCK): SeedReply = try {
         /* The saved seed, with the files made its own where they can be; a counter or index file that cannot be read must
          * not stop a walk that reads neither (STR-L1). A seed change resets what was served either way. */
         val seed = seedForWalk(env)
-        val keys = P2PK.publicKeys(seed, range.start, range.count)
+        val keys = P2PK.publicKeys(seed, range.start, range.count, use)
+        // (each use's own index and its own served end: a quote walk opens no lock key)
+        val quote = use == P2PK.Use.QUOTE
         val next = try {
-            env.counters.p2pkNext()
+            if (quote) env.counters.p2pkQuoteNext() else env.counters.p2pkNext()
         } catch (e: Exception) {
             0L
         }
-        env.counters.noteP2PKServed(range.start + range.count)
-        SeedReply.answer(P2PK.pubkeysReply(range.start, next, keys))
+        if (quote) env.counters.noteQuoteServed(range.start + range.count) else env.counters.noteP2PKServed(range.start + range.count)
+        SeedReply.answer(P2PK.pubkeysReply(range.start, next, keys, use))
     } catch (e: Exception) {
         SeedReply.refuse(problem(e))
     }
 
     /** p2pkKey: the private half, inside the window; a scan's half of it needs no file. */
-    fun p2pkKey(index: Long, env: SeedEnvironment): SeedReply = try {
+    fun p2pkKey(index: Long, env: SeedEnvironment, use: P2PK.Use = P2PK.Use.LOCK): SeedReply = try {
+        // (a quote key's window is its own index's and its own walks', iOS Build 33)
+        val quote = use == P2PK.Use.QUOTE
+        fun served() = if (quote) env.counters.highestQuoteServed() else env.counters.highestP2PKServed()
         fun inside(): Boolean {
-            val served = env.counters.highestP2PKServed()
-            return P2PK.keyAllowed(index, 0, served) || P2PK.keyAllowed(index, env.counters.p2pkNext(), served)
+            if (P2PK.keyAllowed(index, 0, served())) return true
+            val next = if (quote) env.counters.p2pkQuoteNext() else env.counters.p2pkNext()
+            return P2PK.keyAllowed(index, next, served())
         }
         if (!inside()) throw Refusal("outside the lock-key window")
         /* Inside what a scan walked this session: the saved seed is enough, and a counter or index file that cannot be read
          * (or made the seed's) does not stop it (STR-L1). The walk was this seed's: a seed change clears what was served.
          * Otherwise the files are made the seed's first, as every use of them is. */
-        val seed = if (index < env.counters.highestP2PKServed()) seedForWalk(env) else seedForCounters(env)
+        val seed = if (index < served()) seedForWalk(env) else seedForCounters(env)
         // and again once the index is the seed's
         if (!inside()) throw Refusal("outside the lock-key window")
-        val pair = P2PK.key(seed, index)
+        val pair = P2PK.key(seed, index, use)
         /* A key asked for at an index a scan found is one this seed used: the index file moved past it, so the key is still
          * answered after a relaunch and no new request reuses it (iOS 22faadb6, STR-H5). Not written is not refused. */
         try {
-            env.counters.p2pkConfirm(index)
+            if (quote) env.counters.p2pkQuoteConfirm(index) else env.counters.p2pkConfirm(index)
         } catch (e: Exception) {
-            Log.line("[foxy] lock keys: the index was not moved past a key a scan found (${problem(e)})")
+            Log.line("[foxy] ${if (quote) "quote" else "lock"} keys: the index was not moved past a key a scan found (${problem(e)})")
         }
         try {
-            SeedReply.answer(P2PK.keyReply(pair))
+            SeedReply.answer(P2PK.keyReply(pair, use))
         } finally {
             pair.wipe()
         }

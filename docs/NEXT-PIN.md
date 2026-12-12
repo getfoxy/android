@@ -27,6 +27,35 @@ built yet; the phase of the plan that builds it), **n/a** (nothing on Android ma
 - The fake host (`conformance/lib/host.js`) answers `problemReport` (info, facts; a send, reply or answer as an onion nobody
   publishes), `somethingNew` (as SomethingNew.handle, by o.notifications) and `price` with `source`, as iOS does.
 
+## Quote keys (P2b, ab34/quote-keys)
+
+iOS Build 33's NUT-20 quote keys (26ff83e0, 500870ca), ported from 9c904b80:
+
+- `P2PK.Use` LOCK / QUOTE; the quote path m/129373'/30'/0'/0'/i; `QUOTE_ACCOUNT` 30, `QUOTE_CONFIRM_MOST` 100,000,
+  `quoteScanFits`; `pubkeysReply`/`keyReply` add `,"use":"quote"` for a quote key and nothing for a lock key (byte for
+  byte as before). Vectors: iOS P2PKTests' eight, plus the page's own m/…/30'/0'/0'/20000 of receive-keys.js.
+- CounterStore: `"quote"` beside `next` in foxy-p2pk.json (absent: the lock keys' `next` stands for it; one this build
+  cannot read is none). `p2pkQuoteReserve` (at most 64 a call, no pace, no daily most, no 20,000; refused past 2^31 − 1
+  as "past the last quote key"), `p2pkQuoteConfirm` (only inside a quote walk served this process, by at most 100,000
+  outside a restore the person started, never past the last index, never lowered, takes nothing from the lock keys'
+  pace), its own served end (cleared with the lock keys' at every seed change and settle to another tag). Set aside and
+  brought back with the lock index (`copyIndexLocked` and `bringBackLocked` as iOS). Android keeps the lock keys' day
+  count in the same file (`day`, `dayReserved`, review R4); every write keeps both that and `"quote"`.
+- SeedActions `p2pkReserve`/`p2pkPubkeys`/`p2pkKey` take `use`; SeedBridge reads `use` first (`p2pkUseCheck`: absent,
+  null or "lock", "quote", else "bad request") and a quote walk is checked by `p2pkQuotePubkeysCheck` (no 20,000).
+- tools/seed-order-vectors/Vectors.swift writes a quote index into the case folders (50 here, 70 set aside) and records
+  `p2pkQuoteNext` after belongTo; the 976 cases regenerated from iOS at the pin, nothing else in them changed, and
+  SeedOrderVectorsTest replays the quote index too.
+- conformance: the fake host answers `use` as Android does (its own index and key labels, `"use":"quote"`, a bad `use`
+  refused), the fake mint can say NUT-20 (`nut20`) and shows its quotes; flows-quote-keys.test.js runs the page's
+  primeQuoteKeys, an invoice locked to a quote key, and claimQuoteFromWords after the record, the history hint, the pool
+  and both indexes are gone. contract.json: the three actions' replies may carry `use`; behaviour says Android serves it.
+- Emulator, 2026-12-11 (foxy1, API 36, read-only, debug build of 7656547; testnut.cashu.space, fake sats): primeQuoteKeys
+  answered quote keys 8 to 11 (the lock keys' next, 8, left alone; foxy-p2pk.json `{"next":8,"quote":12,…}`); an invoice of
+  100 locked to quote key 9; `pm clear`; the same twelve words typed on RESTORE A WALLET and adopted (the scan kept 64
+  fake sats); `claimQuoteFromWords` walked the quote path, found key 9 and testnut took its NUT-20 signature: claimed 100.
+  The new seed's file after: `{"next":0,"quote":10}`.
+
 ## Every native iOS change from 101c8577 to 9c904b80, and where Android stands
 
 Read from `git diff 101c8577 9c904b80 -- Foxy/` (62 files, 28 of them Swift).
@@ -41,7 +70,7 @@ Read from `git diff 101c8577 9c904b80 -- Foxy/` (62 files, 28 of them Swift).
 | SomethingNewWake.swift `newBackground` (evaluated) | the background run inside a loaded page | **LATER (P4)** (in the contract as a LATER push) |
 | FoxyWebView.swift `__foxyPageLoad` (Build 32) | which load of the page this is, for the beta reports | **n/a** while Android has no beta reports (LATER global; the page reads undefined as a first load) |
 | FoxyBridge.swift `price` `source` (Build 34), PriceRules.swift `flash` | one source by name: Flash's GraphQL as "<usd> <seconds>", or mempool's or Kraken's alone | **LATER (P2c)**: accepted and answered by the walk (NetBridge.price comment); the page refuses a walk's bare figure as Flash's, so Forge's price falls back to the market's, never a wrong one |
-| NativeSeedBridge.swift `p2pkUseCheck`, P2PK.swift `Use`, CounterStore.swift quote index, SeedActions.swift (Build 33) | a mint quote's NUT-20 key from the words, m/129373'/30'/0'/0'/i, its own index (no pace, no 20,000), `use: "quote"` in the answer | **LATER (P2b, money)**: `use` is not read; Android answers lock keys with no `use`, which the page takes as a phone with no quote keys: one count-0 peek a launch (nothing moved), random quote keys as before. No lock index is spent on quotes |
+| NativeSeedBridge.swift `p2pkUseCheck`, P2PK.swift `Use`, CounterStore.swift quote index, SeedActions.swift (Build 33) | a mint quote's NUT-20 key from the words, m/129373'/30'/0'/0'/i, its own index (no pace, no 20,000), `use: "quote"` in the answer | **done (P2b, ab34/quote-keys)**: P2PK.Use (account 30'), CounterStore's `"quote"` (p2pkQuoteNext/Reserve/Confirm, noteQuoteServed; set aside and brought back with the lock index, the day's count kept beside it), SeedActions and SeedBridge (`p2pkUseCheck`, `p2pkQuotePubkeysCheck`). iOS's vectors byte for byte, and its belongTo table with a quote index (seed-order vectors). P2PKTest, CounterStoreTest, SeedActionsTest, SeedBridgeTest, SeedAdoptOrderTest, SeedOrderVectorsTest; conformance flows-quote-keys.test.js |
 | FoxyBridge+CashuID.swift `cashuIdInboxOpen` `next`, `cashuIdWanted`, `cashuIdLookNext`; NostrInbox `onWrapRead`, `stableREQs`, `takeKept` | the next day's REQs kept for SOMETHING NEW's look; kept wraps opened first at the open | **LATER (P4)**: `next` ignored (only read while SOMETHING NEW is on, on iOS too) |
 | FoxyBridge.swift `mintRequest` `notMint` (Build 32) | no mint's question: left out of the beta reports' mint steps | **n/a**: ignored (no beta reports) |
 | FoxyBridge.swift `betaStep` "queued" (Build 32), `betaReports` tester/pair/pairMake (Build 33), BetaReports*.swift | the beta reports' queue off the main thread, tester and pairing codes | **done** as stubs: "queued", and the off-beta state with the new fields (D5: beta reports stay stubbed) |

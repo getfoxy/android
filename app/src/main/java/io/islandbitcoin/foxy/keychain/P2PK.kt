@@ -16,6 +16,27 @@ object P2PK {
 
     const val PURPOSE: Long = 129373
     const val ACCOUNT: Long = 10
+
+    /**
+     * What an index's key is for (iOS P2PK.Use, Build 33): a lock key (NUT-13's path, above) or the key a mint quote is
+     * signed with (NUT-20), with an index of its own (`"quote"` in the lock keys' file, [CounterStore.p2pkQuoteReserve])
+     * and a path of its own, m/129373'/30'/0'/0'/{index}. Account 30' is Foxy's own (20' is the Ecash ID's); the `0'`
+     * below it is the derivation's version, 1. The two paths share nothing a mint or a payer could join.
+     */
+    enum class Use(val account: Long, val word: String?) {
+        LOCK(ACCOUNT, null),
+        QUOTE(QUOTE_ACCOUNT, "quote"),
+    }
+
+    /** The account of a NUT-20 quote key's path ([Use.QUOTE]). */
+    const val QUOTE_ACCOUNT: Long = 30
+
+    /**
+     * The furthest a quote key found by a walk moves the quote keys' index on ([CounterStore.p2pkQuoteConfirm]) outside a
+     * restore the person started: twice the page's default walk of 50,000.
+     */
+    const val QUOTE_CONFIRM_MOST: Long = 100_000
+
     const val LAST_INDEX: Long = 0x7FFF_FFFFL
     const val LARGEST_NEXT: Long = 0x8000_0000L
     const val MOST_RESERVED = 64
@@ -39,6 +60,9 @@ object P2PK {
         return end <= LAST_SCANNED
     }
 
+    /** Whether a quote-key walk may reach these indices: every one a normal BIP-32 child, with no 20,000 ([scanFits] is the lock keys'). */
+    fun quoteScanFits(start: Long, count: Int): Boolean = indicesFit(start, count)
+
     /** Within 1000 of the last index reserved, or inside a range this session's scan served. */
     fun keyAllowed(index: Long, next: Long, served: Long): Boolean {
         if (index < 0 || index > LAST_INDEX) return false
@@ -47,11 +71,12 @@ object P2PK {
         return index < limit
     }
 
-    fun derive(seed: NUT13.Seed, start: Long, count: Int): List<Pair> {
+    fun derive(seed: NUT13.Seed, start: Long, count: Int, use: Use = Use.LOCK): List<Pair> {
         if (!indicesFit(start, count)) throw Failure.BadIndex()
         var parent = NUT13.master(seed)
         try {
-            for (level in longArrayOf(PURPOSE, ACCOUNT, 0, 0)) {
+            // a lock key's account, 10', or a quote key's, 30' ([Use])
+            for (level in longArrayOf(PURPOSE, use.account, 0, 0)) {
                 val next = NUT13.child(parent, level or 0x8000_0000L)
                 parent.wipe()
                 parent = next
@@ -71,9 +96,9 @@ object P2PK {
     }
 
     /** Public keys only: the private halves are wiped here. */
-    fun publicKeys(seed: NUT13.Seed, start: Long, count: Int): List<ByteArray> {
+    fun publicKeys(seed: NUT13.Seed, start: Long, count: Int, use: Use = Use.LOCK): List<ByteArray> {
         if (count <= 0) return emptyList()
-        val pairs = derive(seed, start, count)
+        val pairs = derive(seed, start, count, use)
         try {
             return pairs.map { it.publicKey }
         } finally {
@@ -81,13 +106,19 @@ object P2PK {
         }
     }
 
-    fun key(seed: NUT13.Seed, index: Long): Pair = derive(seed, index, 1).firstOrNull() ?: throw Failure.BadIndex()
+    fun key(seed: NUT13.Seed, index: Long, use: Use = Use.LOCK): Pair =
+        derive(seed, index, 1, use).firstOrNull() ?: throw Failure.BadIndex()
 
-    fun pubkeysReply(start: Long, next: Long, pubkeys: List<ByteArray>): String {
+    /** A quote key's answer says `"use":"quote"`: the page files a key as a quote key only where the phone says it derived one. */
+    fun pubkeysReply(start: Long, next: Long, pubkeys: List<ByteArray>, use: Use = Use.LOCK): String {
         val list = pubkeys.joinToString(",") { "\"" + Bytes.hex(it) + "\"" }
-        return "{\"start\":$start,\"next\":$next,\"pubkeys\":[$list]}"
+        return "{\"start\":$start,\"next\":$next,\"pubkeys\":[$list]" + useField(use) + "}"
     }
 
-    fun keyReply(pair: Pair): String =
-        "{\"index\":${pair.index},\"privkey\":\"${Bytes.hex(pair.privateKey)}\",\"pubkey\":\"${Bytes.hex(pair.publicKey)}\"}"
+    /** `,"use":"quote"` for a quote key's answer, nothing for a lock key's (byte for byte as before). */
+    fun useField(use: Use): String = use.word?.let { ",\"use\":\"$it\"" } ?: ""
+
+    fun keyReply(pair: Pair, use: Use = Use.LOCK): String =
+        "{\"index\":${pair.index},\"privkey\":\"${Bytes.hex(pair.privateKey)}\",\"pubkey\":\"${Bytes.hex(pair.publicKey)}\"" +
+            useField(use) + "}"
 }

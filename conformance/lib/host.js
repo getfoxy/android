@@ -230,7 +230,7 @@ function makeHost(o) {
   const state = {
     tor: opts.tor || 'up', progress: 0, everUp: (opts.tor || 'up') === 'up', unprotected: false,
     // the counters live on the phone, beside the seed: an app updated over its old self keeps them (o.counters)
-    seed: opts.seed !== false, counters: opts.counters || new Map(), p2pkNext: 0, candidates: new Set(), migrated: false,
+    seed: opts.seed !== false, counters: opts.counters || new Map(), p2pkNext: 0, p2pkQuoteNext: null, candidates: new Set(), migrated: false,
     protection: 'none', imported: false, notifiedAt: 0, receiverHeld: false,
     bluetooth: opts.bluetooth || 'unsupported', linked: false, offered: '', early: false,
     shakeArmed: false, answers: new Map(), m6: [],
@@ -256,6 +256,14 @@ function makeHost(o) {
   /* a lock key and its private half (Build 27: real secp256k1 points, which a Cashu Card of 2.3 checks a record's refund key is) */
   const privOf = (i) => crypto.createHmac('sha256', SEED).update('p2pk-priv|' + i).digest();
   const pubOf = (i) => { const e = crypto.createECDH('secp256k1'); e.setPrivateKey(privOf(i)); return e.getPublicKey('hex', 'compressed'); };
+  /* a mint quote's NUT-20 key (`use` "quote", iOS Build 33; Android P2b): its own path, so never a lock key of any index, and
+   * its own index (`p2pkQuoteNext`; null until one is made: the lock keys' next stands for it), with no 20,000 and no pace */
+  const quotePrivOf = (i) => crypto.createHmac('sha256', SEED).update('p2pk-quote-priv|' + i).digest();
+  const quotePubOf = (i) => { const e = crypto.createECDH('secp256k1'); e.setPrivateKey(quotePrivOf(i)); return e.getPublicKey('hex', 'compressed'); };
+  // SeedBridge.p2pkUseCheck: absent, null or "lock" a lock key, "quote" a quote key, anything else refused
+  const useOf = (m) => (m.use === undefined || m.use === null || m.use === 'lock') ? 'lock' : (m.use === 'quote' ? 'quote' : null);
+  const quoteNext = () => (state.p2pkQuoteNext === null ? state.p2pkNext : state.p2pkQuoteNext);
+  const QUOTE_LAST = 0x7FFFFFFF;
 
   const host = {
     state,
@@ -385,12 +393,37 @@ function makeHost(o) {
       return J(secrets(k, m.start, m.count));
     },
     p2pkReserve: (m) => {
+      const use = useOf(m);
+      if (!use) return NO('bad request');
+      if (use === 'quote') {
+        const start = quoteNext();
+        if (m.count > 0 && start + m.count - 1 > QUOTE_LAST) return NO('past the last quote key');
+        state.p2pkQuoteNext = start + m.count;
+        return J({ start, next: state.p2pkQuoteNext, pubkeys: Array.from({ length: m.count }, (_, i) => quotePubOf(start + i)), use: 'quote' });
+      }
       const start = state.p2pkNext;
       state.p2pkNext += m.count;
       return J({ start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(start + i)) });
     },
-    p2pkPubkeys: (m) => J({ start: m.start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(m.start + i)) }),
-    p2pkKey: (m) => J({ index: m.index, privkey: privOf(m.index).toString('hex'), pubkey: pubOf(m.index) }),
+    p2pkPubkeys: (m) => {
+      const use = useOf(m);
+      if (!use) return NO('bad request');
+      if (use === 'quote') {
+        if (m.start + m.count - 1 > QUOTE_LAST) return NO('bad request');
+        return J({ start: m.start, next: quoteNext(), pubkeys: Array.from({ length: m.count }, (_, i) => quotePubOf(m.start + i)), use: 'quote' });
+      }
+      return J({ start: m.start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(m.start + i)) });
+    },
+    p2pkKey: (m) => {
+      const use = useOf(m);
+      if (!use) return NO('bad request');
+      if (use === 'quote') {
+        // CounterStore.p2pkQuoteConfirm: past a key found, by at most 100,000 (no restore the person started here)
+        if (m.index >= quoteNext() && m.index + 1 - quoteNext() <= 100000) state.p2pkQuoteNext = m.index + 1;
+        return J({ index: m.index, privkey: quotePrivOf(m.index).toString('hex'), pubkey: quotePubOf(m.index), use: 'quote' });
+      }
+      return J({ index: m.index, privkey: privOf(m.index).toString('hex'), pubkey: pubOf(m.index) });
+    },
     seedShow: () => J({ verified: true, revealed: true }),
     seedEnter: () => {
       const c = crypto.randomBytes(16).toString('hex');
@@ -411,11 +444,11 @@ function makeHost(o) {
       } catch (e) {
         return NO(same ? String(e.message) : 'the seed was replaced, but its counters could not be raised');
       }
-      if (!same) state.p2pkNext = 0;
+      if (!same) { state.p2pkNext = 0; state.p2pkQuoteNext = null; }
       return J(same ? { adopted: false, same: true } : { adopted: true });
     },
     seedCandidateForget: (m) => { state.candidates.delete(m.candidate); state.seedCounters.candidates.delete(m.candidate); return J({ forgotten: true }); },
-    seedWipe: () => { state.seedCounters.setAside(); state.p2pkNext = 0; state.seed = true; return J({ wiped: true, created: true }); },
+    seedWipe: () => { state.seedCounters.setAside(); state.p2pkNext = 0; state.p2pkQuoteNext = null; state.seed = true; return J({ wiped: true, created: true }); },
     seedProtection: () => J({ mode: state.protection, passcode: true }),
     seedProtect: (m) => { if (m.mode !== 'device' && m.mode !== 'none') return NO('bad request'); state.protection = m.mode; return J({ mode: m.mode }); },
     scan: () => ['cashuBconformance', null],

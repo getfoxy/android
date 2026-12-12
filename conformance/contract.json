@@ -1471,16 +1471,18 @@
         "fields": {
           "start": "integer",
           "next": "integer",
-          "pubkeys": "string[]"
+          "pubkeys": "string[]",
+          "use": "string?"
         }
       },
       "errors": [
         "bad request",
         "no seed",
-        "the seed could not be read"
+        "the seed could not be read",
+        "past the last quote key"
       ]
     },
-    "behaviour": "Reserve 0..64 lock-key indexes on NUT-13's P2PK path m/129373'/10'/0'/0'/i (last level normal) and answer their compressed PUBLIC keys; the index is written first. count=0 is a peek. `use` (iOS Build 34): absent or \"lock\" a lock key (NUT-13's path), \"quote\" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else \"bad request\". Android (until P2b of the Build 34 catch-up, NEXT-PIN.md) does not read `use` and answers lock keys with no `use`, which the page takes as a phone that derives no quote keys: it asks one peek (count 0, nothing moved) a launch and keeps random quote keys, as before.",
+    "behaviour": "Reserve 0..64 lock-key indexes on NUT-13's P2PK path m/129373'/10'/0'/0'/i (last level normal) and answer their compressed PUBLIC keys; the index is written first. count=0 is a peek. `use` (iOS Build 33, pinned with Build 34): absent or \"lock\" a lock key (NUT-13's path), \"quote\" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else \"bad request\". The quote keys' index is `\"quote\"` in the lock keys' file, its absence the lock keys' `next`: no pace, no daily most and no 20,000, at most 64 a call, refused past 2^31 − 1 (\"past the last quote key\", the page then makes a random key). Android (P2b): SeedBridge.p2pkUseCheck, SeedActions.p2pkReserve(use), CounterStore.p2pkQuoteReserve, P2PK.Use.",
     "pageRef": [
       "Web/foxy-wallet.js:13772@'p2pkReserve'"
     ],
@@ -1489,7 +1491,8 @@
       "Foxy/Bridge/NativeSeedBridge.swift:489-495@handleP2PKReserve",
       "Foxy/Keychain/SeedActions.swift:536-554@p2pkReserve",
       "Foxy/Keychain/P2PK.swift:289-300@pubkeysReply",
-      "Foxy/Bridge/NativeSeedBridge.swift:159@p2pkUseCheck"
+      "Foxy/Bridge/NativeSeedBridge.swift:159@p2pkUseCheck",
+      "Foxy/Keychain/CounterStore.swift:1112@p2pkQuoteReserve"
     ]
   },
   {
@@ -1514,7 +1517,8 @@
         "fields": {
           "start": "integer",
           "next": "integer",
-          "pubkeys": "string[]"
+          "pubkeys": "string[]",
+          "use": "string?"
         }
       },
       "errors": [
@@ -1523,7 +1527,7 @@
         "the seed could not be read"
       ]
     },
-    "behaviour": "Public keys only, 1..300 at a time, no index past 20000; moves nothing but notes the scan's reach (which p2pkKey may then answer). `use` (iOS Build 34): absent or \"lock\" a lock key (NUT-13's path), \"quote\" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else \"bad request\". Android (until P2b of the Build 34 catch-up, NEXT-PIN.md) does not read `use` and answers lock keys with no `use`, which the page takes as a phone that derives no quote keys: it asks one peek (count 0, nothing moved) a launch and keeps random quote keys, as before.",
+    "behaviour": "Public keys only, 1..300 at a time, no index past 20000; moves nothing but notes the scan's reach (which p2pkKey may then answer). `use` (iOS Build 33, pinned with Build 34): absent or \"lock\" a lock key (NUT-13's path), \"quote\" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else \"bad request\". A quote walk (`use` \"quote\") has no 20,000: any 1..300 normal children (p2pkQuotePubkeysCheck), its `next` the quote keys' index, and it opens quote keys only (its own served end): a quote walk opens no lock key and a lock walk no quote key. Android (P2b): SeedBridge.p2pkQuotePubkeysCheck, SeedActions.p2pkPubkeys(use), CounterStore.noteQuoteServed.",
     "pageRef": [
       "Web/foxy-wallet.js:13745@'p2pkPubkeys'",
       "Web/foxy-wallet.js:16454@'p2pkPubkeys'",
@@ -1533,7 +1537,8 @@
       "Foxy/Bridge/FoxyBridge.swift:529@\"p2pkPubkeys\"",
       "Foxy/Bridge/NativeSeedBridge.swift:499-505@handleP2PKPubkeys",
       "Foxy/Keychain/SeedActions.swift:570-587@p2pkPubkeys",
-      "Foxy/Bridge/NativeSeedBridge.swift:159@p2pkUseCheck"
+      "Foxy/Bridge/NativeSeedBridge.swift:159@p2pkUseCheck",
+      "Foxy/Bridge/NativeSeedBridge.swift:148@p2pkQuotePubkeysCheck"
     ]
   },
   {
@@ -1557,7 +1562,8 @@
         "fields": {
           "index": "integer",
           "privkey": "string",
-          "pubkey": "string"
+          "pubkey": "string",
+          "use": "string?"
         }
       },
       "errors": [
@@ -1567,7 +1573,7 @@
         "the seed could not be read"
       ]
     },
-    "behaviour": "One lock key's private half, only within 1000 of the last index reserved or inside a range this session's scan served. The chain code is never answered. `use` (iOS Build 34): absent or \"lock\" a lock key (NUT-13's path), \"quote\" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else \"bad request\". Android (until P2b of the Build 34 catch-up, NEXT-PIN.md) does not read `use` and answers lock keys with no `use`, which the page takes as a phone that derives no quote keys: it asks one peek (count 0, nothing moved) a launch and keeps random quote keys, as before.",
+    "behaviour": "One lock key's private half, only within 1000 of the last index reserved or inside a range this session's scan served. The chain code is never answered. `use` (iOS Build 33, pinned with Build 34): absent or \"lock\" a lock key (NUT-13's path), \"quote\" a mint quote's NUT-20 key from its own index (m/129373'/30'/0'/0'/i, CounterStore.p2pkQuoteReserve), the answer saying which (`use`); anything else \"bad request\". A quote key's window is the quote keys' own index and walks; a key a walk found moves the quote keys' index past it (CounterStore.p2pkQuoteConfirm) by at most 100,000 (P2PK.quoteConfirmMost) outside a restore the person started, however far during one, and never the lock keys'. Android (P2b): SeedActions.p2pkKey(use), CounterStore.p2pkQuoteConfirm.",
     "pageRef": [
       "Web/foxy-wallet.js:4966@'p2pkKey'",
       "Web/foxy-wallet.js:4969@'p2pkKey'",
@@ -1578,7 +1584,8 @@
       "Foxy/Bridge/NativeSeedBridge.swift:510-516@handleP2PKKey",
       "Foxy/Keychain/SeedActions.swift:597-644@p2pkKey",
       "Foxy/Keychain/P2PK.swift:306-309@keyReply",
-      "Foxy/Bridge/NativeSeedBridge.swift:159@p2pkUseCheck"
+      "Foxy/Bridge/NativeSeedBridge.swift:159@p2pkUseCheck",
+      "Foxy/Keychain/CounterStore.swift:1140@p2pkQuoteConfirm"
     ]
   },
   {
