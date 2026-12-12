@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "15일간 쓰지 않으면 Foxy가 알려드려, 기다리는 결제를 놓치지 않게 할 수 있습니다.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy가 지금 이 휴대폰에 저장할 수 없어서 아무것도 보내지 않습니다. 휴대폰 공간을 확보하세요.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy가 이 돈을 손실 처리하자고 제안할 수 없습니다. 이전 교체 때 손실 처리한 돈을 담는 공간이 가득 찼습니다. Foxy는 공간을 만들려고 무엇도 삭제하지 않습니다.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy가 6시간마다 Mint를 확인하고 무언가 도착하면 알려 드립니다.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy가 6시간마다 Mint를 확인하고 무언가 도착하면 알려 드립니다. Apple과 저희 서버는 이 기능이 켜져 있다는 것만 알게 됩니다.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy는 Tor를 통해 연결하므로 Mint(발행 서버)가 IP 주소를 볼 수 없습니다. 모든 결제의 프라이버시가 보호됩니다.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy가 이 Mint가 금액 없는 인보이스를 결제하는지 물을 수 없었습니다.",

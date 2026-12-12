@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy zai iya tuna maka bayan kwanaki 15 ba ka zo ba, don kada biya da ke jiranka ya kuɓuce.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy ba zai iya ajiyewa a wannan wayar yanzu ba, don haka ba ya aika komai. Ka ƙara sarari a wayar.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy ba zai iya ba da damar rubuta wannan kuɗi a matsayin asara ba. Wurin da yake ajiye kuɗin da aka rubuta a matsayin asara a sakewar da suka gabata ya cika. Foxy ba zai goge komai don yin wuri ba.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy na duba mints ɗinka kowane awa 6 kuma tana gaya maka idan wani abu ya iso.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy na duba mints ɗinka kowane awa 6 kuma tana gaya maka idan wani abu ya iso. Apple da sabar mu suna sanin kawai cewa wannan a kunne yake.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy yana haɗawa ta Tor domin mint ɗinka kar ya taɓa ganin adireshin IP ɗinka. Kowane biya yana kasancewa a sirri.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy bai iya tambayar wannan mint ko yana biyan takardun biya marasa adadi ba.",

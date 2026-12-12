@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy nwere ike icheta gị mgbe ụbọchị 15 gafere, ka ịkwụ ụgwọ na-eche gị ghara ịfu.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy enweghị ike idebe na ekwentị a ugbu a, ya mere ọ naghị eziga ihe ọ bụla. Mee ohere na ekwentị.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy enweghị ike inye ka e dee ego a dị ka ihe furu efu. Ebe ọ na-edebe ego edere dị ka ihe furu efu n'oge ndị gara aga zuru oke. Foxy agaghị ehichapụ ihe ọ bụla ka o nwee ohere.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy na-elele mints gị kwa awa 6 ma na-agwa gị ma ọ bụrụ na ihe abịala.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy na-elele mints gị kwa awa 6 ma na-agwa gị ma ọ bụrụ na ihe abịala. Apple na sava anyị na-amata naanị na nke a gbanyere.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy na-ejikọ site na Tor ka mint gị ghara ịhụ adreesị IP gị. Ịkwụ ụgwọ ọ bụla na-anọgide na nzuzo.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy enweghị ike ịjụ mint a ma ọ na-akwụ akwụkwọ ụgwọ na-enweghị ego.",

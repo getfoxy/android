@@ -152,6 +152,19 @@ var TEXTS = {
     return typeof window !== 'undefined' && !!window.FoxyI18n && window.FoxyI18n.lang() !== 'en';
   }
 
+  /* A phone that keeps and sends no diagnostics (Android: the keeper, 2026-12-12) shows no block that names SHARE DIAGNOSTICS:
+   * the sentence that says diagnostics are sent, and the opt-out by that row, which it does not have. The platform as the page
+   * learns it elsewhere (26f-flashcard.js): what the phone says (FoxyPlatform), else its user agent. iOS shows every block. */
+  function noDiagnostics() {
+    var said = String(w.FoxyPlatform || '').toLowerCase();
+    return said ? said === 'android' : /Android/.test(String((w.navigator && w.navigator.userAgent) || ''));
+  }
+
+  function shownHere(block) {
+    var runs = block[1];
+    return !(noDiagnostics() && typeof runs !== 'string' && runs.some(function (r) { return typeof r !== 'string' && r[1] === 'SHARE DIAGNOSTICS'; }));
+  }
+
   function isRtl() {
     return typeof window !== 'undefined' && !!window.FoxyI18n && !!window.FoxyI18n.isRtl && window.FoxyI18n.isRtl();
   }
@@ -229,6 +242,7 @@ var TEXTS = {
     }
     var list = null;
     for (var i = 0; i < t.blocks.length; i++) {
+      if (!shownHere(t.blocks[i])) continue;
       var kind = t.blocks[i][0], runs = t.blocks[i][1];
       if (kind === 'h1') continue;                    // it is the title above
       if (kind !== 'li') list = null;

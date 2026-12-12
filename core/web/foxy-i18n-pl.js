@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy może Ci przypomnieć po 15 dniach nieobecności, aby nie przegapić czekającej płatności.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy nie może teraz zapisywać na tym telefonie, więc nic nie wysyła. Zwolnij miejsce na telefonie.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy nie może zaproponować odpisania tych pieniędzy. Miejsce na pieniądze odpisane przy wcześniejszych wymianach jest pełne. Foxy niczego nie usunie, aby zrobić miejsce.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy sprawdza twoje minty co 6 godzin i daje znać, jeśli coś przyszło.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy sprawdza twoje minty co 6 godzin i daje znać, jeśli coś przyszło. Apple i nasz serwer wiedzą tylko, że to jest włączone.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy łączy się przez Tor, więc mint nigdy nie widzi Twojego adresu IP. Każda płatność pozostaje prywatna.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy nie mogło zapytać tego mintu, czy płaci faktury bez kwoty.",

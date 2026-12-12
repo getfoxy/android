@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy 可在你离开 15 天后提醒你，以免错过等你的付款。",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy 目前无法保存到这部手机，所以不会发送任何内容。请为手机腾出一些空间。",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy 无法提供注销这笔资金的选项。它为以往注销的资金预留的空间已满。Foxy 不会删除任何内容来腾出空间。",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy 每 6 小时检查一次你的铸币厂，有新东西到达时会告诉你。",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy 每 6 小时检查一次你的铸币厂，有新东西到达时会告诉你。Apple 和我们的服务器只知道你开启了此功能。",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy 通过 Tor 连接，因此铸币厂 (Mint) 永远看不到你的 IP 地址。每笔付款都保持私密。",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy 无法询问这个铸币厂是否支付不带金额的账单。",

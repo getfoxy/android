@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "يستطيع Foxy تذكيرك بعد 15 يوماً من الغياب، حتى لا تفوتك دفعة تنتظرك.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "لا يستطيع Foxy الحفظ على هذا الهاتف الآن، لذلك لا يرسل شيئاً. حرّر بعض المساحة على الهاتف.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "لا يستطيع Foxy عرض شطب هذا المال. المساحة التي يحتفظ بها للمال المشطوب في عمليات الاستبدال السابقة ممتلئة. لن يحذف Foxy أي شيء لإفساح المجال.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "يفحص Foxy المينت الخاص بك كل 6 ساعات ويخبرك إذا وصل شيء.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "يفحص Foxy المينت الخاص بك كل 6 ساعات ويخبرك إذا وصل شيء. لا تعرف Apple وخادمنا إلا أن هذه الميزة مفعّلة.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "يتصل Foxy عبر Tor فلا يرى المينت عنوان IP الخاص بك أبداً. تبقى كل دفعة خاصة.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "تعذّر على Foxy سؤال هذا المينت إن كان يدفع فواتير بلا مبلغ.",

@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy vám může po 15 dnech nepřítomnosti připomenout, abyste nezmeškali čekající platbu.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy teď nemůže ukládat do tohoto telefonu, proto nic neodesílá. Uvolněte v telefonu místo.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy nemůže nabídnout odepsání těchto peněz. Místo, které si vyhrazuje pro peníze odepsané při dřívějších výměnách, je plné. Foxy nic nesmaže, aby uvolnila místo.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy každých 6 hodin zkontroluje tvoje minty a dá vědět, jestli něco přišlo.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy každých 6 hodin zkontroluje tvoje minty a dá vědět, jestli něco přišlo. Apple a náš server vědí jen to, že je to zapnuté.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy se připojuje přes Tor, takže mint nikdy nevidí vaši IP adresu. Každá platba zůstává soukromá.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy se nemohla zeptat tohoto mintu, zda platí faktury bez částky.",
