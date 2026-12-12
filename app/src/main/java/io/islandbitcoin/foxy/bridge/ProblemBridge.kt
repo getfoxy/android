@@ -186,10 +186,13 @@ class ProblemBridge(
         }
     }
 
-    /** A lookup's answer, as the page reads it: the collector's reply (checked: HelpTeam.readAnswer), or why not. */
+    /**
+     * A lookup's answer, as the page reads it: the collector's reply (checked: HelpTeam.readAnswer, a signature check, on the
+     * worker: review L1 of p3), or why not.
+     */
     private fun replyAnswered(id: String, key: String, caseCode: String, result: OnionPost.Result) {
         when (result) {
-            is OnionPost.Result.Done -> {
+            is OnionPost.Result.Done -> env.worker.execute {
                 val raw = ProblemReports.replyAnswer(result.status, result.body)
                 val text = raw?.let { HelpTeam.readAnswer(it, key, caseCode) }
                 if (text != null) resolve(id, text, null) else resolve(id, null, NO_ANSWER)

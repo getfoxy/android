@@ -222,6 +222,23 @@ class ProblemBridgeTest {
         assertEquals(2, posts.size)
     }
 
+    /** Review L1 (p3): the collector's answer is read (HelpTeam.readAnswer, a signature check) on the worker, never on main. */
+    @Test
+    fun theAnswerIsReadOnTheWorker() {
+        val queued = ArrayList<Runnable>()
+        val env2 = ProblemEnvironment(isBeta = false, destination = { destination }, post = problemEnv.post, closeCircuits = {},
+            info = { emptyMap() }, facts = { "{}" }, worker = Executor { queued.add(it) }, spacing = OnionSpacing(), watches = ReplyWatches())
+        val answers = ArrayList<Triple<String, String?, String?>>()
+        val direct = ProblemBridge(env2, host, { id, text, error -> answers.add(Triple(id, text, error)) }, { false }, { false })
+        direct.handle("1", mapOf("op" to "reply", "key" to secret, "case" to code))
+        queued.removeAt(0).run() // the proof of work
+        posts.single().done(OnionPost.Result.Done(200, " ".repeat(4096)))
+        assertTrue("nothing read on the posting thread", answers.isEmpty())
+        assertEquals(1, queued.size)
+        queued.removeAt(0).run()
+        assertEquals(Triple("1", null, "Our server did not answer."), answers.single())
+    }
+
     @Test
     fun replyEndStopsTheLookupInFlightAndClosesItsCircuit() {
         val w = "fedcba9876543210"
