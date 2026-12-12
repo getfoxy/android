@@ -306,6 +306,8 @@ function makeHost(o) {
     answered: [],        // [name, text, error]
     replyProblems: [],
     pushes: [],
+    /* somethingNew 'lookDrop' asks heard (d149cb04) */
+    lookDrops: 0,
     inboxAnswers: [],    // [status, body] each payer was answered, as Android writes it
     answersAsked: [],    // [answer, status] of every inboxAnswer the page asked, a Nostr payment's "" included
     exported: [],        // [label, characters] of every text handed to exportText
@@ -516,10 +518,13 @@ function makeHost(o) {
       return ['refused', null];
     },
     /* Build 34, as iOS answers them (SomethingNew.swift `handle`), the permission o.notifications says: 'first' is
-     * "skip" where notifications are allowed already and otherwise asks (a person who is asked says yes); 'status' the switch */
+     * "skip" where notifications are allowed already and otherwise asks (a person who is asked says yes); 'status' the switch;
+     * 'lookDrop' (d149cb04, a new Ecash ID shown: the kept look's next-day REQs dropped) "ok" on or off, counted in
+     * `host.lookDrops` (Android answers the same and drops nothing yet: LATER, r3-new) */
     somethingNew: (m) => {
       const op = m.op;
-      if (!['first', 'on', 'off', 'status'].includes(op)) return ['', 'unknown op'];
+      if (!['first', 'on', 'off', 'status', 'lookDrop'].includes(op)) return ['', 'unknown op'];
+      if (op === 'lookDrop') { host.lookDrops += 1; return ['ok', null]; }
       if (op === 'status') return [state.newOn ? 'on' : 'off', null];
       if (op === 'off') { state.newOn = false; return ['ok', null]; }
       if (state.notifications === 'authorized') {

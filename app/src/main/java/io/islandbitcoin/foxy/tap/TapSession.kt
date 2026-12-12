@@ -317,9 +317,10 @@ class TapSession(
                 val k = keys ?: return Step.Stop("a payment before there was a key")
                 val b = openBody(rest, k.payerToReceiver, k, first) ?: return Step.Stop("a payment that would not open")
                 heardCounter++
-                // the last part of several, or the only one
+                // the last part of several, or the only one; held to the same cap as the parts (outside audit #3, LOW)
                 val whole = gathered + b
                 gathered = ByteArray(0)
+                if (whole.size > TapCrypto.MOST_PAYMENT_TOTAL) return Step.Stop("a payment bigger than any Foxy sends")
                 val joined = utf8(whole) ?: return Step.Stop("a payment whose parts do not read as text")
                 note(
                     "a payment arrived, sealed (${rest.size} bytes on the wire" +
@@ -612,9 +613,29 @@ class TapSession(
     private fun settle(receiverKey: ByteArray, receiverNonce: ByteArray, payerKey: ByteArray, payerNonce: ByteArray): Boolean {
         val other = if (role == Role.PAYER) receiverKey else payerKey
         val shared = TapCrypto.sharedSecret(priv, other) ?: return false
-        val th = TapCrypto.transcript(service = service, r = receiverKey, p = payerKey, nr = receiverNonce, np = payerNonce)
-        keys = TapCrypto.keys(shared, th)
+        try {
+            val th = TapCrypto.transcript(service = service, r = receiverKey, p = payerKey, nr = receiverNonce, np = payerNonce)
+            keys = TapCrypto.keys(shared, th)
+        } finally {
+            // the keys are made: the agreed secret is not kept (outside audit #3, LOW zeroising)
+            shared.fill(0)
+        }
         return true
+    }
+
+    /**
+     * The session is over and nothing more is sealed or opened with it: this side's private key and both keys are wiped,
+     * and the keys let go, so a session still referred to (a payer's taken offer, a stale answer's) seals nothing. The
+     * code stays known to nobody: [code] reads null after. Called where a link lets its session go (outside audit #3, LOW
+     * zeroising). Idempotent.
+     */
+    fun end() {
+        priv.fill(0)
+        keys?.let {
+            it.receiverToPayer.fill(0)
+            it.payerToReceiver.fill(0)
+        }
+        keys = null
     }
 
     /**

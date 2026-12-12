@@ -50,6 +50,9 @@ object HelpTeam {
      */
     const val ANSWER_NOT_REACHED = "It could not be reached in time. Nothing was sent."
 
+    /** (Outside audit #3, AND-H3) An answer not sent because Foxy left the front before it went. */
+    const val ANSWER_AWAY = "Foxy was put away before the answer went. Nothing was sent."
+
     fun hexData(s: String): ByteArray? {
         if (!ProblemReports.isKey(s)) return null
         return ByteArray(32) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }

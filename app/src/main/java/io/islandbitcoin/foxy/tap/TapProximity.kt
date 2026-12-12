@@ -59,8 +59,8 @@ class TapProximity {
     private var linked = LinkedHashMap<String, MutableList<Reading>>()
 
     // the last advertisement from each phone, kept past the memory window
-    private val lastAd = HashMap<String, Int>()
-    private val lastAdAt = HashMap<String, Double>()
+    private val lastAd = Recent<String, Int>()
+    private val lastAdAt = Recent<String, Double>()
 
     /** What the last verdict fell short on, in words, for the log. */
     var why = ""

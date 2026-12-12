@@ -60,7 +60,10 @@ class PagePasteGuardTest {
     fun theTemplateIsIOSsScriptThatTakesItsBuiltInsWhenItRuns() {
         val t = PagePasteGuard.TEMPLATE
         val sha = MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("iOS PagePasteGuard.swift at 9c904b80", "f5e24a169e10f34858d609f9d39388715caea7c1d6cb13da5ee5071948e80dce", sha)
+        /* iOS's at 9c904b80 was f5e24a169e10f34858d609f9d39388715caea7c1d6cb13da5ee5071948e80dce. (Outside audit #3, M11) Android's
+         * `entity` reads a numbered entity with no ';' as HTML does, ahead of iOS: iOS's script must take the same change,
+         * and this pin then becomes iOS's again. */
+        assertEquals("iOS PagePasteGuard.swift at 9c904b80 + the entity change", "70f522ae229135d3d477617f52517732b349c43f8852832e6338ca5c42a69b32", sha)
         for (taken in listOf(
             "uncurry = Function.prototype.bind.bind(Function.prototype.call), apply = Reflect.apply",
             "normalize = uncurry(String.prototype.normalize)", "prevent = uncurry(Event.prototype.preventDefault)",

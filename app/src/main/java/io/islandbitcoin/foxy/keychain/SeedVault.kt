@@ -548,8 +548,15 @@ class SeedVault(
         }
     }
 
-    /** The words for Foxy's own seed screen (seedShow), and only for it: `device` always asks. */
-    fun wordsForScreen(): Answer = read(SHOW_REASON)
+    /**
+     * The words for Foxy's own seed screen (seedShow), and only for it: `device` always asks, and asks now. On API 28-29
+     * the key is time-bound, so a read that may use an earlier unlock let any confirmation in the last 10 s (the phone's
+     * own unlock, or a till's prompt) show the words with no prompt of their own (outside audit #3, AND-H2).
+     */
+    fun wordsForScreen(): Answer {
+        onSeedThread()
+        return readHere(SHOW_REASON, credential = true, fresh = true)
+    }
 
     /**
      * A seed write (seedCreate, seedMigrate, seedAdopt): never over a different
@@ -801,10 +808,15 @@ class SeedVault(
             is Answer.Failed -> return saved.why
         }
         if (mode == DEVICE) {
-            // put back what it was on a failure, never NONE blind: two seeds would follow (SeedStore.swift:320-327)
-            recordProtection(DEVICE)?.let { return it }
-            protect(words, reason)?.let { problem ->
-                recordProtection(current)
+            /* Recorded only once the copy behind the lock is in and read back (outside audit #3, M4): recorded first, a
+             * process that died under the prompt left "device" said over a seed still only outside the lock, and the
+             * SECURE FOXY card called it protected. A failure records nothing, so the protection is what it was. Should
+             * the record itself fail after the move, the seed is behind the lock while none is said: read believes the
+             * copy behind the lock, a write under none removes it (writePlain), and the next seedProtect none takes it
+             * out (leftBehindLock), so two seeds never follow. */
+            protect(words, reason)?.let { return it }
+            recordProtection(DEVICE)?.let { problem ->
+                Log.line("[foxy] seed: moved behind the screen lock, but the choice could not be saved")
                 return problem
             }
         } else {
@@ -876,7 +888,10 @@ class SeedVault(
      * the yes opens the seed too and the counter read that follows asks nothing
      * more (FoxyBridge.swift `handleBiometric`, "a yes is remembered"). "yes",
      * "no" or "unavailable"; null when there is no such seed, and the bridge
-     * asks a prompt of its own.
+     * asks a prompt of its own. Every reason the page may give keeps the seed,
+     * as on iOS (its M6, judged by design; the keeper's D3, copy iOS): limiting
+     * it to "Unlock Foxy" put a second prompt on SEND ALL with no lock and on
+     * the till's close and codes (review of ab34/r3-keys, L1).
      */
     fun unlock(reason: String, credential: Boolean): String? {
         onSeedThread()

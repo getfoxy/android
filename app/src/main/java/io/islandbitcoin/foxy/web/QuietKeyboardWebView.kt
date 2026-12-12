@@ -22,6 +22,18 @@ import android.webkit.WebView
  * checked for a recovery phrase first ([PhraseInput.Guarded]).
  */
 class QuietKeyboardWebView(context: Context) : WebView(context) {
+    init {
+        /* Nothing typed or shown in the page goes to an autofill service or to content capture (outside audit #3, M9): the
+         * page's fields hold amounts, memos, contact names, tokens and words, and a third-party autofill service is otherwise
+         * handed each field's text through the WebView's virtual structure. FLAG_SECURE already keeps content capture off
+         * the window; this says so on the view as well, for the page and everything under it. The keyboard is not autofill:
+         * typing, the input connection and the page's own fields are as they were (instrumented: PageFieldsTest). */
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+        }
+    }
+
     /** Whether text from the keyboard holds a recovery phrase ([PhraseInput.refuses]); set by WebHost. */
     var refuses: (CharSequence) -> Boolean = { false }
 

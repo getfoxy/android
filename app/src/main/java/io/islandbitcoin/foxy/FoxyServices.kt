@@ -302,6 +302,12 @@ class FoxyServices(context: Context) {
         },
         seedChanged = { seed ->
             seedTag.changedSeed(seed)
+            /* (outside audit #3 AND-H4; iOS 33c8587e `seedIs`) SOMETHING NEW's kept look, wraps and told hashes, made under the seed
+             * before, go: on its own thread, never this one's caller's (the tag is known in memory now, `changedSeed`) */
+            if (seed != null && io.islandbitcoin.foxy.notify.SomethingNew.enabled) {
+                val tag = seedTag.current()
+                io.islandbitcoin.foxy.notify.SomethingNew.worker(Runnable { io.islandbitcoin.foxy.notify.SomethingNew.seedIs(tag) })
+            }
             // every 3.3 card's viewing key goes with the wallet it was read for (CardViewKeys)
             val gone = wipeCardViewKeys()
             if (gone > 0) io.islandbitcoin.foxy.debug.Log.line("[foxy] cards: $gone viewing key(s) wiped with the seed")

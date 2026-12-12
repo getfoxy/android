@@ -100,6 +100,21 @@ class TorMachineTest {
         assertEquals(2, control.circuitsClosed.size)
     }
 
+    /**
+     * (Outside audit #3, LOW) Only a watch's login of its one shape is looked for, and only circuit ids of digits are closed.
+     * Fails at 4fd3538 (any login was looked for).
+     */
+    @Test
+    fun onlyAWatchsLoginIsClosed() {
+        val m = machine()
+        connected(m)
+        control.info["circuit-status"] = "7 BUILT \$A~a PURPOSE=GENERAL SOCKS_USERNAME=\"problem-0123456789abcdef\""
+        for (login in listOf("problem-0123456789abcdef", "reply-w-0123456789ABCDEF", "reply-w-0123", "")) m.closeCircuits(login)
+        sched.drain()
+        assertTrue("no other login's circuits looked for", control.asked.none { it == "circuit-status" })
+        assertTrue(control.circuitsClosed.isEmpty())
+    }
+
     @Test
     fun withoutDirectoryInfoACircuitIsNotReady() {
         control.info["status/enough-dir-info"] = "0"

@@ -161,12 +161,18 @@ object TapCrypto {
         val d = sha256(codeLabel, transcript, shared)
         val n = ((d[0].toLong() and 0xff) shl 24) or ((d[1].toLong() and 0xff) shl 16) or
             ((d[2].toLong() and 0xff) shl 8) or (d[3].toLong() and 0xff)
-        return Keys(
-            receiverToPayer = okm.copyOfRange(0, 32),
-            payerToReceiver = okm.copyOfRange(32, 64),
-            code = String.format(java.util.Locale.ROOT, "%04d", n % 10000),
-            transcript = transcript.copyOf(),
-        )
+        try {
+            return Keys(
+                receiverToPayer = okm.copyOfRange(0, 32),
+                payerToReceiver = okm.copyOfRange(32, 64),
+                code = String.format(java.util.Locale.ROOT, "%04d", n % 10000),
+                transcript = transcript.copyOf(),
+            )
+        } finally {
+            // both keys, side by side: gone once copied out (outside audit #3, LOW zeroising)
+            okm.fill(0)
+            d.fill(0)
+        }
     }
 
     /** RFC 5869 HKDF with HMAC-SHA256, as CryptoKit's `HKDF<SHA256>.deriveKey`. */

@@ -189,6 +189,14 @@ test('a phrase as rich text behind a "<" with no ">" is stopped (review of 34355
   assert.deepEqual(p.paste('', '<b>1 < 2</b> ' + fine[2]), { heard: 1, went: true }, 'and a note with a lone "<" still goes through');
 });
 
+test('a phrase in rich text whose letters are numbered entities with no ";" is read as HTML reads it, and stopped (outside audit #3, M11)', () => {
+  const p = page(LIST);
+  const noSemi = seed.map((x) => '&#' + x.charCodeAt(0) + x.slice(1)).join(' ');
+  assert.deepEqual(p.paste('', noSemi), { heard: 0, went: false }, 'decimal');
+  assert.deepEqual(p.paste('', seed.map((x) => '&#x' + x.charCodeAt(0).toString(16) + '<b></b>' + x.slice(1)).join(' ')), { heard: 0, went: false }, 'hex, ended by a tag');
+  assert.deepEqual(p.paste('', '<b>&#97b</b> ' + fine[2]), { heard: 1, went: true }, 'and a note with one still goes through');
+});
+
 test('fails closed: a built-in missing at install stops every paste, drop and pasted input, in a frame too (review of 34355f0e)', () => {
   const p = page(LIST, undefined, 'delete String.prototype.normalize;');
   for (const [name, q] of [['first window', p], ['its frame', at(child(p.w, 'window').document)]]) {

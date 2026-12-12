@@ -207,9 +207,12 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         // in a release BuildConfig.DEBUG is the constant false, and this is an unconditional setFlags
-        if (!(BuildConfig.DEBUG && intent?.getBooleanExtra(ALLOW_CAPTURE, false) == true)) {
+        if (!(BuildConfig.DEBUG && flag(intent, ALLOW_CAPTURE))) {
             window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         }
+        // an intent whose extras cannot be read (another app's Parcelable, a BadParcelableException on API 30-32) is taken
+        // as an empty launch, not a crash in onCreate (outside audit #3, M7); safeExtras is what reads it from here on
+        intent = readable(intent)
         // after FLAG_SECURE, which nothing may branch before (ReleaseBuildTest)
         val other = live
         if (other != null && other !== this) {
@@ -226,15 +229,36 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
             taskRoot = isTaskRoot,
             restored = savedInstanceState != null,
             questionWasOpen = savedInstanceState?.getBoolean(QuestionLeft.OPEN) == true,
-            cleanedAlready = intent?.getBooleanExtra(QuestionLeft.CLEANED, false) == true,
+            cleanedAlready = QuestionLeft.cleaned(string(intent, QuestionLeft.CLEANED)),
         )) {
             QuestionLeft.Act.FRESH_TASK -> {
                 second = true
                 Log.line("[foxy] a question was left under the page: started again in a clean task")
+                // a fresh explicit launch with only what Foxy reads of the one it came with (outside audit #3, M7)
+                val came = intent
+                val carried = QuestionLeft.fresh(
+                    debug = BuildConfig.DEBUG,
+                    action = came?.action,
+                    data = came?.dataString,
+                    fromHistory = ((came?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
+                    // a release names no debug switch at all (ReleaseBuildTest)
+                    debugStrings = if (BuildConfig.DEBUG) listOf(FORCE_TRANSPORT) else emptyList(),
+                    debugFlags = if (BuildConfig.DEBUG) listOf(ALLOW_CAPTURE, NO_TOR) else emptyList(),
+                    string = { string(came, it) },
+                    flag = { flag(came, it) },
+                )
+                val fresh = Intent(this, MainActivity::class.java)
+                val link = carried.link
+                if (link != null) {
+                    fresh.setAction(Intent.ACTION_VIEW).setData(android.net.Uri.parse(link))
+                } else {
+                    fresh.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                }
+                carried.strings.forEach { (k, v) -> fresh.putExtra(k, v) }
+                carried.flags.forEach { (k, v) -> fresh.putExtra(k, v) }
                 startActivity(
-                    Intent(intent ?: Intent(this, MainActivity::class.java))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        .putExtra(QuestionLeft.CLEANED, true),
+                    fresh.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        .putExtra(QuestionLeft.CLEANED, QuestionLeft.cleanedPass),
                 )
                 finish()
                 return
@@ -320,10 +344,10 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         }
         receiveDeepLink(intent)
         receiveCard(intent, restored = savedInstanceState != null)
-        val forced = if (BuildConfig.DEBUG) TorTransport.named(intent?.getStringExtra(FORCE_TRANSPORT)) else null
+        val forced = if (BuildConfig.DEBUG) TorTransport.named(string(intent, FORCE_TRANSPORT)) else null
         Tor.install(this, release = !BuildConfig.DEBUG, forced = forced)
         // debug builds can be told not to start Tor, for the leak test's CONTINUE WITHOUT TOR run
-        if (!(BuildConfig.DEBUG && intent?.getBooleanExtra(NO_TOR, false) == true)) {
+        if (!(BuildConfig.DEBUG && flag(intent, NO_TOR))) {
             // a finished activity parked Tor (onDestroy) and no PutAway return will follow: set it up again here
             if (Tor.parked) Tor.resumed(0) else Tor.start()
         }
@@ -370,7 +394,13 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (isFinishing || isDestroyed) return done(false)
         cameraAsked.add(done)
         if (cameraAsked.size == 1) {
-            asking.ask(Question.CAMERA) { cameraLauncher.launch(arrayOf(Manifest.permission.CAMERA)) }
+            // a launch that throws answers everyone waiting (unanswered: the scan cancelled) and jams nothing (M7)
+            asking.ask(Question.CAMERA, failed = {
+                Log.line("[foxy] the camera question could not be put (${it.javaClass.simpleName})")
+                val waiting = cameraAsked.toList()
+                cameraAsked.clear()
+                waiting.forEach { w -> w(null) }
+            }) { cameraLauncher.launch(arrayOf(Manifest.permission.CAMERA)) }
         }
     }
 
@@ -383,7 +413,12 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (isFinishing || isDestroyed) return done(false)
         notificationsAsked.add(done)
         if (notificationsAsked.size == 1) {
-            asking.ask(Question.NOTIFICATIONS) { notificationsLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
+            asking.ask(Question.NOTIFICATIONS, failed = {
+                Log.line("[foxy] the notifications question could not be put (${it.javaClass.simpleName})")
+                val waiting = notificationsAsked.toList()
+                notificationsAsked.clear()
+                waiting.forEach { w -> w(false) }
+            }) { notificationsLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) }
         }
     }
 
@@ -396,7 +431,13 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         if (isFinishing || isDestroyed) return done(null)
         bluetoothAsked.add(done)
         if (bluetoothAsked.size == 1) {
-            asking.ask(Question.BLUETOOTH) { bluetoothLauncher.launch(permissions.toTypedArray()) }
+            // unanswered (null): not kept as a refusal (BluetoothRefusal)
+            asking.ask(Question.BLUETOOTH, failed = {
+                Log.line("[foxy] the Bluetooth question could not be put (${it.javaClass.simpleName})")
+                val waiting = bluetoothAsked.toList()
+                bluetoothAsked.clear()
+                waiting.forEach { w -> w(null) }
+            }) { bluetoothLauncher.launch(permissions.toTypedArray()) }
         }
     }
 
@@ -473,8 +514,43 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (second) return
-        receiveDeepLink(intent)
-        receiveCard(intent, restored = false)
+        val read = readable(intent)
+        receiveDeepLink(read)
+        receiveCard(read, restored = false)
+    }
+
+    /*
+     * safeExtras (outside audit #3, M7): the page's activity is exported (the launcher's), so its intent can carry any app's
+     * extras. A Parcelable Foxy has no class for throws BadParcelableException when the extras are read (the whole bundle on
+     * API 30-32, the one value from 33); every read here is one that cannot crash Foxy, and an intent that cannot be read
+     * at all is an empty one.
+     */
+
+    /** [i] if its extras can be read, or an empty intent in its place. */
+    private fun readable(i: Intent?): Intent? {
+        if (i == null) return null
+        return try {
+            i.hasExtra(QuestionLeft.CLEANED)
+            i
+        } catch (e: android.os.BadParcelableException) {
+            Log.line("[foxy] a launch whose extras could not be read was taken as an empty one")
+            Intent()
+        } catch (e: RuntimeException) {
+            Log.line("[foxy] a launch whose extras could not be read (${e.javaClass.simpleName}) was taken as an empty one")
+            Intent()
+        }
+    }
+
+    private fun string(i: Intent?, key: String): String? = try {
+        i?.getStringExtra(key)
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    private fun flag(i: Intent?, key: String): Boolean = try {
+        i?.getBooleanExtra(key, false) == true
+    } catch (e: RuntimeException) {
+        false
     }
 
     /**
@@ -486,12 +562,16 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
      */
     private fun receiveCard(intent: Intent?, restored: Boolean) {
         val i = intent ?: return
-        if (!i.hasExtra(CardTapRoute.EXTRA)) return
+        val tapped = string(i, CardTapRoute.EXTRA) ?: return
         // only CardTapActivity's, in this process: another app's extra is no tap (red team A7)
-        val fromFoxy = CardTapRoute.fromFoxy(i.getStringExtra(CardTapRoute.EXTRA))
-        val tag = i.getStringExtra(CardTapRoute.TAG_EXTRA)
-        i.removeExtra(CardTapRoute.EXTRA)
-        i.removeExtra(CardTapRoute.TAG_EXTRA)
+        val fromFoxy = CardTapRoute.fromFoxy(tapped)
+        val tag = string(i, CardTapRoute.TAG_EXTRA)
+        try {
+            i.removeExtra(CardTapRoute.EXTRA)
+            i.removeExtra(CardTapRoute.TAG_EXTRA)
+        } catch (e: RuntimeException) {
+            // nothing more to take off an intent whose extras cannot be read
+        }
         if (!fromFoxy) return Log.line("[foxy] card tap: an extra from outside Foxy, not a tap")
         cardIntake.tap(CardTapIntake.replayed(restored, i.flags), CardTapRoute.tagOf(tag))
     }

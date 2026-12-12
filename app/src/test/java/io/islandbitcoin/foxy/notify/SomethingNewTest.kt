@@ -63,6 +63,9 @@ class SomethingNewTest {
         SomethingNew.jobs = jobs
         SomethingNew.refusedAt = null
         SomethingNew.clock = { now }
+        // (outside audit #2/#3) a seed tag of the test's own, and the kept file's work in place
+        SomethingNew.seedTag = { "test-seed" }
+        SomethingNew.worker = { it.run() }
     }
 
     @After
@@ -73,6 +76,7 @@ class SomethingNewTest {
         SomethingNew.jobs = null
         SomethingNew.refusedAt = null
         SomethingNew.clock = { System.nanoTime() / 1_000_000 }
+        SomethingNew.seedTag = { null }
         dir.deleteRecursively()
     }
 
@@ -97,6 +101,122 @@ class SomethingNewTest {
         assertEquals("off: the run ends at once, with nothing done", false, ran)
         assertEquals(0, center.posted)
         assertEquals(0, jobs.scheduled)
+    }
+
+    /**
+     * The page at iOS d149cb04 posts `somethingNew` "lookDrop" when a new Ecash ID is shown (outside audit #2 H10). iOS
+     * answers "ok" whether on or off, and (outside audit #3 AND-H7, iOS 33c8587e `lookNextDropped`) the kept look's next-day
+     * REQs, made for the IDs before the new one, go; today's stay. The switch and the job are as they were.
+     */
+    @Test
+    fun lookDropIsAnsweredOkAndDropsTheNextDaysReqs() {
+        assertEquals("off", "ok", answer("lookDrop"))
+        assertEquals("ok", answer("first"))
+        val req = SomethingNewRules.Req(2, List(48) { "cd".repeat(32) })
+        SomethingNew.keepLook(look.copy(tomorrow = listOf(req), next = "n"))
+        assertEquals(1, SomethingNew.lookAsks(look.day + 1).size)
+        assertEquals("on", "ok", answer("lookDrop"))
+        val after = SomethingNew.kept!!.load()!!.look!!
+        assertEquals("the next day's go", emptyList<SomethingNewRules.Req>(), after.tomorrow)
+        assertEquals(null, after.next)
+        assertTrue(SomethingNew.lookAsks(look.day + 1).isEmpty())
+        assertEquals("today's stay", 1, SomethingNew.lookAsks(look.day).size)
+        assertTrue(SomethingNew.enabled)
+        assertEquals(1, jobs.scheduled)
+        assertEquals(0, jobs.cancelled)
+    }
+
+    /** Outside audit #3 AND-H4 (iOS SomethingNewTests.testAnotherSeedsLookIsNeverSent, OPEN-H5): Replace Seed, and the old seed's look, wraps and told hashes go; the salt stays. */
+    @Test
+    fun anotherSeedsLookIsNeverSent() {
+        assertEquals("ok", answer("first"))
+        SomethingNew.keepLook(look)
+        assertTrue(SomethingNew.tell(listOf("q:1")))
+        val salt = SomethingNew.kept!!.load()!!.salt
+        assertEquals(1, SomethingNew.lookAsks(look.day).size)
+        SomethingNew.seedTag = { "another-seed" }
+        SomethingNew.seedIs("another-seed")
+        assertTrue("never the old seed's REQs", SomethingNew.lookAsks(look.day).isEmpty())
+        val k = SomethingNew.kept!!.load()!!
+        assertEquals(salt, k.salt)
+        assertTrue(k.told.isEmpty() && k.look == null)
+        // and a wake with the seed known only then (no seedChanged heard): the same
+        SomethingNew.seedTag = { "test-seed" }
+        SomethingNew.keepLook(look)
+        SomethingNew.seedTag = { "third-seed" }
+        assertTrue(SomethingNew.lookAsks(look.day).isEmpty())
+    }
+
+    /** Outside audit #3 AND-H4 (iOS SomethingNewTests.testAnEarlierBuildsFileKeepsWhatWasReadAndTold, review R2). */
+    @Test
+    fun anEarlierBuildsFileKeepsWhatWasReadAndTold() {
+        assertEquals("ok", answer("first"))
+        assertTrue(SomethingNew.tell(listOf("q:1")))
+        SomethingNew.wrapRead("e".repeat(64))
+        SomethingNew.flushWraps()
+        val k = SomethingNew.kept!!.load()!!.copy(seed = null, look = look)
+        SomethingNew.kept!!.save(k)
+        assertFalse("an earlier build's file names no seed", SomethingNew.kept!!.file.readText().contains("\"seed\""))
+        SomethingNew.keepLook(look)
+        val after = SomethingNew.kept!!.load()!!
+        assertEquals("test-seed", after.seed)
+        assertEquals(listOf("e".repeat(64)), after.wraps)
+        assertEquals(k.told, after.told)
+        assertFalse("nothing told again", SomethingNew.tell(listOf("q:1")))
+        assertEquals(1, SomethingNew.lookAsks(look.day).size)
+    }
+
+    /**
+     * Outside audit #3 AND-H4, the audit's IOS-H1 form: with the seed not known at the wake (no tag), the kept look is not
+     * sent, though it was kept under a seed: lookAsks asks lookReqs(underSeed(k, tag), day, tag), never the look alone.
+     */
+    @Test
+    fun withTheSeedNotKnownNothingIsSent() {
+        assertEquals("ok", answer("first"))
+        SomethingNew.keepLook(look)
+        assertEquals(1, SomethingNew.lookAsks(look.day).size)
+        SomethingNew.seedTag = { null }
+        assertTrue("no seed known: no REQ", SomethingNew.lookAsks(look.day).isEmpty())
+        assertEquals("and the look stays for when it is known", "test-seed", SomethingNew.kept!!.load()!!.seed)
+        SomethingNew.seedTag = { "test-seed" }
+        assertEquals(1, SomethingNew.lookAsks(look.day).size)
+    }
+
+    /**
+     * Outside audit #3 AND-H7, beyond iOS: a listen of the look's day whose next day is planned for other IDs (its hash
+     * differs from the look's `next`) drops the next day's REQs; today's stay. The same next plan leaves them.
+     */
+    @Test
+    fun aListenWithAnotherNextPlanDropsTomorrow() {
+        assertEquals("ok", answer("first"))
+        val req = SomethingNewRules.Req(2, List(48) { "cd".repeat(32) })
+        SomethingNew.keepLook(look.copy(plan = "p", tomorrow = listOf(req), next = "n"))
+        SomethingNew.planSeen(look.day, "p", "n")
+        assertEquals("the same next plan: kept", 1, SomethingNew.lookAsks(look.day + 1).size)
+        SomethingNew.planSeen(look.day, "p", "another")
+        assertTrue("another next plan: tomorrow's go", SomethingNew.lookAsks(look.day + 1).isEmpty())
+        assertEquals("today's stay", 1, SomethingNew.lookAsks(look.day).size)
+    }
+
+    /** Outside audit #3 LOW: OPEN SETTINGS after another permission's ask (the camera, Bluetooth) is no longer SOMETHING NEW's. */
+    @Test
+    fun anotherPermissionsAskEndsTheRefusal() {
+        center.state = SomethingNew.Center.Status.DENIED
+        assertEquals("refused", answer("on"))
+        assertTrue(SomethingNew.notificationSettingsWanted())
+        SomethingNew.otherPermissionAsked()
+        assertFalse(SomethingNew.notificationSettingsWanted())
+        // every OPEN SETTINGS source of the page's host clears it before it asks (the camera's scan and preview, Bluetooth)
+        val root = generateSequence(File(".").absoluteFile) { it.parentFile }.first { File(it, "app/src/main").isDirectory }
+        val host = File(root, "app/src/main/java/io/islandbitcoin/foxy/web/WebHost.kt").readText()
+        for (ask in listOf("permissions.camera {", "permissions.bluetooth(")) {
+            var at = host.indexOf(ask)
+            assertTrue(ask, at > 0)
+            while (at > 0) {
+                assertTrue("$ask is asked after otherPermissionAsked", host.substring(maxOf(0, at - 400), at).contains("otherPermissionAsked()"))
+                at = host.indexOf(ask, at + 1)
+            }
+        }
     }
 
     @Test

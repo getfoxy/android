@@ -752,7 +752,8 @@ class PriceWalk(
             val url = Route.parse(sources[i].first) ?: continue
             val onion = url.host.endsWith(".onion")
             val circuit = if (onion) NetBridge.PRICE_CIRCUIT else NetBridge.SHARED_CIRCUIT
-            val call = env.send(RouteRequest(url, timeoutMs = if (onion) onionMs else perSourceMs), circuit) { answer ->
+            // (iOS d149cb04, 9ada0268) no redirect followed, as Flash's ask follows none: a price comes from the host asked
+            val call = env.send(RouteRequest(url, timeoutMs = if (onion) onionMs else perSourceMs, followRedirects = false), circuit) { answer ->
                 host.post { answered(i, answer) }
             }
             /* a source Route refuses (an .onion with Tor off, in "continue without Tor") is skipped, not the end of the

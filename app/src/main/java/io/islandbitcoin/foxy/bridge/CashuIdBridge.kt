@@ -274,10 +274,13 @@ class CashuIdBridge(
 
         /**
          * (Build 34 audit H10) The hash of a plan's today's group (group 0, what the look sends): each REQ's since and its IDs'
-         * index and day, in order (FoxyBridge+CashuID.swift `cashuIdPlanHash`).
+         * index and day, in order (FoxyBridge+CashuID.swift `cashuIdPlanHash`); (outside audit #3 AND-H4, iOS 33c8587e) and the
+         * seed's tag, so another seed with IDs at the same indexes is another plan. Reads the tag (SomethingNew.seedTag): off
+         * the main thread.
          */
-        fun planHash(plan: List<CashuID.ListenAsk>): String = SomethingNewRules.planHash(
-            plan.filter { it.group == 0 }.joinToString("\n") { ask -> "${ask.since}:" + ask.pairs.joinToString(",") { "${it.index}.${it.day}" } },
+        fun planHash(plan: List<CashuID.ListenAsk>, seed: String? = SomethingNew.seedTag()): String = SomethingNewRules.planHash(
+            "seed:${seed ?: ""}\n" +
+                plan.filter { it.group == 0 }.joinToString("\n") { ask -> "${ask.since}:" + ask.pairs.joinToString(",") { "${it.index}.${it.day}" } },
         )
 
         /** (Build 34) Today's group's REQs as this listen's inbox sent them (`asks`, in the plan's order), for SOMETHING NEW's look. */
@@ -348,13 +351,14 @@ class CashuIdBridge(
         val short = dropped || !agreed
         if (short) Log.line("[foxy] ecash id inbox: the listen asks less than the page named; its answer will not mark them heard")
         val plan = CashuID.listenAsks(ids, today)
-        // (Build 34 audit H10) a look kept for another plan of today goes now: the look never sends REQs this listen will not
-        // (on SomethingNew's own thread, review of P4 L4: the kept file is never read or written on the main thread)
-        val planNow = planHash(plan)
-        if (SomethingNew.enabled) SomethingNew.worker(Runnable { SomethingNew.planSeen(today, planNow) })
         /* (Build 34) The next day's listen as the page will ask it (`next`, `cidIdsNext`), while SOMETHING NEW is on: its REQs
          * of today's group are made below with the seed in hand, for the look with no seed (CashuIdPeek, review M1). */
         val nextPlan = nextPlan(body["next"], today, SomethingNew.enabled)
+        /* (Build 34 audit H10) a look kept for another plan of today goes now: the look never sends REQs this listen will not;
+         * (outside audit #3 AND-H7, beyond iOS) nor next-day REQs made for other IDs than this listen's next day. On
+         * SomethingNew's own thread (review of P4 L4: the kept file is never read or written on the main thread), where the
+         * hashes, which read the seed's tag, are made too. */
+        if (SomethingNew.enabled) SomethingNew.worker(Runnable { SomethingNew.planSeen(today, planHash(plan), planHash(nextPlan)) })
         val any = anyIds(body["any"])
         val skip = skipIds(body["skip"])
         // an ANY WALLET request is heard for a year; its payments reach back as far as a payment waits, rounded to the day
@@ -452,6 +456,10 @@ class CashuIdBridge(
             // with the wrap's id, which the page keeps in memory once it has handled it (`cidWraps`); and those it has, skipped
             made.onPaymentWrap = { body, index, wrap -> arrived(body, index, wrap) }
             made.skipWraps = skip
+            // (outside audit #3 M6; iOS 2fa3039a) today's keys, sent first (CashuID.listenAsks), stay open to hear a payment made
+            // while Foxy is in front; and a wrap the background look kept is looked for among today's REQs only (`takeKept`)
+            made.stayOpen = CashuID.todayFirst(plan)
+            made.keptPlaces = plan.indices.filter { plan[it].group == 0 }.toSet()
             // (Build 34) every wrap to one of the IDs' keys that is read, handled or not: never news to SOMETHING NEW's look again
             made.onWrapRead = { SomethingNew.wrapRead(it) }
             /* Each ID whose REQs have all ended at the relay listening is heard for the day, and handed back as
@@ -535,8 +543,11 @@ class CashuIdBridge(
                 if (all && SomethingNew.enabled) {
                     // the next day's, if they were made for this listen; with the plans they were made for (audit H10)
                     val next = lookNext?.takeIf { it.first === mine }
-                    val look = SomethingNewRules.Look(today, sentToday(plan, made.asks), next?.second ?: emptyList(), planHash(plan), next?.third ?: "")
-                    SomethingNew.worker(Runnable { SomethingNew.keepLook(look) })
+                    val sent = sentToday(plan, made.asks)
+                    // (the plan's hash, which reads the seed's tag, on SomethingNew's own thread)
+                    SomethingNew.worker(Runnable {
+                        SomethingNew.keepLook(SomethingNewRules.Look(today, sent, next?.second ?: emptyList(), planHash(plan), next?.third ?: ""))
+                    })
                 }
                 waiting?.invoke(if (all) 1 else 0)
             }

@@ -1,13 +1,100 @@
 # The Build 34 catch-up (android-b34): the re-pin, and what each iOS change needs
 
-Target: the final iOS **Build 34**, `b34/merge` at **fe25a351** (`fe25a351f7ebb05e3ccda19a8e5a938897f22370`), local only
-when this pin was taken: it is not on getfoxy/iOS yet, so CI (which fetches the pinned commit) cannot pass until it is
-pushed there. Before it, Android was pinned to an earlier Build 34, **9c904b80** (ab34/repin), and before that to the
-released Build 31, **101c8577**. The plan is Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b
+Target: iOS **Build 34** with the second outside audit's fixes, `b34/merge4` at **d149cb04**
+(`d149cb047bbb41f5ca7f781cb99a12ea0f932855`), local only when this pin was taken: it is not on getfoxy/iOS yet, so CI (which
+fetches the pinned commit) cannot pass until it is pushed there. Before it, Android was pinned to the final Build 34 before
+that audit, **fe25a351** (ab34/repin2), to an earlier Build 34, **9c904b80** (ab34/repin), and before that to the released
+Build 31, **101c8577**. The plan is Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b
 quote keys, P2c one price, P2d small, then, after its appendix, repin2, P3 REPORT A PROBLEM, P4 SOMETHING NEW, native ops).
 
 Status: **done** (here, with its test), **had** (Android had it, or the page brings it), **LATER (Pn)** (not built yet;
 the phase of the plan that builds it), **n/a** (nothing on Android matches).
+
+## The re-pin to d149cb04 (Build 34 after outside audit #2; r3-repin, ab34/r3-repin)
+
+- `tools/sync-core.sh d149cb047bbb41f5ca7f781cb99a12ea0f932855 <ios clone>`, `tools/verify-core.sh`: 66 files, page hash
+  `a0848c9e…f409e6aa57` (`bf3269c6…5eefea` at fe25a351). 39 files changed: foxy-wallet.js, index.html, foxy-tor-gate.js,
+  foxy-legal.js, foxy-i18n.js and the 34 language packs. core/PIN's `repo=` set back to the https address by hand (the
+  clone's remote is ssh).
+- contract.json: refs moved by git's line mapping (`git diff -U0 fe25a351 d149cb04`, each token checked on its new line):
+  360 moved, 363 unchanged, 8 found again by their token (five on index.html's line 401, which changed and still holds
+  them; `somethingNew`'s `handle` and `inboxOpen`/`inboxClose`'s TorService ranges, whose ends were set by hand to the
+  same functions), and `betaReports`' `case "tester"` ref removed (iOS took the case away). 735 refs, every one checked with
+  FOXY_IOS_REF against d149cb04. Now 112 actions, 41 pushes and reads, 18 globals and scripts, 173 entries.
+- New in the contract:
+  - `somethingNew` op `lookDrop` (iOS 33c8587e, outside audit #2 H10): the page posts it as MY ECASH ID shows a new ID or a
+    listed one again, only while the switch is on, never waited for (`newLookDrop`). iOS answers "ok" on or off and drops the
+    kept look's next-day REQs (`lookNextDropped`). **Android: answered "ok" as iOS does, and (ab34/r3-new, outside audit #3
+    AND-H7) the next day's REQs dropped too.** SomethingNewTest `lookDropIsAnsweredOkAndDropsTheNextDaysReqs`.
+  - the push `_newLookEnd` (iOS 33c8587e, OPEN-H9 b, SomethingNewWake `cameToFrontDuringRun`): Foxy came to the front
+    during the wake, the page's quiet time ends at once. Phase **P3 (ab34/r3-new, AND-H6)**: SomethingNewWake
+    `cameToFrontDuringRun` pushes it (below).
+  - `betaReports`: TESTER CODE and PAIR CODE are gone (iOS a8249ffd, 9054a6e3): no `code`, and the state has no `tester`,
+    `pair`, `testerDays`, `pairDays` or `keepDays`. Android's stub answers the state of a build that keeps none
+    (`{"beta":false,"on":false,"seen":false,"count":0,"addressed":false,"envelope":"","waiting":[]}`), so the page shows no
+    SHARE DIAGNOSTICS row, DIAGNOSTICS screen or first-launch diagnostics paragraph (D5).
+  - `price`: the page names only "flash" now (iOS 9ada0268): the round is judged against the market walk's own answer, so
+    mempool and Kraken are not asked a second time; both hosts still serve all three.
+- The fake host (conformance/lib/host.js) answers `somethingNew` `lookDrop` "ok" on or off and counts it (`host.lookDrops`).
+  conformance/test/flows-look-drop.test.js plays it on the iOS host and on P3 (Android): MY ECASH ID posts lookDrop for a new
+  ID and for one shown again while on, nothing while off (fails before host.js: "unknown op"); and `_newLookEnd` pushed during
+  a run ends `_newLooking()` at once on the iOS host while the run still answers.
+- flows-one-price.test.js: the two "Flash's figure is the one shown" flows asked for two market answers (the walk's and the
+  round's own mempool/Kraken); at d149cb04 the walk's one is the check, so they now hold that only "flash" is asked by name.
+- Native port (parity, not in outside audit #3): the price walk follows no redirect (iOS 9ada0268, FoxyBridge.swift
+  `PriceWalk`, `redirects: false`). NetBridge `PriceWalk` sends `followRedirects = false`; NetBridgeTest
+  `thePriceWalkFollowsNoRedirect` (fails at 4fd3538).
+- Fixtures: none Android copies changed at iOS. Money, tap and seed-order vectors made again (only their source line moved).
+  app/art/NOTICE.md and the fixtures README name the new pin (no art changed).
+- docs/BRIDGE.md's table made again (`contract-table.js --write`), its counts paragraph by hand.
+
+### Text on the page that is false on Android at d149cb04
+
+core/web is a byte copy of iOS's Web/, so none of this is edited here: iOS needs a platform-aware wording first.
+- **core/web/foxy-legal.js:82** (the in-app Privacy text the page shows with `legalShow`; iOS 9054a6e3): "Diagnostics from the app
+  (TestFlight and App Store, on after a notice at first launch): how long steps take and whether they worked, …" and, at its
+  end, "Turn diagnostics off with SHARE DIAGNOSTICS in the menu." Android keeps and sends no diagnostics (D5), shows no
+  first-launch notice for them and has no SHARE DIAGNOSTICS row. (At fe25a351 it said "From beta builds of the app
+  (TestFlight only)", which did not name Android but did not claim it either.)
+- **core/web/foxy-legal.js:96** (under "You can opt out at any time"): "In the app, open the menu and turn off SHARE
+  DIAGNOSTICS." No such row on Android.
+- Already in the text before this pin, also not true of Android: foxy-legal.js:82 "Each report also carries the Foxy build,
+  iOS version, phone model, …"; foxy-legal.js:86 (a problem report holds) "the Foxy build, iOS version and phone model"
+  (Android's report says "other" for all three: ProblemFacts.info); foxy-legal.js:113 "The app's full privacy policy is here
+  (github.com/getfoxy/iOS/blob/main/docs/PRIVACY.md)".
+- Also older than this pin (review of r3-repin): SOMETHING NEW's switch note (iOS build/app/26x-something-new.js:17, in
+  index.html) "Foxy checks your mints every 6 hours … Apple and our server only learn that this is on.": Android has no push
+  and no server (D8), and a check with no page alive looks only at the Ecash ID's relay, not the mints. "Face ID" in the PIN and
+  till words (build/app/10-pin.js, 26m-till.js) is iOS's name where Android shows its own screen-lock prompt.
+- Not false on Android: the first-launch paragraph (foxy-tor-gate.js:2060, "Foxy sends us diagnostics … Share diagnostics")
+  and the SHARE DIAGNOSTICS / DIAGNOSTICS rows and screen (index.html) show only where `betaReports` answers `beta: true`;
+  Android's stub answers false. foxy-legal.js:106 ("We can't find chat questions or diagnostics that came from you") is true.
+
+### Every native iOS change from fe25a351 to d149cb04, and where Android stands
+
+Read from `git diff fe25a351 d149cb04 -- Foxy/` (15 Swift files). The page calls one new op (`somethingNew` `lookDrop`) and
+native pushes one new global (`_newLookEnd`). Owners for outside audit #3 (VERIFY-FIX-r3-android.md): **r3-new** (AND-H4 to
+H7, M6, M10's SOMETHING NEW parts), **r3-problem** (AND-H3, M1, M11, the network and REPORT A PROBLEM LOWs), **r3-keys**
+(AND-H1, H2, M2 to M4, zeroising, API 29), **r3-ui** (M7 to M9, M10's tap parts, the UI LOWs); AND-H8 (docs/PRIVACY.md) is
+the FOXY writer's.
+
+| iOS | What | Android |
+|---|---|---|
+| SomethingNew.swift `handle` "lookDrop", SomethingNewRules.swift `lookNextDropped` (33c8587e, H10) | a new Ecash ID shown drops the next day's REQs | **done (r3-new, AND-H7)**: `lookDrop` → `lookNextDropped` |
+| SomethingNewWake.swift `cameToFrontDuringRun`, FoxyBridge.swift `torResumed` → it, `_newLookEnd` (OPEN-H9 b) | Foxy at the front during a run gets its route back at once | **done (r3-new, AND-H6)**: FoxyApplication's activity start → `cameToFrontDuringRun`; `_newLookEnd` P3 |
+| SomethingNewWake.swift `endNow(then:)`, `endRun` with a `then`, SomethingNewRules `parkWaitMost`/`parkWait`; FoxyApp.swift expiration completes the task after the park, `success: false` once expired (d5ef2319, e70616a6, b0a09ee9) | an early end finishes only once Tor has parked, bounded | **done (r3-new, AND-H6)**: `endNow` after the park (1.5 s, the deadline); onStopJob calls `endRun` at once |
+| SomethingNewWake.swift `bringUpTor` after OrbotLink's answer (OPEN-H9 c) | Tor not started into Orbot's tunnel | **n/a**: Android has no Orbot link (Orbot "none", TorMachine) |
+| SomethingNew.swift `seedTag`/`seedIs`, SomethingNewRules `Kept.seed`, `underSeed`, `lookReqs(_:day:tag:)`; FoxyWebView.swift StoreSeedTag sink → `seedIs`; FoxyBridge+CashuID.swift `cashuIdPlanHash(seed:)` (OPEN-H5, review R2) | what the look kept goes with a seed change; the plan hash names the seed | **done (r3-new, AND-H4)**, `lookAsks` in IOS-H1's fixed form |
+| NostrEvent.swift `wrapFor`, NewPeek.swift `keysOf`/`wrapAsked` (M11) | a wrap counts only when p-tagged to the REQ's keys with its own id and signature | **done (r3-new, AND-H5)**; IdInbox's `wrapRead` checks the signature too (beyond iOS) |
+| SomethingNew.swift push file (`withPush`, SomethingNewRules `Push`/`PushFile`/`pushMoved`), SomethingNewRules `relayAddress` (M12, bb67b4df) | iOS's push token and relay ledger out of backed-up storage; the relay's onion address | **n/a**: no push and no token on Android (D8) |
+| FoxyBridge+Problem.swift `replyInFlight` by request id, `endReplyWatch`; FoxyBridge.swift `pageGone` → `endReplyWatch(nil)`; ProblemReports.swift `ReplyWatches.endAll` (dd1cdc61, NEW-H3, Medium #5a) | a reloaded or gone page ends every reply watch | **LATER (r3-problem, AND-H3)** |
+| FoxyBridge+Problem.swift `replyClaim` right before the post (Medium #5b) | spacing claimed only once the lookup goes | **LATER (r3-problem, M11)** |
+| ProblemReports.swift `invisible`, `holdsNever` on NFKC text (ad68611d, M1-M3) | the secret check reads text as a person sees it | **LATER (r3-problem, M11)** |
+| ProblemReports.swift OnionSpacing `betaUnplanned`, `betaTried` → Bool (NEW-H1, H7); BetaReportsApp.swift `keepsReports`, plans only where it could send, `pageState` without codes; BetaReports.swift codes retired (a8249ffd, 717df6c2, 9054a6e3) | diagnostics on every iOS build; TESTER/PAIR CODE gone | **n/a** while beta reports stay stubbed (D5); the stub's state follows the new shape (above) |
+| FoxySeal.swift HKDF-Expand counter an Int (81ff3977) | lengths 8,129 to 8,160 no longer trap | **had**: FoxySeal.kt `expand` counts with an Int (`i.toByte()` per block) |
+| TorService.swift `control(counted:)`, `controlWaiting`, `closeCircuits` waits and not while parked, `closeCircuitClaims`, `addOnionClaims`, `isCircuitAnswer` (648bdc84, NEW-H2) | a CLOSECIRCUIT never takes another command's answer | **n/a by design**: Android's control commands run one at a time on Tor.kt's one worker and jtorctl reads each answer in order, so no answer can be taken by another command. (A CLOSECIRCUIT may go while parked: local to Tor, nothing on the network.) r3-problem checks closeCircuits' input shapes (LOW) |
+| FoxyBridge.swift `PriceWalk` `redirects: false` (9ada0268) | the price walk follows no redirect | **done here**: NetBridge PriceWalk `followRedirects = false` (NetBridgeTest `thePriceWalkFollowsNoRedirect`) |
+| FoxyBridge.swift `handleBetaReports` without "tester"/"pair"/"pairMake" | | **n/a** (D5); contract updated |
 
 ## The re-pin to the final Build 34 (repin2, ab34/repin2)
 
@@ -72,6 +159,50 @@ Read from `git diff 9c904b80 fe25a351 -- Foxy/` (19 Swift files). None adds a br
 Native-ops (the plan's last phase, ab34/native-ops): every row above is done, had or n/a after P3 and P4; nothing of
 9c904b80..fe25a351's native diff is left for Android to build. What stays LATER is the Build 31 carry-over below (speed and
 reliability: warm slots, RelayHealth, today's REQs first, the payer's quick writes) and `reminder` and the till's four (D7).
+
+## Outside audit #3: REPORT A PROBLEM, the secret checks and the network LOWs (ab34/r3-problem)
+
+From the outside audit #3, Part B (Local/reports/build34/OUTSIDE-AUDIT-R3-2026-12-12.md) and its verification
+(VERIFY-FIX-r3-android.md). Every test named fails at 4fd3538.
+
+- **AND-H3** (iOS dd1cdc61, and beyond it): `ProblemBridge.closeAll` from `FoxyBridge.letGo` (the page told each lookup
+  ended), `pageGone` and `pageStarted`: every watch ends (`ReplyWatches.endAll`), its lookups in flight stopped and its
+  circuits closed. Lookups in flight are kept by request id, so two of one watch are both stopped and each answer clears
+  only its own. `reply` and `answer` post only while `host.inFront()`, asked right before the post (iOS does not yet).
+  OutsideAudit3ProblemTest (h3_*).
+- **M1**: `FoxySeal.i2osp` gives 0 for a shift of 32 or more (Int.ushr took it mod 32). OutsideAudit3ScrubTest.m1_*.
+- **M11**: `ProblemReports.holdsNever` reads the text also as a person sees it, NFKC with iOS's invisible characters out
+  (iOS ad68611d), and knows a WIF key (`FieldLog.WIF`; not 64 hex: a report's own `rk` is 64 hex); FieldLog takes out
+  `ncryptsec1`, `[xyztuv]prv` and WIF; `replyClaim`/`reportClaim` are claimed only right before the post, after the watch's
+  check, the proof of work and the in-front check, and given back (`OnionSpacing.giveBack`) when Tor did not take the post;
+  `reportClaim` waits when the clock went back past a batch; `Route.redirectProblem` refuses another scheme, another port
+  and a user or password; PagePasteGuard's `entity` reads a numbered entity with no ';' as HTML does (`&#97bandon`). That
+  last one breaks the byte-for-byte match with iOS's PagePasteGuard.swift: the pinned SHA in PagePasteGuardTest is now
+  `70f522ae…a69b32`, and **iOS must take the same change** (then the pin is iOS's again). OutsideAudit3ScrubTest,
+  OutsideAudit3NetworkTest, OutsideAudit3ProblemTest.m11_*, conformance paste-guard.test.js (the numbered entity).
+- **LOWs**: `TorMachine.closeCircuits` only for `reply-w-<16 hex>` and circuit ids of digits
+  (TorMachineTest.onlyAWatchsLoginIsClosed); `ClearAddress.isPublic` IPv6 only in 2000::/3, not Teredo or 2001:db8::/32
+  (OutsideAudit3NetworkTest.low_*); `facts` answered only where the build may send (maySend is true on every build today, so
+  this has no failing test); the answer's check on the worker (OutsideAudit3ProblemTest.low_theAnswerIsCheckedOnTheWorker;
+  about 19 ms for a 64 KB answer on a Mac); WebTransport's names removed with WebRTC's (ScriptsTest.webTransportIsRemovedToo,
+  nowebrtc-harness.js); docs: SECURITY-INVARIANTS S32 (42 instructions, the 11 batch instructions), S36, the new S40
+  (REPORT A PROBLEM), BRIDGE.md (`problemReport`, `cardSend`, `cardSendMany`). docs/PRIVACY.md is the FOXY writer's.
+- **iOS has the same gaps**: the in-front check before a lookup's and an answer's post; ending the watches when the app is
+  put away (`closeForBackground`); the claim given back when Tor did not take the post; `reportClaim` with the clock gone
+  back; WIF in `never`; LogRedaction's ncryptsec1, xprv and WIF; `Route.redirects` (scheme, port, userinfo); the paste
+  guard's numbered entity with no ';'; the answer's check off the main queue; WebTransport in `noWebRTC`. (The IPv6
+  ranges and closeCircuits' shapes are Android's own: iOS's open connection has no address list, and its login is fixed.)
+- **Review of r3-problem (MERGE AFTER FIXES)**: M-1, the WIF rule had refused about 1 in 840 payment hashes (hex between
+  zeros has a WIF's shape): a WIF is now refused only where it is one (`FieldLog.isWif`: Base58Check, the double SHA-256
+  checksum, version 0x80 or 0xEF, a 32-byte key or 33 ending 0x01), in the report check and the field log; L-1, the field
+  log takes a WIF out last, after long hex, so no part of a hash is left; L-2, every format character (`\p{Cf}`: tag
+  characters, U+FFF9-FFFB, U+1BCA0-3) is taken out with the invisible list before the secret check. **iOS's
+  `ProblemReports.invisible` and the page's `hcRefuse` should take out `\p{Cf}` the same way.** OutsideAudit3ScrubTest
+  review* (each fails at 1c9a8ae but `reviewM1_realWifsOfEveryKindAreRefused`, which guards the refusal kept).
+- Checks at the branch's head: `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` green (2,537 unit tests,
+  9 skipped, 0 failed); conformance `npm test` 219 passed, 8 skipped, 0 failed; `contract-table.js --check` and
+  `tools/verify-core.sh` (66 files, page hash `bf3269c6…5eefea`) OK. No emulator run: nothing here is on launch, pay or
+  receive.
 
 ## SOMETHING NEW (P4, ab34/p4-new)
 
@@ -890,3 +1021,84 @@ expected words moved.
 ## Captive Wi-Fi pill (b32/captive)
 
 The native strip is gone and `captive` rides in the `_privacy` snapshot. Until `core/` is re-pinned to a page that carries iOS b32/captive-pill (SIGN IN TO WI-FI in the price pill), Android shows no sign-in hint at all: merge this branch together with that re-pin. After a sign-in (flag cleared, network still there) Tor is asked to try again.
+
+## Outside audit #3, Part B: activity, camera, page view and tap (ab34/r3-ui)
+
+Fixed on Android only (none is a page change); tests in `r3probe/R3UiProbeTest`, `tap/R3TapProbeTest`, `QuestionLeftTest`
+and the instrumented `PageFieldsTest`.
+- **M7**: FRESH_TASK starts a fresh explicit launch (MAIN/LAUNCHER, or a debug `foxy:` ACTION_VIEW) carrying only
+  `QuestionLeft.fresh`'s allowlist: a card tap's two extras (CardTapActivity's own, never from Recents) and, in a debug build,
+  the three test switches. CLEANED carries this process's random word (`QuestionLeft.cleanedPass`), not `true`. Every extra
+  MainActivity reads goes through `readable`/`string`/`flag` (BadParcelableException and RuntimeException caught; an
+  unreadable intent becomes an empty one). A question's launch that throws answers its waiters (camera and Bluetooth
+  unanswered, notifications no) through `OneAtATime.ask(failed = …)`, now or when its turn comes.
+- **M8**: `scan` and `previewStart` asked while Foxy is away are refused (Cancelled. / no camera view), and WebHost checks
+  again inside the camera question's answer (no scanner, no pane bound with Foxy away).
+- **M9**: the page's WebView is IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS and (API 30+)
+  IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS; the page's fields still take the keyboard (PageFieldsTest).
+- **M10 (tap)**: the central keeps a BluetoothDevice only for an advertisement TapScanRules takes; `devices`, TapPayer's
+  `seen`/`skip` and TapProximity's last-advert maps are `Recent` (LRU, 256).
+- **LOWs**: PhraseInput measures SHORTEST after NFKC (plain ASCII stays on the fast path); NameField's 300 ms raise and
+  an export's answer are dropped once their page went (`pageTurn`, bumped at pageGone); the last PAYMENT frame is held to
+  MOST_PAYMENT_TOTAL with the parts; OPEN SETTINGS over a receiver Foxy made by itself clears `byItself` before
+  `retryConsented`, so the press asks the system's question.
+
+## Outside audit #3: the keys and the seed (ab34/r3-keys)
+
+Local/reports/build34/OUTSIDE-AUDIT-R3-2026-12-12.md Part B, as verified in VERIFY-FIX-r3-android.md. Tests:
+`OutsideAudit3KeysTest` (ver-keys's probes and the review's, each failing at 4fd3538 or at the review's base b9f4cce).
+
+- **AND-H1** (docs only, as iOS 829266a9): SECURITY-INVARIANTS S7 and BRIDGE.md `p2pkKey` say the lock-key and quote-key
+  window is not a boundary against the page itself, and why. No code; interval sets would be a change on both platforms.
+- **AND-H2**: `SeedVault.wordsForScreen` always asks now (API 28-29's time-bound key no longer shows the words on an
+  earlier unlock). Every biometric reason still keeps the seed for the visit, as iOS does (its M6, by design; the
+  keeper's D3): limiting it to "Unlock Foxy" put a second prompt on SEND ALL with no lock and on the till's close and
+  codes, so the review had it reverted.
+- **M2**: `CardOwnerGate.seedChanged` clears the keeper's yeses and what the card said. Card secrets and kept lists stay.
+- **M3**: a `"quote"` in foxy-p2pk.json that will not read refuses quote-key reservations (Unreadable) and is never
+  confirmed past; it is written back as `"unreadable"` by a lock-key write and by a copy aside, and a set-aside one
+  comes back so (the flag set only once the write lands). A peek and the walks' window read the lock keys' next as a
+  hint, so FIND LOST MONEY still walks and opens what it served. Never reserved from the lock keys' next.
+- **M4**: `setProtection(device)` records `device` only after the copy behind the lock is in and read back.
+- **LOW**: the owner's yes on API 29 is the screen-lock confirmation (a prompt there takes a Class 2 face).
+- **LOW zeroising**: CardOwnerC's pad, TapCrypto's okm, TapSession's agreed secret after the keys are made, and
+  `TapSession.end()` (private key, both keys) wherever a link lets its session go.
+- M5 is not real; nothing changed.
+
+## Outside audit #3, Part B: SOMETHING NEW and the Ecash ID's inbox (ab34/r3-new)
+
+Ported from iOS d149cb04 (33c8587e, 2cb5ac4f, d5ef2319, 2fa3039a's listen order) with ver-new's probes
+(`notify/R3NewProbeTest`, its set-up now naming a seed tag as iOS's SomethingNewTests do) and new tests in
+`notify/AuditR3NewTest`, `nostr/IdInboxR3Test`, `SomethingNewTest`, `CashuIDTest`, `CashuIdPeekTest`, `MoneyInFlightTest` and
+`PutAwayLeavingTest`.
+- **AND-H4**: `Kept.seed`; `underSeed` with review R2's rule (an earlier Build 34's file takes the seed known now and drops
+  only its look); `lookAsks` asks `lookReqs(underSeed(k, tag), day, tag)` (the audit's IOS-H1 form: nothing while the seed is
+  not known); `keepLook` keeps under the seed; FoxyServices `seedChanged` → `SomethingNew.seedIs` on SomethingNew's worker;
+  `CashuIdBridge.planHash(plan, seed)` begins `seed:<tag>\n` (hashed on the worker, where the tag is read). The tag is
+  StoreSeedTag.current() (FoxyApplication sets `SomethingNew.seedTag`).
+- **AND-H5**: `NostrEvent.wrapFor`; NewPeek keeps each REQ's keys (`keysOf`) and counts only a kind 1059 p-tagged to them with
+  its own id and BIP-340 signature. IdInbox `wrapRead` (never news again) only after kind 1059 and the signature (beyond iOS,
+  whose own LOW is open), each id checked once. The tests' fake wraps are real gift wraps now.
+- **AND-H6**: `endNow` is over only once Tor has parked, at most `PARK_WAIT_MOST_S` (1.5 s) and never past the deadline
+  (`parkWait`); onStopJob calls `endRun` at once (no post). An activity's start (FoxyApplication) calls
+  `cameToFrontDuringRun`: quietPage cleared, `_newLookEnd` pushed, `routeToPageAfterRun`, the NewPeek and the page's NewRun
+  let go of, so the run ends (Tor left up in front); a run whose page work had not begun does not start it (the outside
+  audit's IOS-M2). PutAway's leave does not shut the door under a run. FoxyBridge.resolve removes money in flight inside
+  `host.post`, after the answer is handed to the page.
+- **AND-H7**: `lookDrop` → `lookNextDropped` (on the worker). Beyond iOS: a listen whose next-day plan hashes differently
+  from the kept look's `next` drops tomorrow's REQs (`nextStale`). **Left as they are (keeper: Build 35 design)**: the look's
+  fillers and its one relay per wake, as on iOS.
+- **M6**: `CashuID.listenAsks` sends today's group first (its last `TODAY_KEPT_OPEN` = 8, kept open: IdInbox `stayOpen`), the
+  older groups newest first, the rest of today's last (iOS 2fa3039a). `takeKept` builds the REQ a kept wrap is to on demand
+  (only today's group's places, `keptPlaces`, last first). Measured (IdInboxR3Test, JVM): a payment on today's keys at an open
+  of 20 IDs away a week (80 REQs) lands in relay turn 1, before turn 5; a kept wrap to an unbuilt REQ opens in about 2 ms (before:
+  never, until the relay sent it again).
+- **M10 (SOMETHING NEW)**: IdInbox `relayWaiting` held to 4,096 lines and 16 MB a relay (past it the relay is let go for the
+  listen); NewPeek reads at most 4,096 lines or 8 MB; `window.__foxyNewRun` deleted once read (`NewRun.clear`); the page's run
+  stops reading back once its WebView is gone.
+- **LOWs**: KeptFile.save writes beside, fsyncs, then ATOMIC_MOVE + REPLACE_EXISTING (never deletes first); `refusedAt` is
+  cleared when SOMETHING NEW goes on and before every other permission ask with an OPEN SETTINGS (the camera's scan and
+  preview, Bluetooth).
+- Speed: the receive path's added work is one BIP-340 check per new wrap id (200 wraps: about 10 ms of 73 ms read-and-open in
+  the JVM) and the today-first order, which brings the first payment forward.
+

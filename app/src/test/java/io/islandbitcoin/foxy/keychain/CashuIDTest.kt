@@ -295,16 +295,21 @@ class CashuIDTest {
         assertEquals(listOf(several[0].s("q"), several[2].s("q"), several[3].s("q")), qs.map { h(it) })
     }
 
-    /** One listen of several IDs ([CashuID.listenAsks]): the counts the iOS suite prices the table by. */
+    /**
+     * One listen of several IDs ([CashuID.listenAsks]): the counts the iOS suite prices the table by; (outside audit #3 M6,
+     * iOS 2fa3039a CashuIDTests) today's group first (its last eight, the IDs given last, which stay open), then the older
+     * groups newest first, then the rest of today's.
+     */
     @Test
     fun listenAsksPackEveryIdTheWayTheDocSays() {
         val today = 20_770
         val one = CashuID.listenAsks(listOf(CashuID.ListenID(0, today)), today)
         assertEquals(11, one.size)
-        assertEquals((0 until 11).reversed().toList(), one.map { it.group })
+        assertEquals("today's group first, then the older ones newest first", (0 until 11).toList(), one.map { it.group })
         for (ask in one) assertEquals(((today - ask.group * 3 - 2) * 86_400L) - 172_800L, ask.since)
-        assertEquals(listOf(CashuID.ListenAsk.Pair(0, today)), one.last().pairs)
-        assertEquals(0, one.dropLast(1).count { it.pairs.isNotEmpty() })
+        assertEquals(listOf(CashuID.ListenAsk.Pair(0, today)), one.first().pairs)
+        assertEquals(0, one.drop(1).count { it.pairs.isNotEmpty() })
+        assertEquals("today's REQ is kept open", 1, CashuID.todayFirst(one))
         val away = CashuID.listenAsks(listOf(CashuID.ListenID(0, today - 40)), today)
         assertEquals("a month away: the same eleven", 11, away.size)
         assertEquals(33, away.flatMap { it.pairs }.size)
@@ -317,7 +322,11 @@ class CashuIDTest {
         assertTrue(fifty.all { it.pairs.size <= CashuID.PAIRS_PER_ASK })
         val byGroup = fifty.groupingBy { it.group }.eachCount()
         assertTrue("a power of two a group", byGroup.values.all { it > 0 && (it and (it - 1)) == 0 })
-        assertEquals("the ID given last is in the last REQ sent", 0L, fifty.last().pairs.last().index)
+        // today's group: 32 REQs; its last eight go first and stay open, the ID given last among them; the rest of it goes last
+        assertEquals(CashuID.TODAY_KEPT_OPEN, CashuID.todayFirst(fifty))
+        assertEquals("the ID given last is in the REQs kept open", 0L, fifty.take(CashuID.TODAY_KEPT_OPEN).last().pairs.last().index)
+        assertEquals("the older groups, newest first", (1..10).toList(), fifty.drop(CashuID.TODAY_KEPT_OPEN).take(10).map { it.group })
+        assertTrue("the rest of today's, last", fifty.takeLast(byGroup.getValue(0) - CashuID.TODAY_KEPT_OPEN).all { it.group == 0 })
         assertEquals(50, fifty.flatMap { it.pairs }.size)
         assertEquals("no pair twice", 50, fifty.flatMap { it.pairs }.toSet().size)
         // an index named twice, one past the last, a day after today: dropped

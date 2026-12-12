@@ -25,7 +25,9 @@ import io.islandbitcoin.foxy.bridge.SeedPhraseShape
  * Every built-in the script uses is taken when it runs, so a page script that replaces one afterwards turns nothing off
  * (iOS B4-H15, review of ab4/host M3), and a built-in missing then stops every paste, drop and pasted input instead.
  *
- * [TEMPLATE] is iOS's script at 9c904b80 byte for byte but for its ten interpolations. It runs once, at document start in
+ * [TEMPLATE] is iOS's script at 9c904b80 byte for byte but for its ten interpolations and one change iOS has not yet taken
+ * (outside audit #3, M11): a numbered entity is read to its first character that is not a digit, its ';' taken where there is
+ * one, as HTML reads it (`&#97bandon` is "abandon"), where iOS's needs the ';'. It runs once, at document start in
  * the first window, before any page script, as the body of a function whose `window` and `Document` are a stand-in
  * ([WRAP_OPEN], [WRAP_CLOSE]), so the text stays iOS's. What it puts on that stand-in (its paste, drop and input listeners,
  * the clipboard refusals, the execCommand wrapper) is then put on each window the frame guards reach, the first window's
@@ -133,7 +135,8 @@ object PagePasteGuard {
      * iOS's script (PagePasteGuard.swift `script` at 9c904b80, Build 34: Build 32's outside-review fixes M8, M12, L8 and
      * LOW-1 on ab276d8b's: NFKC and the invisible characters deleted by code point, numbered labels, rich text's entities,
      * comments and quoted attributes read, each tag read both as a space and as nothing), its interpolations written @LIST@,
-     * @FEWEST@, @EXACT@, @WINDOW@, @OFF@, @LONGEST@, @NOSTR@, @SPLIT@, @FORMAT@ and @LABEL@.
+     * @FEWEST@, @EXACT@, @WINDOW@, @OFF@, @LONGEST@, @NOSTR@, @SPLIT@, @FORMAT@ and @LABEL@. (Outside audit #3, M11) and
+     * `entity`'s numbered form read as HTML reads it, with no ';' needed: iOS's script must take the same change.
      */
     internal val TEMPLATE = """
         (function () {
@@ -297,7 +300,7 @@ object PagePasteGuard {
                 if (c === 59) break;
                 if (num) {
                   var d = c >= 48 && c <= 57 ? c - 48 : (hex && c >= 97 && c <= 102 ? c - 87 : (hex && c >= 65 && c <= 70 ? c - 55 : -1));
-                  if (d < 0) return null;
+                  if (d < 0) break;
                   v = v * (hex ? 16 : 10) + d;
                   digits += 1;
                   if (digits > 8) return null;
@@ -308,11 +311,12 @@ object PagePasteGuard {
                 }
                 j += 1;
               }
-              if (j >= h.length || code(h, j) !== 59) return null;
               if (num) {
                 if (j === from && code(h, j - 1) !== 48) return null;
-                return v > 0 && v <= 0x10FFFF && !(v >= 0xD800 && v <= 0xDFFF) ? [fromPoint(v), j + 1 - i] : null;
+                var end = j < h.length && code(h, j) === 59 ? j + 1 : j;
+                return v > 0 && v <= 0x10FFFF && !(v >= 0xD800 && v <= 0xDFFF) ? [fromPoint(v), end - i] : null;
               }
+              if (j >= h.length || code(h, j) !== 59) return null;
               if (j === from) return null;
               var t = NAMED[name];
               if (typeof t === 'string') return [t, j + 1 - i];

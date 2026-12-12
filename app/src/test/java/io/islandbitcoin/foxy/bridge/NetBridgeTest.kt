@@ -344,6 +344,27 @@ class NetBridgeTest {
         assertEquals("the source still asking is called off", listOf(sent[2].request), cancelled)
     }
 
+    /**
+     * iOS d149cb04 (9ada0268, outside audit #2 low): the walk follows no redirect, as Flash's ask follows none: a price comes
+     * from the host asked, and a redirect is no price. Every source of the walk and of a `source` ask by name. Fails at
+     * 4fd3538: the walk's requests followed redirects.
+     */
+    @Test
+    fun thePriceWalkFollowsNoRedirect() {
+        tor = true
+        net.handle("price", "p", body("""{"agree":true}"""))
+        var i = 0
+        while (i < sent.size) {
+            sent[i].done(RouteAnswer.Done(503, ByteArray(0), sent[i].request.url))
+            i++
+        }
+        assertEquals(6, sent.size)
+        net.handle("price", "m", body("""{"source":"mempool"}"""))
+        net.handle("price", "k", body("""{"source":"kraken"}"""))
+        assertEquals(8, sent.size)
+        sent.forEach { assertFalse("no redirect followed: " + it.request.url.host, it.request.followRedirects) }
+    }
+
     /** FOXY-MED-87, REL-CONN-10: with Tor off, the onion source is skipped and the clear sources still give the price. */
     @Test
     fun withTorOffTheOnionSourceIsSkippedAndTheClearOnesAnswer() {

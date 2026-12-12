@@ -168,6 +168,18 @@ object NostrEvent {
         return Event(id, pubkey, createdAt, kind, tags, content, o["sig"] as? String ?: "")
     }
 
+    /**
+     * (outside audit #3 AND-H5; iOS 33c8587e `wrapFor`) A gift wrap a relay sent for a REQ on `keys` (lower-case hex x-only
+     * public keys): kind 1059, p-tagged to one of them, its id its own and signed by its own key ([verified], BIP-340). Null
+     * for anything else, which a relay may send.
+     */
+    fun wrapFor(value: Any?, keys: Set<String>): Event? {
+        val ev = fromJson(value) ?: return null
+        if (ev.kind != 1059) return null
+        if (!ev.tags.any { it.size >= 2 && it[0] == "p" && it[1].lowercase(java.util.Locale.ROOT) in keys }) return null
+        return if (verified(ev)) ev else null
+    }
+
     /** The event with its id filled in: sha256 of the canonical array. */
     fun withId(event: Event): Event = event.copy(id = hex(NostrCrypto.sha256(canonical(event).toByteArray(Charsets.UTF_8))))
 

@@ -328,6 +328,7 @@ class TapPayerLink(
         writing = false
         spent = true
         codeUnseen = session?.codeUnseen == true
+        session?.end()
         session = null
         radio.giveUp(why)
     }
@@ -372,6 +373,7 @@ class TapPayerLink(
         spent = true
         finished = true
         codeUnseen = session?.codeUnseen == true
+        session?.end()
         session = null
         onStage(TapStage.GONE)
         onStage(TapStage.SEARCHING)
@@ -449,6 +451,7 @@ class TapPayerLink(
         giveUpTimer = null
         outgoing.drop()
         radio.close()
+        session?.end()
         session = null
         if (sendDone != null) finishSend(Handover.Lost("Nobody is connected any more."))
     }

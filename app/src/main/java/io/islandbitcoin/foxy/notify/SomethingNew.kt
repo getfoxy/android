@@ -65,6 +65,13 @@ object SomethingNew {
      */
     @Volatile var worker: (Runnable) -> Unit = { writer.execute(it) }
 
+    /**
+     * (outside audit #3 AND-H4; iOS 33c8587e `seedTag`) The tag of the seed on the phone now, when known without asking the
+     * person (StoreSeedTag.current, set by FoxyApplication); null where it is not known, and then the look sends nothing. A
+     * test's own.
+     */
+    @Volatile var seedTag: () -> String? = { null }
+
     /** The words of the notification, as FoxyLang knows them (Localizable.strings "You have something new in Foxy"). */
     const val BODY = "You have something new in Foxy"
     const val TITLE = "Foxy"
@@ -79,6 +86,7 @@ object SomethingNew {
      *    page says how to allow it there, and OPEN SETTINGS opens the app's notification settings).
      *  - "off": "ok".
      *  - "status": "on" or "off", the phone's own word.
+     *  - "lookDrop": "ok", on or off (a new Ecash ID shown): the kept look's next-day REQs, made for the IDs before it, go.
      * `done` on the main thread for "first" and "on" (the question), at once for the rest.
      */
     fun handle(op: String, done: (String) -> Unit) {
@@ -90,6 +98,12 @@ object SomethingNew {
                 done("ok")
             }
             "status" -> done(if (enabled) "on" else "off")
+            /* (outside audit #3 AND-H7; iOS 33c8587e) a new Ecash ID shown: the next day's REQs, made for the IDs before it, go
+             * (on the kept file's own thread, never the main one) */
+            "lookDrop" -> {
+                worker(Runnable { withKept { SomethingNewRules.lookNextDropped(it) to Unit } })
+                done("ok")
+            }
             else -> done("")
         }
     }
@@ -124,7 +138,17 @@ object SomethingNew {
     /** Whether OPEN SETTINGS is the one under NOTIFICATIONS ARE OFF: SOMETHING NEW was refused in the last ten minutes. */
     fun notificationSettingsWanted(): Boolean = refusedAt?.let { clock() - it < SETTINGS_FOR_MS } ?: false
 
+    /**
+     * (outside audit #3 LOW) Another permission was asked (the camera's, Bluetooth's): the OPEN SETTINGS its refusal shows is
+     * the app's own page, not SOMETHING NEW's notification settings.
+     */
+    fun otherPermissionAsked() {
+        refusedAt = null
+    }
+
     private fun switchedOn() {
+        // (outside audit #3 LOW) on now: the refusal is over, and OPEN SETTINGS is the app's own page again
+        refusedAt = null
         store.on = true
         Log.line("[foxy] something new: on; the phone looks every 6 hours")
         jobs?.schedule()
@@ -178,24 +202,52 @@ object SomethingNew {
      */
     fun keepLook(look: SomethingNewRules.Look) {
         if (!enabled || (look.today.isEmpty() && look.tomorrow.isEmpty())) return
-        withKept(onlyOn = true) { it.copy(look = look) to Unit }
+        // (outside audit #3 AND-H4) under the seed it was made with: another seed's look, wraps and told hashes go first
+        val tag = seedTag()
+        withKept(onlyOn = true) { k ->
+            val under = SomethingNewRules.underSeed(k, tag)
+            under.copy(look = look, seed = under.seed ?: tag) to Unit
+        }
+    }
+
+    /**
+     * (outside audit #3 AND-H4; iOS 33c8587e `seedIs`) The seed changed (made, replaced or restored: FoxyServices
+     * `seedChanged`, on [worker]): what was kept under another seed goes now, its salt kept. Deleted (null) is [walletDeleted]'s.
+     */
+    fun seedIs(tag: String?) {
+        if (!enabled || tag == null) return
+        withKept { SomethingNewRules.underSeed(it, tag) to Unit }
     }
 
     /**
      * (Build 34 audit H10) A listen begins on `day` with the IDs' plan whose hash is `plan`: a look kept for another plan of
      * that day goes, so the look never sends REQs the inbox itself no longer sends (their fillers would show the real keys).
      */
-    fun planSeen(day: Int, plan: String) {
+    fun planSeen(day: Int, plan: String, next: String? = null) {
         if (!enabled) return
         withKept { k ->
             val look = k.look
-            (if (look != null && SomethingNewRules.lookStale(look, day, plan)) k.copy(look = null) else k) to Unit
+            when {
+                look == null -> k
+                SomethingNewRules.lookStale(look, day, plan) -> k.copy(look = null)
+                // (outside audit #3 AND-H7, beyond iOS) the next day's REQs made for another set of IDs than this listen's go
+                next != null && SomethingNewRules.nextStale(look, day, next) -> SomethingNewRules.lookNextDropped(k)
+                else -> k
+            } to Unit
         }
     }
 
-    /** The REQs the look sends today: the inbox's own, or none. */
+    /**
+     * The REQs the look sends today: the inbox's own, or none. (outside audit #3 AND-H4, and the IOS-H1 form) Never another
+     * seed's, nor any while the seed is not known: what was kept under another goes, and only the look kept under this one
+     * is sent.
+     */
     fun lookAsks(day: Int): List<CashuIdPeek.Ask> {
-        val reqs = withKept { k -> k to SomethingNewRules.lookReqs(k.look, day) } ?: emptyList()
+        val tag = seedTag()
+        val reqs = withKept { k ->
+            val under = SomethingNewRules.underSeed(k, tag)
+            under to SomethingNewRules.lookReqs(under, day, tag)
+        } ?: emptyList()
         return reqs.mapNotNull { CashuIdPeek.ask(it.since, it.keys) }
     }
 

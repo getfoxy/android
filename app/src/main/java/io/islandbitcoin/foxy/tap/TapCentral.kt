@@ -102,6 +102,20 @@ data class TapScanFilter(val service: UUID, val mask: UUID)
  * bluetooth_manager`: "Number of results 0/0/0"), so the payer heard no
  * receiver at all.
  */
+/**
+ * A map that keeps at most [most] entries, letting the least recently used go first (outside audit #3, M10): what a scan
+ * hears is kept per phone, and a flood of forged advertisements, each from a new address, would otherwise grow it without
+ * end for as long as the listen lasts.
+ */
+class Recent<K, V>(private val most: Int = MOST_PHONES) : LinkedHashMap<K, V>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > most
+
+    companion object {
+        /** Far more phones than are ever in reach of one listen. */
+        const val MOST_PHONES = 256
+    }
+}
+
 object TapScanRules {
     /**
      * What the scan asks the Bluetooth controller to filter on: nothing. An
