@@ -141,6 +141,12 @@ class SeedVault(
         const val GUARD_ON_REASON = "Put your screen lock in front of your wallet"
         const val GUARD_OFF_REASON = "Take your screen lock off your wallet"
 
+        /**
+         * The PIN lock's own reason (PlatformRules.BIOMETRIC_REASONS), and the only one whose yes [unlock] turns into the
+         * seed kept for the visit (outside audit #3, AND-H2): the others are a second check in front of one step.
+         */
+        const val UNLOCK_REASON = "Unlock Foxy"
+
         /** A `device` read the person said no to, or could not be asked for. */
         const val DECLINED = "the screen lock was not given"
         const val UNAVAILABLE = "this phone has no biometric or screen lock to ask"
@@ -548,8 +554,15 @@ class SeedVault(
         }
     }
 
-    /** The words for Foxy's own seed screen (seedShow), and only for it: `device` always asks. */
-    fun wordsForScreen(): Answer = read(SHOW_REASON)
+    /**
+     * The words for Foxy's own seed screen (seedShow), and only for it: `device` always asks, and asks now. On API 28-29
+     * the key is time-bound, so a read that may use an earlier unlock let any confirmation in the last 10 s (the phone's
+     * own unlock, or a till's prompt) show the words with no prompt of their own (outside audit #3, AND-H2).
+     */
+    fun wordsForScreen(): Answer {
+        onSeedThread()
+        return readHere(SHOW_REASON, credential = true, fresh = true)
+    }
 
     /**
      * A seed write (seedCreate, seedMigrate, seedAdopt): never over a different
@@ -801,10 +814,15 @@ class SeedVault(
             is Answer.Failed -> return saved.why
         }
         if (mode == DEVICE) {
-            // put back what it was on a failure, never NONE blind: two seeds would follow (SeedStore.swift:320-327)
-            recordProtection(DEVICE)?.let { return it }
-            protect(words, reason)?.let { problem ->
-                recordProtection(current)
+            /* Recorded only once the copy behind the lock is in and read back (outside audit #3, M4): recorded first, a
+             * process that died under the prompt left "device" said over a seed still only outside the lock, and the
+             * SECURE FOXY card called it protected. A failure records nothing, so the protection is what it was. Should
+             * the record itself fail after the move, the seed is behind the lock while none is said: read believes the
+             * copy behind the lock, a write under none removes it (writePlain), and the next seedProtect none takes it
+             * out (leftBehindLock), so two seeds never follow. */
+            protect(words, reason)?.let { return it }
+            recordProtection(DEVICE)?.let { problem ->
+                Log.line("[foxy] seed: moved behind the screen lock, but the choice could not be saved")
                 return problem
             }
         } else {
@@ -875,11 +893,14 @@ class SeedVault(
      * nothing is kept: the prompt is the seed's own (its key's CryptoObject), so
      * the yes opens the seed too and the counter read that follows asks nothing
      * more (FoxyBridge.swift `handleBiometric`, "a yes is remembered"). "yes",
-     * "no" or "unavailable"; null when there is no such seed, and the bridge
-     * asks a prompt of its own.
+     * "no" or "unavailable"; null when there is no such seed, or the reason is
+     * not [UNLOCK_REASON], and the bridge asks a prompt of its own. iOS keeps an
+     * approval for every reason (its M6, judged by design there).
      */
     fun unlock(reason: String, credential: Boolean): String? {
         onSeedThread()
+        // only the lock over the whole wallet keeps the seed for the visit; a till's or a PIN's yes is that step's alone
+        if (reason != UNLOCK_REASON) return null
         val device = deviceStore ?: return null
         if (kept() != null) return null
         val at = epochNow

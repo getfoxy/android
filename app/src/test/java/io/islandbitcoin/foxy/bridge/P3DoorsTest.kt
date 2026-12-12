@@ -158,6 +158,21 @@ class P3DoorsTest {
         assertEquals(Triple("b", "no", null), reply("b"))
     }
 
+    /** Outside audit #3, AND-H2: only "Unlock Foxy" uses the seed's own prompt (and keeps the seed); the rest ask their own. */
+    @Test
+    fun onlyUnlockFoxyOpensTheSeedEveryOtherReasonAsksItsOwn() {
+        unlockAnswer = "yes"
+        send("""{"action":"biometric","id":"a","reason":"To open the till","passcode":true}""")
+        send("""{"action":"biometric","id":"b","reason":"Send everything","passcode":true}""")
+        send("""{"action":"biometric","id":"c","reason":"To see your Ecash IDs","passcode":false}""")
+        assertEquals(listOf("To open the till" to true, "Send everything" to true, "To see your Ecash IDs" to false), host.biometrics)
+        assertEquals(Triple("a", "yes", null), reply("a"))
+        host.biometrics.clear()
+        send("""{"action":"biometric","id":"d","reason":"Unlock Foxy","passcode":true}""")
+        assertTrue("the seed's prompt was the only one", host.biometrics.isEmpty())
+        assertEquals(Triple("d", "yes", null), reply("d"))
+    }
+
     @Test
     fun notificationsAreNativesWordsAtMostOneEvery3s() {
         send("""{"action":"notify","id":"a","kind":"received"}""")

@@ -262,7 +262,9 @@ class SeedVaultProtectionTest {
 
         vault.forgetNativeSeed()
         gate.answer = "no"
-        assertEquals("no", vault.unlock("Leave POS mode", true))
+        assertEquals("no", vault.unlock("Unlock Foxy", true))
+        // any other reason is a prompt of the bridge's own, which keeps nothing (outside audit #3, AND-H2)
+        assertEquals(null, vault.unlock("Leave POS mode", true))
         // nothing to ask with at the seed key's strength (a phone whose only biometric is a weak face unlock):
         // not "unavailable", which would turn the biometric off for choosing more protection; the bridge asks its own
         gate.answer = "unavailable"
