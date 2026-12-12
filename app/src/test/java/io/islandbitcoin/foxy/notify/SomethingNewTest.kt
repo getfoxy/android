@@ -20,11 +20,14 @@ class SomethingNewTest {
     class Center : SomethingNew.Center {
         var state = SomethingNew.Center.Status.NOT_DETERMINED
         var grants = true
+        /** The question left unanswered (cancelled): Android keeps it undecided. */
+        var unanswered = false
         var asked = 0
         var posted = 0
         override fun status() = state
         override fun request(done: (Boolean) -> Unit) {
             asked++
+            if (unanswered) return done(false)
             state = if (grants) SomethingNew.Center.Status.AUTHORIZED else SomethingNew.Center.Status.DENIED
             done(grants)
         }
@@ -132,6 +135,26 @@ class SomethingNewTest {
         assertEquals(0, jobs.scheduled)
         now += SomethingNew.SETTINGS_FOR_MS
         assertFalse("ten minutes on, OPEN SETTINGS is the app's page again", SomethingNew.notificationSettingsWanted())
+    }
+
+    /**
+     * The keeper's rule (2026-12-12, QuestionLeft): the first home screen's question left unanswered spends the page's one ask
+     * by itself (the page marks it asked first, as on iOS) but not Android's question: it stays undecided, and the next step
+     * that needs it, the switch turned on, asks it again. Nothing here asks by itself.
+     */
+    @Test
+    fun anUnansweredFirstAskIsAskedAgainOnlyWhenTheSwitchIsTurnedOn() {
+        center.unanswered = true
+        assertEquals("unanswered: off, as a no", "refused", answer("first"))
+        assertEquals(1, center.asked)
+        assertFalse(SomethingNew.enabled)
+        assertEquals(SomethingNew.Center.Status.NOT_DETERMINED, center.status())
+        assertEquals("nothing asks by itself after it", "off", answer("status"))
+        assertEquals(1, center.asked)
+        center.unanswered = false
+        assertEquals("the switch asks the system again", "ok", answer("on"))
+        assertEquals(2, center.asked)
+        assertTrue(SomethingNew.enabled)
     }
 
     @Test
