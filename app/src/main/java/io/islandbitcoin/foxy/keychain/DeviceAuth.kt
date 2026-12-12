@@ -64,6 +64,13 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
                 BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         }
 
+        /**
+         * Whether the owner's yes ([ownerApproves]) is BiometricPrompt's on API `sdk`: only from API 30, where a prompt can
+         * be held to Class 3 ([allowed]). On API 29 a prompt with the screen lock allowed takes any biometric the phone
+         * has, a Class 2 face unlock among them, so the screen-lock confirmation asks instead (outside audit #3, LOW).
+         */
+        fun ownerYesByPrompt(sdk: Int): Boolean = sdk >= Build.VERSION_CODES.R
+
         /** Whether `use` takes the screen lock (a prompt with no Cancel button of Foxy's: the system's own). */
         fun takesScreenLock(use: Use): Boolean = allowed(use) and BiometricManager.Authenticators.DEVICE_CREDENTIAL != 0
     }
@@ -163,7 +170,7 @@ class DeviceAuth(private val app: Context, private val front: () -> Activity?) :
             return true
         }
         val answer = waitFor { done ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) prompt(reason, Use.OWNER_YES, null, done) else confirm(reason, done)
+            if (ownerYesByPrompt(Build.VERSION.SDK_INT)) prompt(reason, Use.OWNER_YES, null, done) else confirm(reason, done)
         }
         Log.line("[foxy] seed change: the screen lock ${if (answer == Result.YES) "approved" else "declined"}")
         return answer == Result.YES
