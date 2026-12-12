@@ -10,6 +10,7 @@
     <string name="notify_sent">Intlawulo ithunyelwe</string>
     <string name="notify_received">Intlawulo ifunyenwe</string>
     <string name="notify_something_new">Unento entsha kwi-Foxy</string>
+    <string name="notify_channel_new">INTO ENTSHA</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Khomba kwikhowudi</string>

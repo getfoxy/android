@@ -10,6 +10,7 @@
     <string name="notify_sent">결제 전송 완료</string>
     <string name="notify_received">결제 수신 완료</string>
     <string name="notify_something_new">Foxy에 새 소식이 있습니다</string>
+    <string name="notify_channel_new">새 소식</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">코드에 카메라를 맞추세요</string>

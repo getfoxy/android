@@ -10,6 +10,7 @@
     <string name="notify_sent">Naipadala ang bayad</string>
     <string name="notify_received">Natanggap ang bayad</string>
     <string name="notify_something_new">May bago para sa iyo sa Foxy</string>
+    <string name="notify_channel_new">MAY BAGO</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Itutok sa code</string>

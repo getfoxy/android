@@ -10,6 +10,7 @@
     <string name="notify_sent">ادائیگی بھیج دی گئی</string>
     <string name="notify_received">ادائیگی موصول ہو گئی</string>
     <string name="notify_something_new">Foxy میں آپ کے لیے کچھ نیا ہے</string>
+    <string name="notify_channel_new">کچھ نیا</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">کیمرہ کوڈ کی طرف کریں</string>

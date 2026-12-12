@@ -10,6 +10,7 @@
     <string name="notify_sent">تم إرسال الدفعة</string>
     <string name="notify_received">تم استلام الدفعة</string>
     <string name="notify_something_new">لديك شيء جديد في Foxy</string>
+    <string name="notify_channel_new">شيء جديد</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">وجّه الكاميرا نحو الرمز</string>

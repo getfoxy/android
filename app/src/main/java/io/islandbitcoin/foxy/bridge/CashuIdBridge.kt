@@ -8,6 +8,8 @@ import io.islandbitcoin.foxy.keychain.SeedEnvironment
 import io.islandbitcoin.foxy.nostr.IdInbox
 import io.islandbitcoin.foxy.nostr.NostrInbox
 import io.islandbitcoin.foxy.nostr.RelayConnect
+import io.islandbitcoin.foxy.notify.SomethingNew
+import io.islandbitcoin.foxy.notify.SomethingNewRules
 import java.security.SecureRandom
 import java.util.concurrent.Executor
 
@@ -227,6 +229,65 @@ class CashuIdBridge(
             return byAsk to count
         }
 
+        /**
+         * (Build 34) The next day's listen for SOMETHING NEW's look: the page's `next` ([[index, oldest day], …] for the day
+         * after `today`, `cidIdsNext`), planned as the inbox will plan it then; empty while it is off, or for a `next` that is
+         * missing or names anything it should not (FoxyBridge+CashuID.swift `cashuIdNextPlan`).
+         */
+        fun nextPlan(value: Any?, today: Int, on: Boolean): List<CashuID.ListenAsk> {
+            if (!on) return emptyList()
+            val list = value as? List<*>
+            if (list.isNullOrEmpty()) return emptyList()
+            val (ids, dropped) = listenPick(list, null, today + 1)
+            if (dropped) return emptyList()
+            return CashuID.listenAsks(ids, today + 1)
+        }
+
+        /** The REQ secrets of a listen's plan, in its order, each with whose it is (`keys` the IDs' delivery secrets, `at` an index's place). */
+        fun wanted(plan: List<CashuID.ListenAsk>, keys: List<ByteArray>, at: Map<Long, Int>): List<IdInbox.Wanted> = plan.map { ask ->
+            val secrets = ArrayList<ByteArray>()
+            val whose = ArrayList<Int>()
+            for (pair in ask.pairs) {
+                val k = at[pair.index] ?: continue
+                val made = CashuID.dropSecrets(keys[k], listOf(pair.day.toLong()))
+                secrets += made
+                whose += List(made.size) { pair.index.toInt() }
+            }
+            IdInbox.Wanted(secrets, ask.since, whose)
+        }
+
+        /**
+         * (Build 34) The REQs of `plan`'s today's group (group 0) as the inbox will send them, by the inbox's own code
+         * (IdInbox.stableReqs, the Ecash ID inbox's stable fillers and `salt`): empty if one cannot be made
+         * (FoxyBridge+CashuID.swift `cashuIdLookREQs`). The secrets made here are wiped.
+         */
+        fun lookReqs(plan: List<CashuID.ListenAsk>, keys: List<ByteArray>, at: Map<Long, Int>, salt: ByteArray): List<SomethingNewRules.Req> {
+            val w = try { wanted(plan, keys, at) } catch (e: Exception) { return emptyList() }
+            try {
+                val places = plan.indices.filter { plan[it].group == 0 }
+                val made = IdInbox.stableReqs(w, salt, places) ?: return emptyList()
+                return made.map { (since, ks) -> SomethingNewRules.Req(since, ks.map { Bytes.hex(it) }) }
+            } finally {
+                for (one in w) one.secrets.forEach { Bytes.wipe(it) }
+            }
+        }
+
+        /**
+         * (Build 34 audit H10) The hash of a plan's today's group (group 0, what the look sends): each REQ's since and its IDs'
+         * index and day, in order (FoxyBridge+CashuID.swift `cashuIdPlanHash`).
+         */
+        fun planHash(plan: List<CashuID.ListenAsk>): String = SomethingNewRules.planHash(
+            plan.filter { it.group == 0 }.joinToString("\n") { ask -> "${ask.since}:" + ask.pairs.joinToString(",") { "${it.index}.${it.day}" } },
+        )
+
+        /** (Build 34) Today's group's REQs as this listen's inbox sent them (`asks`, in the plan's order), for SOMETHING NEW's look. */
+        fun sentToday(plan: List<CashuID.ListenAsk>, asks: List<IdInbox.Ask>): List<SomethingNewRules.Req> {
+            if (asks.size != plan.size) return emptyList()
+            val sent = plan.indices.filter { plan[it].group == 0 }.map { asks[it] }
+            if (!sent.all { it.pubkeys.size == IdInbox.ASK_KEYS }) return emptyList()
+            return sent.map { a -> SomethingNewRules.Req(a.since, a.pubkeys.map { Bytes.hex(it) }) }
+        }
+
         private fun push(name: String, args: String) =
             "window.FoxyWallet && window.FoxyWallet.$name && window.FoxyWallet.$name($args)"
     }
@@ -237,6 +298,9 @@ class CashuIdBridge(
     private var inbox: IdInbox? = null
     private var answer: ((Int) -> Unit)? = null
     private var ticket: Any? = null
+
+    /** (Build 34) The next day's REQs for SOMETHING NEW's look, made for the listen of this ticket, and their plan's hash. */
+    private var lookNext: Triple<Any, List<SomethingNewRules.Req>, String>? = null
 
     /** The ANY WALLET keys' inbox, at every relay, made with the day's and opened later. */
     private var lasting: IdInbox? = null
@@ -260,9 +324,19 @@ class CashuIdBridge(
 
     /** What the seed executor hands back for a listen: the day keys' REQs and the ANY WALLET keys' REQs, or why not. */
     private class Read(val days: List<IdInbox.Wanted>, val lasting: List<IdInbox.Wanted>, val salt: ByteArray) {
+        /** (Build 34) The next day's IDs' delivery secrets and the salt, copied out for SOMETHING NEW's look; wiped once its REQs are made. */
+        var nextKeys: List<ByteArray> = emptyList()
+        var nextAt: Map<Long, Int> = emptyMap()
+        var nextSalt: ByteArray = ByteArray(0)
+
         fun wipe() {
             for (w in days + lasting) w.secrets.forEach { Bytes.wipe(it) }
             Bytes.wipe(salt)
+        }
+
+        fun wipeNext() {
+            nextKeys.forEach { Bytes.wipe(it) }
+            Bytes.wipe(nextSalt)
         }
     }
 
@@ -274,6 +348,13 @@ class CashuIdBridge(
         val short = dropped || !agreed
         if (short) Log.line("[foxy] ecash id inbox: the listen asks less than the page named; its answer will not mark them heard")
         val plan = CashuID.listenAsks(ids, today)
+        // (Build 34 audit H10) a look kept for another plan of today goes now: the look never sends REQs this listen will not
+        // (on SomethingNew's own thread, review of P4 L4: the kept file is never read or written on the main thread)
+        val planNow = planHash(plan)
+        if (SomethingNew.enabled) SomethingNew.worker(Runnable { SomethingNew.planSeen(today, planNow) })
+        /* (Build 34) The next day's listen as the page will ask it (`next`, `cidIdsNext`), while SOMETHING NEW is on: its REQs
+         * of today's group are made below with the seed in hand, for the look with no seed (CashuIdPeek, review M1). */
+        val nextPlan = nextPlan(body["next"], today, SomethingNew.enabled)
         val any = anyIds(body["any"])
         val skip = skipIds(body["skip"])
         // an ANY WALLET request is heard for a year; its payments reach back as far as a payment waits, rounded to the day
@@ -283,7 +364,7 @@ class CashuIdBridge(
         executor.execute {
             var problem: String? = null
             val read = try {
-                readKeys(plan, any, lastingSince)
+                readKeys(plan, any, lastingSince, nextPlan)
             } catch (e: Exception) {
                 problem = SeedActions.problem(e)
                 null
@@ -293,13 +374,19 @@ class CashuIdBridge(
                 null
             }
             host.post { listen(id, read, problem, any, plan, today, mine, short, skip) }
+            // (Build 34) then, the listen on its way, the next day's REQs for SOMETHING NEW's look, kept for this listen's end
+            if (read == null || read.nextKeys.isEmpty()) return@execute
+            val next = try { lookReqs(nextPlan, read.nextKeys, read.nextAt, read.nextSalt) } finally { read.wipeNext() }
+            val nextHash = planHash(nextPlan)
+            host.post { if (ticket === mine) lookNext = Triple(mine, next, nextHash) }
         }
     }
 
     /** On the seed executor: every ID's delivery key read once, made into its days' keys and the ANY WALLET keys. */
-    private fun readKeys(plan: List<CashuID.ListenAsk>, any: List<ByteArray>, lastingSince: Long): Read {
+    private fun readKeys(plan: List<CashuID.ListenAsk>, any: List<ByteArray>, lastingSince: Long,
+        nextPlan: List<CashuID.ListenAsk> = emptyList()): Read {
         val indexes = ArrayList<Long>()
-        for (ask in plan) for (pair in ask.pairs) if (pair.index !in indexes) indexes.add(pair.index)
+        for (ask in plan + nextPlan) for (pair in ask.pairs) if (pair.index !in indexes) indexes.add(pair.index)
         if (0L !in indexes) indexes.add(0L)
         val keys = SeedActions.cashuIdDeliverySecrets(environment(), indexes)
         // every secret made so far, wiped if a later one fails: a listen that throws leaves no copy behind
@@ -323,7 +410,23 @@ class CashuIdBridge(
             madeSoFar += salt
             val lasting = CashuID.anySecrets(keys[at.getValue(0L)], any).chunked(IdInbox.ASK_KEYS).map { IdInbox.Wanted(it, lastingSince) }
             madeSoFar.clear()
-            return Read(days, lasting, salt)
+            val read = Read(days, lasting, salt)
+            if (nextPlan.isNotEmpty()) {
+                /* (Build 34) The next day's IDs' delivery secrets, copied out for SOMETHING NEW's look: its REQs are made after
+                 * the listen has been handed on, never in its way (speed), and these are wiped then. */
+                val wanted = nextPlan.flatMap { a -> a.pairs.map { it.index } }.toSortedSet()
+                val nk = ArrayList<ByteArray>()
+                val na = HashMap<Long, Int>()
+                for (index in wanted) {
+                    val k = at[index] ?: continue
+                    na[index] = nk.size
+                    nk.add(keys[k].copyOf())
+                }
+                read.nextKeys = nk
+                read.nextAt = na
+                read.nextSalt = salt.copyOf()
+            }
+            return read
         } catch (e: Throwable) {
             madeSoFar.forEach { Bytes.wipe(it) }
             throw e
@@ -349,6 +452,8 @@ class CashuIdBridge(
             // with the wrap's id, which the page keeps in memory once it has handled it (`cidWraps`); and those it has, skipped
             made.onPaymentWrap = { body, index, wrap -> arrived(body, index, wrap) }
             made.skipWraps = skip
+            // (Build 34) every wrap to one of the IDs' keys that is read, handled or not: never news to SOMETHING NEW's look again
+            made.onWrapRead = { SomethingNew.wrapRead(it) }
             /* Each ID whose REQs have all ended at the relay listening is heard for the day, and handed back as
              * such (`_cashuIdHeard`): a listen cut short keeps what it finished. */
             val (byAsk, counts) = whose(plan)
@@ -382,6 +487,26 @@ class CashuIdBridge(
             }
             inbox = made
             answer = { n -> resolve(id, n.toString(), null) }
+            /* (Build 34, wake-collect) The wraps SOMETHING NEW's look kept sealed in the background are opened first, before any
+             * relay is asked: a payment it saw is in the page within a second or two of the open (`takeKept`). Only the wraps
+             * this inbox took leave the file (review L2): one it could not open waits for the next open. */
+            // read on SomethingNew's own thread (review of P4 L4), opened here on the main one, let go there again
+            if (SomethingNew.enabled) SomethingNew.worker(Runnable {
+                val kept = SomethingNew.heldNow()
+                if (kept.isEmpty()) return@Runnable
+                val tried = kept.mapNotNull { SomethingNewRules.heldEvent("[\"EVENT\",\"\",$it]")?.id }.toSet()
+                host.post {
+                    if (inbox !== made) return@post
+                    val began = System.nanoTime()
+                    made.takeKept(kept) { taken ->
+                        // (a closed inbox tried nothing: `taken` is empty, and no wrap is counted as tried)
+                        val tries = if (made.isClosed) emptySet() else tried
+                        SomethingNew.worker(Runnable { SomethingNew.dropHeld(taken, tries) })
+                        Log.line("[foxy] ecash id inbox: ${kept.size} wrap(s) kept by the background look, ${taken.size} taken in " +
+                            "${(System.nanoTime() - began) / 1_000_000} ms")
+                    }
+                }
+            })
             Log.line("[foxy] ecash id inbox: ${read.days.size} REQ(s) of the day's keys, for ${counts.size} ID(s)" +
                 if (later == null) "" else ", the ANY WALLET keys later")
             made.open { ok ->
@@ -404,7 +529,16 @@ class CashuIdBridge(
                 }
                 val waiting = answer
                 answer = null
-                waiting?.invoke(if (!short && heardAll(ok, made.everyAskAsked, made.cutShort, made.relaysEnded, made.relaysWanted)) 1 else 0)
+                val all = !short && heardAll(ok, made.everyAskAsked, made.cutShort, made.relaysEnded, made.relaysWanted)
+                /* (Build 34) Only a listen read to its end: then every wrap there is to its IDs' keys was read (`onWrapRead`),
+                 * and SOMETHING NEW's look takes as new only what comes after. */
+                if (all && SomethingNew.enabled) {
+                    // the next day's, if they were made for this listen; with the plans they were made for (audit H10)
+                    val next = lookNext?.takeIf { it.first === mine }
+                    val look = SomethingNewRules.Look(today, sentToday(plan, made.asks), next?.second ?: emptyList(), planHash(plan), next?.third ?: "")
+                    SomethingNew.worker(Runnable { SomethingNew.keepLook(look) })
+                }
+                waiting?.invoke(if (all) 1 else 0)
             }
             if (later == null) return
             /* Not in the same REQ, nor on the same circuit, nor at the same moment: an ANY WALLET key

@@ -924,7 +924,11 @@ class SeedBridge(
                 var reply = SeedReply.refuse("Nothing was erased.")
                 try {
                     // the words are recoverable only from paper once they are gone: the device owner too, as for a replace
-                    if (h.deviceOwnerApproves(DELETE_REASON)) reply = guarded { SeedActions.wipe(environment()) }
+                    if (h.deviceOwnerApproves(DELETE_REASON)) {
+                        reply = guarded { SeedActions.wipe(environment()) }
+                        // (Build 34) DELETE ALL DATA turns SOMETHING NEW off, and what it kept goes (SomethingNew.walletDeleted)
+                        if (reply.text != null) io.islandbitcoin.foxy.notify.SomethingNew.walletDeleted()
+                    }
                 } catch (e: RuntimeException) {
                     // only the owner's question can throw here (guarded catches the wipe's own): nothing was erased
                     Log.line("[foxy] seed wipe: the owner's question failed (${e.javaClass.simpleName}); nothing erased")

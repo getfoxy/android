@@ -10,6 +10,7 @@
     <string name="notify_sent">Ödeme gönderildi</string>
     <string name="notify_received">Ödeme alındı</string>
     <string name="notify_something_new">Foxy’de yeni bir şey var</string>
+    <string name="notify_channel_new">YENİ BİR ŞEY</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Kamerayı koda doğrultun</string>

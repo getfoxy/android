@@ -10,6 +10,7 @@
     <string name="notify_sent">Đã gửi thanh toán</string>
     <string name="notify_received">Đã nhận thanh toán</string>
     <string name="notify_something_new">Bạn có điều mới trong Foxy</string>
+    <string name="notify_channel_new">CÓ ĐIỀU MỚI</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Hướng camera vào mã</string>

@@ -10,6 +10,7 @@
     <string name="notify_sent">已发送付款</string>
     <string name="notify_received">已收到付款</string>
     <string name="notify_something_new">Foxy 里有新东西</string>
+    <string name="notify_channel_new">新动态提醒</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">对准二维码</string>

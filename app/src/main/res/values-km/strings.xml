@@ -10,6 +10,7 @@
     <string name="notify_sent">បានផ្ញើការទូទាត់</string>
     <string name="notify_received">បានទទួលការទូទាត់</string>
     <string name="notify_something_new">អ្នកមានអ្វីថ្មីនៅក្នុង Foxy</string>
+    <string name="notify_channel_new">មានអ្វីថ្មី</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">តម្រង់កាមេរ៉ាទៅកូដ</string>

@@ -10,6 +10,7 @@
     <string name="notify_sent">Malipo yametumwa</string>
     <string name="notify_received">Malipo yamepokelewa</string>
     <string name="notify_something_new">Una kitu kipya kwenye Foxy</string>
+    <string name="notify_channel_new">KITU KIPYA</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Elekeza kwenye msimbo</string>

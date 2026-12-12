@@ -63,11 +63,92 @@ Read from `git diff 9c904b80 fe25a351 -- Foxy/` (19 Swift files). None adds a br
 | HelpTeam.swift pinned keys (D6), `isOne`/`isBool`, plain reply dropped once keys are pinned, `answerNotReached` | the team's signed messages | **done (P3)**: HelpTeam.kt with iOS's pinned keys (D6), Ed25519 by Tink (Ed25519Verify). HelpTeamTest (help-team-vectors.json, reply-plain-vectors.json: the phone hands the words over untouched, the page shapes them) |
 | FoxySeal.swift keyId 32 bytes only, HKDF-Expand at most 8160, constant-time commit compare | seal | **done (P3)**: FoxySeal.kt, X25519 by Tink, HMAC/AES-GCM by the platform; every vector of foxy-seal-v1.json sealed again byte for byte from its fixed randomness and opened (FoxySealTest) |
 | BetaReports.swift / BetaReportsApp.swift `recent` none while off, spacing noted only as a batch leaves | beta | **n/a** while beta reports stay stubbed (D5) |
-| SomethingNewRules.swift `planHash`/`lookStale`/`Look.plan,next`, FoxyBridge+CashuID.swift `planSeen`, FoxyBridge.swift `cashuIdLookNext.plan`; SomethingNewWake.swift `endNow`, the wait for the putting-away, `deadlinePark`, `wakeSendsBeta`; FoxyWebView.swift `putAwayWorking`/`putAways`; FoxyApp.swift background only, expiration ends the run | SOMETHING NEW's run | **LATER (P4)** |
-| SomethingNew.swift `walletDeleted`/`turnOff` drop the push token | | **LATER (P4)** (no push on Android, D8: nothing to drop; keep the hook) |
-| NostrInbox.swift `onWrapRead` only for a wrap whose id is its own hash | kept wraps | **LATER (P4)** |
+| SomethingNewRules.swift `planHash`/`lookStale`/`Look.plan,next`, FoxyBridge+CashuID.swift `planSeen`, FoxyBridge.swift `cashuIdLookNext.plan`; SomethingNewWake.swift `endNow`, the wait for the putting-away, `deadlinePark`, `wakeSendsBeta`; FoxyWebView.swift `putAwayWorking`/`putAways`; FoxyApp.swift background only, expiration ends the run | SOMETHING NEW's run | **done (P4, ab34/p4-new)**: SomethingNewRules (planHash, lookStale, Look.plan/next, start, lookNeeds, deadlinePark, wakeSendsBeta, stepWait), CashuIdBridge planSeen/planHash and the next day's plan hash, SomethingNewWake endNow (parks Tor at the deadline unless money is out or a newer putting-away), PutAway putAwayWorking/putAways (and its hold and park never under a run), the job only with no activity started (notify/Foreground, L4), onStopJob ends the run (R4). The beta batch never goes (D5) |
+| SomethingNew.swift `walletDeleted`/`turnOff` drop the push token | | **done (P4)**: no push and no token on Android (D8): the hooks kept, `turnOff` wipes the kept file and cancels the job, `walletDeleted` turns it off from seedWipe |
+| NostrInbox.swift `onWrapRead` only for a wrap whose id is its own hash | kept wraps | **done (P4)**: IdInbox.onWrapRead (SomethingNewRulesTest `aWrapIsMarkedReadOnlyWhenItIsTheEventItsIdNames`) |
 | SeedActions.swift `seedMigrate` tells `seedChanged` | the store's seed tag at once after an old install's words move | **had**: SeedActions.migrate already calls `changed(env, words)` after the write (SeedActions.kt, `migrate`), as iOS now does (review of repin2) |
 | PriceRules.swift, FoxyBridge.swift `priceOne`: comments only | Flash's price at every mint (page side) | **n/a** (nothing native; checked above) |
+
+## SOMETHING NEW (P4, ab34/p4-new)
+
+iOS Build 34's SOMETHING NEW (docs/NOTIFICATIONS.md and Foxy/Notify at fe25a351) with the keeper's Android decisions D1 to
+D5 (2026-12-11): `notify/` SomethingNewRules (the rules, iOS's line for line but the relay's), SomethingNew (the switch,
+the kept file, the told hashes, the look's REQs, the wraps read and kept), SomethingNewWake (the run), NewPeek and
+CashuIdPeek (the look with no seed), SomethingNewAndroid (SharedPreferences, noBackupFilesDir/SomethingNew/kept.json, the
+notification, JobScheduler, SomethingNewJob) and NewRun (the page's run read back); IdInbox `onWrapRead` (M11), `takeKept`,
+`stableReqs`; CashuIdBridge `next`, `planSeen`, `keepLook`; PlatformBridge `somethingNew`; WebHost `newPage`; PutAway
+`putAwayWorking`/`putAways`; NetBridge/FoxyBridge quiet while the run looks; SeedBridge `seedWipe` → `walletDeleted`.
+
+How it differs from iOS, and why:
+- **The wake** (D1, D8): JobScheduler's periodic job, about every 6 hours (flex 1 h), any network, persisted across a
+  reboot (RECEIVE_BOOT_COMPLETED) only while the switch is on; no relay, no push, no token, no registration (iOS's /r, /u,
+  ledger and BGAppRefreshTask are not ported). The job is looked at off the main thread at each launch (scheduled if on
+  and missing, cancelled if off and there).
+- **No live page** (D2): a process started cold for the job, or one whose activity is gone, never starts a WebView: only
+  the Ecash ID's seedless look runs (iOS's `.peek` plan). With the activity alive and stopped: the page's own
+  `newBackground` (prepared collect, then the look) beside the peek, as iOS. Android's WebView has no callAsyncJavaScript:
+  the call is started under a ticket of the run's own and its answer read back every 250 ms from `window.__foxyNewRun`.
+- **The one ask** (D3): Android 13+'s POST_NOTIFICATIONS question on the first home screen; "skip" (no question, off
+  until the switch) on Android 12 and older or where it is granted; "refused" where Android says no. OPEN SETTINGS within
+  ten minutes of a SOMETHING NEW refusal opens the app's notification settings (the page sends `openSettings` with no
+  argument; any other OPEN SETTINGS still opens the app's page). Never the battery-optimisation question (D4).
+- **"Background"** (L4): no activity of Foxy's started (notify/Foreground, from FoxyApplication's lifecycle callbacks; a paused activity under a permission dialog or the share sheet is still on screen, review M1) and no screen-lock confirmation of Foxy's own up; the job finds Foxy in front: nothing.
+  JobScheduler's onStopJob is iOS's expiration (R4): the run ends, Tor parked by the deadline's rule.
+- **The notification**: its own channel, `something_new`, named with the page's own word for the switch in each language
+  ("SOMETHING NEW", a new native string in 35 packs, taken from the page's foxy-i18n packs); "You have something new in
+  Foxy" (FoxyLang), titled Foxy, no amount, private on the lock screen, one at a time (a fixed id), tapping opens Foxy.
+- **Beta** (D5): no batch in the run; `wakeSendsBeta` ported for its rule only. `betaStep` `notify.check` not noted.
+- `somethingNew` with an unknown op answers the error alone (text null, "unknown op"); iOS answers "" beside it. The page
+  rejects on the error either way.
+- `reminder` stays stubbed (D7): it is a local notification fifteen days after Foxy was last in front, rescheduled at every
+  return and every put-away; JobScheduler's periodic job is not that clock, and an exact 15-day alarm (AlarmManager) is
+  its own piece of work, not shared.
+
+Tests (each fails at 31e766e, where none of it exists): SomethingNewRulesTest 18 (iOS SomethingNewRulesTests,
+AuditPrivacyNotifyTests H7/H9/R2/H10/M11, WakeCollectTests), SomethingNewTest 10 (SomethingNewTests, D3's skip, OPEN
+SETTINGS), SomethingNewWakeTest 12 (off, peek only, page and look, once per finding, Tor 15 s, deadline and money, newer
+putting-away, the wait for the putting-away, onStopJob, in front at the end, one run at a time), CashuIdPeekTest 8
+(CashuIDPeekTests with the page's fixture, NewPeek on a stand-in relay), CashuIdBridgeTest +2, BridgeContractTest,
+ManifestTest, FoxyLangTest; conformance flows-something-new.test.js (4) and flows-p3's count.
+
+On the emulator (foxy1, API 36, fake sats at testnut only):
+- The first home screen showed Android's "Allow Foxy to send you notifications?" once (after PROCEED and the currency
+  choice); ALLOW turned SOMETHING NEW on and scheduled the job (PERIODIC 6h flex 1h, PERSISTED, NET). Never asked again.
+- Forced job (`cmd jobscheduler run -f`) with the page alive and Foxy put away: Tor back in 1.8 to 2.5 s, the page looked,
+  Tor parked again, about 3 s in all.
+- Forced job with the process killed: a process started cold, no WebView renderer started, Tor in 3.5 to 4.1 s, the
+  Ecash ID's seedless look (one REQ at one relay, ended) in 9 s, Tor parked. Found and fixed here: Tor asked before its
+  start had run answered "no Tor" at once and was left on the network (SomethingNewAndroid `bringUpTor`).
+- One finding (a testnut invoice paid, seen by the page's look): one notification, "You have something new in Foxy", on
+  `something_new`; the next three runs "nothing new to tell". Tapping it opened Foxy.
+- A prepared paid invoice collected by the wake with a live page: 34 fake sats, "a paid invoice was collected in the
+  background", told once, and the open said RECEIVED ₿34. (testnut's quotes end 600 s after they are made, under the
+  page's PREP_LEAST_LEFT_S of 600 s, so the page never prepares one there; the invoice was made under a page clock set
+  back five minutes from the debugger, for this run only. iOS's rule, unchanged.)
+- Doze (deep idle forced, screen off): the job waits even when forced (WAIT:DEV_NOT_DOZING) and ran at the next
+  maintenance window, Tor in 2 s. Standby bucket RARE: ran; RESTRICTED: held until the bucket changed, then ran.
+- Foxy brought to the front mid-run: the run finished, Tor left up, the page told the route ("up"), `_newLooking` false.
+- Off: the job and the kept file gone; on again: the job back. Reboot: the job still there, Foxy not started at boot.
+- Launch (am start -W, cold, 14 each, interleaved): base 31e766e median 962 ms, this branch 964 ms: no change.
+
+Checks at b622507 (JDK 17): verify-core OK (66 files, page hash bf3269c6…5eefea); conformance 224 tests (216 pass, 8
+skipped) and coverage; contract-table --check; Gradle testDebugUnitTest 2,425 tests (9 skipped, none failed), lintDebug,
+assembleDebug, assembleDebugAndroidTest; check-no-network and its test; leak-check, fake-invoice, real-money (28).
+
+Review (MERGE AFTER FIXES), fixed here: M1 "background" is no activity of Foxy's started (notify/Foreground), not none
+resumed: on the emulator, with the system's share chooser over Foxy (Foxy paused, still on screen), the forced job said
+"the job came with Foxy in front; nothing to do" (ForegroundTest). M2 the page up at the run's end is told the route, not
+the one the run began with (SomethingNewWakeTest). L1 WebHost's lint suppression back on create(). L2 kept-file writes
+look at the switch again under its lock (SomethingNewTest). L3 a wrap already read is never kept (SomethingNewRulesTest).
+L4 a full kept file (455,065 bytes) cost the main thread, per call on the emulator (median, worst of ten;
+SomethingNewKeptSpeedTest): planSeen 10.3 (29.5) ms, heldNow 10.0 (21.3), dropHeld 65.6 (81.6), keepLook 28.2 (50.2); all
+four now run on SomethingNew's own thread, the main thread only posts (CashuIdBridgeTest).
+
+Only a real phone proves: Android's real Doze and App Standby cadence over days (the job may run far less often than six
+hours on a phone left still, and not at all in the RESTRICTED bucket, which Android puts rarely opened apps in and which
+the person can choose in battery settings; D4 asks nothing), OEM task killers and "battery savers" that cancel jobs or
+kill the process (some vendors stop a swiped-away app's jobs), the notification on the lock screen and its privacy
+setting, the permission dialog on a vendor's Android 13+ skin, and what a real network handover does to Tor in the run.
 
 ## The re-pin to 9c904b80 (P1, ab34/repin)
 
@@ -153,19 +234,19 @@ Read from `git diff 101c8577 9c904b80 -- Foxy/` (62 files, 28 of them Swift).
 | iOS | What | Android |
 |---|---|---|
 | FoxyBridge+Problem.swift `problemReport` (new; Builds 33, 34) | REPORT A PROBLEM: `info`, `facts`, `send` (/p), `reply` (/q), `answer` (/a) to the beta collector's onion over Tor; ProblemReports, FoxySeal v1, HelpTeam (Ed25519, 6,042 B) | **done (P3, ab34/p3-help)**: ProblemBridge serves every op; contract.json phase P3, its stub kept for a P1 or P2 host; BRIDGE.md regenerated. `info`: "other" for `build`, `ios` and `phone` (review M2: see "You should know"). `facts`: the same three, then Android's own equivalents (dp, density, Display size changed, font scale, Battery Saver, thermal status in iOS's four words, Data Saver, NetworkKind, `gen` "unknown" on cellular: no phone permission), no free storage, beta `[]` (D5). Destination: iOS's beta onion, path /p, /q, /a; a Debug build only may name a test collector with -Pfoxy.problemTestOnion (D9). Proved on the emulator (foxy1, API 36) against FoxyBeta's collector (b34-audit) run on the Mac behind a fresh onion: report stored (sealed, 4,334 B), a watch's lookup (plain reply dropped, H6; a planted unsigned message said forged), replyEnd (ok; a lookup in flight stopped; the circuit closed), an answer kept sealed (204) |
-| FoxyBridge.swift `somethingNew` (new), Notify/SomethingNew*.swift, NewPeek.swift, CashuIDPeek.swift, FoxyApp.swift (BGTaskScheduler, push token) | SOMETHING NEW: the switch, the first home screen's one ask, a 6-hourly look over Tor, "You have something new in Foxy" | **LATER (P4)**: stub "refused" for every op (D1/D2 for the keeper first). See "You should know" below: the page shows the switch and spends its one first ask against the stub |
+| FoxyBridge.swift `somethingNew` (new), Notify/SomethingNew*.swift, NewPeek.swift, CashuIDPeek.swift, FoxyApp.swift (BGTaskScheduler, push token) | SOMETHING NEW: the switch, the first home screen's one ask, a 6-hourly look over Tor, "You have something new in Foxy" | **done (P4, ab34/p4-new)**: notify/ (SomethingNew, SomethingNewRules, SomethingNewWake, NewPeek, CashuIdPeek, SomethingNewAndroid, NewRun), PlatformBridge `somethingNew`; JobScheduler's periodic job in place of the push and BGTaskScheduler (D1, D8); see "SOMETHING NEW (P4)" above |
 | FoxyBridge.swift `TorService.newCircuits` → push `_newCircuits` (M3) | Tor took NEWNYM: the page lets its spare go | **done**: TorMachine `onNewnym` (NEWNYM only, not a network move) → Tor.newCircuits → FoxyBridge.pushNewCircuits (TorResilienceTest, BridgeContractTest) |
-| SomethingNewWake.swift `newBackground` (evaluated) | the background run inside a loaded page | **LATER (P4)** (in the contract as a LATER push) |
+| SomethingNewWake.swift `newBackground` (evaluated) | the background run inside a loaded page | **done (P4)**: WebHost.newPage, only where the activity is alive and its page loaded (D2); started under a ticket and read back (notify/NewRun.kt: Android's WebView has no callAsyncJavaScript) |
 | FoxyWebView.swift `__foxyPageLoad` (Build 32) | which load of the page this is, for the beta reports | **n/a** while Android has no beta reports (LATER global; the page reads undefined as a first load) |
 | FoxyBridge.swift `price` `source` (Build 34), PriceRules.swift `flash` | one source by name: Flash's GraphQL as "<usd> <seconds>", or mempool's or Kraken's alone | **done (P2c, ab34/p2)**: NetBridge `priceOne` and PriceRules.flash, iOS's rules case for case (USD, base / 10^offset, offset 0 to 20, whole numbers, 5,000 to 1,000,000 dollars, `errors` refused; handed over as plain decimals and whole seconds, as the page's `flashText` reads them). Flash's request: the fixed GraphQL POST to api.flashapp.me/graphql, its one Content-Type, no redirect followed, no cookies (Route's client keeps none), on SHARED_CIRCUIT (iOS's unlabelled session, which iOS's Route.start with no circuit rides). (At ab34/p2 Tor only, unlike iOS; since repin2, keeper 2026-12-11, as iOS: the open connection too once the person chose CONTINUE WITHOUT TOR.) mempool/kraken: the walk's source alone, 8/20 s and 10/25 s onion, 11/26 s in all. Any other name "No such price source."; a source that is not text is no source (the walk), as iOS reads it. PriceRulesTest (ParsersTests' two), NetBridgeTest (four), conformance flows-one-price.test.js (the page at Forge shows Flash's figure; with Tor off, the market's). contract.json and BRIDGE.md say so |
 | NativeSeedBridge.swift `p2pkUseCheck`, P2PK.swift `Use`, CounterStore.swift quote index, SeedActions.swift (Build 33) | a mint quote's NUT-20 key from the words, m/129373'/30'/0'/0'/i, its own index (no pace, no 20,000), `use: "quote"` in the answer | **done (P2b, ab34/quote-keys)**: P2PK.Use (account 30'), CounterStore's `"quote"` (p2pkQuoteNext/Reserve/Confirm, noteQuoteServed; set aside and brought back with the lock index, the day's count kept beside it), SeedActions and SeedBridge (`p2pkUseCheck`, `p2pkQuotePubkeysCheck`). iOS's vectors byte for byte, and its belongTo table with a quote index (seed-order vectors). P2PKTest, CounterStoreTest, SeedActionsTest, SeedBridgeTest, SeedAdoptOrderTest, SeedOrderVectorsTest; conformance flows-quote-keys.test.js |
-| FoxyBridge+CashuID.swift `cashuIdInboxOpen` `next`, `cashuIdWanted`, `cashuIdLookNext`; NostrInbox `onWrapRead`, `stableREQs`, `takeKept` | the next day's REQs kept for SOMETHING NEW's look; kept wraps opened first at the open | **LATER (P4)**: `next` ignored (only read while SOMETHING NEW is on, on iOS too) |
+| FoxyBridge+CashuID.swift `cashuIdInboxOpen` `next`, `cashuIdWanted`, `cashuIdLookNext`; NostrInbox `onWrapRead`, `stableREQs`, `takeKept` | the next day's REQs kept for SOMETHING NEW's look; kept wraps opened first at the open | **done (P4)**: CashuIdBridge nextPlan/lookReqs/sentToday (IdInbox.stableReqs), onWrapRead, takeKept at the open (CashuIdPeekTest, CashuIdBridgeTest) |
 | FoxyBridge.swift `mintRequest` `notMint` (Build 32) | no mint's question: left out of the beta reports' mint steps | **n/a**: ignored (no beta reports) |
 | FoxyBridge.swift `betaStep` "queued" (Build 32), `betaReports` tester/pair/pairMake (Build 33), BetaReports*.swift | the beta reports' queue off the main thread, tester and pairing codes | **done** as stubs: "queued", and the off-beta state with the new fields (D5: beta reports stay stubbed) |
 | FoxyBridge.swift `biometricReasons` + "Send everything" | SEND ALL asks the lock before it sends | **done**: PlatformRules.BIOMETRIC_REASONS, FoxyLang `bio_send_everything` in 35 packs |
 | Localizable.strings ×34: "Scan what they sent", "Send everything", "You have something new in Foxy" | | **done**: 177 keys (FoxyLangTest). "Scan what they sent" is translated but not shown: iOS's `scannerPrompts` still lists only two prompts, so FIND LOST MONEY's scanner has a blank title on both platforms (copied as is) |
-| NativeSeedBridge.swift `seedWipe` → SomethingNew.walletDeleted | DELETE ALL DATA turns SOMETHING NEW off | **LATER (P4)** |
-| FoxyBridge.swift `quietPage`, `routeToPageAfterRun` | no `_privacy` while the background run looks | **LATER (P4)** |
+| NativeSeedBridge.swift `seedWipe` → SomethingNew.walletDeleted | DELETE ALL DATA turns SOMETHING NEW off | **done (P4)**: SeedBridge.seedWipe, after the wipe answered (SomethingNewTest) |
+| FoxyBridge.swift `quietPage`, `routeToPageAfterRun` | no `_privacy` while the background run looks | **done (P4)**: NetBridge.pushPrivacy and tellPageTheRoute, FoxyBridge.torChanged (no warm onion either), routeToPageAfterRun |
 
 ### Build 32 and 33 outside-review fixes in native code
 
@@ -188,10 +269,8 @@ The spare's warm slots (speed), Nostr RelayHealth and Tor's timed nudge (reliabi
 
 ## You should know
 
-- **SOMETHING NEW's first ask is spent against the stub.** The page marks the ask made before it asks the phone
-  (`newFirstAsk`), and shows the SETTINGS row wherever a phone answers. On an Android build of this pin the first home
-  screen asks once, hears "refused", and never asks by itself again, even after P4; turning the switch on says
-  notifications are off. Ship no Android build of this pin to people before P4, or accept that P4 relies on the switch.
+- **SOMETHING NEW's first ask** is served since P4: the first home screen asks Android's question once. A phone that ran a
+  build of this pin from before P4 (none was shipped) spent its one ask against the stub, and turns it on in SETTINGS.
 - **REPORT A PROBLEM works on Android since P3** (ab34/p3-help), over Tor only, to iOS's collector. Its app line says
   `build`, `ios` and `phone` "other" (review M2, the recommended default): the page and the collector know only iOS's shapes
   (`build` 1 to 6 digits or "other", `ios` 1 or 2 digits or "other", `phone` an iPhone's model, "simulator" or "other"), so

@@ -60,11 +60,13 @@ class BridgeContractTest {
         val D7A0_LATER = setOf("betaStep", "betaReports")
 
         /**
-         * iOS Build 34's new action not built on Android yet (NEXT-PIN.md): SOMETHING NEW (P4 of the catch-up), answered by
-         * its stub, as iOS answers where the feature is off. REPORT A PROBLEM is built (P3): `problemReport` is served on a P3
-         * host and keeps its stub for a P1 or P2 one.
+         * iOS Build 34's new actions are both built on Android: REPORT A PROBLEM (the catch-up's P3) and SOMETHING NEW (P4),
+         * each served on a P3 host and keeping its stub for a P1 or P2 one ([B34_BUILT]). None is left LATER.
          */
-        val B34_LATER = setOf("somethingNew")
+        val B34_LATER = emptySet<String>()
+
+        /** iOS Build 34's actions Android serves since its catch-up: REPORT A PROBLEM (P3, ProblemBridge) and SOMETHING NEW (P4, PlatformBridge). */
+        val B34_BUILT = setOf("problemReport", "somethingNew")
     }
 
     private val host = FakeHost()
@@ -120,8 +122,9 @@ class BridgeContractTest {
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
         // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3;
         // instant pay's mintQuoteSubscribe and mintQuoteUnsubscribe; less pasteStart and pasteStop (iOS 36b8a82b)
-        assertEquals(76, p3.size) // and iOS Build 29's mintStop, and Build 31's printed code: qrBoxAsk, qrNotePost, cardViewKey; Build 34's problemReport
+        assertEquals(77, p3.size) // and iOS Build 29's mintStop, and Build 31's printed code: qrBoxAsk, qrNotePost, cardViewKey; Build 34's problemReport and somethingNew
         assertTrue("REPORT A PROBLEM is P3 (Build 34 catch-up P3)", "problemReport" in p3 && "problemReport" in bridge.handlers)
+        assertTrue("SOMETHING NEW is the platform's", p3.containsAll(B34_BUILT) && PlatformBridge.ACTIONS.contains("somethingNew"))
         assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
@@ -157,8 +160,8 @@ class BridgeContractTest {
                 FOXY_ID + BUILD_26_LATER + D7A0_LATER + B34_LATER + "orbotRefresh" + "orbotAccess" + "cardMailLook" +
                 // Build 31's printed code: served on a P3 host, stubbed for a P1 or P2 one
                 setOf("qrBoxAsk", "qrNotePost", "cardViewKey") +
-                // Build 34's REPORT A PROBLEM: served on a P3 host, stubbed for a P1 or P2 one
-                "problemReport",
+                // Build 34's REPORT A PROBLEM and SOMETHING NEW: served on a P3 host, stubbed for a P1 or P2 one
+                B34_BUILT,
             stubs,
         )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)
@@ -260,6 +263,8 @@ class BridgeContractTest {
             // iOS Build 31, a 3.3 card's printed code: a box and a note that are none, and a card's viewing key read (none kept)
             "qrBoxAsk" to ""","box":"zz"""", "qrNotePost" to ""","box":"zz","inner":"x"""",
             "cardViewKey" to ""","op":"read","key":"$POINT"""",
+            // iOS Build 34: SOMETHING NEW's switch, off here
+            "somethingNew" to ""","op":"status"""",
             // Build 34's REPORT A PROBLEM: the phone's three fields (none on a host with nothing wired)
             "problemReport" to ""","op":"info"""",
         )
@@ -284,6 +289,7 @@ class BridgeContractTest {
             "cardMailLook" to ""","asks":[{"secrets":["${"11".repeat(32)}"],"since":0}]""",
             "onionOpen" to ""","url":"http://x.onion/","warm":"ZZ"""", "onionDrop" to ""","warm":5""",
             "mintQuoteSubscribe" to ""","url":"http://mint.minibits.cash","quote":"q\"x"""", "mintQuoteUnsubscribe" to ""","quote":5""",
+            "somethingNew" to ""","op":"always"""",
             "problemReport" to ""","op":"send","body":"[1]"""",
         )
         for (round in listOf(bodies, wrong)) {

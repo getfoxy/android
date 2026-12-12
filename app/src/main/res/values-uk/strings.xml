@@ -10,6 +10,7 @@
     <string name="notify_sent">Платіж надіслано</string>
     <string name="notify_received">Платіж отримано</string>
     <string name="notify_something_new">У Foxy є щось нове для вас</string>
+    <string name="notify_channel_new">ЩОСЬ НОВЕ</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Наведіть на код</string>

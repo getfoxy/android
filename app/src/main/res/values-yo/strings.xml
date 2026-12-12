@@ -10,6 +10,7 @@
     <string name="notify_sent">A ti fi ìsanwó ránṣẹ́</string>
     <string name="notify_received">A ti gba ìsanwó</string>
     <string name="notify_something_new">O ní nǹkan tuntun nínú Foxy</string>
+    <string name="notify_channel_new">NǸKAN TUNTUN</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Tọ́ka sí kóòdù náà</string>
