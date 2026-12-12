@@ -71,7 +71,6 @@ class BluetoothConsentTest {
     fun afterRejectAListenScansNothingAndAsksNothing() {
         send("""{"action":"tapPayStart","id":"p1"}""")
         settle()
-        assertEquals(0, bt.scanAsks)
         assertEquals(0, bt.asks)
         assertEquals("no central made", 0, bt.centralsMade)
         assertTrue(taps.toString(), taps.any { it.contains("\"side\":\"pay\"") && it.contains("\"stage\":\"denied\"") })

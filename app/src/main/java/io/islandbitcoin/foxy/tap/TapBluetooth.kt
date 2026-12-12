@@ -39,14 +39,6 @@ interface TapBluetooth {
     fun refused(): Boolean
 
     /**
-     * The system's question was put and never answered (notify/QuestionLeft.kt: left up when an earlier run of Foxy went,
-     * or come back empty), and the permissions are still not all granted. Not a refusal: the next step that needs it, the
-     * receive screen's TAP, asks again; nothing that starts by itself (home's listen, a receiver made again when Foxy is
-     * back) does. False by default (the tests' fakes, a phone with no Bluetooth).
-     */
-    fun leftUnanswered(): Boolean = false
-
-    /**
      * Foxy may use Bluetooth at all (FIRST-RUN, iOS b19/first-run): its own question was answered APPROVE (on this
      * install, [consent]), or the system's permissions are already granted (API 31+: an existing grant counts as
      * answered). Until then nothing starts the radio and no system question is put up: REJECT holds until the person
@@ -84,9 +76,6 @@ interface TapBluetooth {
     /** The payer's permissions are granted ([BluetoothAnswer.scanPermissions]). */
     fun scanPermitted(): Boolean
 
-    /** Asks for them, the system's own question; `done(granted)`. Answered at once when nothing needs asking. */
-    fun askScan(done: (Boolean) -> Unit)
-
     /** The person refused the payer's question on this install and it is still not granted ([refused], for the scan). */
     fun scanRefused(): Boolean
 
@@ -107,7 +96,6 @@ interface TapBluetooth {
         override val scans = false
         override val pays = false
         override fun scanPermitted() = false
-        override fun askScan(done: (Boolean) -> Unit) = done(false)
         override fun scanRefused() = false
         override fun central(payer: TapPayer): TapCentral? = null
     }

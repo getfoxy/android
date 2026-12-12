@@ -35,10 +35,6 @@ class FakeBluetooth(
     override var pays = true
     var scanGranted = true
 
-    /** What the payer's own question answers: true, false, or null for one still on screen. */
-    var grantScanOnAsk: Boolean? = true
-    var scanAsks = 0
-    private val scanWaiting = ArrayList<(Boolean) -> Unit>()
     val keptScan = MemoryRefusal()
     private val scanRefusal = BluetoothRefusal(keptScan) { scanGranted }
 
@@ -48,28 +44,7 @@ class FakeBluetooth(
 
     override fun scanPermitted() = scanGranted.also { if (it) scanRefusal.seenGranted() }
 
-    override fun askScan(done: (Boolean) -> Unit) {
-        scanAsks++
-        val answer = grantScanOnAsk
-        if (answer == null) {
-            scanWaiting.add(done)
-            return
-        }
-        scanGranted = answer
-        scanRefusal.answered(answer)
-        done(answer)
-    }
-
     override fun scanRefused() = scanRefusal.refused()
-
-    /** The payer's question on screen is answered now. */
-    fun answerScan(grant: Boolean) {
-        scanGranted = grant
-        scanRefusal.answered(grant)
-        val w = scanWaiting.toList()
-        scanWaiting.clear()
-        w.forEach { it(grant) }
-    }
 
     override fun central(payer: TapPayer): TapCentral? {
         val c = centralFor?.invoke(payer) ?: return null
@@ -117,14 +92,6 @@ class FakeBluetooth(
         consents++
         if (approved != null) approved = true
     }
-
-    /**
-     * The system's question left unanswered (QuestionLeft.Record: put by an earlier run and never answered, or come back
-     * empty), as AndroidTapBluetooth reads it: only while the permissions are still not all granted.
-     */
-    var left = false
-
-    override fun leftUnanswered() = left && !(granted && scanGranted)
 
     /** A question taken off screen with no answer (the launcher's empty map): nothing is kept. */
     fun unanswered() {

@@ -263,7 +263,10 @@ class TapBridge(
         val receiverOwed = !b.permitted() && !b.refused()
         val payerOwed = b.pays && !b.scanPermitted() && !b.scanRefused()
         if (!BluetoothAnswer.worthAsking(b.adapter, b.power(), b.advertises) || (!receiverOwed && !payerOwed)) return follow()
-        b.ask { follow() }
+        b.ask {
+            payer?.lookAgain()
+            follow()
+        }
     }
 
     // MARK: the receive screen's TAP
@@ -315,6 +318,7 @@ class TapBridge(
         r.turned = tapTurned
         r.early = early
         r.byItself = byItself
+        r.answered = { payer?.lookAgain() }
         r.foreground(front)
         answering = r
         receiver = r

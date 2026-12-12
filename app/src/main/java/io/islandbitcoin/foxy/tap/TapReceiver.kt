@@ -31,10 +31,13 @@ class TapReceiver(
     private var started = false
     private var gone = false
     /**
-     * Made again by itself, not by the page's step (TapBridge.back: Foxy in front again): it never puts up a system
-     * question left unanswered ([TapBluetooth.leftUnanswered]); the page's TAP over the `denied` it says makes a new one.
+     * Made again by itself, not by the page's step (TapBridge.back: Foxy in front again): it never puts the system's
+     * question up; the page's TAP over the `denied` it says makes a new one, which asks.
      */
     var byItself = false
+
+    /** Told when the system's question this receiver put is answered (TapBridge: the payer's listen looks again). */
+    var answered: () -> Unit = {}
     /** Started while Foxy had no yes for Bluetooth ([TapBluetooth.consented]): said `denied`, nothing on the air. */
     var heldForConsent = false
         private set
@@ -91,14 +94,15 @@ class TapReceiver(
             diary("[tap] receive: the Bluetooth permissions were refused before; not asking again")
             return link.radioState(TapStage.DENIED)
         }
-        // made again by itself (Foxy back in front): a system question left unanswered waits for TAP (QuestionLeft)
-        if (byItself && b.leftUnanswered()) {
-            diary("[tap] receive: the system's Bluetooth question was left unanswered; not put again by itself")
+        // made again by itself (Foxy back in front): it never puts the system's question up; the page's TAP does (QuestionLeft)
+        if (byItself) {
+            diary("[tap] receive: made again by itself, and the Bluetooth permissions are not granted; not asking")
             return link.radioState(TapStage.DENIED)
         }
         diary("[tap] receive: asking for the Bluetooth permissions")
         b.ask { granted ->
             if (gone) return@ask
+            answered()
             if (!granted) {
                 diary("[tap] receive: the Bluetooth permissions were refused")
                 return@ask link.radioState(TapStage.DENIED)

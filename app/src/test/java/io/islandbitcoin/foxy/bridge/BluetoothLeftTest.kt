@@ -12,15 +12,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.concurrent.Executor
 
 /**
- * The system's Bluetooth question left unanswered (notify/QuestionLeft.kt, the keeper's rule of 2026-12-12): Foxy put
- * away, force-stopped or killed with it up, or it came back empty. It counts as not answered (no refusal is kept), it is
- * not put again at the next launch nor by anything that starts by itself (home's listen, a receiver made again when Foxy
- * is back), and it is put again at the next step that needs it: the receive screen's TAP. Tap never starts without
- * Bluetooth meanwhile. Fails at fa7fd57, where home's listen asked it again at every launch (seen on foxy1).
+ * The system's Bluetooth question is put only by a person's step (the keeper's rule of 2026-12-12, notify/QuestionLeft.kt;
+ * review of ask-left, M1): APPROVE on Foxy's own question and the receive screen's TAP. Nothing that starts by itself puts
+ * it up: home's listen and a receiver made again when Foxy is back say `denied` and ask nothing, whether the question was
+ * never answered (left up when Foxy went, or come back empty) or the permissions went missing with no question at all
+ * (Android's unused-app auto-revoke, a revoke in Settings, an older build's APPROVE that asked only the receiver's). Tap
+ * never starts without Bluetooth meanwhile. Fails at fa7fd57, where home's listen asked at every launch (seen on foxy1).
  */
 class BluetoothLeftTest {
     private val dir = TestSupport.tempDir("bt-left")
@@ -30,7 +30,7 @@ class BluetoothLeftTest {
         generate = { TestSupport.MADE }, migrationWindowOpen = { false }, closeMigrationWindow = {}, flags = Flags(dir),
     )
 
-    /** API 33, APPROVE pressed on Foxy's own question, the system's never answered. */
+    /** API 33, APPROVE pressed on Foxy's own question, the system's permissions not granted. */
     private val bt = FakeBluetooth().apply {
         approved = true
         granted = false
@@ -51,45 +51,64 @@ class BluetoothLeftTest {
         }
     }
 
-    private val taps: List<String> get() = host.evaluated.filter { it.contains("._tap(") }
+    private val payTaps: List<String> get() = host.evaluated.filter { it.contains("._tap(") && it.contains("\"side\":\"pay\"") }
 
     private fun receive(id: String = "r1") {
         send("""{"action":"tapReceiveStart","id":"$id","payload":${Json.quote(Json.write(mapOf("v" to 2, "req" to "creqAabcdefghijklmnopqrstuv")))},"early":false}""")
         settle()
     }
 
-    @Test
-    fun homesListenAtLaunchDoesNotPutALeftQuestionAgain() {
-        bt.left = true
+    private fun listen() {
         send("""{"action":"tapPayStart","id":"p1"}""")
         settle()
-        assertEquals("no question by itself", 0, bt.scanAsks)
-        assertEquals(0, bt.asks)
+    }
+
+    @Test
+    fun homesListenNeverAsksAtLaunchOrOnTheWayBack() {
+        listen()
+        assertEquals("no question by itself", 0, bt.asks)
         assertEquals("and no scan without Bluetooth", 0, bt.centralsMade)
-        assertTrue(taps.toString(), taps.any { it.contains("\"side\":\"pay\"") && it.contains("\"stage\":\"denied\"") })
-        // Foxy back in front: still nothing asked
+        assertTrue(payTaps.toString(), payTaps.last().contains("\"stage\":\"denied\""))
         bridge.tapAway()
         bridge.tapBack()
         settle()
-        assertEquals(0, bt.scanAsks + bt.asks)
+        assertEquals(0, bt.asks)
+    }
+
+    /** Permissions gone with no question behind them: the receiver's still granted, the payer's missing (an older APPROVE, a revoke). */
+    @Test
+    fun aListenMissingOnlyThePayersPermissionsDoesNotAskEither() {
+        bt.granted = true
+        listen()
+        assertEquals(0, bt.asks)
+        assertTrue(payTaps.last().contains("\"stage\":\"denied\""))
     }
 
     @Test
-    fun theReceiveScreensTapIsTheStepThatAsksAgain() {
-        bt.left = true
+    fun theReceiveScreensTapAsksAndTheListenGoesOn() {
+        listen()
         receive()
         assertEquals("asked: the step that needs it", 1, bt.asks)
         assertFalse("granted, on the air", bt.opened.isEmpty())
+        assertFalse("the listen looked again: no longer denied", payTaps.last().contains("\"stage\":\"denied\""))
     }
 
     @Test
-    fun aReceiverMadeAgainByItselfDoesNotPutItAgain() {
+    fun approveAsksAndTheListenGoesOn() {
+        listen()
+        send("""{"action":"bluetoothAsk","id":"b1"}""")
+        settle()
+        assertEquals(1, bt.asks)
+        assertFalse(payTaps.last().contains("\"stage\":\"denied\""))
+    }
+
+    @Test
+    fun aReceiverMadeAgainByItselfDoesNotAskThePressAfterDoes() {
         bt.grantOnAsk = null // the question stays up
         receive()
         assertEquals(1, bt.asks)
         // Foxy put away with the question up, which the system finishes unanswered
         bridge.tapAway()
-        bt.left = true
         bt.unanswered()
         bridge.tapBack()
         settle()
@@ -103,22 +122,5 @@ class BluetoothLeftTest {
         receive("r2")
         assertEquals("asked again at the press", 2, bt.asks)
         assertFalse(bt.opened.isEmpty())
-    }
-
-    @Test
-    fun withNoQuestionLeftEverythingAsksAsBefore() {
-        send("""{"action":"tapPayStart","id":"p1"}""")
-        settle()
-        assertEquals("a listen with no answer yet asks, as now", 1, bt.scanAsks)
-    }
-
-    /** The record is read by AndroidTapBluetooth, and a receiver made again by itself (Foxy back in front) is marked so. */
-    @Test
-    fun tapReadsTheRecordAndKnowsWhatStartsByItself() {
-        val android = File("src/main/java/io/islandbitcoin/foxy/tap/AndroidTapBluetooth.kt").readText()
-        assertTrue("AndroidTapBluetooth reads the record", "QuestionLeft.record(context)" in android && "override fun leftUnanswered()" in android)
-        val tap = File("src/main/java/io/islandbitcoin/foxy/bridge/TapBridge.kt").readText()
-        val back = tap.substringAfter("fun back()").substringBefore("fun pageGone()")
-        assertTrue("back() makes its receiver by itself", "make(w.first, w.second, byItself = true)" in back)
     }
 }
