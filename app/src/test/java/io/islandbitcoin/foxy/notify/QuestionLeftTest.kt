@@ -53,6 +53,13 @@ class QuestionLeftTest {
         assertTrue("with isTaskRoot", "taskRoot = isTaskRoot" in create)
         assertTrue("a fresh task clears the old one", "Intent.FLAG_ACTIVITY_CLEAR_TASK" in create)
         assertTrue("a restored question is finished from above", "Intent.FLAG_ACTIVITY_CLEAR_TOP" in create)
+        // (review of notify-ask, nit 1) the restart forwards the intent it came with (a card tap's extra), marks it so it
+        // never restarts again, and goes no further in the first instance
+        val restart = create.substringAfter("QuestionLeft.Act.FRESH_TASK ->").substringBefore("QuestionLeft.Act.CLEAR_ABOVE")
+        assertTrue("the original intent is forwarded", "Intent(intent" in restart)
+        assertTrue("the loop guard is set", ".putExtra(QuestionLeft.CLEANED, true)" in restart)
+        assertTrue("the first instance is marked second", "second = true" in restart)
+        assertTrue("and stops after finishing", Regex("""finish\(\)\s*\n\s*return""").containsMatchIn(restart))
         assertTrue("the question's state saved", "outState.putBoolean(QuestionLeft.OPEN" in main)
         assertTrue("an empty result is unanswered", "QuestionLeft.answer(result)" in main)
     }
