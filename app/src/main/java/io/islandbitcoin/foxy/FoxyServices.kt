@@ -211,6 +211,26 @@ class FoxyServices(context: Context) {
         },
     )
 
+    /** Where REPORT A PROBLEM's check, proofs of work and facts run: one thread of its own, made at the first report. */
+    private val problemWorker by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "foxy-problem").apply { isDaemon = true } }
+    }
+
+    /**
+     * What REPORT A PROBLEM uses (iOS FoxyBridge+Problem.swift): OnionPost over Tor alone to the collector's onion (a Debug
+     * build may name a test collector's, D9), Tor's control link to close a watch's circuits, and the phone's facts.
+     * Nothing runs until the page asks.
+     */
+    fun problem(): io.islandbitcoin.foxy.bridge.ProblemEnvironment = io.islandbitcoin.foxy.bridge.ProblemEnvironment(
+        isBeta = BuildConfig.BETA,
+        destination = { io.islandbitcoin.foxy.debug.ProblemReports.destination },
+        post = { url, body, circuit, timeoutMs, answerMs, done -> OnionPost.send(url, body, circuit, timeoutMs, answerMs = answerMs, done = done) },
+        closeCircuits = { login -> Tor.closeCircuits(login) },
+        info = { io.islandbitcoin.foxy.debug.ProblemFacts.info() },
+        facts = { io.islandbitcoin.foxy.debug.ProblemFacts.read(app) },
+        worker = java.util.concurrent.Executor { r -> problemWorker.execute(r) },
+    )
+
     /**
      * The seed's tag side (webstore/StoreSeedTag over the note beside the vault, StoreSeedNotes), made with the
      * services whether the native store wakes or sleeps, as iOS installs StoreSeedTag at every launch: every seed file

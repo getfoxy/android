@@ -234,6 +234,32 @@ object TorReturn {
         wait { done(problem()) }
     }
 
+    /**
+     * (iOS Build 34 review of reply-fast, M2; TorReturn.swift `circuitIDs`) The ids of the circuits Tor lists (GETINFO
+     * circuit-status, any lines of its answer, lines joined or not) as made for `login` (SOCKS_USERNAME="<login>"), so a
+     * screen's watch can close its own circuits and none other. Only a plain login (ASCII letters, digits, '-', '_');
+     * anything else finds nothing.
+     */
+    fun circuitIDs(login: String, status: List<String>): List<String> {
+        if (login.isEmpty() || login.toByteArray(Charsets.UTF_8).size > 255 ||
+            !login.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
+        ) return emptyList()
+        val want = "SOCKS_USERNAME=\"$login\""
+        val out = ArrayList<String>()
+        for (block in status) {
+            for (raw in block.split('\n', '\r', '\u000B', '\u000C', '\u0085', '\u2028', '\u2029')) {
+                // (review N1) Tor's one-line answer, one circuit: "circuit-status=7 BUILT …"
+                var line = raw
+                val eq = line.indexOf("circuit-status=")
+                if (eq >= 0) line = line.substring(eq + "circuit-status=".length)
+                val words = line.split(' ').filter { it.isNotEmpty() }
+                if (words.size < 2 || !words[0].all { it in '0'..'9' } || words.drop(2).none { it == want }) continue
+                out.add(words[0])
+            }
+        }
+        return out
+    }
+
     // MARK: Tor's circuit and relay-connection events (REL-CONN-21)
 
     /** One CIRC or ORCONN event, as the machine reads it: never a relay's name, fingerprint or address (TorReturn.swift `Event`). */

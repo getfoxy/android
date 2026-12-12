@@ -41,10 +41,9 @@ catch-up a Cashu Card's boxes, `cardMailLook` and `_cardMail`, behind the page's
 Drop Off switch, off as Foxy ships, and since the Build 31 catch-up a Cashu Card 3.3's printed code, `qrBoxAsk`,
 `qrNotePost` and `cardViewKey`, and a held melt's socket, `_meltPushed`, and since the Build 34 re-pin Tor's new
 circuits told to the page, `_newCircuits`, and since the Build 34 catch-up's P4 SOMETHING NEW, `somethingNew` and
-`newBackground`), **LATER**
+`newBackground`, and since its P3 REPORT A PROBLEM, `problemReport`), **LATER**
 (Orbot's two actions, and everything else Build 26 added that the Kotlin app
-does not do yet: `reminder`, the till's four, and their pushes and globals; Build 34's REPORT A PROBLEM
-(`problemReport`), and the beta reports' `__foxyPageLoad`;
+does not do yet: `reminder`, the till's four, and their pushes and globals; and the beta reports' `__foxyPageLoad`;
 each action answered by its stub; `cashuIdShop` is gone, from the page and from iOS's table, at the pin), **STORE**
 (the native store's batch and its four pushes and three globals: served only while the store is awake for a page
 that asks for `.store.js`. The pinned page asks, and this build does not wake the store (`StoreHost.WAKES`), so no
@@ -823,7 +822,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **In P1:** `{"beta":false,"on":false,"seen":false,"count":0,"tester":"","pair":"","testerDays":0,"pairDays":0,"keepDays":7,"addressed":false,"envelope":"","waiting":[]}`. No beta reports on Android: the answer of a build that is not a beta (BetaReports `state` off a beta build: no codes, no days), so the page shows no BETA REPORTS switch, notice or tester codes and stops asking.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:505`, `Foxy/Bridge/FoxyBridge.swift:802`, `Foxy/Debug/BetaReportsApp.swift:267`, `Foxy/Bridge/FoxyBridge.swift:811-813`
 
-#### `problemReport` — LATER
+#### `problemReport` — P3
 
 - **Shape:** page → native, action: `{ action: "problemReport", id, op, body, key, case, watch }`
 - **Payload:** `op`: string, `body`: string?, `key`: string?, `case`: string?, `watch`: string?
@@ -832,7 +831,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Reply:** FoxyWallet._scanResult(id, text, error) — text (info: {"build","ios","phone"}; facts: the phone's facts as JSON; send and answer: the collector's HTTP status; reply: the team's answer, read and checked (HelpTeam.readAnswer); replyEnd: "ok")
   The text is info: {"build","ios","phone"}; facts: the phone's facts as JSON; send and answer: the collector's HTTP status; reply: the team's answer, read and checked (HelpTeam.readAnswer); replyEnd: "ok".
 - **Errors:** "Reports cannot be sent from this build."; "This report could not be sent (<why>)."; "That is not a case's key."; "Not now: asked again later."; "Our server did not answer."; "This answer could not be sent (<why>)."; "Answers to the team cannot be sent from this build yet."; "Not sent: the screen's watch stopped."; "Not yet: <n> s"; "Foxy was put away before the report went. Nothing was sent."; "It could not be reached in time. Nothing was sent."; "Unknown problemReport step."; "<onion post failure>"
-- **In P1:** the error "Reports cannot be sent from this build.". No REPORT A PROBLEM on Android yet (P3 of the Build 34 catch-up, NEXT-PIN.md): every op answered as iOS answers a build that may not send one (ProblemReports.maySend false). The page reads info and facts as {} and shows the error at SEND, at a reply's look and at APPROVE or DENY; nothing leaves the phone. `replyEnd` gets the same answer (iOS answers it "ok" on every build): the page fires it as a screen goes and catches any error, and with no watch ever begun there is no circuit to close.
+- **In P1:** the error "Reports cannot be sent from this build.". A P1 or P2 host has no REPORT A PROBLEM: every op answered as iOS answers a build that may not send one (ProblemReports.maySend false). The page reads info and facts as {} and shows the error at SEND, at a reply's look and at APPROVE or DENY; nothing leaves the phone. `replyEnd` gets the same answer (iOS answers it "ok" on every build): the page fires it as a screen goes and catches any error, and with no watch ever begun there is no circuit to close. A P3 host serves it (bridge/ProblemBridge.kt, Build 34 catch-up P3).
 - **Timing:** The page waits 10 s for info, facts and replyEnd, 100 s for send (PROBLEM_SEND_WAIT_MS), 90 s for reply and 120 s for answer.
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:507`, `Foxy/Bridge/FoxyBridge+Problem.swift:115`, `Foxy/Debug/ProblemReports.swift:33`, `Foxy/Bridge/FoxyBridge+Problem.swift:157`, `Foxy/Bridge/FoxyBridge+Problem.swift:195`, `Foxy/Debug/ProblemReports.swift:259`, `Foxy/Debug/ProblemReports.swift:167`
 
@@ -2405,7 +2404,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `fieldLogClear` | page → native | action | P1 | — | "ok" | Foxy/Bridge/FoxyBridge.swift:502 |
 | `betaStep` | page → native | action | LATER | `step`: string, `ms`: integer, `outcome`: string, `code`: string?, `counts`: object?, `mint`: string?, `card`: string? | "queued" | Foxy/Bridge/FoxyBridge.swift:504 |
 | `betaReports` | page → native | action | LATER | `op`: string, `code`: string? | json {beta: boolean, on: boolean, seen: boolean, count: integer, tester: string, pair: string, testerDays: integer, pairDays: integer, keepDays: integer, addressed: boolean, envelope: string, waiting: array} | Foxy/Bridge/FoxyBridge.swift:505 |
-| `problemReport` | page → native | action | LATER | `op`: string, `body`: string?, `key`: string?, `case`: string?, `watch`: string? | text (info: {"build","ios","phone"}; facts: the phone's facts as JSON; send and answer: the collector's HTTP status; reply: the team's answer, read and checked (HelpTeam.readAnswer); replyEnd: "ok") | Foxy/Bridge/FoxyBridge.swift:507 |
+| `problemReport` | page → native | action | P3 | `op`: string, `body`: string?, `key`: string?, `case`: string?, `watch`: string? | text (info: {"build","ios","phone"}; facts: the phone's facts as JSON; send and answer: the collector's HTTP status; reply: the team's answer, read and checked (HelpTeam.readAnswer); replyEnd: "ok") | Foxy/Bridge/FoxyBridge.swift:507 |
 | `isDebug` | page → native | action | P1 | — | "yes" / "no" | Foxy/Bridge/FoxyBridge.swift:561 |
 | `awake` | page → native | action | P1 | `on`: boolean | "ok" | Foxy/Bridge/FoxyBridge.swift:644 |
 | `captured` | page → native | action | P3 | — | "yes" / "no" | Foxy/Bridge/FoxyBridge.swift:549 |

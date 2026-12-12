@@ -97,6 +97,30 @@ class B4ConnOnionPostTest {
         assertEquals(OnionPost.ANSWER_LOST_TEXT, OnionPost.Failure.AnswerLost.text)
     }
 
+    /**
+     * (iOS Build 34, OnionPost.Handle.stop) A post stopped by its caller (a reply's lookup whose screen went): its `done` is
+     * never told, not even by its clock, and nothing more is read. Fails at 31e766e (send returned nothing to stop).
+     */
+    @Test
+    fun aStoppedPostIsNeverAnswered() {
+        val port = holdingServer("", holdMs = 10_000)
+        val socks = FakeSocks(port).also { closers.add(it) }
+        val got = AtomicReference<OnionPost.Result?>()
+        val handle = OnionPost.send("http://$host/q", "{}".toByteArray(), "reply-w-0123456789abcdef", timeoutMs = 1_000, answerMs = 1_000,
+            tor = tor(socks), doorShut = { false }) { got.set(it) }
+        assertTrue("a post that went to Tor can be stopped", handle != null)
+        Thread.sleep(300)
+        handle!!.stop()
+        handle.stop()
+        Thread.sleep(2_500)
+        assertEquals("stopped: told nothing, its clock silenced", null, got.get())
+        // and one answered at once (no Tor) has nothing to stop
+        assertEquals(null, OnionPost.send("http://$host/q", "{}".toByteArray(), "c", tor = object : TorRoute {
+            override val isRunning = false
+            override val socksPort = 0
+        }, doorShut = { false }) {})
+    }
+
     /** Before the payment went, the clock is the one for reaching their phone, and running out of it is a timeout. */
     @Test
     fun beforeThePaymentWentItIsATimeout() {

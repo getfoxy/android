@@ -203,11 +203,22 @@ android {
     }
 
     buildTypes {
+        /* REPORT A PROBLEM's address (debug/ProblemReports.destination): the beta collector's onion, iOS's own. A Debug build
+         * only may name a test collector's onion instead (keeper's D9): -Pfoxy.problemTestOnion=<56>.onion; a release
+         * build's field is always empty, so it sends only where iOS does. */
+        debug {
+            val testOnion = (project.findProperty("foxy.problemTestOnion") as String?).orEmpty()
+            require(testOnion.isEmpty() || Regex("^[a-z2-7]{56}\\.onion$").matches(testOnion)) {
+                "foxy.problemTestOnion must be a v3 onion name (56 of a-z and 2-7, then .onion)"
+            }
+            buildConfigField("String", "PROBLEM_TEST_DESTINATION", if (testOnion.isEmpty()) "\"\"" else "\"http://$testOnion/r\"")
+        }
         // The Play internal-testing build (ENG-680, docs/RELEASE.md). Signed with the
         // upload key when FOXY_UPLOAD_STORE_FILE and FOXY_UPLOAD_KEY_ALIAS are set
         // (Play App Signing re-signs it for the store), unsigned otherwise, so CI
         // keeps compiling it. minSdk 30 is set per variant (androidComponents below).
         release {
+            buildConfigField("String", "PROBLEM_TEST_DESTINATION", "\"\"")
             // R8 is off for 0.1.0: the page's bridge is reached from the WebView by
             // name, secp256k1-kmp and Tink load JNI and classes by reflection, and no
             // minified build has been through the device suite. Foxy's own release

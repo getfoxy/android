@@ -150,6 +150,11 @@ object Tor : TorRoute, OnionServices {
         m.whenUp(withinMs, then)
     }
 
+    /** Close every circuit made for the SOCKS login `login` ([TorMachine.closeCircuits], iOS Build 34). Any thread. */
+    fun closeCircuits(login: String) {
+        main.post { machine?.closeCircuits(login) }
+    }
+
     /** An onion address for the inbox ([TorMachine.addOnion]); `done` on the main looper. Any thread. */
     override fun add(target: String, done: (String?) -> Unit) {
         main.post {
@@ -499,6 +504,14 @@ internal class JtorctlControl(
             } catch (e: net.freehaven.tor.control.TorControlError) {
                 true
             }
+        }
+    }
+
+    /* jtorctl writes `CLOSECIRCUIT <id>` and throws on anything but 250, which answers false. */
+    override fun closeCircuit(id: String, timeoutMs: Long, done: (Boolean) -> Unit) {
+        call(timeoutMs, false, done) {
+            link.closeCircuit(id, false)
+            true
         }
     }
 

@@ -208,6 +208,8 @@ class FoxyBridge(
     cardViewStore: Pair<(card: String) -> io.islandbitcoin.foxy.keychain.TextStore, (card: String) -> Boolean> = CardViewKeys.memory(),
     /** Where a printed-code note's work is ground (QrBoxBridge): a thread of its own unless a test gives another. */
     qrWorker: java.util.concurrent.Executor? = null,
+    /** REPORT A PROBLEM's Tor post, Tor's control link and the phone's facts (ProblemBridge, iOS Builds 33 and 34). */
+    problemEnvironment: ProblemEnvironment = ProblemEnvironment.none(),
 ) {
     companion object {
         /** Payments sent to another wallet: counted in [moneyInFlight] until answered, as a mint's swap is. */
@@ -257,7 +259,8 @@ class FoxyBridge(
         val P3_ACTIONS: Set<String> =
             SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + CardBridge.ACTIONS + TapBridge.ACTIONS +
                 DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS + SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS +
-                CardSecrets.ACTIONS + CardMailBridge.ACTIONS + MintPushBridge.ACTIONS + CardViewKeys.ACTIONS + QrBoxBridge.ACTIONS
+                CardSecrets.ACTIONS + CardMailBridge.ACTIONS + MintPushBridge.ACTIONS + CardViewKeys.ACTIONS + QrBoxBridge.ACTIONS +
+                ProblemBridge.ACTION
 
         /** Main frame, asset origin, nothing else (FoxyBridge.swift `answers`). */
         fun answers(isMainFrame: Boolean, origin: String?): Boolean = isMainFrame && origin == ORIGIN
@@ -300,6 +303,8 @@ class FoxyBridge(
     private val cardViews = CardViewKeys(cardViewStore.first, cardViewStore.second, cardSecretExecutor ?: seedExecutor, ::resolve)
     private val delivery = DeliveryBridge(deliveryEnvironment, host, ::resolve, inboxAnswers)
     private val ids = CashuIdBridge(seedEnvironment, seedExecutor, host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
+    /** REPORT A PROBLEM and the help threads' answers (FoxyBridge+Problem.swift): money out and a card sheet up stop a watch's lookup. */
+    private val problems = ProblemBridge(problemEnvironment, host, ::resolve, { net.moneyInFlight.isNotEmpty() }, { cards.open })
     /** A Cashu Card's boxes (FoxyBridge+CardMail.swift), behind the page's Drop Off switch, off as Foxy ships. */
     private val cardMail = CardMailBridge(host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
 
@@ -539,6 +544,8 @@ class FoxyBridge(
         for (action in MintPushBridge.ACTIONS) {
             put(action) { id, body -> mintPush.handle(action, id, body) }
         }
+        // REPORT A PROBLEM (FoxyBridge+Problem.swift, iOS Builds 33 and 34)
+        put(ProblemBridge.ACTION) { id, body -> problems.handle(id, body) }
         // the later phase's actions the page asks first, answered as the contract's p1 stubs say
         for ((action, stub) in ContractStubs.p1) {
             if (action in P3_ACTIONS) continue
