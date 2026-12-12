@@ -129,7 +129,14 @@ object FoxySeal {
         return out.toByteArray().copyOf(length)
     }
 
-    internal fun i2osp(n: Int, w: Int): ByteArray = ByteArray(w) { (n ushr (8 * (w - 1 - it))).toByte() }
+    /**
+     * I2OSP (RFC 8017): `n` as `w` big-endian bytes. (Outside audit #3, M1) A shift of 32 or more gives 0: Kotlin's Int.ushr
+     * takes the shift mod 32, so i2osp(seq, 12) had repeated seq three times (hidden while every caller used seq 0).
+     */
+    internal fun i2osp(n: Int, w: Int): ByteArray = ByteArray(w) {
+        val shift = 8 * (w - 1 - it)
+        if (shift >= 32) 0 else (n ushr shift).toByte()
+    }
     private val HPKE_V1 = "HPKE-v1".toByteArray(Charsets.US_ASCII)
     private val KEM_SUITE = "KEM".toByteArray(Charsets.US_ASCII) + i2osp(0x0020, 2)
 

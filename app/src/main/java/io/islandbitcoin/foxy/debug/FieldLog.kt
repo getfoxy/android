@@ -253,6 +253,9 @@ object FieldLog {
     // Redaction: the shapes that carry money or a payee (an Ecash ID, the nprofile
     // it is delivered to and a Lightning address among them, as LogRedaction.swift),
     // an onion address, a nostr key and long hex. Mint hosts and sat amounts stay.
+    /** A WIF private key: 5 or 9 and 50 base58 (uncompressed), K, L or c and 51 (compressed), standing alone. */
+    internal const val WIF = "(?<![1-9A-HJ-NP-Za-km-z])(?:[59][1-9A-HJ-NP-Za-km-z]{50}|[KLc][1-9A-HJ-NP-Za-km-z]{51})(?![1-9A-HJ-NP-Za-km-z])"
+
     private val secrets: List<Pair<Regex, String>> = listOf(
         // standard base64 as well as URL-safe: a token cut at its first + or / left the rest readable (AND-H15a)
         Regex("cashu[AB][A-Za-z0-9_=+/-]{20,}", RegexOption.IGNORE_CASE) to "cashu token",
@@ -266,6 +269,11 @@ object FieldLog {
         Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+") to "lightning address",
         Regex("\\b[a-z2-7]{55,56}\\.onion\\b", RegexOption.IGNORE_CASE) to "onion address",
         Regex("\\bnsec1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr key",
+        // (outside audit #3, M11) and a key in its other shapes: an encrypted Nostr key (NIP-49), an extended private key of
+        // any version, and a WIF private key (51 or 52 base58, its checksum not read: a line of that shape goes whole)
+        Regex("\\bncryptsec1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr key",
+        Regex("\\b[xyztuv]prv[1-9A-HJ-NP-Za-km-z]{50,}", RegexOption.IGNORE_CASE) to "extended key",
+        Regex(WIF) to "private key",
         // and the other shapes that name a payee or a person (iOS 2a76e127, 81adc3db; red team NET-M2, P2-M10): a Nostr public
         // key, a bitcoin address and a BOLT12 offer (an LNURL is taken above)
         Regex("\\bnpub1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr public key",
