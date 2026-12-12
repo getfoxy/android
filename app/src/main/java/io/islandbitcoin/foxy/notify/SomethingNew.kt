@@ -79,6 +79,7 @@ object SomethingNew {
      *    page says how to allow it there, and OPEN SETTINGS opens the app's notification settings).
      *  - "off": "ok".
      *  - "status": "on" or "off", the phone's own word.
+     *  - "lookDrop": "ok" (a new Ecash ID shown; nothing dropped yet: LATER, r3-new).
      * `done` on the main thread for "first" and "on" (the question), at once for the rest.
      */
     fun handle(op: String, done: (String) -> Unit) {
@@ -90,6 +91,9 @@ object SomethingNew {
                 done("ok")
             }
             "status" -> done(if (enabled) "on" else "off")
+            // iOS d149cb04 (outside audit #2 H10): a new Ecash ID shown, the kept look's next-day REQs dropped, "ok" on or off.
+            // LATER (r3-new, outside audit #3 AND-H7): answered as iOS answers; lookNextDropped is not ported yet.
+            "lookDrop" -> done("ok")
             else -> done("")
         }
     }

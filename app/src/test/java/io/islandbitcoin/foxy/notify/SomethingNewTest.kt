@@ -99,6 +99,24 @@ class SomethingNewTest {
         assertEquals(0, jobs.scheduled)
     }
 
+    /**
+     * The page at iOS d149cb04 posts `somethingNew` "lookDrop" when a new Ecash ID is shown (outside audit #2 H10). iOS
+     * answers "ok" whether on or off. Android answers the same and, until r3-new ports `lookNextDropped` (outside audit #3
+     * AND-H7, LATER), drops nothing: the kept file and the job are as they were.
+     */
+    @Test
+    fun lookDropIsAnsweredOkAsIOSDoesAndChangesNothingYet() {
+        assertEquals("off", "ok", answer("lookDrop"))
+        assertEquals("ok", answer("first"))
+        SomethingNew.kept!!.save(SomethingNewRules.Kept(salt = "11".repeat(32), look = look))
+        val before = SomethingNew.kept!!.load()
+        assertEquals("on", "ok", answer("lookDrop"))
+        assertEquals("the kept look is untouched (LATER, r3-new)", before, SomethingNew.kept!!.load())
+        assertTrue(SomethingNew.enabled)
+        assertEquals(1, jobs.scheduled)
+        assertEquals(0, jobs.cancelled)
+    }
+
     @Test
     fun theFirstAskOnceTurnsItOnAndSchedulesTheJob() {
         assertEquals("ok", answer("first"))
