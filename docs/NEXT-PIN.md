@@ -69,6 +69,10 @@ Read from `git diff 9c904b80 fe25a351 -- Foxy/` (19 Swift files). None adds a br
 | SeedActions.swift `seedMigrate` tells `seedChanged` | the store's seed tag at once after an old install's words move | **had**: SeedActions.migrate already calls `changed(env, words)` after the write (SeedActions.kt, `migrate`), as iOS now does (review of repin2) |
 | PriceRules.swift, FoxyBridge.swift `priceOne`: comments only | Flash's price at every mint (page side) | **n/a** (nothing native; checked above) |
 
+Native-ops (the plan's last phase, ab34/native-ops): every row above is done, had or n/a after P3 and P4; nothing of
+9c904b80..fe25a351's native diff is left for Android to build. What stays LATER is the Build 31 carry-over below (speed and
+reliability: warm slots, RelayHealth, today's REQs first, the payer's quick writes) and `reminder` and the till's four (D7).
+
 ## SOMETHING NEW (P4, ab34/p4-new)
 
 iOS Build 34's SOMETHING NEW (docs/NOTIFICATIONS.md and Foxy/Notify at fe25a351) with the keeper's Android decisions D1 to
