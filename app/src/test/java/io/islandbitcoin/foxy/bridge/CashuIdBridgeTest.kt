@@ -119,6 +119,8 @@ class CashuIdBridgeTest {
         // the kept file's work runs on SomethingNew's own thread in the app; in place here, the test being both threads
         val worker = io.islandbitcoin.foxy.notify.SomethingNew.worker
         io.islandbitcoin.foxy.notify.SomethingNew.worker = { it.run() }
+        // (outside audit #3 AND-H4) the seed's tag, a test's own: the look is sent only under the seed it was kept under
+        io.islandbitcoin.foxy.notify.SomethingNew.seedTag = { "test-seed" }
         try {
             val sn = io.islandbitcoin.foxy.notify.SomethingNew
             val to = CashuID.dropKey(Bytes.fromHex(foxy["nostr"] as String)!!, today.toLong(), 3)
@@ -133,14 +135,14 @@ class CashuIdBridgeTest {
             relays.sockets[0].listener.opened()
             // the relay's copy is not handed on a second time
             val reqs = relays.sockets[0].sent.map { Json.parse(it) as List<Any?> }
-            relays.sockets[0].listener.text("[\"EVENT\",\"${reqs.last()[1]}\"," + NostrEvent.json(wrap) + "]")
+            relays.sockets[0].listener.text("[\"EVENT\",\"${reqs.first()[1]}\"," + NostrEvent.json(wrap) + "]")
             assertEquals(1, pushes("_cashuIdArrived").size)
             eoseAll(0)
             relays.sockets[1].listener.opened()
             eoseAll(1)
             assertEquals(Triple("o", "1", null), reply("o"))
-            // today's group is sent last: one REQ for one ID, kept as sent
-            val todayKeys = (reqs.last()[2] as Map<String, Any?>)["#p"] as List<*>
+            // today's group is sent first (outside audit #3 M6, iOS 2fa3039a): one REQ for one ID, kept as sent
+            val todayKeys = (reqs.first()[2] as Map<String, Any?>)["#p"] as List<*>
             val look = sn.lookAsks(today)
             assertEquals(1, look.size)
             assertEquals(todayKeys, look[0].keys.map { Bytes.hex(it) })
@@ -153,6 +155,7 @@ class CashuIdBridgeTest {
             assertTrue(sn.lookAsks(today).isEmpty())
         } finally {
             io.islandbitcoin.foxy.notify.SomethingNew.worker = worker
+            io.islandbitcoin.foxy.notify.SomethingNew.seedTag = { null }
             io.islandbitcoin.foxy.notify.SomethingNew.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = false }
             io.islandbitcoin.foxy.notify.SomethingNew.kept = null
             newDir.deleteRecursively()
@@ -170,6 +173,7 @@ class CashuIdBridgeTest {
         val worker = sn.worker
         val queued = ArrayList<Runnable>()
         sn.worker = { queued.add(it) }
+        sn.seedTag = { "test-seed" }
         try {
             val to = CashuID.dropKey(Bytes.fromHex(foxy["nostr"] as String)!!, today.toLong(), 3)
             sn.worker = { it.run() }
@@ -194,6 +198,7 @@ class CashuIdBridgeTest {
             assertTrue(sn.heldNow().isEmpty())
         } finally {
             sn.worker = worker
+            sn.seedTag = { null }
             sn.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = false }
             sn.kept = null
             newDir.deleteRecursively()
@@ -368,9 +373,9 @@ class CashuIdBridgeTest {
         val first = relays.sockets[0]
         first.listener.opened()
         val reqs = first.sent.map { Json.parse(it) as List<Any?> }
-        // today's REQ, the one that holds ID 0's keys (the others before it are filler alone)
-        val sub = reqs.last()[1] as String
-        val since = (((reqs.last()[2] as Map<String, Any?>)["since"]) as Double).toLong()
+        // today's REQ, the one that holds ID 0's keys, sent first (outside audit #3 M6, iOS 2fa3039a; the others are filler alone)
+        val sub = reqs.first()[1] as String
+        val since = (((reqs.first()[2] as Map<String, Any?>)["since"]) as Double).toLong()
         for (k in 0 until IdInbox.LIMIT) {
             val fake = "{\"id\":\"${"%064x".format(k + 1)}\",\"pubkey\":\"${"a".repeat(64)}\",\"created_at\":$since," +
                 "\"kind\":1059,\"tags\":[],\"content\":\"x\",\"sig\":\"${"b".repeat(128)}\"}"

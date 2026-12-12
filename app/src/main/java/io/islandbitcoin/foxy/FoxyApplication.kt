@@ -63,12 +63,18 @@ class FoxyApplication : Application() {
         Notifier.createChannel(FoxyLang.localizedContext(this))
         // (Build 34) SOMETHING NEW: its switch, kept file and job; the job looked at off the main thread (speed)
         io.islandbitcoin.foxy.notify.SomethingNewAndroid.install(this)
+        // (outside audit #3 AND-H4) the seed's tag as known without a prompt: the look sends only what was kept under it
+        io.islandbitcoin.foxy.notify.SomethingNew.seedTag = { services.seedTag.current() }
         io.islandbitcoin.foxy.notify.SomethingNewAndroid.settleJob()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: android.app.Activity) {}
             override fun onActivityPaused(activity: android.app.Activity) {}
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
-            override fun onActivityStarted(activity: android.app.Activity) { foreground.activityStarted() }
+            override fun onActivityStarted(activity: android.app.Activity) {
+                foreground.activityStarted()
+                // (outside audit #3 AND-H6; iOS 33c8587e) a SOMETHING NEW run under way gives the route back to the page now
+                io.islandbitcoin.foxy.notify.SomethingNewWake.cameToFrontDuringRun()
+            }
             override fun onActivityStopped(activity: android.app.Activity) { foreground.activityStopped() }
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
             override fun onActivityDestroyed(activity: android.app.Activity) {}

@@ -9,6 +9,7 @@ import io.islandbitcoin.foxy.keychain.NUT13
 import io.islandbitcoin.foxy.nostr.FakeRelays
 import io.islandbitcoin.foxy.nostr.IdInbox
 import io.islandbitcoin.foxy.nostr.NostrCrypto
+import io.islandbitcoin.foxy.nostr.NostrEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -113,7 +114,10 @@ class CashuIdPeekTest {
         assertEquals(inboxToday(plan, qs), reqs.map { CashuIdPeek.ask(it.since, it.keys)!! })
         // the plan's text as iOS writes it: "since:index.day,…" per REQ of today's group, one per line
         val text = plan.filter { it.group == 0 }.joinToString("\n") { a -> "${a.since}:" + a.pairs.joinToString(",") { "${it.index}.${it.day}" } }
-        assertEquals(SomethingNewRules.planHash(text), CashuIdBridge.planHash(plan))
+        // (outside audit #3 AND-H4; iOS 33c8587e) after "seed:<the seed's tag>", so another seed's IDs at the same indexes are another plan
+        assertEquals(SomethingNewRules.planHash("seed:test-seed\n" + text), CashuIdBridge.planHash(plan, "test-seed"))
+        assertNotEquals(CashuIdBridge.planHash(plan, "test-seed"), CashuIdBridge.planHash(plan, "another-seed"))
+        assertEquals("no seed known: an empty tag", SomethingNewRules.planHash("seed:\n" + text), CashuIdBridge.planHash(plan, null))
         assertTrue("today's group: index 2 at today-2", text.contains("2.${today - 2}"))
         inbox.close()
     }
@@ -140,26 +144,35 @@ class CashuIdPeekTest {
 
     // MARK: NewPeek
 
-    private fun asks(n: Int) = (0 until n).map { i -> CashuIdPeek.Ask(List(48) { k -> Bytes.fromHex(String.format("%064x", i * 100 + k + 1))!! }, 1_700_000_000L + i) }
+    /** The first REQ's keys are real (outside audit #3 AND-H5: the look counts only a genuine wrap to one of its REQ's keys). */
+    private val peekSecrets = List(48) { NostrCrypto.newKey() }
+    private fun asks(n: Int) = (0 until n).map { i ->
+        CashuIdPeek.Ask(if (i == 0) peekSecrets.map { NostrCrypto.publicKey(it) } else List(48) { k -> Bytes.fromHex(String.format("%064x", i * 100 + k + 1))!! },
+            1_700_000_000L + i)
+    }
 
-    private fun event(sub: String, id: String) = "[\"EVENT\",\"$sub\",{\"id\":\"$id\",\"pubkey\":\"${"b".repeat(64)}\",\"sig\":\"${"c".repeat(128)}\"," +
-        "\"created_at\":1800000000,\"kind\":1059,\"content\":\"x\",\"tags\":[[\"p\",\"${"d".repeat(64)}\"]]}]"
+    /** Real gift wraps to the first REQ's keys: a new one, one read already, and one to a REQ that is not open. */
+    private val wrapA = NostrEvent.giftWrapped("{\"a\":1}", NostrCrypto.publicKey(peekSecrets[0]))
+    private val wrapE = NostrEvent.giftWrapped("{\"e\":1}", NostrCrypto.publicKey(peekSecrets[1]))
+    private val wrapF = NostrEvent.giftWrapped("{\"f\":1}", NostrCrypto.publicKey(peekSecrets[2]))
+
+    private fun event(sub: String, w: NostrEvent.Event) = "[\"EVENT\",\"$sub\"," + NostrEvent.json(w) + "]"
 
     @Test
     fun thePeekSendsTheInboxsREQsSixteenAtATimeAndFindsWhatIsNew() {
         val relays = FakeRelays()
         val peek = NewPeek(relays.connect, relays.main, relays.after)
         var got: Pair<List<String>, Boolean>? = null
-        peek.run(asks(18), "wss://relay.example", setOf("e".repeat(64)), 20_000) { f, e -> got = f to e }
+        peek.run(asks(18), "wss://relay.example", setOf(wrapE.id), 20_000) { f, e -> got = f to e }
         val relay = relays.sockets.single()
         assertTrue("nothing before the socket is up", relay.sent.isEmpty())
         relay.listener.opened()
         assertEquals(IdInbox.MOST_OPEN_ASKS, relay.sent.size)
         val first = Json.parse(relay.sent[0]) as List<*>
         assertEquals(IdInbox.ask(first[1] as String, asks(1)[0].keys, 1_700_000_000, null, IdInbox.LIMIT), relay.sent[0])
-        relay.listener.text(event(first[1] as String, "a".repeat(64)))
-        relay.listener.text(event(first[1] as String, "e".repeat(64)))
-        relay.listener.text(event("someone-else", "f".repeat(64)))
+        relay.listener.text(event(first[1] as String, wrapA))
+        relay.listener.text(event(first[1] as String, wrapE))
+        relay.listener.text(event("someone-else", wrapF))
         relay.listener.text("[\"EOSE\",\"${first[1]}\"]")
         assertEquals("closed for the next, and the next sent", "[\"CLOSE\",\"${first[1]}\"]", relay.sent[16])
         assertEquals(18, relay.sent.size)
@@ -172,8 +185,8 @@ class CashuIdPeekTest {
             val p = Json.parse(relay.sent[i++]) as List<*>
             if (p[0] == "REQ") relay.listener.text("[\"EOSE\",\"${p[1]}\"]")
         }
-        assertEquals(listOf("a".repeat(64)) to true, got)
-        assertEquals("the new wrap kept whole", listOf("a".repeat(64)), peek.held.map { it.id })
+        assertEquals(listOf(wrapA.id) to true, got)
+        assertEquals("the new wrap kept whole", listOf(wrapA.id), peek.held.map { it.id })
         assertTrue(relay.closed)
     }
 

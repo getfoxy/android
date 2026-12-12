@@ -2,7 +2,10 @@ package io.islandbitcoin.foxy.notify
 
 import io.islandbitcoin.foxy.TestSupport
 import io.islandbitcoin.foxy.bridge.Json
+import io.islandbitcoin.foxy.keychain.Bytes
 import io.islandbitcoin.foxy.nostr.FakeRelays
+import io.islandbitcoin.foxy.nostr.NostrCrypto
+import io.islandbitcoin.foxy.nostr.NostrEvent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -104,13 +107,16 @@ class SomethingNewWakeTest {
         SomethingNew.kept = SomethingNewRules.KeptFile(File(dir, "kept.json"))
         SomethingNew.center = center
         SomethingNew.jobs = SomethingNewTest.Jobs()
+        SomethingNew.seedTag = { "test-seed" }
         SomethingNewWake.putAwayWorking = false
     }
 
     @After
     fun tearDown() {
-        // no run of one test outlives it
+        // no run of one test outlives it (an early end is over once Tor has parked: outside audit #3 AND-H6)
         SomethingNewWake.endRun?.invoke()
+        env.advance(env.clock + 60_000)
+        SomethingNew.seedTag = { null }
         SomethingNew.store = object : SomethingNew.Store { override var on = false }
         SomethingNew.kept = null
         SomethingNew.center = null
@@ -119,14 +125,18 @@ class SomethingNewWakeTest {
         dir.deleteRecursively()
     }
 
-    private val keys = List(48) { String.format("%064x", it + 1) }
+    /** The REQ's keys: real ones (outside audit #3 AND-H5: the look counts only a genuine wrap to one of them). */
+    private val secrets = List(48) { NostrCrypto.newKey() }
+    private val keys = secrets.map { Bytes.hex(NostrCrypto.publicKey(it)) }
+
+    /** A real gift wrap to the REQ's first key; its id is what is found. */
+    private val paid = NostrEvent.giftWrapped("{}", NostrCrypto.publicKey(secrets[0]))
 
     private fun keepALook() {
         SomethingNew.keepLook(SomethingNewRules.Look(env.today, listOf(SomethingNewRules.Req(1_700_000_000, keys)), emptyList(), "p", ""))
     }
 
-    private fun wrap(id: String) = Json.writeWire(mapOf("id" to id, "pubkey" to "b".repeat(64), "sig" to "c".repeat(128),
-        "created_at" to 1_800_000_000L, "kind" to 1059L, "content" to "sealed", "tags" to listOf(listOf("p", keys[0]))))
+    private fun wrap() = NostrEvent.json(paid)
 
     @Test
     fun withNoPageOnlyTheEcashIdsInboxIsLookedAtAndAFindingIsToldOnce() {
@@ -144,8 +154,7 @@ class SomethingNewWakeTest {
         assertEquals("the inbox's own REQ, its keys in their order", keys, filter["#p"])
         assertEquals(1_700_000_000.0, filter["since"])
         assertEquals(500.0, filter["limit"])
-        val id = "a".repeat(64)
-        relay.listener.text("[\"EVENT\",\"${req[1]}\",${wrap(id)}]")
+        relay.listener.text("[\"EVENT\",\"${req[1]}\",${wrap()}]")
         relay.listener.text("[\"EOSE\",\"${req[1]}\"]")
         env.advance(2_600)
         assertEquals(true, shown)
@@ -159,7 +168,7 @@ class SomethingNewWakeTest {
         val again = env.relays.sockets[1]
         again.listener.opened()
         val req2 = Json.parse(again.sent.single()) as List<*>
-        again.listener.text("[\"EVENT\",\"${req2[1]}\",${wrap(id)}]")
+        again.listener.text("[\"EVENT\",\"${req2[1]}\",${wrap()}]")
         again.listener.text("[\"EOSE\",\"${req2[1]}\"]")
         env.advance(env.clock + 600)
         assertEquals(false, shown)
@@ -169,14 +178,14 @@ class SomethingNewWakeTest {
     @Test
     fun aWrapTheInboxHasReadIsNoNews() {
         keepALook()
-        SomethingNew.wrapRead("a".repeat(64))
+        SomethingNew.wrapRead(paid.id)
         var shown: Boolean? = null
         SomethingNewWake.wake("test", env) { shown = it }
         env.advance(2_000)
         val relay = env.relays.sockets[0]
         relay.listener.opened()
         val sub = (Json.parse(relay.sent.single()) as List<*>)[1]
-        relay.listener.text("[\"EVENT\",\"$sub\",${wrap("a".repeat(64))}]")
+        relay.listener.text("[\"EVENT\",\"$sub\",${wrap()}]")
         relay.listener.text("[\"EOSE\",\"$sub\"]")
         env.advance(3_000)
         assertEquals(false, shown)
@@ -231,7 +240,7 @@ class SomethingNewWakeTest {
         SomethingNewWake.wake("test", env) { shown = it }
         env.moneyOut = true
         env.advance(27_800)
-        assertEquals("ended at its deadline", false, shown)
+        assertEquals("ended at its deadline (nothing parked: over at once)", false, shown)
         assertEquals("never parked under money in flight", 0, env.parked)
         assertFalse(SomethingNewWake.isRunning)
         assertEquals("the page is told the route once the run is over", 1, page.told)
@@ -244,8 +253,10 @@ class SomethingNewWakeTest {
         var shown: Boolean? = null
         SomethingNewWake.wake("test", env) { shown = it }
         env.advance(27_800)
-        assertEquals(false, shown)
         assertEquals(1, env.parked)
+        assertEquals("over once Tor has parked, and never past the run's deadline (outside audit #3 AND-H6)", null, shown)
+        env.advance(28_000)
+        assertEquals(false, shown)
     }
 
     @Test
@@ -286,8 +297,10 @@ class SomethingNewWakeTest {
         SomethingNewWake.wake("test", env) { shown = it }
         env.advance(3_000)
         SomethingNewWake.endRun!!.invoke()
-        assertEquals(false, shown)
         assertEquals("Tor parked as at the deadline (R4)", 1, env.parked)
+        assertEquals("JobScheduler told only once Tor has parked (outside audit #3 AND-H6)", null, shown)
+        env.advance(env.clock + 500)
+        assertEquals(false, shown)
         assertFalse(SomethingNewWake.isRunning)
         assertEquals(null, SomethingNewWake.endRun)
     }

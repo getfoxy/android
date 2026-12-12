@@ -7,6 +7,7 @@ import io.islandbitcoin.foxy.network.MintCircuit
 import io.islandbitcoin.foxy.network.RelayListener
 import io.islandbitcoin.foxy.network.RelaySocket
 import io.islandbitcoin.foxy.nostr.IdInbox
+import io.islandbitcoin.foxy.nostr.NostrEvent
 import io.islandbitcoin.foxy.nostr.RelayConnect
 import java.security.SecureRandom
 
@@ -61,6 +62,13 @@ class NewPeek(
 ) {
     private var socket: RelaySocket? = null
     private val open = HashSet<String>()
+
+    /** (outside audit #3 AND-H5; iOS 33c8587e `keysOf`) Each open REQ's keys (hex): a wrap counts only when it is p-tagged to one of them. */
+    private val keysOf = HashMap<String, Set<String>>()
+
+    /** (outside audit #3 M10) The lines and bytes this look has read: past [MOST_LINES] or [MOST_BYTES] it ends, cut short. */
+    private var lines = 0
+    private var bytes = 0L
     private val waiting = ArrayDeque<CashuIdPeek.Ask>()
 
     /** The REQs this look closed itself, and when it last sent a CLOSE: a CLOSED for one, or a NOTICE just after, is the relay's answer. */
@@ -81,6 +89,8 @@ class NewPeek(
     fun run(asks: List<CashuIdPeek.Ask>, relay: String, read: Set<String>, withinMs: Long, done: (fresh: List<String>, ended: Boolean) -> Unit) {
         if (asks.isEmpty()) return done(emptyList(), true)
         this.done = done
+        lines = 0
+        bytes = 0
         known = read
         waiting.addAll(asks)
         val mine = ++gen
@@ -116,6 +126,7 @@ class NewPeek(
         val ask = waiting.removeFirstOrNull() ?: return
         val sub = Bytes.hex(ByteArray(8).also { random.nextBytes(it) })
         open.add(sub)
+        keysOf[sub] = ask.keys.map { Bytes.hex(it) }.toSet()
         if (!s.send(IdInbox.ask(sub, ask.keys, ask.since, null, IdInbox.LIMIT))) finish(false)
     }
 
@@ -123,18 +134,27 @@ class NewPeek(
     internal fun took(text: String) {
         val s = socket ?: return
         if (done == null) return
+        // (outside audit #3 M10) a relay that streams without end is let go: what came so far is kept, the look cut short
+        lines++
+        bytes += text.length
+        if (lines > MOST_LINES || bytes > MOST_BYTES) return finish(false)
         when (val l = line(text)) {
             is Line.Event -> {
                 if (l.sub !in open) return
-                if (l.id !in known && l.id !in found && found.size < 64) {
+                /* (outside audit #3 AND-H5; iOS 33c8587e) only a wrap to one of the REQ's keys whose id and signature are its
+                 * own: a relay's junk never says "You have something new", nor fills what is kept for the open */
+                if (l.id !in known && l.id !in found && found.size < 64 &&
+                    NostrEvent.wrapFor(l.event, keysOf[l.sub] ?: emptySet())?.id?.lowercase(java.util.Locale.ROOT) == l.id
+                ) {
                     found.add(l.id)
-                    val e = SomethingNewRules.heldEvent(text)
+                    val e = SomethingNewRules.heldEvent(l.event)
                     if (e != null && e.id == l.id && held.size < SomethingNewRules.HELD_MOST) held.add(e)
                 }
             }
             is Line.End -> {
                 if (l.sub !in open) return
                 open.remove(l.sub)
+                keysOf.remove(l.sub)
                 if (waiting.isNotEmpty()) {
                     // closed for the next, as the inbox does while REQs wait
                     closedByUs.add(l.sub)
@@ -150,10 +170,17 @@ class NewPeek(
         }
     }
 
+    /**
+     * (outside audit #3 AND-H6) Foxy came to the front during the run: the look ends now, with what it has found, cut short
+     * (the inbox opens with the page anyway). Main thread.
+     */
+    fun cancel() = finish(false)
+
     private fun finish(ended: Boolean) {
         val d = done ?: return
         done = null
         gen++
+        keysOf.clear()
         socket?.let { s ->
             for (sub in open) s.send("[\"CLOSE\",\"$sub\"]")
             s.close()
@@ -163,7 +190,8 @@ class NewPeek(
     }
 
     sealed class Line {
-        data class Event(val sub: String, val id: String) : Line()
+        /** `event`: the event's parsed JSON, as the relay sent it (read again only to check it, never parsed twice). */
+        data class Event(val sub: String, val id: String, val event: Map<*, *> = emptyMap<String, Any?>()) : Line()
         data class End(val sub: String) : Line()
         data class Closed(val sub: String) : Line()
         object Notice : Line()
@@ -172,6 +200,10 @@ class NewPeek(
 
     companion object {
         private val random = SecureRandom()
+
+        /** (outside audit #3 M10) The most lines, and bytes (characters), one look reads: 64 wraps found is the most it keeps. */
+        const val MOST_LINES = 4_096
+        const val MOST_BYTES = 8L * 1024 * 1024
 
         /** One relay line: an EVENT's subscription and its wrap's id (kind 1059 only), an EOSE, a CLOSED (its subscription) or a NOTICE. */
         fun line(text: String): Line {
@@ -183,7 +215,7 @@ class NewPeek(
                     val ev = parts.getOrNull(2) as? Map<*, *> ?: return Line.Other
                     if ((ev["kind"] as? Double) != 1059.0) return Line.Other
                     val id = (ev["id"] as? String)?.lowercase(java.util.Locale.ROOT)?.takeIf { it.length == 64 } ?: return Line.Other
-                    Line.Event(sub, id)
+                    Line.Event(sub, id, ev)
                 }
                 "EOSE" -> (parts.getOrNull(1) as? String)?.let { Line.End(it) } ?: Line.Other
                 "CLOSED" -> Line.Closed(parts.getOrNull(1) as? String ?: "")

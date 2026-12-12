@@ -29,6 +29,15 @@ object SomethingNewRules {
      */
     const val DEADLINE_S = 28.0
     const val PARK_NEEDS_S = 5.0
+
+    /**
+     * (outside audit #3 AND-H6; iOS d5ef2319) A run ended early (its deadline, or onStopJob) waits this long at most for Tor to
+     * park before JobScheduler hears it is over ([parkWait] bounds it by the deadline as well).
+     */
+    const val PARK_WAIT_MOST_S = 1.5
+
+    /** (iOS 33c8587e `parkWait`) What is left of the whole run's time `elapsed` seconds in; never below zero. */
+    fun parkWait(elapsed: Double): Double = maxOf(0.0, DEADLINE_S - elapsed)
     const val WORK_ENDS_S = DEADLINE_S - PARK_NEEDS_S
 
     /** What a step's own wait keeps back from the time left, to hand its answer on. */
@@ -148,6 +157,14 @@ object SomethingNewRules {
         else -> false
     }
 
+    /**
+     * (outside audit #3 AND-H7, beyond iOS) Whether a listen on `day` whose next day's plan hashes to `next` makes the kept
+     * look's next-day REQs stale: they were made for another set of IDs, and sent tomorrow beside the inbox's own they would
+     * show a relay which keys are real.
+     */
+    fun nextStale(look: Look, day: Int, next: String): Boolean =
+        look.day == day && look.next != next && !(look.tomorrow.isEmpty() && look.next == null)
+
     /** The REQs the look may send on UTC `day`: the inbox's own of that day, or none. */
     fun lookReqs(look: Look?, day: Int): List<Req> = when {
         look == null -> emptyList()
@@ -169,7 +186,41 @@ object SomethingNewRules {
         val look: Look? = null,
         val held: List<String>? = null,
         val heldTries: Map<String, Int>? = null,
+        /** (outside audit #3 AND-H4; iOS 33c8587e) The tag of the seed all this was kept under (StoreSeedTag): another seed, and it goes. */
+        val seed: String? = null,
     )
+
+    /**
+     * (outside audit #3 AND-H4; iOS 33c8587e, 2cb5ac4f) What is kept, for the seed whose tag is `tag` now: as it is when it
+     * was kept under that seed; under another seed (Replace Seed, a restore, a new wallet) only the salt is kept and the rest
+     * goes: the old seed's look, the wraps read and kept, the told hashes. (review R2) A file an earlier Build 34 kept, with
+     * no seed noted, takes the seed known now and drops only its look: its wraps read and told hashes stay, so the first
+     * wake after the update says nothing for wraps already read. With the seed not known now (`tag` null), as it is: the
+     * look then sends nothing ([lookReqs] with a tag).
+     */
+    fun underSeed(k: Kept, tag: String?): Kept {
+        if (tag == null || k.seed == tag) return k
+        // nothing kept but the salt: nothing to let go, and nothing written for it
+        if (k.look == null && k.told.isEmpty() && k.wraps.isEmpty() && k.held == null && k.heldTries == null) return k
+        if (k.seed == null) return k.copy(look = null, seed = tag)
+        return Kept(salt = k.salt, seed = tag)
+    }
+
+    /**
+     * The REQs the look may send on UTC `day` under the seed tagged `tag`: none where the seed is not known, or is not the one
+     * they were kept under (the outside audit #3's IOS-H1 form: SomethingNew.lookAsks asks this one, never the look alone).
+     */
+    fun lookReqs(k: Kept, day: Int, tag: String?): List<Req> {
+        if (tag == null || k.seed != tag) return emptyList()
+        return lookReqs(k.look, day)
+    }
+
+    /** (outside audit #3 AND-H7; iOS 33c8587e `lookNextDropped`) The look as a new Ecash ID is shown: the next day's REQs go. */
+    fun lookNextDropped(k: Kept): Kept {
+        val look = k.look ?: return k
+        if (look.tomorrow.isEmpty() && look.next == null) return k
+        return k.copy(look = look.copy(tomorrow = emptyList(), next = null))
+    }
 
     const val WRAPS_MOST = 2048
 
@@ -286,6 +337,7 @@ object SomethingNewRules {
         }
         k.held?.let { m["held"] = it }
         k.heldTries?.let { t -> m["heldTries"] = t.mapValues { it.value.toLong() } }
+        k.seed?.let { m["seed"] = it }
         return Json.writeWire(m)
     }
 
@@ -316,7 +368,8 @@ object SomethingNewRules {
             val n = whole(e.value) ?: return@mapNotNull null
             (e.key as? String ?: return@mapNotNull null) to n.toInt()
         }?.toMap()
-        return Kept(salt, told, wraps, look, held, tries)
+        val seed = o["seed"]?.let { it as? String ?: return null }
+        return Kept(salt, told, wraps, look, held, tries, seed)
     }
 
     /**
@@ -337,17 +390,26 @@ object SomethingNewRules {
             return k
         }
 
+        /**
+         * Written to a file beside it, flushed to the disk (fsync), then moved over it in one step (ATOMIC_MOVE,
+         * REPLACE_EXISTING): a crash or a full disk leaves the old file or the new one, never none (outside audit #3 LOW).
+         * The old file is never deleted first; a move that fails leaves it as it was.
+         */
         fun save(k: Kept) {
             val folder = file.parentFile ?: return
             folder.mkdirs()
             val tmp = File(folder, file.name + ".new")
             try {
-                tmp.writeText(encode(k), Charsets.UTF_8)
-                if (!tmp.renameTo(file)) {
-                    file.delete()
-                    tmp.renameTo(file)
+                java.io.FileOutputStream(tmp).use { out ->
+                    out.write(encode(k).toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    out.fd.sync()
                 }
+                java.nio.file.Files.move(tmp.toPath(), file.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             } catch (e: java.io.IOException) {
+                tmp.delete()
+            } catch (e: UnsupportedOperationException) {
                 tmp.delete()
             }
         }

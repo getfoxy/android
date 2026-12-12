@@ -21,7 +21,9 @@ package io.islandbitcoin.foxy.notify
  *     then the page is told the route as it is.
  *
  * Each step waits only for the time left ([SomethingNewRules.stepWait], review L2). JobScheduler's onStopJob ends the run at
- * once ([endRun], audit review R4), Tor parked as at the deadline.
+ * once ([endRun], audit review R4), Tor parked as at the deadline; (outside audit #3 AND-H6, iOS d5ef2319) a run ended early
+ * is over, and JobScheduler told, only once Tor has parked, at most [SomethingNewRules.PARK_WAIT_MOST_S] on. Foxy brought to
+ * the front during a run ([cameToFrontDuringRun], iOS 33c8587e) gives the route back to the page at once.
  */
 object SomethingNewWake {
     /** What the run needs of the phone: SomethingNewJob's on a phone, a stand-in in the tests. Every call on the main thread. */
@@ -72,6 +74,12 @@ object SomethingNewWake {
 
         /** The run is over: the page up at its end is told the route as it is now (FoxyBridge.routeToPageAfterRun). */
         fun routeAfterRun()
+
+        /**
+         * (outside audit #3 AND-H6; iOS 33c8587e) Foxy came to the front during the run: the page takes in the route again at
+         * once (`FoxyWallet._newLookEnd`), and its own run is let go of (its answer no longer read).
+         */
+        fun cameToFront() {}
     }
 
     /** True while a run is under way: the page is not told of the route (NetBridge.pushPrivacy, tellPageTheRoute). */
@@ -91,6 +99,21 @@ object SomethingNewWake {
     /** (audit review R4) Ends the run under way at once (JobScheduler stopped the job); null with none. */
     var endRun: (() -> Unit)? = null
         private set
+
+    /** What Foxy coming to the front does to the run under way ([cameToFrontDuringRun]); null with none. */
+    private var front: (() -> Unit)? = null
+
+    /**
+     * (outside audit #3 AND-H6; iOS 33c8587e `cameToFrontDuringRun`) An activity of Foxy's started while a run is under way
+     * (FoxyApplication): the page is told the route now and takes it in (`_newLookEnd`), so the person does not wait out the
+     * run's time before Foxy connects, sweeps or pays; the run's look at the ID's inbox and its page's work are let go of, and
+     * the run ends (Foxy in front: Tor is left up). Its end tells the page the route once more. Main thread.
+     */
+    fun cameToFrontDuringRun() {
+        if (!running || !quietPage) return
+        quietPage = false
+        front?.invoke()
+    }
 
     /** One run. `done(shown)` on the main thread, always, by the deadline after it began. */
     fun wake(why: String, env: Env, done: (Boolean) -> Unit) {
@@ -113,6 +136,7 @@ object SomethingNewWake {
             if (over) return
             over = true
             endRun = null
+            front = null
             running = false
             quietPage = false
             /* the page up now hears the route as it is now: parked in the background, up if Foxy came to the front meanwhile;
@@ -123,12 +147,20 @@ object SomethingNewWake {
         }
 
         /* (audit H9) Ended early (its deadline, or JobScheduler stopping it): Tor off the network and the door shut on the way
-         * out, since the run opened both; but (review R2) never under money in flight nor under a newer putting-away. */
+         * out, since the run opened both; but (review R2) never under money in flight nor under a newer putting-away.
+         * (outside audit #3 AND-H6; iOS d5ef2319, 33c8587e) The run, and with it JobScheduler's job, is over once Tor has
+         * parked: told first, Android could take the process's time back with Tor still on the network. At most
+         * PARK_WAIT_MOST_S on, and never past the run's own deadline. */
+        var ending = false
         fun endNow(reason: String) {
-            if (over) return
+            if (over || ending) return
+            ending = true
             env.log("[foxy] something new: $reason; ended")
             if (SomethingNewRules.deadlinePark(env.background, env.moneyOut, putAwayWorking, putAways != putAwaysAtStart)) {
-                env.park {}
+                env.park { finish(false) }
+                val most = minOf(SomethingNewRules.PARK_WAIT_MOST_S, SomethingNewRules.parkWait(elapsed()))
+                env.after((most * 1000).toLong()) { finish(false) }
+                return
             }
             finish(false)
         }
@@ -161,6 +193,19 @@ object SomethingNewWake {
             putAway { finish(shown) }
         }
 
+        /* (outside audit #3 AND-H6) Foxy in front: the page takes the route in now, and the run's page work and look are let go
+         * of (each answers at once, cut short), so the run ends and tells the page the route once more */
+        var runningPage: Page? = null
+        var runningPeek: NewPeek? = null
+        front = {
+            env.log("[foxy] something new: Foxy came to the front; the route goes back to the page now")
+            val page = env.page()
+            page?.cameToFront()
+            page?.routeAfterRun()
+            runningPeek?.cancel()
+            runningPage?.let { if (it !== page) it.cameToFront() }
+        }
+
         fun look() {
             env.bringUpTor((minOf(SomethingNewRules.TOR_WAIT_S, wait()) * 1000).toLong()) { up ->
                 val torMs = (elapsed() * 1000).toLong()
@@ -173,6 +218,9 @@ object SomethingNewWake {
                 val live = env.page()
                 val ready: (Boolean) -> Unit = ready@{ isReady ->
                     if (over) return@ready
+                    /* (outside audit #3 AND-H6; the outside audit's IOS-M2) Foxy came to the front meanwhile: the page's own work
+                     * is not started (it would hold the route back from the page again), and the run ends with nothing looked at */
+                    if (!quietPage) return@ready end(emptyList(), 0, SomethingNewRules.Plan.PEEK, cut = true)
                     val plan = SomethingNewRules.plan(storeOpen = isReady, page = isReady)
                     env.log("[foxy] something new: Tor in $torMs ms; " + if (plan == SomethingNewRules.Plan.LOOK) "looking" else "the Ecash ID's inbox only (no page)")
                     val found = ArrayList<String>()
@@ -190,6 +238,7 @@ object SomethingNewWake {
                     // the page: its prepared collect and its look
                     if (plan == SomethingNewRules.Plan.LOOK && live != null && wait() >= 1.5) {
                         waiting++
+                        runningPage = live
                         val ms = (wait() * 1000).toLong()
                         val pageBegan = env.now()
                         live.run(ms) { keys, asked, pageCut, c, q ->
@@ -211,6 +260,7 @@ object SomethingNewWake {
                     if (asks.isNotEmpty() && read != null && relay != null && wait() >= 1) {
                         waiting++
                         val peek = env.peek()
+                        runningPeek = peek
                         val peekBegan = env.now()
                         peek.run(asks, relay, read, (wait() * 1000).toLong()) { fresh, ended ->
                             if (over) return@run

@@ -625,10 +625,14 @@ class FoxyBridge(
 
     /** The one reply path: `_scanResult(id, text, error)`, on the main thread, from any thread. */
     fun resolve(id: String, text: String?, error: String?) {
-        // answered: no longer money in flight (FoxyBridge.swift `resolve`)
-        net.moneyInFlight.remove(id)
-        deliveries.remove(id)
         val js = replyScript(id, text, error)
-        host.post { host.evaluate(js) }
+        host.post {
+            host.evaluate(js)
+            /* answered: no longer money in flight (FoxyBridge.swift `resolve`); (outside audit #3 AND-H6) only once the answer is
+             * on its way to the page, on the main thread: removed before, a put-away or a SOMETHING NEW run reading the count
+             * from the main thread meanwhile parked Tor with the answer not yet in the page */
+            net.moneyInFlight.remove(id)
+            deliveries.remove(id)
+        }
     }
 }
