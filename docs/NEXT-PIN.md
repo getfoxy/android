@@ -135,6 +135,15 @@ Checks at b622507 (JDK 17): verify-core OK (66 files, page hash bf3269c6…5eefe
 skipped) and coverage; contract-table --check; Gradle testDebugUnitTest 2,425 tests (9 skipped, none failed), lintDebug,
 assembleDebug, assembleDebugAndroidTest; check-no-network and its test; leak-check, fake-invoice, real-money (28).
 
+Review (MERGE AFTER FIXES), fixed here: M1 "background" is no activity of Foxy's started (notify/Foreground), not none
+resumed: on the emulator, with the system's share chooser over Foxy (Foxy paused, still on screen), the forced job said
+"the job came with Foxy in front; nothing to do" (ForegroundTest). M2 the page up at the run's end is told the route, not
+the one the run began with (SomethingNewWakeTest). L1 WebHost's lint suppression back on create(). L2 kept-file writes
+look at the switch again under its lock (SomethingNewTest). L3 a wrap already read is never kept (SomethingNewRulesTest).
+L4 a full kept file (455,065 bytes) cost the main thread, per call on the emulator (median, worst of ten;
+SomethingNewKeptSpeedTest): planSeen 10.3 (29.5) ms, heldNow 10.0 (21.3), dropHeld 65.6 (81.6), keepLook 28.2 (50.2); all
+four now run on SomethingNew's own thread, the main thread only posts (CashuIdBridgeTest).
+
 Only a real phone proves: Android's real Doze and App Standby cadence over days (the job may run far less often than six
 hours on a phone left still, and not at all in the RESTRICTED bucket, which Android puts rarely opened apps in and which
 the person can choose in battery settings; D4 asks nothing), OEM task killers and "battery savers" that cancel jobs or
