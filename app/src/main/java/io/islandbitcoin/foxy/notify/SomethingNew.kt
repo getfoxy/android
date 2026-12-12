@@ -58,6 +58,13 @@ object SomethingNew {
 
     val enabled: Boolean get() = store.on
 
+    /**
+     * Where the kept file's work for the Ecash ID's inbox runs (review of P4, L4): never the main thread, where a full file
+     * (about 450 KB) cost 10 to 65 ms a call on the emulator. One thread, in order: a plan seen before the look kept for it.
+     * A test runs it in place.
+     */
+    @Volatile var worker: (Runnable) -> Unit = { writer.execute(it) }
+
     /** The words of the notification, as FoxyLang knows them (Localizable.strings "You have something new in Foxy"). */
     const val BODY = "You have something new in Foxy"
     const val TITLE = "Foxy"

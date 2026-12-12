@@ -349,7 +349,9 @@ class CashuIdBridge(
         if (short) Log.line("[foxy] ecash id inbox: the listen asks less than the page named; its answer will not mark them heard")
         val plan = CashuID.listenAsks(ids, today)
         // (Build 34 audit H10) a look kept for another plan of today goes now: the look never sends REQs this listen will not
-        SomethingNew.planSeen(today, planHash(plan))
+        // (on SomethingNew's own thread, review of P4 L4: the kept file is never read or written on the main thread)
+        val planNow = planHash(plan)
+        if (SomethingNew.enabled) SomethingNew.worker(Runnable { SomethingNew.planSeen(today, planNow) })
         /* (Build 34) The next day's listen as the page will ask it (`next`, `cidIdsNext`), while SOMETHING NEW is on: its REQs
          * of today's group are made below with the seed in hand, for the look with no seed (CashuIdPeek, review M1). */
         val nextPlan = nextPlan(body["next"], today, SomethingNew.enabled)
@@ -488,17 +490,23 @@ class CashuIdBridge(
             /* (Build 34, wake-collect) The wraps SOMETHING NEW's look kept sealed in the background are opened first, before any
              * relay is asked: a payment it saw is in the page within a second or two of the open (`takeKept`). Only the wraps
              * this inbox took leave the file (review L2): one it could not open waits for the next open. */
-            val kept = SomethingNew.heldNow()
-            if (kept.isNotEmpty()) {
-                val began = System.nanoTime()
+            // read on SomethingNew's own thread (review of P4 L4), opened here on the main one, let go there again
+            if (SomethingNew.enabled) SomethingNew.worker(Runnable {
+                val kept = SomethingNew.heldNow()
+                if (kept.isEmpty()) return@Runnable
                 val tried = kept.mapNotNull { SomethingNewRules.heldEvent("[\"EVENT\",\"\",$it]")?.id }.toSet()
-                made.takeKept(kept) { taken ->
-                    // (a closed inbox tried nothing: `taken` is empty, and no wrap is counted as tried)
-                    SomethingNew.dropHeld(taken, if (made.isClosed) emptySet() else tried)
-                    Log.line("[foxy] ecash id inbox: ${kept.size} wrap(s) kept by the background look, ${taken.size} taken in " +
-                        "${(System.nanoTime() - began) / 1_000_000} ms, before any relay")
+                host.post {
+                    if (inbox !== made) return@post
+                    val began = System.nanoTime()
+                    made.takeKept(kept) { taken ->
+                        // (a closed inbox tried nothing: `taken` is empty, and no wrap is counted as tried)
+                        val tries = if (made.isClosed) emptySet() else tried
+                        SomethingNew.worker(Runnable { SomethingNew.dropHeld(taken, tries) })
+                        Log.line("[foxy] ecash id inbox: ${kept.size} wrap(s) kept by the background look, ${taken.size} taken in " +
+                            "${(System.nanoTime() - began) / 1_000_000} ms")
+                    }
                 }
-            }
+            })
             Log.line("[foxy] ecash id inbox: ${read.days.size} REQ(s) of the day's keys, for ${counts.size} ID(s)" +
                 if (later == null) "" else ", the ANY WALLET keys later")
             made.open { ok ->
@@ -527,8 +535,8 @@ class CashuIdBridge(
                 if (all && SomethingNew.enabled) {
                     // the next day's, if they were made for this listen; with the plans they were made for (audit H10)
                     val next = lookNext?.takeIf { it.first === mine }
-                    SomethingNew.keepLook(SomethingNewRules.Look(today, sentToday(plan, made.asks), next?.second ?: emptyList(),
-                        planHash(plan), next?.third ?: ""))
+                    val look = SomethingNewRules.Look(today, sentToday(plan, made.asks), next?.second ?: emptyList(), planHash(plan), next?.third ?: "")
+                    SomethingNew.worker(Runnable { SomethingNew.keepLook(look) })
                 }
                 waiting?.invoke(if (all) 1 else 0)
             }

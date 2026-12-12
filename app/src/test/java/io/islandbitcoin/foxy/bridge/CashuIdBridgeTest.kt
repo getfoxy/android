@@ -116,6 +116,9 @@ class CashuIdBridgeTest {
         val newDir = TestSupport.tempDir("cashu-id-new")
         io.islandbitcoin.foxy.notify.SomethingNew.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = true }
         io.islandbitcoin.foxy.notify.SomethingNew.kept = io.islandbitcoin.foxy.notify.SomethingNewRules.KeptFile(java.io.File(newDir, "kept.json"))
+        // the kept file's work runs on SomethingNew's own thread in the app; in place here, the test being both threads
+        val worker = io.islandbitcoin.foxy.notify.SomethingNew.worker
+        io.islandbitcoin.foxy.notify.SomethingNew.worker = { it.run() }
         try {
             val sn = io.islandbitcoin.foxy.notify.SomethingNew
             val to = CashuID.dropKey(Bytes.fromHex(foxy["nostr"] as String)!!, today.toLong(), 3)
@@ -149,8 +152,50 @@ class CashuIdBridgeTest {
             send("""{"action":"cashuIdInboxOpen","id":"p","ids":[[0,$today],[7,$today]],"any":[]}""")
             assertTrue(sn.lookAsks(today).isEmpty())
         } finally {
+            io.islandbitcoin.foxy.notify.SomethingNew.worker = worker
             io.islandbitcoin.foxy.notify.SomethingNew.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = false }
             io.islandbitcoin.foxy.notify.SomethingNew.kept = null
+            newDir.deleteRecursively()
+        }
+    }
+
+    /** Review of P4, L4: an inbox's open hands every kept-file read and write to SomethingNew's own thread, none on the caller's. */
+    @Test
+    fun theKeptFileIsNeverTouchedOnTheMainThreadAtAnOpen() {
+        val newDir = TestSupport.tempDir("cashu-id-new-thread")
+        val sn = io.islandbitcoin.foxy.notify.SomethingNew
+        sn.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = true }
+        val file = java.io.File(newDir, "kept.json")
+        sn.kept = io.islandbitcoin.foxy.notify.SomethingNewRules.KeptFile(file)
+        val worker = sn.worker
+        val queued = ArrayList<Runnable>()
+        sn.worker = { queued.add(it) }
+        try {
+            val to = CashuID.dropKey(Bytes.fromHex(foxy["nostr"] as String)!!, today.toLong(), 3)
+            sn.worker = { it.run() }
+            sn.keepHeld(listOf(io.islandbitcoin.foxy.notify.SomethingNewRules.heldEvent("[\"EVENT\",\"s\"," + NostrEvent.json(NostrEvent.giftWrapped("{}", to)) + "]")!!))
+            sn.worker = { queued.add(it) }
+            val before = file.lastModified() to file.readText()
+            send("""{"action":"cashuIdInboxOpen","id":"o","ids":[[0,$today]],"next":[[0,${today + 1}]],"any":[]}""")
+            relays.sockets[0].listener.opened()
+            eoseAll(0)
+            relays.sockets[1].listener.opened()
+            eoseAll(1)
+            assertEquals(Triple("o", "1", null), reply("o"))
+            assertEquals("nothing read into the inbox yet: the kept wrap waits for the worker", 0, pushes("_cashuIdArrived").size)
+            assertEquals("the file untouched by the open itself", before, file.lastModified() to file.readText())
+            assertEquals("planSeen, the kept wraps' read and keepLook queued for SomethingNew's thread", 3, queued.size)
+            val first = queued.toList()
+            queued.clear()
+            first.forEach { it.run() }
+            assertEquals("the kept wrap opened once handed back", 1, pushes("_cashuIdArrived").size)
+            queued.toList().forEach { it.run() }
+            assertTrue(sn.lookAsks(today).isNotEmpty())
+            assertTrue(sn.heldNow().isEmpty())
+        } finally {
+            sn.worker = worker
+            sn.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = false }
+            sn.kept = null
             newDir.deleteRecursively()
         }
     }
