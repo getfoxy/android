@@ -62,6 +62,10 @@ core/web is a byte copy of iOS's Web/, so none of this is edited here: iOS needs
   iOS version, phone model, …"; foxy-legal.js:86 (a problem report holds) "the Foxy build, iOS version and phone model"
   (Android's report says "other" for all three: ProblemFacts.info); foxy-legal.js:113 "The app's full privacy policy is here
   (github.com/getfoxy/iOS/blob/main/docs/PRIVACY.md)".
+- Also older than this pin (review of r3-repin): SOMETHING NEW's switch note (iOS build/app/26x-something-new.js:17, in
+  index.html) "Foxy checks your mints every 6 hours … Apple and our server only learn that this is on.": Android has no push
+  and no server (D8), and a check with no page alive looks only at the Ecash ID's relay, not the mints. "Face ID" in the PIN and
+  till words (build/app/10-pin.js, 26m-till.js) is iOS's name where Android shows its own screen-lock prompt.
 - Not false on Android: the first-launch paragraph (foxy-tor-gate.js:2060, "Foxy sends us diagnostics … Share diagnostics")
   and the SHARE DIAGNOSTICS / DIAGNOSTICS rows and screen (index.html) show only where `betaReports` answers `beta: true`;
   Android's stub answers false. foxy-legal.js:106 ("We can't find chat questions or diagnostics that came from you") is true.
