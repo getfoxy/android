@@ -1102,3 +1102,31 @@ Ported from iOS d149cb04 (33c8587e, 2cb5ac4f, d5ef2319, 2fa3039a's listen order)
 - Speed: the receive path's added work is one BIP-340 check per new wrap id (200 wraps: about 10 ms of 73 ms read-and-open in
   the JVM) and the today-first order, which brings the first payment forward.
 
+
+## Outside audit #3: the last-run record's promise (ab34/r3-lastrun)
+
+A fact-check of docs/PRIVACY.md found the record kept for the next launch (`foxy-lastrun.log`) breaking its promise of no
+mint, no amount and no token: a release kept every `[tap] `, `[foxy] tap:` and `[foxy] a payment for a request` line, and the
+page writes amounts and mints into them (`'[foxy] tap: they offer ' + q.sats + ' sats'`, `'… carried from ' + body.mint`,
+`'… was claimed late: ' + said(got)`). Fixed in FieldLog (`forLastRun`): in a release those lines are still kept, but every
+address and host becomes `<host>` and every figure `#`, except a time (`ms`, `s`, minutes), a size (bytes, parts, chars), a
+signal (`dBm`), a share (`%`), a count of the tap's handshakes, advertisements, messages or tries, and a code (after error,
+status, code, answered, version, API). Fail closed: a figure the rules do not know goes. The in-memory log (LOGS, COPY) and a
+test build's record keep them whole; a record an earlier release saved is read back scrubbed. Chosen over moving the
+prefixes to `keepInTesting` (as AND-H15c did for `pay steps`) because a release would then keep no record of a tap that went
+wrong, which is what these lines were added to the diary for; scrubbed, they still say which step, how near, how big, how
+long and which code. Test: `debug/LastRunNoMoneyTest` reads every page line of those shapes from core/web (foxy-wallet.js and
+index.html's bundled page, 126 shapes), fills each value with an amount, a mint URL or a host, and checks none comes back
+from the file; it fails at 0296d03. **iOS (d149cb04) has the same leak and a wider one**: FieldLog.swift keeps `[tap] `,
+`[foxy] tap:` and `[foxy] a payment for a request` in every build, and also `[foxy] pay steps:` and `[foxy] a request was
+paid` (Android moved those two to testing in AND-H15c); LogRedaction keeps sat amounts and does not touch hosts the page
+writes into a line (`LogRedaction.host` covers only native lines that call it).
+
+Review (MERGE AFTER FIXES), fixed: (1) a record an earlier release saved is read back keeping only rows this build keeps, so
+v0.1.1's `pay steps` and `a request was paid` rows are dropped, not saved again; (2) the record is read back on the log's
+thread, not in `begin()` on the main thread at launch: `LastRunNoMoneyTest.launchCostOfAFullRecord`, 3,000 kept tap rows,
+begin() median 0.13 ms (0296d03 about 4 ms, 847f7b3 62-71 ms on this run); (3) free text is read as text: a figure after a
+code word goes if money's words follow it (`error 21009 sats`), a figure is kept before a unit only for a time, a size, a
+signal or a share and never when money follows (counts of parts, tries, handshakes and messages now go), dotless hosts with
+a port, hosts with `_` and IPv6 addresses become `<host>`, digits of other scripts `#`; (4) the test's finder takes the calls
+that begin with a condition too.
