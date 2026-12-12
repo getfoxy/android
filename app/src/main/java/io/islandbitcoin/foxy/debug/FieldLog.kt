@@ -369,7 +369,7 @@ object FieldLog {
         Regex("\\b[a-z2-7]{55,56}\\.onion\\b", RegexOption.IGNORE_CASE) to "onion address",
         Regex("\\bnsec1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr key",
         // (outside audit #3, M11) and a key in its other shapes: an encrypted Nostr key (NIP-49), an extended private key of
-        // any version, and a WIF private key (51 or 52 base58, its checksum not read: a line of that shape goes whole)
+        // any version, and a WIF private key (51 or 52 base58, matched last and only where its checksum holds: isWif)
         Regex("\\bncryptsec1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr key",
         Regex("\\b[xyztuv]prv[1-9A-HJ-NP-Za-km-z]{50,}", RegexOption.IGNORE_CASE) to "extended key",
         // and the other shapes that name a payee or a person (iOS 2a76e127, 81adc3db; red team NET-M2, P2-M10): a Nostr public

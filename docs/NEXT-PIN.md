@@ -17,9 +17,10 @@ the phase of the plan that builds it), **n/a** (nothing on Android matches).
   `ff1958c5…b1213d` (`a0848c9e…f409e6aa57` at d149cb04). 37 files changed: foxy-legal.js, foxy-wallet.js, index.html and the
   34 language packs (one line each: SOMETHING NEW's shorter note). core/PIN's `repo=` set back to the https address by hand.
 - contract.json: refs moved by git's line mapping (`git diff -U0 d149cb04 803dbb05`, each token checked on its new line):
-  363 moved, 372 unchanged, none lost. Seven sit on changed lines and still hold their token: five on index.html's line 401
-  (the page's one line), and `inboxOpen`'s NostrInbox range and `inboxClose`'s TorService range, whose ends were checked by
-  hand to be the same functions' ends. 735 refs, every one checked with FOXY_IOS_REF against 803dbb05. No new op, push or
+  363 moved, 372 unchanged, none lost. Eleven sit on changed lines and still hold their token: five on index.html's line 401
+  (the page's one line), `inboxOpen`'s NostrInbox range and `inboxClose`'s TorService range, and four ranges that grew around
+  inserted lines (LogRedaction `secrets`, `presentScanner`, `startPreview`, OnionPost `Failure`); each end checked by hand
+  (review of repin5). `inboxOpen`'s range keeps the shape it had at d149cb04 (from a doc comment to inside `took`). 735 refs, every one checked with FOXY_IOS_REF against 803dbb05. No new op, push or
   global: still 112 actions, 41 pushes and reads, 18 globals and scripts, 173 entries. docs/BRIDGE.md's table made again
   (`contract-table.js --write`), its pin sentence by hand. The fake host needed nothing new.
 - Fixtures: none Android copies changed at iOS (`tests/fixtures` is the same at both). Money, tap and seed-order vectors
@@ -66,6 +67,8 @@ Still false on Android (iOS's words; core/web is not edited here):
   is getfoxy/android's docs/PRIVACY.md.
 - SOMETHING NEW's short note, "Foxy checks your mints every 6 hours": true while Foxy's page is alive in the background; a
   check with no page alive (D2) looks only at the Ecash ID's relay, not the mints.
+- foxy-legal.js:106, "We can't find chat questions or diagnostics that came from you": true, but the last mention of
+  diagnostics on Android (review of repin5).
 - "Face ID" in the PIN and till words (build/app/10-pin.js, 26m-till.js; 37 times in index.html): Android shows its own
   screen-lock prompt.
 - Under "While Foxy is in beta", "We collect a little to make Foxy better:" now heads only the chat's questions on Android:
