@@ -4,8 +4,9 @@
  * watch}` as the screen goes. On the iOS host (lib/host.js, as FoxyBridge+Problem.swift and ProblemReports.swift
  * `ReplyWatches`): the watch is bound to the first case it names, on one circuit `reply-w-<watch>`; another case, an ended
  * watch or a lookup while a card sheet is up is "Not sent: the screen's watch stopped."; replyEnd answers "ok" and closes the
- * circuit of a watch that began. On Android's host (a phased one) problemReport is still its contract stub until P3: the
- * page fires replyEnd, catches the stub's error and goes on, with no violation.
+ * circuit of a watch that began. On Android's host (a phased one) problemReport is served from P3 (the Build 34 catch-up's
+ * P3, bridge/ProblemBridge.kt) and answers replyEnd "ok" as iOS does; a P2 host still answers its contract stub, whose error
+ * the page catches and goes on, with no violation.
  *
  * The checks after every flow (no violation, nothing on the network, every answer in the contract) are lib/flows.js's. */
 const test = require('node:test');
@@ -64,8 +65,20 @@ test('the page ends a watch: "ok" from the iOS host', async () => {
   });
 });
 
-test('the page ends a watch on Android\'s host: the stub\'s error is caught and nothing else happens', async () => {
+test('the page ends a watch on Android\'s host: served from P3, "ok" as on iOS', async () => {
   await flow({ seed: true, tor: 'up', phase: 'P3' }, async (s) => {
+    const W = s.W;
+    await s.until(() => W.connected === true, 30000, 'connected');
+    W.problemReplyWatchEnd(WATCH);
+    await s.until(() => s.host.answered.some((a) => a[0] === 'problemReport'), 10000, 'replyEnd answered');
+    await s.settle(300);
+    assert.deepEqual(s.host.answered.filter((a) => a[0] === 'problemReport'), [['problemReport', 'ok', null]]);
+    assert.equal(W.connected, true);
+  });
+});
+
+test('the page ends a watch on a P2 host: the stub\'s error is caught and nothing else happens', async () => {
+  await flow({ seed: true, tor: 'up', phase: 'P2' }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
     W.problemReplyWatchEnd(WATCH);
