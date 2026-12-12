@@ -26,6 +26,7 @@ import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.flashcard.CardTapDelivery
 import io.islandbitcoin.foxy.flashcard.CardTapIntake
 import io.islandbitcoin.foxy.flashcard.CardTapRoute
+import io.islandbitcoin.foxy.notify.QuestionLeft
 import io.islandbitcoin.foxy.web.DeepLink
 import io.islandbitcoin.foxy.web.PutAway
 import io.islandbitcoin.foxy.web.WebHost
@@ -123,10 +124,14 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         waiting.forEach { it(granted) }
     }
     private val notificationsAsked = ArrayList<(Boolean) -> Unit>()
-    private val notificationsLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    private val notificationsLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        /* unanswered (the question finished under the person, QuestionLeft): a no for whoever asked, and Android keeps it
+         * undecided, so the next step that needs it asks again; nothing asks it by itself */
+        val granted = QuestionLeft.answer(result)
+        if (granted == null) Log.line("[foxy] the notification question went unanswered")
         val waiting = notificationsAsked.toList()
         notificationsAsked.clear()
-        waiting.forEach { it(granted) }
+        waiting.forEach { it(granted == true) }
     }
     private val bluetoothAsked = ArrayList<(Boolean?) -> Unit>()
     private val bluetoothLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -196,6 +201,34 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
             Log.line("[foxy] a second page was asked for: the page that is up is kept, and this one finished")
             finish()
             return
+        }
+        /* A system question left in this task (QuestionLeft, the keeper's rule of 2026-12-12): the notification question
+         * left as the task's base by a Force stop or a crash costs every launch on top of it ~100 ms, so this one launch
+         * starts again in a cleared task; one restored from Recents over this activity is finished at once. */
+        when (QuestionLeft.atCreate(
+            taskRoot = isTaskRoot,
+            restored = savedInstanceState != null,
+            questionWasOpen = savedInstanceState?.getBoolean(QuestionLeft.OPEN) == true,
+            cleanedAlready = intent?.getBooleanExtra(QuestionLeft.CLEANED, false) == true,
+        )) {
+            QuestionLeft.Act.FRESH_TASK -> {
+                second = true
+                Log.line("[foxy] a question was left under the page: started again in a clean task")
+                startActivity(
+                    Intent(intent ?: Intent(this, MainActivity::class.java))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        .putExtra(QuestionLeft.CLEANED, true),
+                )
+                finish()
+                return
+            }
+            QuestionLeft.Act.CLEAR_ABOVE -> {
+                Log.line("[foxy] the notification question came back from Recents: closed, not asked again")
+                // singleTask: brought to the front with what is over it finished (the question, unanswered); onNewIntent
+                // has nothing to read in it
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }
+            QuestionLeft.Act.NONE -> Unit
         }
         /* Android's own splash stays until the cover's still is decoded (off the main thread, PERF-APP-15: a full-screen
          * PNG decoded in onCreate held the first frame), at most [STILL_WAIT_MS], then goes, fading onto the cover below
@@ -330,7 +363,7 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
         }
         if (isFinishing || isDestroyed) return done(false)
         notificationsAsked.add(done)
-        if (notificationsAsked.size == 1) notificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (notificationsAsked.size == 1) notificationsLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
     }
 
     /**
@@ -357,6 +390,12 @@ class MainActivity : ComponentActivity(), WebHost.Permissions {
     }
 
     // MARK: Lifecycle (P3)
+
+    /** Whether the notification question is up, for [QuestionLeft.Act.CLEAR_ABOVE] after the process is gone. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (notificationsAsked.isNotEmpty()) outState.putBoolean(QuestionLeft.OPEN, true)
+    }
 
     override fun onStart() {
         super.onStart()

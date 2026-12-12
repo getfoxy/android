@@ -154,6 +154,84 @@ the person can choose in battery settings; D4 asks nothing), OEM task killers an
 kill the process (some vendors stop a swiped-away app's jobs), the notification on the lock screen and its privacy
 setting, the permission dialog on a vendor's Android 13+ skin, and what a real network handover does to Tor in the run.
 
+## SOMETHING NEW: the notification question never costs a launch (ab34/notify-ask)
+
+The keeper's rule (2026-12-12): a cold launch never pays for the notification question; Foxy asks only where iOS asks;
+a question dismissed or left unanswered is not asked again at the next launch, only at the next step that needs it.
+
+Where iOS asks (fe25a351: SomethingNew.swift `turnOn`, build/wallet/08s-something-new.js `newFirstAsk`/`newTurnOn`,
+build/app/26x-something-new.js `newMaybeAsk`/`newToggle`, docs/NOTIFICATIONS.md), and Android before and after:
+
+| iOS's moment | Android before | Android now |
+|---|---|---|
+| The first home screen, once, past PROCEED and the lock, nothing else in front (`newFirstAsk`, op `first`; the page marks it asked before it asks) | the same page call; POST_NOTIFICATIONS through MainActivity's launcher | unchanged |
+| The switch turned on, when never answered (`newTurnOn`, op `on`) | the same | unchanged |
+| Never at launch, never by itself again | **broken**: the question left up stayed in Foxy's task. After a Force stop or a crash under it the task kept it as its base, and every later cold launch started on top of it, about 100 ms slower, for as long as the task lasted. Brought back from Recents after the process was killed in the background, the question came back on screen | the task is cleaned at once (QuestionLeft, below) |
+
+How Android keeps it (foxy1, API 36, seen in `dumpsys activity`): `requestPermissions` starts the permission controller's
+GrantPermissionsActivity for a result, in Foxy's task over MainActivity. Left up as Foxy goes:
+- Force stop or a crash: Foxy's activity is removed, the question is not. The task stays (hidden in Recents) with
+  GrantPermissionsActivity as its base, and the next launch of MainActivity (singleTask, found by its realActivity) goes on
+  top of it: the starting window is the question's (no icon), and TotalTime 1,040 against 906 with the permission granted.
+  The page does not ask again (it marked the ask), so nothing is seen: only the cost, every launch. This is what the
+  tester measured (the measuring script force-stops Foxy, with the question up after the first run).
+- The process killed in the background (`am kill`), then Foxy's icon: singleTask brings the task back cleared down to
+  MainActivity, the question finished unanswered, 871 ms. Nothing to fix.
+- The same, then Foxy from Recents: the system restores the question over the restored MainActivity, on screen again.
+
+The fix (notify/QuestionLeft.kt, MainActivity.onCreate, after FLAG_SECURE and before any page work):
+- MainActivity not its task's root (`isTaskRoot`, one call to the system): something was left under it. It starts itself
+  again with FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK (the intent kept, a card tap's extra included) and finishes,
+  once per launch (the `foxy.question.cleaned` extra stops a loop). That one launch costs what a launch on the left task
+  cost; every one after is clean.
+- Restored with the question up (saved in onSaveInstanceState while the notification ask is waiting): MainActivity starts
+  itself with FLAG_ACTIVITY_CLEAR_TOP | FLAG_ACTIVITY_SINGLE_TOP, which finishes the question over it. Its page is gone
+  with the process, so the answer had nowhere to go anyway.
+- The notification launcher is RequestMultiplePermissions: an empty result (cancelled, the question finished under the
+  person) is unanswered, logged, and a no for whoever was waiting.
+
+The rule for an unanswered (or dismissed) question, as iOS: the page's one ask by itself is spent (the page marks it asked
+before it asks, iOS and Android alike), so Foxy never asks again by itself; Android keeps POST_NOTIFICATIONS undecided (an
+unanswered question is not a refusal), so the next step that needs it, the switch turned on, asks it again. iOS's
+.notDetermined after a sheet that was never answered does the same. The native answer stays "refused" (the page reads
+anything but "ok" as off): changing it would change the page's contract, which is iOS's.
+
+Tests (fail at 12e3807): QuestionLeftTest 5 (the rule's three cases, the empty result, and MainActivity asking the rule
+before the page is made: fails with QuestionLeft present and MainActivity not changed); SomethingNewTest +1 (an unanswered
+first ask turns nothing on and asks nothing by itself; the switch asks again; passes at 12e3807 too: it pins the rule,
+which was already Android's).
+
+Emulator check (a scratchpad script, `ask-check.sh`: fresh install, first run, the question left up; A: Force stop under
+it, three cold launches, the task's base and the screen looked at; B: put away, process killed, back from Recents):
+- 12e3807: A the task's base stays GrantPermissionsActivity on all three launches (971, 964, 961 ms); B the question is on
+  screen again. FAIL.
+- this branch: A the base is MainActivity from the first launch on (995, 921, 946 ms); B no question. PASS.
+
+Launch (`am start -W` TotalTime, cold, foxy1, debug, fresh install per round, warning passed, wallet made, one discarded
+launch, 3 rounds of 3, interleaved; the Mac under load from the iOS full check, load about 8 to 13):
+
+| build, question | launch 1 after the question was left | launches 2 and 3: median |
+|---|---|---|
+| 12e3807, left up (Force stop under it) | 917 to 1,017 | 977 |
+| this branch, left up | 1,007 to 1,038 (the one clean-up) | 917 |
+| this branch, granted before the first launch | | 918 |
+
+The added check on an ordinary launch (permission granted before the first launch, no question ever up; same protocol,
+3 rounds of 3): 12e3807 median 899 (p90 924), this branch 889 (p90 920): nothing slower. Before, in the same protocol,
+12e3807 left up 1,040 against granted 906 (3 rounds of 3), the tester's 1,007 against 906. The emulator's system server
+fell over once under the load mid-run (`Can't find service: package`); it was cold-booted and that run done again.
+Back from the launcher with the process alive and the question up: Foxy in front, the question gone, "the notification
+question went unanswered" logged (singleTask clears it; no change, the log is new).
+
+Checks (JDK 17): verify-core OK (66 files, page hash bf3269c6…5eefea); conformance 225 tests (217 pass, 8 skipped);
+contract-table --check; Gradle testDebugUnitTest 2,489 tests (9 skipped, none failed), lintDebug, assembleDebug,
+assembleDebugAndroidTest. MainActivity's onCreate changed, so the instrumented suite was run too (foxy1, fresh install):
+53 passed, 0 failed, 7 skipped by design, as at 12e3807.
+
+Only a real phone proves: that a vendor's permission controller is the same activity in the caller's task (some skins
+may differ), what a launcher that is not Quickstep sends (FLAG_ACTIVITY_RESET_TASK_IF_NEEDED and singleTask give the same
+clearing), and the Recents case on a phone whose memory killer, not `am kill`, ends the process.
+
 ## The instrumented suite and launch speed (ab34/instr)
 
 The reviewer's `connectedDebugAndroidTest` on foxy1 (API 36) hung, and BluetoothApproveTest failed twice. Run again at
