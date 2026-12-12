@@ -154,6 +154,49 @@ the person can choose in battery settings; D4 asks nothing), OEM task killers an
 kill the process (some vendors stop a swiped-away app's jobs), the notification on the lock screen and its privacy
 setting, the permission dialog on a vendor's Android 13+ skin, and what a real network handover does to Tor in the run.
 
+## The instrumented suite and launch speed (ab34/instr)
+
+The reviewer's `connectedDebugAndroidTest` on foxy1 (API 36) hung, and BluetoothApproveTest failed twice. Run again at
+352c0c4 (the Build 31 page, before android-b34) and at b2b2100, each on a clean app (uninstalled first; the first on a
+fresh `-wipe-data -no-snapshot` boot):
+
+- Fresh install, both commits alike: no hang, 59/60 tests, 7 failed, 7 skipped. The same 7 at both: BluetoothApproveTest
+  (2), CardOwnerOnDeviceTest, KeystoreTest's secure-hardware case, TorRouteTest (3). All old, all the tests' own.
+- A wallet on file and the warning passed (as on the reviewer's emulator): CameraUnbindTest hangs for good at 352c0c4 and
+  at b2b2100 alike. Home's endless snow keeps the WebView drawing, so the main thread is never idle and every idle wait of
+  androidx.test (`onActivity`, `moveToState`, `close`) waits forever. Old, and only with a wallet on file.
+
+Fixed in the tests, nothing of the app changed:
+- `InstrumentedRun` (androidTest, the runner's `listener` in app/build.gradle.kts): a document-start script of the
+  tests' own on MainActivity's WebView sends every CSS animation and transition to its end at once, and POST_NOTIFICATIONS
+  is granted for the run (the first home screen's SOMETHING NEW question otherwise pauses the activity under a test).
+- BluetoothApproveTest, TorRouteTest, OwnPromptTest post through `FoxyStore.post` (a gated action without the page's last
+  batch is refused by StoreGate); BluetoothApproveTest reads `foxy.bt.asked` from FoxyStore, not WebKit's localStorage,
+  puts the question up with `FoxyGate.askBluetooth` (it no longer follows the warning) and grants BLUETOOTH_SCAN too;
+  TorRouteTest counts t1 from no request out (the page's own request ending as t1 began hid it).
+- CardOwnerOnDeviceTest holds card-owner-vectors.json's `CashuCard/owner` keys (the phone was right; the test kept the
+  older `FoxyCard/owner` ones). KeystoreTest leaves the key's security level to phones (the emulator's is software).
+
+After (b2b2100 plus these): 53 passed, 0 failed, 7 skipped, both fresh and with a wallet on file (167 s and 186 s). The
+skips are by design: DeviceExitTest (needs `-e`), KeystoreTest's locked-phone case, OwnPromptTest (API 28-29 with a PIN),
+SeedProtectTest (2). `close()` still waits about 45 s once in CameraUnbindTest (androidx.test's empty activity on API 36).
+
+Launch (`am start -W` TotalTime, cold, foxy1, debug builds, each fresh-installed per round, warning passed, wallet made
+at BITCOIN, one discarded launch, 5 rounds of 3, interleaved; the Mac was not idle, load about 11 from other work):
+
+| build | question open: median | p90 | question answered: median | p90 |
+|---|---|---|---|---|
+| 352c0c4 (Build 31 page) | 849 | 878 | 860 | 880 |
+| a272e23 (before the fe25a351 re-pin) | 898 | 942 | 901 | 967 |
+| b2b2100 | 1014 | 1047 | 919 | 954 |
+
+"Question open": SOMETHING NEW's POST_NOTIFICATIONS question (P4) is never answered, so its dialog is up in Foxy's task
+on some launches and the next cold launch brings the task back with it. Bisected (31e766e 906, 81943a8 902, 10bd2b3
+1007) it is all P4's, and it goes away with SOMETHING NEW's process-start work removed (917) but not with `settleJob`
+alone removed (1003). "Question answered" (POST_NOTIFICATIONS granted before the first launch, every build alike): b2b2100
+is within noise of a272e23. The older step from 352c0c4 to a272e23 (about 40 ms, seen in three runs) is spread over
+quote-keys and P2 (ded51cf 863, a1302b9 889, a272e23 904), none of it above noise alone.
+
 ## The re-pin to 9c904b80 (P1, ab34/repin)
 
 - `tools/sync-core.sh 9c904b806a2c2cb42a1cac61505ab82c6144a297 <ios clone>`, `tools/verify-core.sh`: 66 files, page hash
