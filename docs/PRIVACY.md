@@ -32,8 +32,9 @@ onion connection in place of your IP address.
   mint, Foxy also asks Flash (api.flashapp.me) for its public price, at most
   once a minute while Foxy is open, so every Foxy shows the same price, and
   checks it with mempool's onion and Kraken. The request carries no login and
-  nothing about you, not even your mint, and goes over Tor only: without Tor,
-  Flash is not asked and the market price is shown.
+  nothing about you, not even your mint. It goes over Tor; only after you
+  choose CONTINUE WITHOUT TOR does it go over your open connection, like every
+  other price request.
 - **Block explorers.** The mempool and Blockstream onion services, then
   mempool.space and blockstream.info, for the newest block header. Foxy uses it
   as the clock for the Foxy Flashcard.

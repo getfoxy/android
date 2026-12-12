@@ -360,12 +360,13 @@ function makeHost(o) {
     orbotAccess: () => ['no', null],
     hostsKnown: () => ['ok', null],
     /* Build 34: `source` asks one on its own (FoxyBridge.swift `priceOne`, NetBridge `priceOne`): Flash's as "<usd>
-     * <seconds>", over Tor alone on Android; mempool's or Kraken's as the walk's figure; any other name refused; a source
-     * that is not text is no source (the walk) */
+     * <seconds>", on the route as every price is (Tor, or the open connection once the person chose CONTINUE WITHOUT TOR;
+     * Android the same since the keeper's 2026-12-11 decision); mempool's or Kraken's as the walk's figure; any other name
+     * refused; a source that is not text is no source (the walk) */
     price: (m) => {
       if (!routeOk()) return NO('Foxy is not connected to Tor.');
       if (typeof m.source !== 'string') return ['65000.5', null];
-      if (m.source === 'flash') return state.tor === 'up' ? ['65010.25 ' + Math.floor(Date.now() / 1000), null] : NO('Foxy is not connected to Tor.');
+      if (m.source === 'flash') return ['65010.25 ' + Math.floor(Date.now() / 1000), null];
       if (m.source === 'mempool' || m.source === 'kraken') return ['65000.5', null];
       return ['', 'No such price source.'];
     },

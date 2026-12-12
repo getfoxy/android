@@ -628,9 +628,10 @@ class NetBridge(
      * [PriceRules.flash] and handed to the page as "<dollars a bitcoin> <Flash's time in seconds>"), or "mempool" or "kraken"
      * (the walk's first two, one at a time, its figure as the walk gives it). Any other name is refused. Flash's request is always the same bytes: no login, no cookie (Route's client keeps none), no
      * header but its Content-Type; no redirect is followed (its answer comes from the host asked, and a POST is never turned
-     * into a GET); over Tor alone, never the open connection whatever the person chose; on the circuit every request the
-     * page did not label shares ([SHARED_CIRCUIT], iOS's unlabelled session, which is what iOS's Route.start with no circuit
-     * rides), so it costs no circuit of its own.
+     * into a GET); over Tor whenever Tor is up, and on the open connection only once the person chose CONTINUE WITHOUT TOR
+     * for this session (Route.unprotected; keeper 2026-12-11, as iOS's Route.start does), never while Tor is merely not up
+     * yet; on the circuit every request the page did not label shares ([SHARED_CIRCUIT], iOS's unlabelled session, which is
+     * what iOS's Route.start with no circuit rides), so it costs no circuit of its own.
      */
     private fun priceOne(id: String, source: String, bridged: Boolean) {
         when (source) {
@@ -642,12 +643,13 @@ class NetBridge(
                 resolve(id, price?.let { priceText(it) } ?: "", if (price == null) error else null)
             }.start(limitMs = if (bridged) 26_000 else 11_000)
             "flash" -> {
-                if (!env.torRunning()) return resolve(id, "", Route.REFUSAL)
+                // Tor, or the open connection the person chose (Route.start picks Tor whenever it runs); else nowhere
+                if (!env.available()) return resolve(id, "", Route.REFUSAL)
                 val began = System.nanoTime()
                 val request = RouteRequest(
                     Route.parse(PriceRules.FLASH_URL)!!, "POST", mapOf("Content-Type" to "application/json"),
                     PriceRules.FLASH_QUERY.toByteArray(Charsets.UTF_8), timeoutMs = if (bridged) 25_000 else 10_000,
-                    followRedirects = false, torOnly = true,
+                    followRedirects = false,
                 )
                 val call = env.send(request, SHARED_CIRCUIT) { answer ->
                     host.post {
