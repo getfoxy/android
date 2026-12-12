@@ -25,9 +25,9 @@ import io.islandbitcoin.foxy.bridge.SeedPhraseShape
  * Every built-in the script uses is taken when it runs, so a page script that replaces one afterwards turns nothing off
  * (iOS B4-H15, review of ab4/host M3), and a built-in missing then stops every paste, drop and pasted input instead.
  *
- * [TEMPLATE] is iOS's script at 9c904b80 byte for byte but for its ten interpolations and one change iOS has not yet taken
- * (outside audit #3, M11): a numbered entity is read to its first character that is not a digit, its ';' taken where there is
- * one, as HTML reads it (`&#97bandon` is "abandon"), where iOS's needs the ';'. It runs once, at document start in
+ * [TEMPLATE] is iOS's script at 803dbb05 byte for byte but for its ten interpolations. Since outside audit #3 (M11, Android
+ * first; iOS bc606d5f and 98e7c98b) a numbered entity is read to its first character that is not a digit, its ';' taken
+ * where there is one, as HTML reads it (`&#97bandon` is "abandon"). It runs once, at document start in
  * the first window, before any page script, as the body of a function whose `window` and `Document` are a stand-in
  * ([WRAP_OPEN], [WRAP_CLOSE]), so the text stays iOS's. What it puts on that stand-in (its paste, drop and input listeners,
  * the clipboard refusals, the execCommand wrapper) is then put on each window the frame guards reach, the first window's
@@ -132,11 +132,11 @@ object PagePasteGuard {
     """.trimIndent()
 
     /**
-     * iOS's script (PagePasteGuard.swift `script` at 9c904b80, Build 34: Build 32's outside-review fixes M8, M12, L8 and
+     * iOS's script (PagePasteGuard.swift `script` at 803dbb05, Build 34: Build 32's outside-review fixes M8, M12, L8 and
      * LOW-1 on ab276d8b's: NFKC and the invisible characters deleted by code point, numbered labels, rich text's entities,
      * comments and quoted attributes read, each tag read both as a space and as nothing), its interpolations written @LIST@,
      * @FEWEST@, @EXACT@, @WINDOW@, @OFF@, @LONGEST@, @NOSTR@, @SPLIT@, @FORMAT@ and @LABEL@. (Outside audit #3, M11) and
-     * `entity`'s numbered form read as HTML reads it, with no ';' needed: iOS's script must take the same change.
+     * `entity`'s numbered form read as HTML reads it, with no ';' needed, which iOS took from Android (98e7c98b).
      */
     internal val TEMPLATE = """
         (function () {

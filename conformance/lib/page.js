@@ -38,6 +38,10 @@ const WEB = path.join(ROOT, 'core', 'web');
 const ORIGIN = 'https://appassets.androidplatform.net';
 const BASE = ORIGIN + '/assets/web/';
 const INDEX = BASE + 'index.html';
+/* The user agent Android's WebView sends by default (WebSettings.getDefaultUserAgent; web/WebHost.kt never sets another),
+ * as an emulator's API 36 WebView gives it. The page reads only its "Android". */
+const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 16; sdk_gphone64_arm64 Build/BE2A.250530.026.D1; wv) AppleWebKit/537.36 ' +
+  '(KHTML, like Gecko) Version/4.0 Chrome/138.0.7204.63 Mobile Safari/537.36';
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown',
@@ -93,6 +97,11 @@ const WATCHED = [...URL_ATTRS, 'style'];
  *                           none the page meets no store (a page loaded with the
  *                           app's bridge and no store refuses to start)
  *   o.gen                   the page load's number (1 when not given)
+ *   o.userAgent             navigator.userAgent as the page reads it (jsdom's own
+ *                           when not given, which names no platform; ANDROID_UA is
+ *                           what an Android WebView sends, read by the page where it
+ *                           words a line for the phone it is on: foxy-legal.js
+ *                           `noDiagnostics`, 26x-something-new.js `newRow`)
  * Returns { window, violations, logs, close, ready(), logic() }.
  */
 function loadPage(o) {
@@ -163,7 +172,7 @@ function loadPage(o) {
     runScripts: 'dangerously',
     pretendToBeVisual: true,
     virtualConsole: vc,
-    resources: { interceptors: [interceptor], dispatcher: refuseAll },
+    resources: Object.assign({ interceptors: [interceptor], dispatcher: refuseAll }, opts.userAgent ? { userAgent: opts.userAgent } : {}),
     beforeParse(w) {
       // what jsdom does not have, and a phone's WebView does
       w.URL.createObjectURL = (blob) => { const u = 'blob:' + ORIGIN + '/' + (++blobN); blobs.set(u, blob); return u; };
@@ -283,4 +292,4 @@ function loadPage(o) {
   };
 }
 
-module.exports = { loadPage, ORIGIN, BASE, INDEX, WEB, ROOT, leaves, cssLeaves };
+module.exports = { loadPage, ANDROID_UA, ORIGIN, BASE, INDEX, WEB, ROOT, leaves, cssLeaves };

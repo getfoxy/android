@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy voi muistuttaa sinua 15 päivän poissaolon jälkeen, jotta sinua odottava maksu ei jää huomaamatta.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy ei voi tallentaa tähän puhelimeen juuri nyt, joten se ei lähetä mitään. Vapauta tilaa puhelimesta.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy ei voi tarjota tämän rahan poistamista kirjanpidosta. Aiempien vaihtojen poistetun rahan tila on täynnä. Foxy ei poista mitään tehdäkseen tilaa.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy tarkistaa minttisi 6 tunnin välein ja kertoo, jos jotain on tullut.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy tarkistaa minttisi 6 tunnin välein ja kertoo, jos jotain on tullut. Apple ja palvelimemme tietävät vain, että tämä on päällä.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy yhdistää Torin kautta, jotta mintisi ei koskaan näe IP-osoitettasi. Jokainen maksu pysyy yksityisenä.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy ei voinut kysyä tältä mintiltä, maksaako se laskuja ilman summaa.",

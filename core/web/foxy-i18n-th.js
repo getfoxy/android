@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy เตือนคุณได้หลังจากไม่ได้ใช้ 15 วัน เพื่อไม่ให้พลาดการชำระเงินที่รออยู่",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "ตอนนี้ Foxy บันทึกบนโทรศัพท์เครื่องนี้ไม่ได้ จึงไม่ส่งอะไรเลย เพิ่มที่ว่างในโทรศัพท์",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy เสนอให้ตัดเงินนี้ทิ้งไม่ได้ พื้นที่ที่เก็บเงินที่ตัดทิ้งจากการแทนที่ครั้งก่อนเต็มแล้ว Foxy จะไม่ลบอะไรเพื่อเพิ่มที่ว่าง",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy ตรวจ Mint ของคุณทุก 6 ชั่วโมงและบอกคุณหากมีอะไรเข้ามา",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy ตรวจ Mint ของคุณทุก 6 ชั่วโมงและบอกคุณหากมีอะไรเข้ามา Apple และเซิร์ฟเวอร์ของเรารู้เพียงว่าเปิดสิ่งนี้อยู่",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy เชื่อมต่อผ่าน Tor เพื่อให้ Mint (เซิร์ฟเวอร์ Cashu) ไม่เห็นที่อยู่ IP ของคุณ ทุกการชำระเงินจึงเป็นส่วนตัว",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy ถาม Mint นี้ไม่ได้ว่าจ่ายใบแจ้งหนี้ที่ไม่มีจำนวนหรือไม่",

@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy có thể nhắc bạn sau 15 ngày vắng mặt, để không bỏ lỡ thanh toán đang chờ bạn.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy hiện không lưu được trên điện thoại này, nên không gửi gì cả. Hãy giải phóng dung lượng trên điện thoại.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy không thể đề nghị xóa khoản tiền này. Chỗ nó giữ cho tiền đã xóa ở các lần thay thế trước đã đầy. Foxy sẽ không xóa gì để lấy chỗ.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy kiểm tra các mint của bạn mỗi 6 giờ và báo cho bạn nếu có gì đó đến.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy kiểm tra các mint của bạn mỗi 6 giờ và báo cho bạn nếu có gì đó đến. Apple và máy chủ của chúng tôi chỉ biết là tính năng này đang bật.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy kết nối qua Tor nên Mint (máy chủ Cashu) không bao giờ thấy địa chỉ IP của bạn. Mọi thanh toán đều giữ riêng tư.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy không hỏi được Mint này có trả hóa đơn không có số tiền hay không.",

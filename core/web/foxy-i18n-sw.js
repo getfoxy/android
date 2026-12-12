@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy inaweza kukukumbusha baada ya siku 15 za kutokuwepo, ili malipo yanayokusubiri yasikose.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy haiwezi kuhifadhi kwenye simu hii sasa hivi, kwa hiyo haitumi chochote. Fungua nafasi kwenye simu.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy haiwezi kutoa pendekezo la kufuta pesa hizi. Nafasi inayoweka kwa pesa zilizofutwa wakati wa kubadilisha awali imejaa. Foxy haitafuta chochote ili kupata nafasi.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy hukagua mints zako kila saa 6 na kukuambia kama kitu kimefika.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy hukagua mints zako kila saa 6 na kukuambia kama kitu kimefika. Apple na seva yetu hujua tu kwamba hili limewashwa.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy huunganisha kupitia Tor ili mint yako isiwahi kuona anwani yako ya IP. Kila malipo hubaki faragha.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy haikuweza kuuliza mint hii kama inalipa ankara zisizo na kiasi.",

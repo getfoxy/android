@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "Foxy lè rán ọ létí lẹ́yìn ọjọ́ 15 tí o kò sí, kí ìsanwó tó ń dúró de ọ má bàa fò ọ́ ní.",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxy kò lè fipamọ́ sórí fóònù yìí nísinsìnyí, nítorí náà kò fi nǹkan kankan ránṣẹ́. Dá àyè sílẹ̀ lórí fóònù náà.",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxy kò lè dábàá kíkọ owó yìí sílẹ̀ bí àdánù. Àyè tó ń pamọ́ fún owó tí a kọ sílẹ̀ bí àdánù nínú àwọn ìtúnṣe àtẹ̀yìnwá ti kún. Foxy kò ní pa ohunkóhun rẹ́ láti dá àyè sílẹ̀.",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxy ń ṣàyẹ̀wò àwọn mint rẹ ní gbogbo wákàtí 6, ó sì ń sọ fún ọ bí nǹkan kan bá dé.",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxy ń ṣàyẹ̀wò àwọn mint rẹ ní gbogbo wákàtí 6, ó sì ń sọ fún ọ bí nǹkan kan bá dé. Apple àti sáfà wa mọ̀ pé èyí wà ní títàn nìkan.",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "Foxy ń sopọ̀ nípasẹ̀ Tor kí mint rẹ má bàa rí àdírẹ́ẹ̀sì IP rẹ láéláé. Gbogbo ìsanwó wà ní àṣírí.",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxy kò lè béèrè lọ́wọ́ mint yìí bóyá ó ń san ìwé owó tí kò ní iye.",

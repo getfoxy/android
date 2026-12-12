@@ -599,6 +599,7 @@
     "Foxy can remind you after 15 days away, so a payment waiting for you is not missed.": "15日間開かなかった場合にFoxyがお知らせし、待っている支払いを見逃さないようにできます。",
     "Foxy cannot save on this phone right now, so it is sending nothing. Free some space on the phone.": "Foxyは今この端末に保存できないため、何も送信していません。端末の空き容量を確保してください。",
     "Foxy can’t offer to write this money off. The space it keeps for money written off at earlier replaces is full. Foxy won’t delete anything to make room.": "Foxyはこのお金の償却を提案できません。以前のリプレースで償却したお金用の領域が満杯です。Foxyは空きを作るために何も削除しません。",
+    "Foxy checks your mints every 6 hours and tells you if something arrived.": "Foxyは6時間ごとにMintを確認し、何か届いていればお知らせします。",
     "Foxy checks your mints every 6 hours and tells you if something arrived. Apple and our server only learn that this is on.": "Foxyは6時間ごとにMintを確認し、何か届いていればお知らせします。Appleと当社のサーバーが知るのは、これがオンになっていることだけです。",
     "Foxy connects through Tor so your mint never sees your IP address. Every payment stays private.": "FoxyはTor経由で接続するため、Mint（発行元）にIPアドレスを知られることはありません。すべての支払いのプライバシーが守られます。",
     "Foxy could not ask this mint whether it pays invoices with no amount.": "Foxyは、このMintが金額なしの請求書を支払うかどうかを問い合わせられませんでした。",

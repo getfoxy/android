@@ -8799,7 +8799,9 @@
       quoteKeyPoolChecked = true;
       if (theirs === first.pub) return true;
       console.warn('[foxy] the quote keys made ahead are another seed’s; they go, and this seed’s are made');
-      save(QUOTE_KEY_POOL, []);
+      /* (outside audit #3, iOS LOW) a drop that could not be written leaves them on file: stale, so none is handed out and the
+       * fill starts from none (`fillQuoteKeys`), until a write lands */
+      if (!save(QUOTE_KEY_POOL, [])) quoteKeysStale = true;
       return false;
     }, function () { return true; });
   }
@@ -60521,8 +60523,9 @@
                 return saAsk();
               }
               var leg = { op: 'onchain', m: tp.m, u: 'sat', amt: cost, get: A, fee: cost - A, oq: oq };
-              return legGo(leg, function () { return FoxyWallet.onchainPay(oq, opt.index, function () {}, at(tp.m)); }).then(function (s) {
-                if (s.st !== 'paid' && s.st !== 'pending') leftAdd(tp.m, 'sat', s.elsewhere ? 'elsewhere' : 'mint');
+              // `most`: never more than is left of what was ticked here (outside audit #3 IOS-M3, as the Lightning legs)
+              return legGo(leg, function () { return FoxyWallet.onchainPay(oq, opt.index, function () {}, Object.assign({ most: allowed }, at(tp.m))); }).then(function (s) {
+                if (s.st !== 'paid' && s.st !== 'pending') leftAdd(tp.m, 'sat', s.elsewhere ? 'elsewhere' : s.short ? 'fees' : 'mint');
                 else if (allowedAt(tp) > 0) leftAdd(tp.m, 'sat', 'fees');
                 return null;
               });
@@ -62152,6 +62155,9 @@
   /* How long DELETE ALL DATA's store erase waits for the proof lock after the phone has erased the seed (review of
    * b34/audit-money, L-6). `FoxyWallet._wipeLockWaitMs` stands in for it in tests. */
   var WIPE_LOCK_WAIT_MS = 30000;
+  /* (outside audit #3, iOS LOW) The ERASE under way, if one is: a second one while it runs is answered by it, so the phone is
+   * never asked to erase twice (the second erase would take the seed the first one made). */
+  var wipeRunning = null;
 
   var FoxyWallet = {
 
@@ -62203,6 +62209,7 @@
        * words come back: the new seed's are shown on the phone. */
       /* Not while money moves (review of b34/audit-money, L-3): the screen asked first, and this asks again here, where every
        * caller passes. SEND ALL between its legs, or anything holding the proof lock. */
+      if (wipeRunning) return wipeRunning;
       if (saRunning || proofDepth > 0) return Promise.reject(new Error('Something else is moving money right now. Try again in a moment.'));
       var wipeStore = function (j) {
         var gone = [];
@@ -62237,6 +62244,9 @@
       };
       var run = nativeJson('seedWipe', {}, PERSON_MS).then(function (j) {
         if (j.wiped !== true) throw new Error('the phone did not say it erased the seed');
+        /* (outside audit #3, iOS LOW) The old seed's secrets let go now, as the phone says it is gone, not only once the store
+         * is erased under the proof lock (up to WIPE_LOCK_WAIT_MS on): an answer for the old seed in between is not kept. */
+        secretEpoch++; secretCache.clear();
         /* The seed is gone by now, so nothing can be refused here. What started under the phone's Delete alert and Face ID (a
          * sweep, a wake, a tidy) holds the proof lock: the store is erased under it, after that has written, never before it
          * writes the old wallet's records into the new one. */
@@ -62256,7 +62266,7 @@
         var locked = withProofs('wipeDevice', function () { return once(); });
         return Promise.race([locked, late]).then(function (r) { clearTimeout(timer); return r; });
       });
-      return run.then(function (result) {
+      var whole = run.then(function (result) {
         /* What the phone keeps outside the page's store, put in step with it (red team 2026-11-22 AUTH-M4): the reminder
          * after fifteen days, which went on reminding about a wallet that was erased, is cancelled; and the seed's
          * protection, which stays as it was on the phone (the new seed is behind Face ID if the old one was), is written
@@ -62270,7 +62280,9 @@
           }, function () {}),
         ];
         return Promise.all(after).then(function () { return result; }, function () { return result; });
-      });
+      }).then(function (r) { wipeRunning = null; return r; }, function (e) { wipeRunning = null; throw e; });
+      wipeRunning = whole;
+      return whole;
     },
 
     /* Mints this device has used, defaults excluded — the interface adds its
@@ -69266,6 +69278,8 @@
       if (plan.mint && canonicalMint(plan.mint) !== canonicalMint(at)) {
         var elsewhere = /** @type {any} */ (new Error('This fee was quoted by another mint. Nothing was paid.'));
         elsewhere.unsent = true;
+        // (outside audit #3 IOS-M3) said as another mint's, as `pay` and a move say it (SEND ALL's 'elsewhere')
+        elsewhere.elsewhere = true;
         if (opts && typeof opts.held === 'string') elsewhere.held = opts.held;
         return Promise.reject(elsewhere);
       }
@@ -69297,7 +69311,18 @@
        * offers SEND (`onchainNeed`), and this says it in the same words
        * (`notEnoughWords`). */
       var mn = heldId ? { ok: true } : meltNeed(w, have, owed);
-      if (!mn.ok) return Promise.reject(new Error(notEnoughWords(mn)));
+      /* (outside audit #3 IOS-M3) Refused before anything is split or melted: nothing has left (`unsent`, `short`), so SEND
+       * ALL counts the leg failed, not WAITING with a figure sent that never went, as for a Lightning payment (`pay`). */
+      if (!mn.ok) { var shortOf = unsent(notEnoughWords(mn)); shortOf.short = true; return Promise.reject(shortOf); }
+      /* The most this payment may take (`opts.most`, SEND ALL's ticked figure for the pile): over it, refused before anything
+       * moves, so money that arrived after the plan is never spent as the fee (outside audit #2 NEW-H6, as `pay`). */
+      var most = opts && Number(opts.most) > 0 ? Math.floor(Number(opts.most)) : 0;
+      if (most > 0 && !heldId && mn.need > most) {
+        var over = unsent(notEnoughWords({ need: mn.need, have: most }));
+        over.short = true;
+        over.overMost = true;
+        return Promise.reject(over);
+      }
       stage('quote');
       // (a card's held pieces were never in the pile: nothing is split, and the pile is not touched)
       var splitGuard = heldId ? { done: function () {} } : swapGuard(w, 'split', { inputs: have });
@@ -85399,7 +85424,8 @@
   /* The price as it now stands, put where every screen reads it and written down, with Flash's state beside it. */
   function settleHeadline() {
     var now = Date.now();
-    var m = FoxyWallet._market && now - FoxyWallet._market.at < ONE_PRICE.unchecked ? FoxyWallet._market.n : null;
+    // (outside audit #3, iOS LOW) young, as everywhere else (outside audit 2, M3d): never a figure "from the future"
+    var m = young(FoxyWallet._market && FoxyWallet._market.at, ONE_PRICE.unchecked, now) ? FoxyWallet._market.n : null;
     var shown = FoxyWallet._headline(m);
     if (!saneUsd(shown)) { saveFlashState(); return; }
     if (shown !== FoxyWallet._rate) console.log('[foxy] price: ' + Math.round(shown) + ' (' + FoxyWallet._rateSrc + ')');
@@ -86194,4 +86220,4 @@
 /* GENERATED by tools/pack-index.py — do not edit. The build stamp: the sha256 of the joined
  * Web/foxy-wallet.js with this value blanked, the same as the page's meta foxy-wallet-stamp
  * (docs/BUILDING.md, "The build stamp"). */
-if (window.FoxyWallet) window.FoxyWallet.buildStamp = '515c5e4e8924baed3d29974d2f633fece18cb2212fe45a5da140b2b81fb365e5';
+if (window.FoxyWallet) window.FoxyWallet.buildStamp = '5fb633a075b69a5b21c956b302437e04025ba476b206c6624fd7ac12672e2c4c';
