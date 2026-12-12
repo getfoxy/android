@@ -27,6 +27,7 @@ class NetBridgeTest {
     private val screen = PromptQueueTest.Screen()
     private val prompts = PromptQueue(screen.show)
     private val sent = mutableListOf<Sent>()
+    private val routes = mutableListOf<String>()
     private val cancelled = mutableListOf<RouteRequest>()
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private var tor = false
@@ -51,6 +52,8 @@ class NetBridgeTest {
                 null
             } else {
                 sent.add(Sent(r, c, d))
+                // the way Route.start would carry it at this moment: Tor whenever it runs, else the person's open connection
+                routes.add(if (tor) "tor" else if (unprotected && !r.torOnly) "open" else "none")
                 val cancel: () -> Unit = { cancelled.add(r) }
                 cancel
             }
@@ -394,7 +397,7 @@ class NetBridgeTest {
 
     /**
      * iOS Build 34 (FoxyBridge.swift `priceOne`): `source: "flash"` asks Flash's public GraphQL alone, the same bytes from
-     * every Foxy (POST, its one Content-Type, the fixed query), no redirect followed, over Tor alone, on the circuit every
+     * every Foxy (POST, its one Content-Type, the fixed query), no redirect followed, over Tor while it is up, on the circuit every
      * unlabelled request shares, and answers "<usd> <seconds>". Fails at 3bb1869: the walk answered it (six sources, a bare
      * figure).
      */
@@ -408,7 +411,7 @@ class NetBridgeTest {
         assertEquals(mapOf("Content-Type" to "application/json"), s.request.headers)
         assertEquals("""{"query":"query{realtimePrice{btcSatPrice{base offset} denominatorCurrency timestamp}}"}""", String(s.request.body!!))
         assertFalse("no redirect followed", s.request.followRedirects)
-        assertTrue("never the open connection", s.request.torOnly)
+        assertEquals("Tor carries it while Tor is up", listOf("tor"), routes)
         assertEquals(NetBridge.SHARED_CIRCUIT, s.circuit)
         assertEquals(10_000, s.request.timeoutMs)
         s.done(RouteAnswer.Done(200, flashAnswer.toByteArray(), s.request.url))
@@ -437,17 +440,44 @@ class NetBridgeTest {
         }
     }
 
-    /** Tor alone: with Tor off, in "continue without Tor", Flash is not asked in the clear (the page keeps the market's price). */
+    /**
+     * Keeper 2026-12-11: once the person chose CONTINUE WITHOUT TOR for this session (Route.unprotected), Flash is asked on
+     * the open connection, the same fixed request and the same checks, as iOS's Route.start does. Fails at 1e73f12 (the
+     * request was Tor only and refused with Tor down).
+     */
     @Test
-    fun flashsPriceIsNeverAskedOnTheOpenConnection() {
+    fun flashsPriceGoesOnTheOpenConnectionOnceThePersonChoseToContinueWithoutTor() {
         unprotected = true
+        net.handle("price", "f", body("""{"source":"flash"}"""))
+        val s = sent.single()
+        assertEquals(listOf("open"), routes)
+        assertFalse("the open connection may carry it", s.request.torOnly)
+        assertEquals("https://api.flashapp.me/graphql", s.request.url.toString())
+        assertEquals("POST", s.request.method)
+        assertEquals(mapOf("Content-Type" to "application/json"), s.request.headers)
+        assertEquals("""{"query":"query{realtimePrice{btcSatPrice{base offset} denominatorCurrency timestamp}}"}""", String(s.request.body!!))
+        assertFalse("no redirect followed", s.request.followRedirects)
+        s.done(RouteAnswer.Done(200, flashAnswer.toByteArray(), s.request.url))
+        assertEquals(Triple("f", "46670.96875 1796962646", null), replies.single())
+        // the same checks on that route
+        net.handle("price", "g", body("""{"source":"flash"}"""))
+        sent.last().done(RouteAnswer.Done(200, """{"errors":[{"message":"no"}]}""".toByteArray(), s.request.url))
+        assertEquals(Triple("g", "", "Flash's price was not usable."), replies.last())
+    }
+
+    /**
+     * Never in the clear while Tor is merely not up yet: with no Tor and no CONTINUE WITHOUT TOR (Tor starting, or failed and
+     * the person not asked yet), Flash is refused with nothing sent. And a route that will not send it is refused too.
+     */
+    @Test
+    fun flashsPriceIsRefusedWithNoTorAndNoChoiceToContinueWithoutIt() {
         net.handle("price", "f", body("""{"source":"flash"}"""))
         assertTrue(sent.isEmpty())
         assertEquals(Triple("f", "", Route.REFUSAL), replies.single())
-        // and with Tor, a route that will not send it
         tor = true
         routeOpen = false
         net.handle("price", "g", body("""{"source":"flash"}"""))
+        assertTrue(sent.isEmpty())
         assertEquals(Triple("g", "", Route.REFUSAL), replies.last())
     }
 
