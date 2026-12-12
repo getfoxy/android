@@ -172,6 +172,8 @@ android {
         versionCode = 3
         versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // what every instrumented run needs of the phone: pages held still, no system question over the page (androidTest)
+        testInstrumentationRunnerArguments["listener"] = "io.islandbitcoin.foxy.InstrumentedRun"
         buildConfigField("String", "PAGE_HASH", "\"$pageHash\"")
         buildConfigField("boolean", "PAGE_ASKS_STORE", "$pageAsksStore")
         // window.__foxyLaunch.beta (web/LaunchFacts): false. A closed-testing build may set -Pfoxy.beta=true only once

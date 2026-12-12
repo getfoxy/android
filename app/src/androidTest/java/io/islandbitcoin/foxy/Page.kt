@@ -17,6 +17,7 @@ object Page {
      * `scenario.onActivity`: that waits for the main thread to go idle first (Instrumentation.waitForIdleSync), which
      * it never does while the Tor gate's endless CSS animations draw frame after frame, and a test hung there for good
      * (the review of android-frame-guard). `scenario` stays for the callers; the activity is the resumed MainActivity.
+     * The tests' own ActivityScenario calls wait for idle too: InstrumentedRun holds every page still for them.
      */
     @Suppress("UNUSED_PARAMETER")
     fun eval(scenario: ActivityScenario<MainActivity>, js: String, timeoutMs: Long = 10_000): String? {
