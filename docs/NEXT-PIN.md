@@ -232,6 +232,52 @@ Only a real phone proves: that a vendor's permission controller is the same acti
 may differ), what a launcher that is not Quickstep sends (FLAG_ACTIVITY_RESET_TASK_IF_NEEDED and singleTask give the same
 clearing), and the Recents case on a phone whose memory killer, not `am kill`, ends the process.
 
+## Every question left open, not only the notification one (ab34/ask-left)
+
+QuestionLeft (ab34/notify-ask) now covers each of Foxy's system questions. Foxy asks three, all from MainActivity's own
+launchers, each in Foxy's task over MainActivity: the camera (WebHost `scan` and the live pane's `previewShow`), the
+notifications (SOMETHING NEW), and Bluetooth (BLUETOOTH_ADVERTISE, _CONNECT, _SCAN: APPROVE on Foxy's own question, the
+receive screen's TAP, home's listen). No other runtime permission is asked (NFC, biometrics and the rest are install-time).
+ScannerActivity and the seed screens ask nothing; CardTapActivity asks nothing and finishes in onCreate, and the page it
+starts is MainActivity, so its launches are covered by the same rule.
+
+Seen on foxy1 (API 36), each question put up and left (a scratchpad script, `askleft/check.sh`: A, Force stop under it,
+then a card tap's start through CardTapActivity and two cold launches; B, put away, `am kill`, back from Recents):
+
+| question | before (fa7fd57) | now |
+|---|---|---|
+| camera | A: clean already (the restart in a clean task was never notification-only); B: **the question back on screen** | A clean; B closed, logged "a question (camera) came back from Recents" |
+| Bluetooth | A: the task cleaned, but **home's listen put the question up again at every launch** (the APPROVE had been kept, the system's answer never came); B: **the question back on screen** | A no question, "not put again by a listen"; B closed. The receive screen's TAP asks it again |
+| notifications | fixed by ab34/notify-ask | the same (re-run: PASS) |
+| a card tap's launch (CardTapActivity, LAUNCHED) onto a left question | cleaned, the card's address delivered to the page | the same |
+
+What changed:
+- onSaveInstanceState saves OPEN while any of the three is waiting (and which, WHICH, for the log); CLEAR_ABOVE closes it.
+- All three launchers are RequestMultiplePermissions: an empty result is unanswered (QuestionLeft.answer), logged, never a
+  refusal. The camera's unanswered answer cancels the scan ("Cancelled.", QuestionLeft.cameraRefusal), not "Camera access
+  is off": the scanner and the live pane never open the camera without the permission either way.
+- QuestionLeft.Record (preferences file `foxy.questions`, made lazily: nothing read at launch) keeps each question asked
+  with this run's mark, cleared by an answer, "unanswered" on an empty one. A mark from another run is a question left
+  when the process went.
+- TapBluetooth.leftUnanswered (AndroidTapBluetooth: the record's Bluetooth entry, and the permissions not all granted):
+  home's listen (TapPayer) and a receiver made again when Foxy is back (TapBridge.back, TapReceiver.byItself) say `denied`
+  and ask nothing; tap never starts without Bluetooth. The receive screen's TAP (a fresh receiver from the page; over
+  `denied` the page stops and starts one) asks again, as before.
+
+Tests (fail at fa7fd57): QuestionLeftTest +3 (each question saved and closed; the record per question; the camera's
+unanswered answer) and +1 source check (every launcher records, reads empty as unanswered, every question saved; the
+record lazy; the scanner reads it); the restart's forwarding, loop guard and return were already held (nit 1 of
+notify-ask). BluetoothLeftTest 5: home's listen with a left question asks nothing and scans nothing, also after Foxy is
+back; the receive screen asks; a receiver made again by itself does not, the press after does; with nothing left a listen
+asks as before; the source check. With QuestionLeft and the TapBluetooth default in place and the rest at fa7fd57, 4 of
+them fail (the two Bluetooth behaviours and both source checks); the others do not compile there.
+
+Launch: nothing added on the launch path (the record is read only when a question is near). Cold launches seen in the
+check (TotalTime, foxy1, load about 3 to 5): before, camera 923/869, Bluetooth 976/985 with the question back; now
+camera 899/897, Bluetooth 854/897, notifications 876/914. Not a timing protocol, only the check's own launches.
+
+Only a real phone proves the vendor's permission controller behaves the same, as for notify-ask.
+
 ## The instrumented suite and launch speed (ab34/instr)
 
 The reviewer's `connectedDebugAndroidTest` on foxy1 (API 36) hung, and BluetoothApproveTest failed twice. Run again at
