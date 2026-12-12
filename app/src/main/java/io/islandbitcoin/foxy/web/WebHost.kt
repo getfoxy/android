@@ -687,13 +687,6 @@ class WebHost(
     /** Every WebView feature P1 needs is there. Without them the page is not loaded at all. */
     fun supported(): Boolean = REQUIRED_FEATURES.all { WebViewFeature.isFeatureSupported(it) }
 
-    /**
-     * The order is the contract's: the bridge (and the seed executor behind it,
-     * made by FoxyServices) before the listener, the listener and every
-     * document-start script before the one loadUrl. The features they need are
-     * checked first ([supported]); without them nothing is loaded.
-     */
-    @SuppressLint("RequiresFeature")
     /** SOMETHING NEW's question, on this page's activity (handed to SomethingNewAndroid while the page is up). */
     private val newAsker: ((Boolean) -> Unit) -> Unit = { done -> permissions.notifications(done) }
 
@@ -739,6 +732,13 @@ class WebHost(
         }
     }
 
+    /**
+     * The order is the contract's: the bridge (and the seed executor behind it,
+     * made by FoxyServices) before the listener, the listener and every
+     * document-start script before the one loadUrl. The features they need are
+     * checked first ([supported]); without them nothing is loaded.
+     */
+    @SuppressLint("RequiresFeature")
     fun create() {
         destroyed = false
         // SOMETHING NEW's question is asked on this activity (MainActivity's POST_NOTIFICATIONS launcher)
