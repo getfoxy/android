@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
  * left as it was.
  *
  * ENG-670: the state is the phone's, as `BluetoothAnswer` reads it, not a fixed
- * "unsupported": BLUETOOTH_ADVERTISE and BLUETOOTH_CONNECT are granted to the
+ * "unsupported": BLUETOOTH_ADVERTISE, BLUETOOTH_CONNECT and the payer's BLUETOOTH_SCAN are granted to the
  * app before each test (API 31+, so the system's question does not come up),
  * and the answer must be the one this phone's adapter gives, `allowed` with
  * Bluetooth on, `off` with it off, `unsupported` on a phone that cannot
@@ -36,11 +36,20 @@ import org.junit.runner.RunWith
  *
  * The second case is the screen itself, as a fresh install meets it: the
  * gate's own `#ftg-bt` (foxy-tor-gate.js `showBluetooth`), reached the way the
- * person reaches it, PROCEED on the warning and then APPROVE, with nothing of
- * the gate's set aside. It closes, and `foxy.bt.asked` says why. The launch
- * asks for the warning again (`FOXY_SHOW_WARNING`, debug builds), so the
- * phone's own wallet and keys are kept; the two keys PROCEED and APPROVE write
- * are put back as they were.
+ * person reaches it, PROCEED on the warning, then the question as the page puts
+ * it when it is first needed (RECEIVE, SEND or TAP the first time call the
+ * gate's `askBluetooth`; since the Build 31 page it no longer follows the
+ * warning by itself), and then APPROVE, with nothing of the gate's set aside.
+ * It closes, and `foxy.bt.asked` says why. The launch asks for the warning
+ * again (`FOXY_SHOW_WARNING`, debug builds), so the phone's own wallet and keys
+ * are kept; the two keys PROCEED and APPROVE write are put back as they were.
+ *
+ * The keys are read and put back through the page's own store (`FoxyStore`):
+ * the app's page never reads or writes WebKit's localStorage.
+ *
+ * The action is posted through the page's own `FoxyStore.post`, as the page
+ * posts it: a gated action carries the page's last batch (`w`, `wg`), and one
+ * posted to the bridge without them is refused (StoreGate), never answered.
  */
 @RunWith(AndroidJUnit4::class)
 class BluetoothApproveTest {
@@ -49,7 +58,9 @@ class BluetoothApproveTest {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
         val app = ApplicationProvider.getApplicationContext<Context>().packageName
-        for (p in BluetoothAnswer.permissions(Build.VERSION.SDK_INT)) ui.grantRuntimePermission(app, p)
+        // and the payer's scan, which the page's TAP starts on home once Bluetooth is answered (a wallet on file):
+        // its question would cover the page and pause the activity under the test
+        for (p in BluetoothAnswer.askedAtApprove(Build.VERSION.SDK_INT)) ui.grantRuntimePermission(app, p)
     }
 
     /** What this phone should answer, read from its adapter as the app reads it. */
@@ -80,7 +91,7 @@ class BluetoothApproveTest {
                     if (id === 'bt-device') heard.push('reply ' + text + ' ' + error);
                     return real.apply(this, arguments);
                 };
-                window.webkit.messageHandlers.foxy.postMessage({ id: 'bt-device', action: 'bluetoothAsk' });
+                FoxyStore.post({ id: 'bt-device', action: 'bluetoothAsk' });
                 await new Promise(function (ok) { setTimeout(ok, 3000); });
                 window.FoxyWallet._scanResult = real;
                 window.__foxyBluetoothAnswer = page;
@@ -100,7 +111,7 @@ class BluetoothApproveTest {
         ActivityScenario.launch<MainActivity>(intent).use { s ->
             assertTrue("the page boots", Page.until(s, Page.STARTED, 90_000))
             // what this phone had, put back at the end: PROCEED and APPROVE both write theirs
-            val before = Page.eval(s, "JSON.stringify([localStorage.getItem('$WARNED'), localStorage.getItem('$ASKED')])")
+            val before = Page.eval(s, "JSON.stringify([FoxyStore.getItem('$WARNED'), FoxyStore.getItem('$ASKED')])")
             try {
                 /* A phone with a wallet on file opens home first and the gate's
                  * screen, which puts the warning up, is never built; the banner's
@@ -110,13 +121,16 @@ class BluetoothApproveTest {
                 }
                 assertTrue("the warning is up", Page.until(s, "document.getElementById('ftg-warn-go')", 30_000))
                 Page.eval(s, "document.getElementById('ftg-warn-go').click(); 0")
-                assertTrue("the Bluetooth screen follows it", Page.until(s, "document.getElementById('ftg-bt-go')", 10_000))
+                assertTrue("the warning closes", Page.until(s, "!document.getElementById('ftg-warn')", 10_000))
+                // the question where the page first needs it (index.html `bluetoothAsk`, RECEIVE and SEND the first time)
+                Page.eval(s, "window.FoxyGate.askBluetooth(function () {}); 0")
+                assertTrue("the Bluetooth screen is up", Page.until(s, "document.getElementById('ftg-bt-go')", 10_000))
                 Page.eval(s, "document.getElementById('ftg-bt-go').click(); 0")
                 assertTrue(
                     "APPROVE closes the Bluetooth screen",
                     Page.until(
                         s,
-                        "!document.getElementById('ftg-bt') && localStorage.getItem('$ASKED') === 'approved, iOS said $state'",
+                        "!document.getElementById('ftg-bt') && FoxyStore.getItem('$ASKED') === 'approved, iOS said $state'",
                         10_000,
                     ),
                 )
@@ -124,7 +138,7 @@ class BluetoothApproveTest {
                 if (before != null) Page.eval(
                     s,
                     "(function (v) { [['$WARNED', v[0]], ['$ASKED', v[1]]].forEach(function (kv) {" +
-                        " if (kv[1] === null) localStorage.removeItem(kv[0]); else localStorage.setItem(kv[0], kv[1]); }); })(JSON.parse($before)); 0",
+                        " if (kv[1] === null) FoxyStore.removeItem(kv[0]); else FoxyStore.setItem(kv[0], kv[1]); }); })(JSON.parse($before)); 0",
                 )
             }
         }
