@@ -124,4 +124,49 @@ class OutsideAudit3ScrubTest {
             assertTrue(cf, ProblemReports.holdsNever("cash" + cf + "uB" + token.drop(6)))
         }
     }
+
+    // ---- iOS 3a4b785b (re-pin to 803dbb05): a log line is read in NFKC with every format character out before redaction
+    // (LogRedaction.swift `plainForm`; FoxyTests/AuditR3AppTests `testALogLineKeepsNoKeyOfTheOtherShapes`). Fails at 845d478.
+    private fun withWords(body: () -> Unit) {
+        val was = FieldLog.wordSet
+        FieldLog.wordSet = io.islandbitcoin.foxy.TestSupport.wordlist.toSet()
+        try { body() } finally { FieldLog.wordSet = was }
+    }
+
+    @Test
+    fun ios3a4b785b_aPhraseWithZeroWidthSpacesInItsWordsIsTakenOut() = withWords {
+        val words = io.islandbitcoin.foxy.TestSupport.wordlist
+        val phrase = words.take(12).joinToString(" ") { it.take(2) + "\u200B" + it.drop(2) }
+        val kept = FieldLog.redact("[foxy] seed typed: $phrase ok")
+        assertTrue(kept, kept.contains("<recovery phrase, 12 words, not logged>"))
+    }
+
+    @Test
+    fun ios3a4b785b_aFullwidthPhraseIsTakenOut() = withWords {
+        val words = io.islandbitcoin.foxy.TestSupport.wordlist
+        val wide = words.take(12).joinToString(" ").map { if (it in 'a'..'z') (it.code - 0x61 + 0xFF41).toChar() else it }.joinToString("")
+        val kept = FieldLog.redact("[foxy] seed typed: $wide ok")
+        assertTrue(kept, kept.contains("<recovery phrase, 12 words, not logged>"))
+    }
+
+    @Test
+    fun ios3a4b785b_aKeyWithAFormatCharacterInItIsTakenOut() {
+        val nsec = "nsec1" + "vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5"
+        for (cf in listOf("\u200B", "\u2060", "\uDB40\uDC20", "\uFEFF")) {
+            val kept = FieldLog.redact("[foxy] pasted: nsec1" + cf + nsec.drop(5) + " ok")
+            assertFalse(kept, kept.contains(nsec.drop(5).take(20)))
+        }
+        val fw = nsec.map { if (it in '!'..'~') (it.code + 0xFEE0).toChar() else it }.joinToString("")
+        val keptFw = FieldLog.redact("[foxy] pasted: $fw ok")
+        assertTrue(keptFw, keptFw.contains("not logged"))
+    }
+
+    @Test
+    fun ios3a4b785b_anOrdinaryLineStaysAsItIs() = withWords {
+        val plain = "[foxy] tor: 100% in 4210 ms; mint answered 200, 512 sats"
+        assertEquals(plain, FieldLog.redact(plain))
+        // a line with nothing to fold is the same string, not a copy (the fast path)
+        val ascii = "[foxy] screen home"
+        assertTrue(ascii === FieldLog.plainForm(ascii))
+    }
 }

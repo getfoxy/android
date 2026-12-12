@@ -509,8 +509,23 @@ object FieldLog {
         return out.toString()
     }
 
+    /**
+     * (iOS 3a4b785b, LogRedaction.swift `plainForm`) A line as it reads: compatibility letters as their plain ones (NFKC: a
+     * fullwidth ｌｅｇａｌ is legal) and no invisible format characters (\p{Cf}: a zero-width space inside each word), so a
+     * phrase or a key written to slip past the shapes below is read as it shows, and kept so. ASCII, nearly every line, is
+     * returned as it is: it has no format character and NFKC leaves it alone.
+     */
+    internal fun plainForm(line: String): String {
+        if (line.all { it.code < 0x80 }) return line
+        val folded = java.text.Normalizer.normalize(line, java.text.Normalizer.Form.NFKC)
+        if (folded.codePoints().noneMatch { Character.getType(it) == Character.FORMAT.toInt() }) return folded
+        val out = StringBuilder(folded.length)
+        folded.codePoints().forEach { if (Character.getType(it) != Character.FORMAT.toInt()) out.appendCodePoint(it) }
+        return out.toString()
+    }
+
     fun redact(line: String): String {
-        var out = redactPhrases(line)
+        var out = redactPhrases(plainForm(line))
         for ((pattern, what) in secrets) {
             out = pattern.replace(out) { m -> "<$what, ${m.value.length} chars, not logged>" }
         }
