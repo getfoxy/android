@@ -276,6 +276,11 @@ Launch: nothing added on the launch path (the record is read only when a questio
 check (TotalTime, foxy1, load about 3 to 5): before, camera 923/869, Bluetooth 976/985 with the question back; now
 camera 899/897, Bluetooth 854/897, notifications 876/914. Not a timing protocol, only the check's own launches.
 
+Checks (JDK 17): verify-core OK (66 files, page hash bf3269c6…5eefea); conformance 225 tests (217 pass, 8 skipped; the
+worktree has no node_modules, run with the main checkout's on NODE_PATH); contract-table --check; Gradle testDebugUnitTest
+2,498 tests (9 skipped, none failed), lintDebug, assembleDebug, assembleDebugAndroidTest. Instrumented suite (foxy1, fresh
+install): 60 tests, 53 passed, 0 failed, 7 skipped by design, as at fa7fd57.
+
 Only a real phone proves the vendor's permission controller behaves the same, as for notify-ask.
 
 ## The instrumented suite and launch speed (ab34/instr)
