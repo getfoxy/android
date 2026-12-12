@@ -87,7 +87,11 @@ class MintPushTest {
     @Test
     fun aRefusalIsAnErrorWithNoMethod() {
         assertTrue(MintPush.refused("""{"jsonrpc":"2.0","error":{"code":-32601,"message":"unknown kind"},"id":0}"""))
-        assertTrue("a key named is a key, even as null, as iOS reads it", MintPush.refused("""{"jsonrpc":"2.0","error":null,"id":0}"""))
+        // iOS outside review of Build 31, L10 (MintPushesTests at 9c904b80): an answer with "error": null is no refusal, and the
+        // socket is kept (it was one here until then, as iOS read it before)
+        assertFalse(MintPush.refused("""{"jsonrpc":"2.0","error":null,"id":0}"""))
+        assertFalse(MintPush.refused("""{"jsonrpc":"2.0","result":{"status":"OK"},"error":null,"id":0}"""))
+        assertTrue(MintPush.refused("""{"jsonrpc":"2.0","error":"no","id":0}"""))
         assertFalse(MintPush.refused("""{"jsonrpc":"2.0","result":{"status":"OK"},"id":0}"""))
         assertFalse("a notification is not an answer", MintPush.refused("""{"jsonrpc":"2.0","method":"subscribe","error":{}}"""))
         assertFalse(MintPush.refused("not json"))

@@ -144,6 +144,128 @@ class SeedPhraseShapeTest {
             assertEquals(t.take(30), null, SeedPhraseShape.refusedOutright(t))
         }
         assertEquals("a token goes through", "cashuBabc", ClipboardFilter.forPage("cashuBabc", wl))
-        assertEquals(30, SeedPhraseShape.NOSTR_KEY_IGNORED.size)
+        assertEquals(4261, SeedPhraseShape.NOSTR_KEY_IGNORED.size)
+        // (the page reads them by code point, so the tag characters' two UTF-16 units are one character there too: LOW-1)
+        assertTrue(SeedPhraseShape.NOSTR_KEY_IGNORED.all { it <= 0x10FFFF && it !in 0xD800..0xDFFF })
+    }
+
+    private val nsecB = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5"
+    private fun mark(w: List<String>, ch: String) = w.joinToString(" ") { it.take(2) + ch + it.drop(2) }
+    private fun cutEvery(t: String, every: Int, gap: String): String {
+        val out = StringBuilder()
+        t.forEachIndexed { n, c -> if (n > 0 && n % every == 0) out.append(gap); out.append(c) }
+        return out.toString()
+    }
+    private fun cps(vararg c: Int) = String(c, 0, c.size)
+    private fun wide(t: String) = t.map { if (it.code in 0x21..0x7E) (it.code + 0xFEE0).toChar() else it }.joinToString("")
+    private fun bold(t: String) = t.codePoints().toArray().map { c ->
+        when (c) { in 0x61..0x7A -> 0x1D41A + c - 0x61; in 0x30..0x39 -> 0x1D7CE + c - 0x30; else -> c }
+    }.let { String(it.toIntArray(), 0, it.size) }
+
+    /**
+     * iOS outside review of Build 31, M8 (SeedPhraseShapeTests at 9c904b80): format characters inside the words (a soft hyphen,
+     * direction marks), a label word with a number before every word ("No. 1:", "Row 1:"), and a key cut by format characters,
+     * all read through; a chat with one name on every line, and a soft-hyphenated paragraph, still pass.
+     */
+    @Test
+    fun formatCharactersAndNumberedLabelsDoNotHideAPhrase() {
+        for (w in listOf(seed, other)) {
+            assertTrue("a soft hyphen in every word", looks(mark(w, "\u00AD")))
+            assertTrue("a left-to-right mark in every word", looks(mark(w, "\u200E")))
+            assertTrue("right-to-left marks and isolates", looks(mark(w, "\u200F\u2067")))
+            assertTrue("No. 1: labels", looks(w.mapIndexed { i, x -> "No. ${i + 1}: $x" }.joinToString("\n")))
+            assertTrue("Row 1: labels", looks(w.mapIndexed { i, x -> "Row ${i + 1}: $x" }.joinToString("\n")))
+        }
+        for (gap in listOf("\u00AD", "\u200E", "\u202A", "\u2066")) {
+            val out = cutEvery(nsecB, 6, gap)
+            assertEquals(out, "a Nostr secret key", SeedPhraseShape.refusedOutright(out))
+        }
+        val chat = listOf("hi, are you still coming over tonight?", "yes, around eight I think", "great, should I bring anything?",
+            "maybe some drinks if you can", "sure, what do you like?", "anything is fine honestly", "ok see you then",
+            "running a bit late, sorry", "no worries, take your time", "here now", "come on up").map { "Sam: $it" }
+        assertFalse("a chat with one short name on every line", looks(chat.joinToString("\n")))
+        assertFalse("a soft-hyphenated paragraph",
+            looks("Hy\u00ADphen\u00ADation in a para\u00ADgraph is only a hint for the line break, and nothing more than that."))
+        assertEquals(4236, SeedPhraseShape.FORMAT_IGNORED.size)
+        assertTrue(SeedPhraseShape.NOSTR_KEY_IGNORED.containsAll(SeedPhraseShape.FORMAT_IGNORED))
+    }
+
+    /**
+     * iOS review of b32/ext-general, LOW-1: the other characters that show nothing (the combining grapheme joiner, variation
+     * selectors, Hangul fillers, tag characters, interlinear marks) inside the words or a key, and a key in fullwidth or
+     * mathematical letters (NFKC), are all read through; emoji, a flag, Korean text and fullwidth addresses still pass.
+     */
+    @Test
+    fun ignorablesAndLookAlikeLettersDoNotHideAPhraseOrAKey() {
+        for (w in listOf(seed, other)) {
+            for (ch in listOf("\u034F", "\uFE0F", cps(0xE0100), "\u3164", "\uFFA0", "\u115F\u1160", cps(0xE0020), cps(0xE0001, 0xE007F), "\uFFF9")) {
+                assertTrue("a phrase with ${ch.codePoints().toArray().joinToString { Integer.toHexString(it) }} in every word", looks(mark(w, ch)))
+            }
+        }
+        for (t in listOf(wide(nsecB), wide(nsecB.uppercase()), bold(nsecB), cutEvery(nsecB, 5, "\u034F"), cutEvery(nsecB, 5, cps(0xE0041)),
+            cutEvery(nsecB, 5, "\uFE0E\u3164"), "key: " + wide(nsecB) + " keep safe")) {
+            assertEquals(t, "a Nostr secret key", SeedPhraseShape.refusedOutright(t))
+        }
+        for (t in listOf(
+            "see you at 8 \u2764\uFE0F\nok " + cps(0x1F44D, 0x1F3FD) + " thanks!\n\u263A\uFE0F great, bring the cake " + cps(0x1F382),
+            "Lunch with Sam " + cps(0x1F3F4, 0xE0067, 0xE0062, 0xE0073, 0xE0063, 0xE0074, 0xE007F) + " at noon, then the bank.",
+            wide("alice@strike.me"), "\uC548\uB155\uD558\uC138\uC694 \u3164 \uB0B4\uC77C \uBD2C\uC694",
+            wide("Pay 2100 sats for coffee"), wide("nsec1vl029mgpspedva04g90vlt"),
+        )) {
+            assertFalse(t, looks(t))
+            assertEquals(t, null, SeedPhraseShape.refusedOutright(t))
+        }
+    }
+
+    /**
+     * iOS outside review of Build 32, L8: the rest of Default_Ignorable_Code_Point and the C0 and C1 controls inside every
+     * word hid a phrase from the phone's own filter. Each is read through now; a phrase split by a tab, a line break or NEL is
+     * still read as words, and none of the separators is deleted. And what the page is handed (ClipboardFilter.forPage) is
+     * nothing for each.
+     */
+    @Test
+    fun theRestOfTheIgnorablesAndTheControlsDoNotHideAPhrase() {
+        for (c in listOf(0x180B, 0x180C, 0x180D, 0x180F, 0x17B4, 0x17B5, 0x2065, 0x01, 0x00, 0x08, 0x0E, 0x1F, 0x7F, 0x80, 0x9F,
+            0x1BCA0, 0x1BCA3, 0x1D173, 0xFFF0, 0xFFF8, 0xE0080, 0xE0FFF)) {
+            val t = mark(seed, cps(c))
+            assertTrue("U+${Integer.toHexString(c).uppercase()} in every word", looks(t))
+            assertEquals("U+${Integer.toHexString(c).uppercase()}", "", ClipboardFilter.forPage(t, wl))
+        }
+        for (sep in listOf("\t", "\n", "\r", "\u000B", "\u000C", "\u0085")) {
+            assertTrue("words parted by ${sep.codePointAt(0)}", looks(seed.joinToString(sep)))
+        }
+        for (keep in listOf(0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x85, 0x20)) {
+            assertFalse("U+${Integer.toHexString(keep)} parts words; it is not deleted", keep in SeedPhraseShape.FORMAT_IGNORED)
+        }
+        assertEquals("no character listed twice", SeedPhraseShape.FORMAT_IGNORED.toSet().size, SeedPhraseShape.FORMAT_IGNORED.size)
+    }
+
+    /**
+     * iOS review of b32/ext2-native: the lists are kept as ranges (and the page is handed the ranges). They hold exactly the
+     * code points iOS's lists held when spelled out one by one (as of c0d6901e), and the ranges are sorted and apart.
+     */
+    @Test
+    fun theRangesHoldExactlyTheCodePointsSpelledOutBefore() {
+        val formatCf = listOf(0xAD, 0x61C, 0x180E) + (0x200B..0x200F) + (0x202A..0x202E) + (0x2060..0x2064) + (0x2066..0x206F) + listOf(0xFEFF)
+        val ignorableMore = listOf(0x34F, 0x115F, 0x1160, 0x3164, 0xFFA0) + (0xFE00..0xFE0F) + (0xFFF9..0xFFFB)
+        val ignorableAstral = (0xE0000..0xE007F) + (0xE0100..0xE01EF)
+        val rest1 = listOf(0x17B4, 0x17B5, 0x180B, 0x180C, 0x180D, 0x180F, 0x2065) + (0xFFF0..0xFFF8)
+        val rest2 = (0x1BCA0..0x1BCA3) + (0x1D173..0x1D17A) + (0xE0080..0xE00FF) + (0xE01F0..0xE0FFF)
+        val controls = (0x00..0x08) + (0x0E..0x1F) + (0x7F..0x84) + (0x86..0x9F)
+        val format = formatCf + ignorableMore + ignorableAstral + rest1 + rest2 + controls
+        val spaces = listOf(0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680) + (0x2000..0x200A) + listOf(0x2028, 0x2029, 0x202F, 0x205F, 0x3000)
+        val nostr = spaces + format
+        assertEquals(format.sorted(), SeedPhraseShape.FORMAT_IGNORED)
+        assertEquals(nostr.sorted(), SeedPhraseShape.NOSTR_KEY_IGNORED)
+        for (ranges in listOf(SeedPhraseShape.FORMAT_IGNORED_RANGES, SeedPhraseShape.NOSTR_KEY_IGNORED_RANGES)) {
+            ranges.forEachIndexed { i, r ->
+                assertTrue(r.first <= r.last)
+                if (i > 0) assertTrue("sorted, and apart", r.first > ranges[i - 1].last + 1)
+            }
+        }
+        for (c in nostr) assertTrue(SeedPhraseShape.within(c, SeedPhraseShape.NOSTR_KEY_IGNORED_RANGES))
+        for (c in listOf(0x21, 0x41, 0x7E, 0xA1, 0x2010, 0x3001, 0xE1000, 0x10FFFF)) assertFalse(SeedPhraseShape.within(c, SeedPhraseShape.NOSTR_KEY_IGNORED_RANGES))
+        assertTrue("the page is handed a few dozen ranges", (SeedPhraseShape.pairs(SeedPhraseShape.FORMAT_IGNORED_RANGES) +
+            SeedPhraseShape.pairs(SeedPhraseShape.NOSTR_KEY_IGNORED_RANGES)).length < 2000)
     }
 }

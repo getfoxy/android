@@ -609,9 +609,10 @@ class NetBridge(
     private fun price(id: String, body: Map<String, Any?>) {
         if (!env.available()) return resolve(id, "", Route.REFUSAL)
         val bridged = env.bridged()
-        /* (iOS Build 34) `source` ("flash", "mempool" or "kraken": one source asked on its own, for the one price at Forge) is
-         * not served yet: the walk answers it, as it answers a page before Build 34 (NEXT-PIN.md, P2c). A walk's figure is
-         * refused by the page as Flash's ("<usd> <time>"), so Forge's price falls back to the market's, never a wrong one. */
+        /* (iOS Build 34) One source by name, for the one price at Forge (iOS build/wallet/98b-one-price.js): Flash's, the
+         * price Forge uses, and the two it is checked against, mempool's onion and Kraken, each asked on its own so the page
+         * can weigh them. A `source` that is not text is no source, and the walk answers, as iOS's `as? String` reads it. */
+        (body["source"] as? String)?.let { return priceOne(id, it, bridged) }
         val agree = body["agree"] as? Boolean ?: false
         PriceWalk(
             sources = PRICE_SOURCES, together = 2,
@@ -620,6 +621,68 @@ class NetBridge(
         ) { price, error ->
             resolve(id, price?.let { priceText(it) } ?: "", if (price == null) error else null)
         }.start(limitMs = if (agree) (if (bridged) 45_000 else 25_000) else (if (bridged) 30_000 else 12_000))
+    }
+
+    /**
+     * (iOS Build 34, FoxyBridge.swift `priceOne`) One price source: "flash" (Flash's public GraphQL, POST, its answer read by
+     * [PriceRules.flash] and handed to the page as "<dollars a bitcoin> <Flash's time in seconds>"), or "mempool" or "kraken"
+     * (the walk's first two, one at a time, its figure as the walk gives it). Any other name is refused. Flash's request is always the same bytes: no login, no cookie (Route's client keeps none), no
+     * header but its Content-Type; no redirect is followed (its answer comes from the host asked, and a POST is never turned
+     * into a GET); over Tor alone, never the open connection whatever the person chose; on the circuit every request the
+     * page did not label shares ([SHARED_CIRCUIT], iOS's unlabelled session, which is what iOS's Route.start with no circuit
+     * rides), so it costs no circuit of its own.
+     */
+    private fun priceOne(id: String, source: String, bridged: Boolean) {
+        when (source) {
+            "mempool", "kraken" -> PriceWalk(
+                sources = listOf(PRICE_SOURCES[if (source == "mempool") 0 else 1]), together = 1,
+                perSourceMs = if (bridged) 20_000 else 8_000, onionMs = if (bridged) 25_000 else 10_000,
+                agree = false, env = env, host = host,
+            ) { price, error ->
+                resolve(id, price?.let { priceText(it) } ?: "", if (price == null) error else null)
+            }.start(limitMs = if (bridged) 26_000 else 11_000)
+            "flash" -> {
+                if (!env.torRunning()) return resolve(id, "", Route.REFUSAL)
+                val began = System.nanoTime()
+                val request = RouteRequest(
+                    Route.parse(PriceRules.FLASH_URL)!!, "POST", mapOf("Content-Type" to "application/json"),
+                    PriceRules.FLASH_QUERY.toByteArray(Charsets.UTF_8), timeoutMs = if (bridged) 25_000 else 10_000,
+                    followRedirects = false, torOnly = true,
+                )
+                val call = env.send(request, SHARED_CIRCUIT) { answer ->
+                    host.post {
+                        when (answer) {
+                            is RouteAnswer.Failed -> {
+                                Log.line("[foxy] price source failed: flash (${answer.error.javaClass.simpleName})")
+                                resolve(id, "", "Flash's price did not answer.")
+                            }
+                            RouteAnswer.TooLarge -> {
+                                Log.line("[foxy] price source failed: flash answered too much")
+                                resolve(id, "", "Flash's price was not usable.")
+                            }
+                            is RouteAnswer.Done -> {
+                                val got = if (answer.status == 200) {
+                                    try {
+                                        PriceRules.flash(Json.parse(answer.text))
+                                    } catch (e: Json.Malformed) {
+                                        null
+                                    }
+                                } else null
+                                if (got == null) {
+                                    Log.line("[foxy] price source failed: flash answered ${answer.status}, not a usable price")
+                                    resolve(id, "", "Flash's price was not usable.")
+                                } else {
+                                    Log.line("[foxy] price ${got.first} from flash in ${(System.nanoTime() - began) / 100_000_000 / 10.0}s")
+                                    resolve(id, PriceRules.flashText(got.first, got.second), null)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (call == null) resolve(id, "", Route.REFUSAL)
+            }
+            else -> resolve(id, "", "No such price source.")
+        }
     }
 
     private fun candles(id: String, body: Map<String, Any?>) {

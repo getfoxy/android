@@ -56,6 +56,33 @@ iOS Build 33's NUT-20 quote keys (26ff83e0, 500870ca), ported from 9c904b80:
   fake sats); `claimQuoteFromWords` walked the quote path, found key 9 and testnut took its NUT-20 signature: claimed 100.
   The new seed's file after: `{"next":0,"quote":10}`.
 
+## Hardening, one price, small items (P2a, P2c, P2d, ab34/p2)
+
+Stacked on ab34/quote-keys (3bb1869). Each row below marked "(P2a, ab34/p2)" or "(P2c, ab34/p2)" says what was done and
+its test; each test fails before its fix.
+
+- First, the reviewer's note on P2b: conformance flows-quote-keys.test.js read the lock index before and after while the
+  connect's background lock-pool top-up (and the quote keys after it) could land between, so under load (eight copies at
+  once) two of eight runs failed with nothing wrong. Both cases now wait for primeLocks and primeQuoteKeys and for neither
+  index to move for a second (`settled`); the refusal case also checks no reservation was answered meanwhile. Ten copies
+  at once: ten passes.
+- P2a: the paste guard and the phrase check (M8, M12, L8, LOW-1), card viewing keys (L9), MintPush (L10) done; the tap
+  stall (L12) and the control link (H10) n/a, with why; the Ecash ID heard-day (H13, LOW-4, LOW-5) page only.
+- P2c: the price action's `source` (Flash, mempool, Kraken) done, Tor only for Flash.
+- Emulator, 2026-12-11 (foxy1, API 36, read-only, no snapshot; debug build of 52d8c18; AOSP LatinIME the keyboard; nothing
+  paid): Tor up, the page at Forge asked Flash itself: `[foxy] price 46659.199218999995 from flash in 1.5s` over Tor,
+  verdict "ok" against Kraken's 46,664 and mempool's onion's 46,666, and the headline shown as Flash's. The paste guard in
+  the app's own WebView (Chrome 133): all 43 hidden cases of lib/paste-guard.js stopped and the 11 fine ones heard by the
+  page, as paste events with their clipboard data. With a phrase on the clipboard and LatinIME up on a page field, the Paste
+  key (279) and Ctrl+V put nothing in and the page heard no paste (the native doors, QuietKeyboardWebView); typing
+  through LatinIME still went in. (A keyboard's clipboard strip, PhraseInput.Guarded's commitText check, was not reached:
+  LatinIME has none.)
+- P2d, confirmed as P1 left them: SEND ALL's lock reason "Send everything" (PlatformRules.BIOMETRIC_REASONS, FoxyLang, 35
+  packs), `mintRequest` `notMint` (in the contract's schema, ignored: no beta reports), and the scanner's title. The page's
+  FIND LOST MONEY scanner asks `scan` with "Scan what they sent", which neither iOS's `scannerPrompts` nor Android's
+  SCANNER_PROMPTS lists, so that scanner opens with no title on both platforms (an iOS-side omission, copied as is; the
+  string is translated in all 35 packs, ready for when iOS lists it). Nothing else left for P2d.
+
 ## Every native iOS change from 101c8577 to 9c904b80, and where Android stands
 
 Read from `git diff 101c8577 9c904b80 -- Foxy/` (62 files, 28 of them Swift).
@@ -69,7 +96,7 @@ Read from `git diff 101c8577 9c904b80 -- Foxy/` (62 files, 28 of them Swift).
 | FoxyBridge.swift `TorService.newCircuits` → push `_newCircuits` (M3) | Tor took NEWNYM: the page lets its spare go | **done**: TorMachine `onNewnym` (NEWNYM only, not a network move) → Tor.newCircuits → FoxyBridge.pushNewCircuits (TorResilienceTest, BridgeContractTest) |
 | SomethingNewWake.swift `newBackground` (evaluated) | the background run inside a loaded page | **LATER (P4)** (in the contract as a LATER push) |
 | FoxyWebView.swift `__foxyPageLoad` (Build 32) | which load of the page this is, for the beta reports | **n/a** while Android has no beta reports (LATER global; the page reads undefined as a first load) |
-| FoxyBridge.swift `price` `source` (Build 34), PriceRules.swift `flash` | one source by name: Flash's GraphQL as "<usd> <seconds>", or mempool's or Kraken's alone | **LATER (P2c)**: accepted and answered by the walk (NetBridge.price comment); the page refuses a walk's bare figure as Flash's, so Forge's price falls back to the market's, never a wrong one |
+| FoxyBridge.swift `price` `source` (Build 34), PriceRules.swift `flash` | one source by name: Flash's GraphQL as "<usd> <seconds>", or mempool's or Kraken's alone | **done (P2c, ab34/p2)**: NetBridge `priceOne` and PriceRules.flash, iOS's rules case for case (USD, base / 10^offset, offset 0 to 20, whole numbers, 5,000 to 1,000,000 dollars, `errors` refused; handed over as plain decimals and whole seconds, as the page's `flashText` reads them). Flash's request: the fixed GraphQL POST to api.flashapp.me/graphql, its one Content-Type, no redirect followed, no cookies (Route's client keeps none), on SHARED_CIRCUIT (iOS's unlabelled session, which iOS's Route.start with no circuit rides). **Unlike iOS: Tor only** (RouteRequest `torOnly`): in "continue without Tor" iOS asks Flash in the clear, Android refuses it and the page keeps the market's price. mempool/kraken: the walk's source alone, 8/20 s and 10/25 s onion, 11/26 s in all. Any other name "No such price source."; a source that is not text is no source (the walk), as iOS reads it. PriceRulesTest (ParsersTests' two), NetBridgeTest (four), conformance flows-one-price.test.js (the page at Forge shows Flash's figure; with Tor off, the market's). contract.json and BRIDGE.md say so |
 | NativeSeedBridge.swift `p2pkUseCheck`, P2PK.swift `Use`, CounterStore.swift quote index, SeedActions.swift (Build 33) | a mint quote's NUT-20 key from the words, m/129373'/30'/0'/0'/i, its own index (no pace, no 20,000), `use: "quote"` in the answer | **done (P2b, ab34/quote-keys)**: P2PK.Use (account 30'), CounterStore's `"quote"` (p2pkQuoteNext/Reserve/Confirm, noteQuoteServed; set aside and brought back with the lock index, the day's count kept beside it), SeedActions and SeedBridge (`p2pkUseCheck`, `p2pkQuotePubkeysCheck`). iOS's vectors byte for byte, and its belongTo table with a quote index (seed-order vectors). P2PKTest, CounterStoreTest, SeedActionsTest, SeedBridgeTest, SeedAdoptOrderTest, SeedOrderVectorsTest; conformance flows-quote-keys.test.js |
 | FoxyBridge+CashuID.swift `cashuIdInboxOpen` `next`, `cashuIdWanted`, `cashuIdLookNext`; NostrInbox `onWrapRead`, `stableREQs`, `takeKept` | the next day's REQs kept for SOMETHING NEW's look; kept wraps opened first at the open | **LATER (P4)**: `next` ignored (only read while SOMETHING NEW is on, on iOS too) |
 | FoxyBridge.swift `mintRequest` `notMint` (Build 32) | no mint's question: left out of the beta reports' mint steps | **n/a**: ignored (no beta reports) |
@@ -83,13 +110,13 @@ Read from `git diff 101c8577 9c904b80 -- Foxy/` (62 files, 28 of them Swift).
 
 | iOS | What | Android |
 |---|---|---|
-| SeedPhraseShape.swift, PagePasteGuard.swift (M8, M12, L8, LOW-1) | the phrase check and the page guard read through NFKC, 421 ignorable code points, numbered labels and rich text; fullwidth nsec refused | **LATER (P2a)**: SeedPhraseShape.kt and web/PagePasteGuard.kt are still at ab276d8b's rule (rich text to be checked against Chromium) |
+| SeedPhraseShape.swift, PagePasteGuard.swift (M8, M12, L8, LOW-1) | the phrase check and the page guard read through NFKC, the ignorable code points and the controls (4,236, as ranges), numbered labels and rich text; fullwidth nsec refused | **done (P2a, ab34/p2)**: SeedPhraseShape.kt (`cleaned`, `FORMAT_IGNORED_RANGES`, `NOSTR_KEY_IGNORED_RANGES`, `LABEL_LONGEST`; the clipboard read, the keyboard's text and the page guard all read through it) and PagePasteGuard.kt's TEMPLATE, iOS's script at 9c904b80 byte for byte (SHA-256 pinned). SeedPhraseShapeTest (iOS's four new tests), PagePasteGuardTest, conformance paste-guard.test.js (iOS paste-prompt.js's 43 hidden and 11 fine cases; 38 of the hidden got through the old template) and paste-guard-chromium.test.js (the same in a real Chromium, and real drops). Chromium against WebKit: an `<input>`/`<textarea>` in Chromium takes a paste's or drop's plain text only, never text made from its rich text (WebKit makes text of it), so rich text reaches only a contenteditable (the page has none) or a listener reading the event's data; the guard reads it for every paste and drop all the same. Known limit on both platforms: an abruptly closed comment (`<!-->`, `<!--->`) ends there for both engines but the guard's reading skips to the next `-->`, so rich text with one after every word hides every other word from the guard (proved in Chromium; not fixed here, the template stays iOS's) |
 | FoxyWebView.swift `attachShadow` (M7) | a function is a dictionary to WebIDL too; `clonable: false` always | **done**: Scripts.kt `noFrames` line for line (NoFramesGuardTest reads iOS's script; conformance no-frames' clonable case now also tries a function) |
-| SeedActions.swift `forgetCardViews` (H14, L9) | card viewing keys go with the seed, also at an adoption the keychain would not answer for and at a create with no seed | had for a wipe and a replace (FoxyServices `seedChanged` wipes CardViewKeys); the two L9 edges **LATER (P2a)** |
-| MintPush.swift `refused` (L10) | `"error": null` is no refusal | **LATER (P2a)**: MintPush.kt |
-| TapProtocol.swift `resetCounts` (L12) | a new payment's stall and misses start from nothing | **LATER (P2a)**: the Android payer's write pump |
-| TorService.swift `watchCircuits` weak link (H10) | a replaced control link was kept alive by its own observer | **LATER (P2a)**: a quick look at jtorctl's listeners |
-| H13, LOW-4, LOW-5 (Ecash ID heard-day, inbox wake) | | had: page only, brought by the pin |
+| SeedActions.swift `forgetCardViews` (H14, L9) | card viewing keys go with the seed, also at an adoption the keychain would not answer for and at a create with no seed | had for a wipe and a replace (FoxyServices `seedChanged` wipes CardViewKeys); the two L9 edges **done (P2a, ab34/p2)**: SeedEnvironment `forgetCardViews` (FoxyServices: wipeCardViewKeys), called at an adoption the vault would not answer for (UNKNOWN_OUTCOME) and at a create that finds no seed, before anything can refuse. SeedAdoptOrderTest `cardViewsGoOnAnUnknownAdoptionAndAtACreateWithNoSeed` (fails at 3bb1869) |
+| MintPush.swift `refused` (L10) | `"error": null` is no refusal | **done (P2a, ab34/p2)**: MintPush.refused reads `"error": null` as no error (a `method` named, even as null, is still a notification, as iOS reads it); the socket is kept. MintPushTest (its old "a key named is a key, even as null" case turned round, as iOS's was), MintPushesTest `anAnswerWithErrorNullKeepsTheSocket` (both fail at 3bb1869) |
+| TapProtocol.swift `resetCounts` (L12) | a new payment's stall and misses start from nothing | **n/a**: Android has no write pump (its quick writes are still LATER, above): the payer writes every piece acknowledged through its link's own TapGattQueue, made new with each connection (AndroidTapCentral `Link`), so no stall or miss count outlives a payment. When the quick writes are ported, `resetCounts` comes with them whole |
+| TorService.swift `watchCircuits` weak link (H10) | a replaced control link was kept alive by its own observer | **n/a** (looked at, nothing changed): the iOS bug was a reference-counting cycle Foxy made (link → its observers → a `then` → link) and a socket nobody closed. On Android the link is tor-android's own `TorControlConnection` (TorService `torControlConnection`, one per service); Foxy's one RawEventListener per link captures the ServiceDaemon, its `gen` and the main handler, never the link, and drops every event of an old `gen`; JtorctlControl holds the link until `close()` and is let go with it (TorMachine `relaunch`). The JVM collects cycles, so what keeps a link alive is only jtorctl's ControlParseThread, which ends when Tor closes the socket (`react()` reads end-of-file, wakes the waiters and throws). A relaunch unbinds the service (TorService.onDestroy: shutdownTor), so the old link goes with its daemon; only a wedged daemon that never exits keeps its parse thread and socket, which nothing of Foxy's prolongs |
+| H13, LOW-4, LOW-5 (Ecash ID heard-day, inbox wake) | the heard-day waits for a clean drain, for every drain, and a wait that ran out with no route waits again | had: page only, brought by the pin (checked: iOS 229826e2 and 977bbd8f change no native file for them; their only native files are H14's SeedActions.swift and the paste guard's) |
 | TorService.swift `setUpNudges`, Route.swift `lowData` | beta reports' counts | n/a (no beta reports) |
 | FoxyWebView.swift `launchFacts` reads `notice` | launch speed on iOS | n/a (Android's LaunchFacts reads no queue) |
 
@@ -105,6 +132,13 @@ The spare's warm slots (speed), Nostr RelayHealth and Tor's timed nudge (reliabi
   screen asks once, hears "refused", and never asks by itself again, even after P4; turning the switch on says
   notifications are off. Ship no Android build of this pin to people before P4, or accept that P4 relies on the switch.
 - **REPORT A PROBLEM shows on Android** and fails at SEND with "Reports cannot be sent from this build." until P3.
+- **Flash's price is Tor only on Android** (P2c). iOS asks Flash on the open connection too, in "continue without Tor";
+  Android refuses it there, so at Forge without Tor the market's price is shown (no warning line: the page has no Flash
+  figure to weigh). A keeper's choice if the two should match.
+- **The paste guard's reading of a comment closed as `<!-->`** (both platforms, the template is iOS's): rich text with one
+  after every word hides every other word from the guard while Chromium (and, by the HTML standard, WebKit) shows them all.
+  Proved in a real Chromium (paste-guard-chromium.test.js's diagnostic). The page has no contenteditable and reads no
+  clipboard data, so only a script reading a paste event's rich text could get it; for iOS to fix first, then copy.
 
 
 Target: iOS **Build 31**, `b31/final-merge` at **ab276d8b** (Build 30's twelve branches, mint racing, the printed-QR phone

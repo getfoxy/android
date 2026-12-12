@@ -6,6 +6,7 @@
  *   const page = await c.open(url, { atStart })   // atStart: a script run first in every new document, as
  *                                                  // WebViewCompat.addDocumentStartJavaScript runs one
  *   await page.eval('1 + 1')           // an expression, awaited, its value returned
+ *   await page.cdp(method, params)     // a DevTools command in the page's session
  *   await page.close(); await c.close();
  */
 const fs = require('fs');
@@ -92,6 +93,8 @@ async function launch() {
         await send('Page.navigate', { url: u }, sessionId);
         await page.loaded();
       },
+      /* a DevTools command in this page's session (Input.dispatchDragEvent, Input.insertText, ...) */
+      cdp: (method, params) => send(method, params, sessionId),
       close: () => send('Target.closeTarget', { targetId }).catch(() => {}),
     };
     if (url) await page.go(url);

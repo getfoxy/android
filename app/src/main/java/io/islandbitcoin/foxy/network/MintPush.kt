@@ -146,11 +146,13 @@ object MintPush {
      * Whether a frame is the mint refusing: a JSON-RPC answer that names an
      * `error` (the subscribe refused, a kind it does not know, too many
      * subscriptions) and no `method`. The socket is then of no use and is let
-     * go. As iOS reads it, a key there is a key named, even as null.
+     * go. `"error": null` is a JSON-RPC answer with no error, not a refusal, and
+     * the socket is kept (iOS outside review of Build 31, L10); a `method` named,
+     * even as null, is a notification, as iOS reads it.
      */
     fun refused(frame: String): Boolean {
         val o = objectOf(frame) ?: return false
-        return o.containsKey("error") && !o.containsKey("method")
+        return o["error"] != null && !o.containsKey("method")
     }
 
     /**
