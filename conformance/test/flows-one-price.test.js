@@ -1,8 +1,8 @@
 'use strict';
 /* flows-one-price.test.js — the one price (iOS Build 34, e542d7a2; Android P2c of the Build 34 catch-up) on the fake
  * host: at Forge, and since fe25a351 (528a200e) at every other mint too, the page asks the price action for one source by name, Flash's ("<usd> <seconds>", NetBridge `priceOne`,
- * PriceRules.flash) and its two checks, mempool's and Kraken's, beside the market walk, and shows Flash's figure once a
- * check is within 2% of it. With Tor off, once the person chose CONTINUE WITHOUT TOR, Flash is asked on the open connection
+ * PriceRules.flash) beside the market walk, and shows Flash's figure once the walk's young market figure is within 2% of it
+ * (since d149cb04, iOS 9ada0268: the walk's answer is the check; mempool and Kraken are no longer asked by name in the round). With Tor off, once the person chose CONTINUE WITHOUT TOR, Flash is asked on the open connection
  * as every price is (keeper 2026-12-11, as iOS); with Tor not up and no such choice, nothing is asked and Flash's figure is
  * never shown. Android's own answers (the request's bytes,
  * the circuit, no redirect, the hostile answers) are app/src/test's (NetBridgeTest, PriceRulesTest).
@@ -14,7 +14,7 @@ const { record, flow } = require('../lib/flows');
 
 record(__filename);
 
-test('one price at Forge: Flash\'s figure, checked against mempool\'s and Kraken\'s, is the one shown', async () => {
+test('one price at Forge: Flash\'s figure, checked against the market walk\'s, is the one shown', async () => {
   await flow({ seed: true, tor: 'up' }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
@@ -25,7 +25,11 @@ test('one price at Forge: Flash\'s figure, checked against mempool\'s and Kraken
     assert.equal(W._flash.verdict, 'ok', 'within 2% of the market sources');
     const texts = s.host.answered.filter((a) => a[0] === 'price').map((a) => a[1]);
     assert.ok(texts.some((t) => /^65010\.25 \d+$/.test(t)), 'Flash asked by name and answered with its time');
-    assert.ok(texts.filter((t) => t === '65000.5').length >= 2, 'its checks and the walk answered the market figure');
+    assert.ok(texts.includes('65000.5'), 'the walk answered the market figure');
+    // since d149cb04 (iOS 9ada0268, outside audit #2 low) the round is judged against the walk's own answer: mempool and
+    // Kraken are not asked by name a second time in the same minute
+    const named = s.host.posted.filter((m) => m.action === 'price' && m.source).map((m) => m.source);
+    assert.deepEqual([...new Set(named)], ['flash'], 'only Flash asked by name');
   });
 });
 
@@ -71,7 +75,11 @@ test('one price at a mint that is not Forge: Flash\'s figure, checked the same w
     assert.equal(W._flash.verdict, 'ok', 'within 2% of the market sources');
     const texts = s.host.answered.filter((a) => a[0] === 'price').map((a) => a[1]);
     assert.ok(texts.some((t) => /^65010\.25 \d+$/.test(t)), 'Flash asked by name and answered with its time');
-    assert.ok(texts.filter((t) => t === '65000.5').length >= 2, 'its checks and the walk answered the market figure');
+    assert.ok(texts.includes('65000.5'), 'the walk answered the market figure');
+    // since d149cb04 (iOS 9ada0268, outside audit #2 low) the round is judged against the walk's own answer: mempool and
+    // Kraken are not asked by name a second time in the same minute
+    const named = s.host.posted.filter((m) => m.action === 'price' && m.source).map((m) => m.source);
+    assert.deepEqual([...new Set(named)], ['flash'], 'only Flash asked by name');
   });
 });
 

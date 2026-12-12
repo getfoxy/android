@@ -2050,14 +2050,16 @@
     '@keyframes ftg-grain{0%,100%{transform:translate(0,0)}50%{transform:translate(-2%,1.5%)}}' +
     '#ftg-warn p{margin:0}' +
     '#ftg-warn-go:active{transform:scale(.98)}';
-  /* The keeper's words (2026-11-19). The middle one only on a beta build: an App Store build sends no reports. (Build 33: the middle
+  /* The keeper's words (2026-11-19). The middle one on every build that keeps reports (every build since the keeper's 2026-12-12
+   * decision), naming them diagnostics. (Build 33: the middle
    * one is the keeper's new notice of 2026-12-09, for what field testers' reports now carry.) */
   var WARNING_WORDS = {
     title: 'Foxy is in beta.',
     young: 'Foxy is young beta software, so expect rough edges. Only keep small amounts in it.',
-    reports: "You're testing Foxy. To help us fix problems, this test version sends us how long things take, what failed, and " +
-      "which screens you used. Never your amounts, balance, addresses, contacts or words. It goes over Tor, with nothing that " +
-      "identifies you. Turn it off anytime: Menu \u2192 Settings \u2192 Share beta reports.",
+    // (the keeper, 2026-12-12) every build, TestFlight and the App Store alike: the same promises, named diagnostics
+    reports: "To help us fix problems, Foxy sends us diagnostics: how long things take, what failed, and which screens " +
+      "you used. Never your amounts, balance, addresses, contacts or words. It goes over Tor, with nothing that identifies " +
+      "you. Turn it off anytime: Menu \u2192 Settings \u2192 Share diagnostics.",
     agree: 'By continuing, you agree to our Terms and Privacy Policy.',
   };
   /* The design (risk-warning.html), with the texture as a
