@@ -410,12 +410,12 @@ class CounterStoreTest {
         assertEquals("a peek still answers", 0x8000_0000L, s.p2pkQuoteReserve(0))
         assertEquals("the lock keys untouched", 7L, s.p2pkNext())
         assertEquals("past the last quote key", CounterStore.Failure.PastQuoteKeys().text)
-        /* a quote this build cannot read is refused, never the lock keys' next in its place (outside audit #3, M3: that
-         * handed quote keys out a second time); the lock keys still answer */
+        /* a quote this build cannot read is never reserved from (outside audit #3, M3: the lock keys' next in its place
+         * handed quote keys out a second time); a peek reads the lock keys' next as a hint, and the lock keys still answer */
         for (bad in listOf("""{"next": 9, "quote": -1}""", """{"next": 9, "quote": "4"}""", """{"next": 9, "quote": true}""",
             """{"next": 9, "quote": 4.5}""", """{"next": 9, "quote": 2147483649}""", """{"next": 9, "quote": null}""")) {
             File(folder, CounterStore.P2PK_FILE_NAME).writeText(bad)
-            fails<CounterStore.Failure.Unreadable> { store().p2pkQuoteNext() }
+            assertEquals(bad, 9L, store().p2pkQuoteNext())
             fails<CounterStore.Failure.Unreadable> { store().p2pkQuoteReserve(1) }
             assertEquals(bad, 9L, store().p2pkNext())
         }

@@ -2,7 +2,6 @@ package io.islandbitcoin.foxy.bridge
 
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.keychain.SeedEnvironment
-import io.islandbitcoin.foxy.keychain.SeedVault
 import java.util.concurrent.Executor
 
 /**
@@ -368,12 +367,9 @@ class PlatformBridge(
 
     /**
      * The PIN lock (FoxyBridge.swift `handleBiometric`): a biometric, or with
-     * `passcode` the screen lock too. For "Unlock Foxy", with the seed behind
-     * the screen lock and not yet opened, the prompt is the seed's own, so its
-     * yes opens the seed for the visit and the read that follows asks nothing
-     * more; every other reason (the till's, a mint's, a PIN's, the Ecash IDs',
-     * SEND ALL's) and every other case, a prompt of its own, which keeps nothing
-     * (outside audit #3, AND-H2).
+     * `passcode` the screen lock too. With the seed behind the screen lock and
+     * not yet opened, the prompt is the seed's own, so its yes opens the seed
+     * and the read that follows asks nothing more; otherwise a prompt of its own.
      */
     private fun biometric(id: String, reason: String, passcode: Boolean) {
         // and a clipboard read is not held while it is up, nor after a no (ClipboardAsk.onFront): the lock is still up
@@ -388,7 +384,7 @@ class PlatformBridge(
             resolve(id, answer, null)
         }
         seedExecutor.execute {
-            val opened = if (reason != SeedVault.UNLOCK_REASON) null else try {
+            val opened = try {
                 environment().unlock(reason, passcode)
             } catch (e: Throwable) {
                 Log.line("[foxy] biometric: the seed's own prompt failed (${e.javaClass.simpleName})")

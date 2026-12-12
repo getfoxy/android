@@ -181,8 +181,9 @@ class CounterStore(
 
         /**
          * Whether the file has a `"quote"` that will not read as an index (outside audit #3, M3). The lock keys' `next` must
-         * not stand for it: it is often below the quote keys' own, and every quote key between them would be handed out a
-         * second time. The quote keys are refused instead ([Failure.Unreadable]), and the page makes a random key. iOS's
+         * not be reserved from: it is often below the quote keys' own, and every quote key between them would be handed out
+         * a second time. A reservation is refused instead ([Failure.Unreadable]), and the page makes a random key; a peek
+         * and a walk's window still read the lock keys' next as a hint, so FIND LOST MONEY keeps working. iOS's
          * parseP2PKQuote reads such a field as none (the same gap).
          */
         fun quoteUnreadable(data: ByteArray): Boolean {
@@ -327,7 +328,11 @@ class CounterStore(
     private var p2pkStored: Long? = null
     /** Its `"quote"` as last read or written (null: not in the file, so the lock keys' `next`). Read with [p2pkStored], and cleared wherever that is. */
     private var p2pkQuoteStored: Long? = null
-    /** The file's `"quote"` is there and will not read ([quoteUnreadable]): quote keys are refused, and it is written back as unreadable. */
+    /**
+     * The file's `"quote"` is there and will not read ([quoteUnreadable]): quote keys are not reserved and no walk's find is
+     * written past ([p2pkQuoteConfirm]); a peek and a walk's window read the lock keys' next as a hint. Written back as
+     * unreadable, and set only as the file says it.
+     */
     private var p2pkQuoteBad = false
     private var p2pkServedEnd: Long = 0
     /** The same for the quote keys' walks (p2pkPubkeys with use quote): their own, so a quote walk opens no lock key. */
@@ -840,11 +845,11 @@ class CounterStore(
                 // and the quote keys': a seed that comes back never hands out its quote keys a second time either
                 val q = quoteIndex
                 if (quoteBad) {
-                    // one set aside would not read: how far its quote keys went is not known, so none is handed out (M3)
-                    p2pkQuoteStored = null
-                    p2pkQuoteBad = true
-                    saveP2PKFile(loadP2PK(), null, null)
-                } else if (q != null && q > (p2pkQuoteStored ?: (p2pkStored ?: 0))) {
+                    /* one set aside would not read: how far its quote keys went is not known, so none is reserved (M3); said
+                     * in memory only once the file says it (a write that fails throws, and the bring-back stops there) */
+                    saveP2PKFile(loadP2PK(), null, null, quoteBad = true)
+                    Log.line("[foxy] quote keys: this seed was here before, its quote index unreadable; none is reserved")
+                } else if (q != null && !p2pkQuoteBad && q > (p2pkQuoteStored ?: (p2pkStored ?: 0))) {
                     saveP2PKQuote(q)
                     Log.line("[foxy] quote keys: this seed was here before; their index brought back to $q")
                 }
@@ -1150,8 +1155,9 @@ class CounterStore(
     /** Lock held. The next index a mint quote's NUT-20 key is derived from: the file's `"quote"`, else the lock keys' `next`. */
     private fun loadQuoteNext(): Long {
         val next = loadP2PK()
-        // a "quote" there that will not read is never the lock keys' next (M3): refused, and the page makes a random key
-        if (p2pkQuoteBad) throw Failure.Unreadable()
+        /* A "quote" there that will not read: the lock keys' next stands for it only as a hint, for a peek, a walk and the
+         * window a walk serves (FIND LOST MONEY, a restore whose quote record is gone); never as a reservation
+         * ([p2pkQuoteReserve]) or a confirmed move ([p2pkQuoteConfirm]), which hand out or write an index (M3). */
         return p2pkQuoteStored ?: next
     }
 
@@ -1167,6 +1173,8 @@ class CounterStore(
     fun p2pkQuoteReserve(count: Int): Long = synchronized(lock) {
         val start = loadQuoteNext()
         if (count <= 0) return@synchronized start
+        // a "quote" that will not read: no quote key is reserved from a guess at it (M3); the page makes a random key
+        if (p2pkQuoteBad) throw Failure.Unreadable()
         if (count > P2PK.MOST_RESERVED) throw Failure.OutOfRange()
         if (!P2PK.indicesFit(start, count)) throw Failure.PastQuoteKeys()
         saveP2PKQuote(start + count)
@@ -1188,6 +1196,8 @@ class CounterStore(
     fun p2pkQuoteConfirm(index: Long): Boolean = synchronized(lock) {
         if (index < 0 || index >= p2pkQuoteServedEnd || index >= P2PK.LAST_INDEX) return@synchronized false
         val next = loadQuoteNext()
+        // nor written past a key a walk found: that would make a guess the index, and clear the flag (M3)
+        if (p2pkQuoteBad) return@synchronized false
         if (index < next) return@synchronized true
         if (!restoringLocked() && index + 1 - next > P2PK.QUOTE_CONFIRM_MOST) return@synchronized false
         saveP2PKQuote(index + 1)
@@ -1393,7 +1403,7 @@ class CounterStore(
         p2pkStored = parsed
         p2pkQuoteStored = parseP2PKQuote(data!!)
         p2pkQuoteBad = p2pkQuoteStored == null && quoteUnreadable(data)
-        if (p2pkQuoteBad) Log.line("[foxy] quote keys: their index could not be read; no quote key is handed out")
+        if (p2pkQuoteBad) Log.line("[foxy] quote keys: their index could not be read; no quote key is reserved")
         return parsed
     }
 
@@ -1407,13 +1417,13 @@ class CounterStore(
     private fun saveP2PKQuote(quote: Long) = saveP2PKFile(loadP2PK(), quote, null)
 
     /** Lock held. `{"next": n}`, the day's count where there is one, and `"quote"` where there is one. */
-    private fun saveP2PKFile(next: Long, quote: Long?, day: Pair<Long, Int>?) {
+    private fun saveP2PKFile(next: Long, quote: Long?, day: Pair<Long, Int>?, quoteBad: Boolean = p2pkQuoteBad && quote == null) {
         try {
             val (d, used) = day ?: try { storedDay(now().floorDiv(DAY_S)) } catch (e: Failure) { 0L to 0 }
             val body = LinkedHashMap<String, Any>()
             body["next"] = next
             if (d != 0L || used != 0) { body["day"] = d; body["dayReserved"] = used.toLong() }
-            if (quote != null) body["quote"] = quote else if (p2pkQuoteBad) body["quote"] = QUOTE_UNREADABLE
+            if (quote != null) body["quote"] = quote else if (quoteBad) body["quote"] = QUOTE_UNREADABLE
             writeFile(p2pkFile, Json.write(body).toByteArray(Charsets.UTF_8)) { fp -> precedeRecordLocked(P2PK_FILE_NAME, fp) }
         } catch (e: IOException) {
             Log.line("[foxy] lock keys: the index was not saved; no lock key is handed out")
@@ -1424,6 +1434,6 @@ class CounterStore(
         }
         p2pkStored = next
         p2pkQuoteStored = quote
-        if (quote != null) p2pkQuoteBad = false
+        p2pkQuoteBad = quote == null && quoteBad
     }
 }
