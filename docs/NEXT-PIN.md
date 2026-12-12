@@ -34,14 +34,23 @@ the phase of the plan that builds it), **n/a** (nothing on Android matches).
 - One price at every mint (iOS 528a200e and the commits with it, page side): `priceSource()` is now "flash" at any mint
   (`EVERY_MINT`). flows-one-price.test.js plays both of its flows again at a mint that is not Forge (both fail on the
   9c904b80 page: no source there). Nothing native: iOS's native change is comments only (PriceRules.swift, FoxyBridge.swift
-  `priceOne`'s note), and NetBridge `priceOne` serves `source` the same whatever the mint. Android's Flash stays Tor only,
-  which now holds at every mint (keeper's choice): in "continue without Tor" every mint shows the market's price.
+  `priceOne`'s note), and NetBridge `priceOne` serves `source` the same whatever the mint.
+- Flash on the open connection after CONTINUE WITHOUT TOR (keeper 2026-12-11, relayed by the lead; as iOS): NetBridge
+  `priceOne` asks Flash on the route every price takes, no longer `torOnly`: Tor whenever Tor is up (Route.start picks Tor
+  first), the open connection only while Route.unprotected (the person's yes in the native dialog, this session, cleared
+  when Tor connects), and refused with nothing sent while Tor is merely not up yet. The same fixed request (POST, one
+  Content-Type, no redirect, no cookies) and the same PriceRules.flash checks. NetBridgeTest
+  `flashsPriceGoesOnTheOpenConnectionOnceThePersonChoseToContinueWithoutTor` (fails at 1e73f12: refused),
+  `flashsPriceIsRefusedWithNoTorAndNoChoiceToContinueWithoutIt`, and the Tor case's route checked; conformance
+  flows-one-price's "Tor off" cases turned round (Flash's figure shown once checked, at Forge and at another mint; fail at
+  1e73f12's host) and two new ones with Tor not up and no choice (no price asked). contract.json, BRIDGE.md and
+  docs/PRIVACY.md say so.
 - Fixtures: none Android copies changed at iOS; the five copied at 9c904b80 are the same bytes at fe25a351. Money, tap and
   seed-order vectors made again: only their source line moved. app/art/NOTICE.md names the new pin (no art changed).
 - docs/BRIDGE.md's table made again (`contract-table.js --write`), its counts paragraph by hand.
-- Checks at f7942a8: verify-core OK; conformance 219 tests (217 pass, the 2 jsdom skips as before) and coverage; contract-table
-  --check; Gradle testDebugUnitTest (2,374 tests, 9 skipped, none failed), lintDebug, assembleDebug, assembleDebugAndroidTest
-  (JDK 17). No Kotlin changed.
+- Checks at f7942a8, and again after the open-connection change: verify-core OK; conformance 219 (then 221) tests (217, then 219 pass; the 2 jsdom skips as before) and coverage; contract-table
+  --check; Gradle testDebugUnitTest (2,374, then 2,375 tests, 9 skipped, none failed), lintDebug, assembleDebug, assembleDebugAndroidTest
+  (JDK 17).
 
 ### Every native iOS change from 9c904b80 to fe25a351, and where Android stands
 
@@ -119,7 +128,8 @@ its test; each test fails before its fix.
   at once: ten passes.
 - P2a: the paste guard and the phrase check (M8, M12, L8, LOW-1), card viewing keys (L9), MintPush (L10) done; the tap
   stall (L12) and the control link (H10) n/a, with why; the Ecash ID heard-day (H13, LOW-4, LOW-5) page only.
-- P2c: the price action's `source` (Flash, mempool, Kraken) done, Tor only for Flash.
+- P2c: the price action's `source` (Flash, mempool, Kraken) done, Tor only for Flash (until repin2: since then on the
+  open connection too after CONTINUE WITHOUT TOR, as iOS).
 - Emulator, 2026-12-11 (foxy1, API 36, read-only, no snapshot; debug build of 52d8c18; AOSP LatinIME the keyboard; nothing
   paid): Tor up, the page at Forge asked Flash itself: `[foxy] price 46659.199218999995 from flash in 1.5s` over Tor,
   verdict "ok" against Kraken's 46,664 and mempool's onion's 46,666, and the headline shown as Flash's. The paste guard in
@@ -147,7 +157,7 @@ Read from `git diff 101c8577 9c904b80 -- Foxy/` (62 files, 28 of them Swift).
 | FoxyBridge.swift `TorService.newCircuits` → push `_newCircuits` (M3) | Tor took NEWNYM: the page lets its spare go | **done**: TorMachine `onNewnym` (NEWNYM only, not a network move) → Tor.newCircuits → FoxyBridge.pushNewCircuits (TorResilienceTest, BridgeContractTest) |
 | SomethingNewWake.swift `newBackground` (evaluated) | the background run inside a loaded page | **LATER (P4)** (in the contract as a LATER push) |
 | FoxyWebView.swift `__foxyPageLoad` (Build 32) | which load of the page this is, for the beta reports | **n/a** while Android has no beta reports (LATER global; the page reads undefined as a first load) |
-| FoxyBridge.swift `price` `source` (Build 34), PriceRules.swift `flash` | one source by name: Flash's GraphQL as "<usd> <seconds>", or mempool's or Kraken's alone | **done (P2c, ab34/p2)**: NetBridge `priceOne` and PriceRules.flash, iOS's rules case for case (USD, base / 10^offset, offset 0 to 20, whole numbers, 5,000 to 1,000,000 dollars, `errors` refused; handed over as plain decimals and whole seconds, as the page's `flashText` reads them). Flash's request: the fixed GraphQL POST to api.flashapp.me/graphql, its one Content-Type, no redirect followed, no cookies (Route's client keeps none), on SHARED_CIRCUIT (iOS's unlabelled session, which iOS's Route.start with no circuit rides). **Unlike iOS: Tor only** (RouteRequest `torOnly`): in "continue without Tor" iOS asks Flash in the clear, Android refuses it and the page keeps the market's price. mempool/kraken: the walk's source alone, 8/20 s and 10/25 s onion, 11/26 s in all. Any other name "No such price source."; a source that is not text is no source (the walk), as iOS reads it. PriceRulesTest (ParsersTests' two), NetBridgeTest (four), conformance flows-one-price.test.js (the page at Forge shows Flash's figure; with Tor off, the market's). contract.json and BRIDGE.md say so |
+| FoxyBridge.swift `price` `source` (Build 34), PriceRules.swift `flash` | one source by name: Flash's GraphQL as "<usd> <seconds>", or mempool's or Kraken's alone | **done (P2c, ab34/p2)**: NetBridge `priceOne` and PriceRules.flash, iOS's rules case for case (USD, base / 10^offset, offset 0 to 20, whole numbers, 5,000 to 1,000,000 dollars, `errors` refused; handed over as plain decimals and whole seconds, as the page's `flashText` reads them). Flash's request: the fixed GraphQL POST to api.flashapp.me/graphql, its one Content-Type, no redirect followed, no cookies (Route's client keeps none), on SHARED_CIRCUIT (iOS's unlabelled session, which iOS's Route.start with no circuit rides). (At ab34/p2 Tor only, unlike iOS; since repin2, keeper 2026-12-11, as iOS: the open connection too once the person chose CONTINUE WITHOUT TOR.) mempool/kraken: the walk's source alone, 8/20 s and 10/25 s onion, 11/26 s in all. Any other name "No such price source."; a source that is not text is no source (the walk), as iOS reads it. PriceRulesTest (ParsersTests' two), NetBridgeTest (four), conformance flows-one-price.test.js (the page at Forge shows Flash's figure; with Tor off, the market's). contract.json and BRIDGE.md say so |
 | NativeSeedBridge.swift `p2pkUseCheck`, P2PK.swift `Use`, CounterStore.swift quote index, SeedActions.swift (Build 33) | a mint quote's NUT-20 key from the words, m/129373'/30'/0'/0'/i, its own index (no pace, no 20,000), `use: "quote"` in the answer | **done (P2b, ab34/quote-keys)**: P2PK.Use (account 30'), CounterStore's `"quote"` (p2pkQuoteNext/Reserve/Confirm, noteQuoteServed; set aside and brought back with the lock index, the day's count kept beside it), SeedActions and SeedBridge (`p2pkUseCheck`, `p2pkQuotePubkeysCheck`). iOS's vectors byte for byte, and its belongTo table with a quote index (seed-order vectors). P2PKTest, CounterStoreTest, SeedActionsTest, SeedBridgeTest, SeedAdoptOrderTest, SeedOrderVectorsTest; conformance flows-quote-keys.test.js |
 | FoxyBridge+CashuID.swift `cashuIdInboxOpen` `next`, `cashuIdWanted`, `cashuIdLookNext`; NostrInbox `onWrapRead`, `stableREQs`, `takeKept` | the next day's REQs kept for SOMETHING NEW's look; kept wraps opened first at the open | **LATER (P4)**: `next` ignored (only read while SOMETHING NEW is on, on iOS too) |
 | FoxyBridge.swift `mintRequest` `notMint` (Build 32) | no mint's question: left out of the beta reports' mint steps | **n/a**: ignored (no beta reports) |
@@ -183,9 +193,8 @@ The spare's warm slots (speed), Nostr RelayHealth and Tor's timed nudge (reliabi
   screen asks once, hears "refused", and never asks by itself again, even after P4; turning the switch on says
   notifications are off. Ship no Android build of this pin to people before P4, or accept that P4 relies on the switch.
 - **REPORT A PROBLEM shows on Android** and fails at SEND with "Reports cannot be sent from this build." until P3.
-- **Flash's price is Tor only on Android** (P2c). iOS asks Flash on the open connection too, in "continue without Tor";
-  Android refuses it there, so at Forge without Tor the market's price is shown (no warning line: the page has no Flash
-  figure to weigh). A keeper's choice if the two should match.
+- **Flash's price after CONTINUE WITHOUT TOR**: decided (keeper 2026-12-11): Android now asks Flash on the open connection
+  then, as iOS does (repin2). Never while Tor is up or merely still starting.
 - **The paste guard's reading of a comment closed as `<!-->`** (both platforms, the template is iOS's): rich text with one
   after every word hides every other word from the guard while Chromium (and, by the HTML standard, WebKit) shows them all.
   Proved in a real Chromium (paste-guard-chromium.test.js's diagnostic). The page has no contenteditable and reads no
