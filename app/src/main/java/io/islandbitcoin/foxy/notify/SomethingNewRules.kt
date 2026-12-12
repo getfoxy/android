@@ -66,7 +66,7 @@ object SomethingNewRules {
 
     /**
      * (Build 34 audit review R2) Whether the run, at its deadline (and at its normal end, R2b), parks Tor and shuts the door
-     * itself: only in the background (no activity of Foxy's resumed), never under money in flight, and never where a
+     * itself: only in the background (no activity of Foxy's started), never under money in flight, and never where a
      * putting-away newer than the run now has Tor, or is still working: that one parks it when its work is over.
      */
     fun deadlinePark(background: Boolean, moneyOut: Boolean, putAwayWorking: Boolean, newerPutAway: Boolean): Boolean =

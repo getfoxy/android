@@ -173,9 +173,9 @@ object SomethingNewAndroid {
         }
     }
 
-    /** Foxy is in the background for SOMETHING NEW's run (audit L4): no activity resumed, and no screen-lock confirmation of its own up. */
+    /** Foxy is in the background for SOMETHING NEW's run (audit L4): no activity started (Foreground), no screen-lock confirmation of its own up. */
     fun backgroundNow(context: Context): Boolean =
-        FoxyApplication.resumedActivities == 0 && (context.applicationContext as? FoxyApplication)?.services?.auth?.confirming != true
+        FoxyApplication.foreground.background((context.applicationContext as? FoxyApplication)?.services?.auth?.confirming == true)
 
     /** What the run needs of this phone (SomethingNewWake.Env). Main thread. */
     internal class PhoneEnv(private val context: Context) : SomethingNewWake.Env {
@@ -187,8 +187,8 @@ object SomethingNewAndroid {
             main.postDelayed({ r() }, ms)
         }
 
-        /* no activity resumed, and not Foxy's own screen-lock confirmation over it (API 28-29: Settings' activity stops Foxy's
-         * and nothing is put away, PutAway `ownPrompt`) */
+        /* no activity started (a paused one under a dialog is still on screen, review M1), and not Foxy's own screen-lock
+         * confirmation over it (API 28-29: Settings' activity stops Foxy's and nothing is put away, PutAway `ownPrompt`) */
         override val background: Boolean get() = backgroundNow(context)
 
         override val moneyOut: Boolean get() = (MainActivity.live?.host?.moneyInFlight ?: 0) > 0
@@ -225,7 +225,7 @@ object SomethingNewAndroid {
 }
 
 /**
- * JobScheduler's periodic job (D1): SOMETHING NEW's run, on the main thread, only while no activity of Foxy's is resumed
+ * JobScheduler's periodic job (D1): SOMETHING NEW's run, on the main thread, only while no activity of Foxy's is started
  * (audit L4); in front, Foxy is doing all of it already. onStopJob (Android took the time back) ends the run at once, Tor
  * parked as at its deadline (iOS's expiration handler, audit review R4).
  */

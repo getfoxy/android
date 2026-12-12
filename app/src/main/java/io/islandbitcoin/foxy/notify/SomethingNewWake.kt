@@ -2,7 +2,7 @@ package io.islandbitcoin.foxy.notify
 
 /**
  * SOMETHING NEW's background run (iOS Foxy/Notify/SomethingNewWake.swift at fe25a351): JobScheduler's periodic job
- * (SomethingNewJob) wakes Foxy and this runs, on the main thread, only while no activity of Foxy's is resumed (audit L4).
+ * (SomethingNewJob) wakes Foxy and this runs, on the main thread, only while no activity of Foxy's is started (audit L4).
  * In order, the work ending by [SomethingNewRules.WORK_ENDS_S] and the whole run, Tor parked again included, by
  * [SomethingNewRules.DEADLINE_S] (28 s, review L1):
  *
@@ -32,7 +32,7 @@ object SomethingNewWake {
         /** `r` on the main thread after `ms`. */
         fun after(ms: Long, r: () -> Unit)
 
-        /** No activity of Foxy's is resumed (audit L4: the run is a background run). */
+        /** No activity of Foxy's is started (audit L4: the run is a background run; a paused activity is still on screen). */
         val background: Boolean
 
         /** The live page's money in flight (FoxyBridge.moneyInFlight): Tor is never parked under it. */
