@@ -16,9 +16,14 @@ import java.util.concurrent.TimeUnit
  * only log is this ([Log]).
  *
  * One small part is kept across one relaunch: the connection diary (Tor, the
- * gate, Orbot, tap, the screens; never a mint, an amount or a token), written to
- * `noBackupFilesDir` and read back and deleted at the next launch, so a person
- * who kills Foxy to get off a stuck screen can still say what it was doing.
+ * gate, Orbot, tap, the screens), written to `noBackupFilesDir` and read back and
+ * deleted at the next launch, so a person who kills Foxy to get off a stuck
+ * screen can still say what it was doing. In a release build it never holds a
+ * mint, an amount or a token: tokens are redacted on the way in, and the tap and
+ * request-payment lines, which the page writes with amounts and mints in them,
+ * are kept with every figure that is not a time, a size, a signal or a code
+ * turned to `#` and every address and host to `<host>` ([forLastRun]). A test
+ * build keeps them whole, and keeps more ([keepInTesting]).
  */
 object FieldLog {
     class Line(val at: Long, val text: String, val bad: Boolean)
@@ -69,6 +74,8 @@ object FieldLog {
         "[foxy] tunnel:", "[foxy] tor guards",
         // what the phone was on, and when Foxy was put away (FieldLog.swift `keepPrefixes`): no mint is in either
         "[foxy] network:", "[foxy] app:",
+        // tap to pay and a request's payment: kept in every build, but in a release without their amounts and mints
+        // ([scrubbed], [forLastRun])
         "[tap] ", "[foxy] tap:",
         "[foxy] a payment for a request",
         // which screen was up (the paste control's line went with it, iOS 36b8a82b)
@@ -102,6 +109,44 @@ object FieldLog {
 
     private fun kept(text: String): Boolean =
         keepPrefixes.any { text.contains(it) } || (testing && keepInTesting.any { text.contains(it) })
+
+    /*
+     * The kept lines that may name a mint or an amount: the page writes them into its tap and request-payment lines
+     * (`'[foxy] tap: they offer ' + q.sats + ' sats'`, `'… carried from ' + body.mint`), and a receiver's answer quoted in
+     * a `[tap] ` line is the other phone's words. Moving them to [keepInTesting] would leave a release with no record of a
+     * tap that went wrong, the thing this diary was widened for; so in a release they are kept, scrubbed (outside audit #3,
+     * the last-run record's promise): what the tap did, how near, how big, how long and which code stay; how much and at
+     * which mint go.
+     */
+    private val scrubbed = listOf("[tap] ", "[foxy] tap:", "[foxy] a payment for a request")
+
+    /** An address with a scheme: a mint's URL, path and all. */
+    private val addressShape = Regex("\\b[A-Za-z][A-Za-z0-9+.-]*://[^\\s'\"<>),;]+")
+    /** A host named bare (`mint.example.com`, `testnut.cashu.space:3338`): labels and a top-level name of letters. */
+    private val hostShape = Regex("(?<![A-Za-z0-9@._-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}(?::[0-9]{1,5})?(?:/[^\\s'\"<>),;]*)?(?![A-Za-z0-9-])")
+    /** A figure: `21009`, `21,009`, `210.09`, `192.168.1.5`, and one written straight after a word (`air21009`). */
+    private val figureShape = Regex("(?<![0-9_.,])[0-9]+(?:[.,][0-9]+)*")
+    /** What a figure kept is followed by: a time, a size, a signal, a share, or a count of the tap's own radio parts (not of pieces). */
+    private val figureKeptBefore = Regex("^\\s?(?:ms\\b|s\\b|dBm\\b|bytes?\\b|chars\\b|words\\b|%|minutes?\\b|parts?\\b|tries\\b|handshakes?\\b|advertisement(?:s\\b|\\(s\\))|message(?:s\\b|\\(s\\)|\\b))")
+    /** ... or preceded by: an error, a status, a code or a version. */
+    private val figureKeptAfter = Regex("(?:error|status|code|\"code\":|answered|version|API)\\s?$")
+
+    /**
+     * A kept tap or request-payment line as a release keeps it across a restart: every address and host `<host>`, and
+     * every figure `#` that is not a time, a size, a signal strength, a share, a count of the tap's parts or a code. Fail
+     * closed: a figure the rules do not know is taken out. Any other line as it is.
+     */
+    internal fun forLastRun(text: String): String {
+        if (scrubbed.none { text.contains(it) }) return text
+        var out = addressShape.replace(text, "<host>")
+        out = hostShape.replace(out, "<host>")
+        val line = out
+        return figureShape.replace(line) { m ->
+            val after = line.substring(m.range.last + 1, minOf(line.length, m.range.last + 24))
+            val before = line.substring(maxOf(0, m.range.first - 12), m.range.first)
+            if (figureKeptBefore.containsMatchIn(after) || figureKeptAfter.containsMatchIn(before)) m.value else "#"
+        }
+    }
 
     /**
      * The first line of every report, and where the last-run diary lives. `testing`: a debug build, which keeps more
@@ -165,7 +210,7 @@ object FieldLog {
             ring.addLast(line)
             while (ring.size > CAPACITY) ring.removeFirst()
             if (kept(text)) {
-                keep.addLast(line)
+                keep.addLast(if (testing) line else Line(at, forLastRun(text), line.bad))
                 while (keep.size > KEEP_CAPACITY) keep.removeFirst()
                 saveSoon()
             }
@@ -218,7 +263,8 @@ object FieldLog {
             val tab = row.indexOf('\t')
             if (tab <= 0) return@mapNotNull null
             val ms = row.substring(0, tab).toLongOrNull() ?: return@mapNotNull null
-            val was = row.substring(tab + 1)
+            // a record an earlier release saved, amounts and all, is read back as this one keeps it
+            val was = if (testing) row.substring(tab + 1) else forLastRun(row.substring(tab + 1))
             val body = if (was.startsWith("last run · ")) was else "last run · $was"
             Line(ms, body, isBad(body))
         }
