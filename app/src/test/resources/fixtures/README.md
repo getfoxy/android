@@ -19,7 +19,7 @@ the commit in `core/PIN` (`d0deb8bb`, iOS build 4: the same bytes, but for the t
 a printed-code note's worked example (the day's box, its secret b, the inner layer P, and note Q's event with its work
 commitment, work hash and work bits). `QrBoxTest` holds the Kotlin stamp to it, as `FoxyTests/QrBoxTests.swift` does.
 
-Five more from iOS's `tests/fixtures/` at `9c904b80` (Build 34, the commit in `core/PIN`), copied unchanged for the phases
+Five more from iOS's `tests/fixtures/` at `9c904b80` (Build 34; the same bytes at `fe25a351`, the final Build 34, the commit in `core/PIN`), copied unchanged for the phases
 of the Build 34 catch-up that will read them (docs/NEXT-PIN.md); no test reads them yet:
 `foxy-seal-v1.json` (sha256 `645742e4…567c8a88`), FoxySeal v1's seals and refusals (test keys only), and
 `help-team-vectors.json` (sha256 `3c4b0627…54673423`), the team's signed answers and their refusals, which
