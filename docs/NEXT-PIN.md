@@ -894,16 +894,19 @@ The native strip is gone and `captive` rides in the `_privacy` snapshot. Until `
 ## Outside audit #3: the keys and the seed (ab34/r3-keys)
 
 Local/reports/build34/OUTSIDE-AUDIT-R3-2026-12-12.md Part B, as verified in VERIFY-FIX-r3-android.md. Tests:
-`OutsideAudit3KeysTest` (ver-keys's probes, each failing at 4fd3538) and `P3DoorsTest.onlyUnlockFoxyOpensTheSeedEveryOtherReasonAsksItsOwn`.
+`OutsideAudit3KeysTest` (ver-keys's probes and the review's, each failing at 4fd3538 or at the review's base b9f4cce).
 
 - **AND-H1** (docs only, as iOS 829266a9): SECURITY-INVARIANTS S7 and BRIDGE.md `p2pkKey` say the lock-key and quote-key
   window is not a boundary against the page itself, and why. No code; interval sets would be a change on both platforms.
 - **AND-H2**: `SeedVault.wordsForScreen` always asks now (API 28-29's time-bound key no longer shows the words on an
-  earlier unlock); `SeedVault.unlock` and `PlatformBridge.biometric` keep the seed for the visit only for "Unlock Foxy".
-  Every other reason is a prompt of its own; a seed read after it, with the seed not kept, asks again (iOS keeps its M6).
+  earlier unlock). Every biometric reason still keeps the seed for the visit, as iOS does (its M6, by design; the
+  keeper's D3): limiting it to "Unlock Foxy" put a second prompt on SEND ALL with no lock and on the till's close and
+  codes, so the review had it reverted.
 - **M2**: `CardOwnerGate.seedChanged` clears the keeper's yeses and what the card said. Card secrets and kept lists stay.
-- **M3**: a `"quote"` in foxy-p2pk.json that will not read refuses quote keys (Unreadable), is written back as
-  `"unreadable"` by a lock-key write, and a set-aside one does the same at bring-back. Never the lock keys' next.
+- **M3**: a `"quote"` in foxy-p2pk.json that will not read refuses quote-key reservations (Unreadable) and is never
+  confirmed past; it is written back as `"unreadable"` by a lock-key write and by a copy aside, and a set-aside one
+  comes back so (the flag set only once the write lands). A peek and the walks' window read the lock keys' next as a
+  hint, so FIND LOST MONEY still walks and opens what it served. Never reserved from the lock keys' next.
 - **M4**: `setProtection(device)` records `device` only after the copy behind the lock is in and read back.
 - **LOW**: the owner's yes on API 29 is the screen-lock confirmation (a prompt there takes a Class 2 face).
 - **LOW zeroising**: CardOwnerC's pad, TapCrypto's okm, TapSession's agreed secret after the keys are made, and
