@@ -1,13 +1,96 @@
 # The Build 34 catch-up (android-b34): the re-pin, and what each iOS change needs
 
-Target: the final iOS **Build 34**, `b34/merge` at **fe25a351** (`fe25a351f7ebb05e3ccda19a8e5a938897f22370`), local only
-when this pin was taken: it is not on getfoxy/iOS yet, so CI (which fetches the pinned commit) cannot pass until it is
-pushed there. Before it, Android was pinned to an earlier Build 34, **9c904b80** (ab34/repin), and before that to the
-released Build 31, **101c8577**. The plan is Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b
+Target: iOS **Build 34** with the second outside audit's fixes, `b34/merge4` at **d149cb04**
+(`d149cb047bbb41f5ca7f781cb99a12ea0f932855`), local only when this pin was taken: it is not on getfoxy/iOS yet, so CI (which
+fetches the pinned commit) cannot pass until it is pushed there. Before it, Android was pinned to the final Build 34 before
+that audit, **fe25a351** (ab34/repin2), to an earlier Build 34, **9c904b80** (ab34/repin), and before that to the released
+Build 31, **101c8577**. The plan is Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b
 quote keys, P2c one price, P2d small, then, after its appendix, repin2, P3 REPORT A PROBLEM, P4 SOMETHING NEW, native ops).
 
 Status: **done** (here, with its test), **had** (Android had it, or the page brings it), **LATER (Pn)** (not built yet;
 the phase of the plan that builds it), **n/a** (nothing on Android matches).
+
+## The re-pin to d149cb04 (Build 34 after outside audit #2; r3-repin, ab34/r3-repin)
+
+- `tools/sync-core.sh d149cb047bbb41f5ca7f781cb99a12ea0f932855 <ios clone>`, `tools/verify-core.sh`: 66 files, page hash
+  `a0848c9e…f409e6aa57` (`bf3269c6…5eefea` at fe25a351). 39 files changed: foxy-wallet.js, index.html, foxy-tor-gate.js,
+  foxy-legal.js, foxy-i18n.js and the 34 language packs. core/PIN's `repo=` set back to the https address by hand (the
+  clone's remote is ssh).
+- contract.json: refs moved by git's line mapping (`git diff -U0 fe25a351 d149cb04`, each token checked on its new line):
+  360 moved, 363 unchanged, 8 found again by their token (five on index.html's line 401, which changed and still holds
+  them; `somethingNew`'s `handle` and `inboxOpen`/`inboxClose`'s TorService ranges, whose ends were set by hand to the
+  same functions), and `betaReports`' `case "tester"` ref removed (iOS took the case away). 735 refs, every one checked with
+  FOXY_IOS_REF against d149cb04. Now 112 actions, 41 pushes and reads, 18 globals and scripts, 173 entries.
+- New in the contract:
+  - `somethingNew` op `lookDrop` (iOS 33c8587e, outside audit #2 H10): the page posts it as MY ECASH ID shows a new ID or a
+    listed one again, only while the switch is on, never waited for (`newLookDrop`). iOS answers "ok" on or off and drops the
+    kept look's next-day REQs (`lookNextDropped`). **Android: answered "ok" as iOS does, nothing dropped yet: LATER
+    (r3-new, outside audit #3 AND-H7).** SomethingNewTest `lookDropIsAnsweredOkAsIOSDoesAndChangesNothingYet` (fails at
+    4fd3538: Android answered "" as for an unknown op, which the page ignored).
+  - the push `_newLookEnd` (iOS 33c8587e, OPEN-H9 b, SomethingNewWake `cameToFrontDuringRun`): Foxy came to the front
+    during the wake, the page's quiet time ends at once. Phase **LATER (r3-new, AND-H6)**: Android does not push it yet.
+  - `betaReports`: TESTER CODE and PAIR CODE are gone (iOS a8249ffd, 9054a6e3): no `code`, and the state has no `tester`,
+    `pair`, `testerDays`, `pairDays` or `keepDays`. Android's stub answers the state of a build that keeps none
+    (`{"beta":false,"on":false,"seen":false,"count":0,"addressed":false,"envelope":"","waiting":[]}`), so the page shows no
+    SHARE DIAGNOSTICS row, DIAGNOSTICS screen or first-launch diagnostics paragraph (D5).
+  - `price`: the page names only "flash" now (iOS 9ada0268): the round is judged against the market walk's own answer, so
+    mempool and Kraken are not asked a second time; both hosts still serve all three.
+- The fake host (conformance/lib/host.js) answers `somethingNew` `lookDrop` "ok" on or off and counts it (`host.lookDrops`).
+  conformance/test/flows-look-drop.test.js plays it on the iOS host and on P3 (Android): MY ECASH ID posts lookDrop for a new
+  ID and for one shown again while on, nothing while off (fails before host.js: "unknown op"); and `_newLookEnd` pushed during
+  a run ends `_newLooking()` at once on the iOS host while the run still answers.
+- flows-one-price.test.js: the two "Flash's figure is the one shown" flows asked for two market answers (the walk's and the
+  round's own mempool/Kraken); at d149cb04 the walk's one is the check, so they now hold that only "flash" is asked by name.
+- Native port (parity, not in outside audit #3): the price walk follows no redirect (iOS 9ada0268, FoxyBridge.swift
+  `PriceWalk`, `redirects: false`). NetBridge `PriceWalk` sends `followRedirects = false`; NetBridgeTest
+  `thePriceWalkFollowsNoRedirect` (fails at 4fd3538).
+- Fixtures: none Android copies changed at iOS. Money, tap and seed-order vectors made again (only their source line moved).
+  app/art/NOTICE.md and the fixtures README name the new pin (no art changed).
+- docs/BRIDGE.md's table made again (`contract-table.js --write`), its counts paragraph by hand.
+
+### Text on the page that is false on Android at d149cb04
+
+core/web is a byte copy of iOS's Web/, so none of this is edited here: iOS needs a platform-aware wording first.
+- **core/web/foxy-legal.js:82** (the in-app Privacy text the page shows with `legalShow`; iOS 9054a6e3): "Diagnostics from the app
+  (TestFlight and App Store, on after a notice at first launch): how long steps take and whether they worked, …" and, at its
+  end, "Turn diagnostics off with SHARE DIAGNOSTICS in the menu." Android keeps and sends no diagnostics (D5), shows no
+  first-launch notice for them and has no SHARE DIAGNOSTICS row. (At fe25a351 it said "From beta builds of the app
+  (TestFlight only)", which did not name Android but did not claim it either.)
+- **core/web/foxy-legal.js:96** (under "You can opt out at any time"): "In the app, open the menu and turn off SHARE
+  DIAGNOSTICS." No such row on Android.
+- Already in the text before this pin, also not true of Android: foxy-legal.js:82 "Each report also carries the Foxy build,
+  iOS version, phone model, …"; foxy-legal.js:86 (a problem report holds) "the Foxy build, iOS version and phone model"
+  (Android's report says "other" for all three: ProblemFacts.info); foxy-legal.js:113 "The app's full privacy policy is here
+  (github.com/getfoxy/iOS/blob/main/docs/PRIVACY.md)".
+- Not false on Android: the first-launch paragraph (foxy-tor-gate.js:2060, "Foxy sends us diagnostics … Share diagnostics")
+  and the SHARE DIAGNOSTICS / DIAGNOSTICS rows and screen (index.html) show only where `betaReports` answers `beta: true`;
+  Android's stub answers false. foxy-legal.js:106 ("We can't find chat questions or diagnostics that came from you") is true.
+
+### Every native iOS change from fe25a351 to d149cb04, and where Android stands
+
+Read from `git diff fe25a351 d149cb04 -- Foxy/` (15 Swift files). The page calls one new op (`somethingNew` `lookDrop`) and
+native pushes one new global (`_newLookEnd`). Owners for outside audit #3 (VERIFY-FIX-r3-android.md): **r3-new** (AND-H4 to
+H7, M6, M10's SOMETHING NEW parts), **r3-problem** (AND-H3, M1, M11, the network and REPORT A PROBLEM LOWs), **r3-keys**
+(AND-H1, H2, M2 to M4, zeroising, API 29), **r3-ui** (M7 to M9, M10's tap parts, the UI LOWs); AND-H8 (docs/PRIVACY.md) is
+the FOXY writer's.
+
+| iOS | What | Android |
+|---|---|---|
+| SomethingNew.swift `handle` "lookDrop", SomethingNewRules.swift `lookNextDropped` (33c8587e, H10) | a new Ecash ID shown drops the next day's REQs | **stub here** ("ok", nothing dropped); **LATER (r3-new, AND-H7)** |
+| SomethingNewWake.swift `cameToFrontDuringRun`, FoxyBridge.swift `torResumed` → it, `_newLookEnd` (OPEN-H9 b) | Foxy at the front during a run gets its route back at once | **LATER (r3-new, AND-H6)**; the page's `_newLookEnd` is in the contract (LATER) |
+| SomethingNewWake.swift `endNow(then:)`, `endRun` with a `then`, SomethingNewRules `parkWaitMost`/`parkWait`; FoxyApp.swift expiration completes the task after the park, `success: false` once expired (d5ef2319, e70616a6, b0a09ee9) | an early end finishes only once Tor has parked, bounded | **LATER (r3-new, AND-H6)**: Android's onStopJob/endNow |
+| SomethingNewWake.swift `bringUpTor` after OrbotLink's answer (OPEN-H9 c) | Tor not started into Orbot's tunnel | **n/a**: Android has no Orbot link (Orbot "none", TorMachine) |
+| SomethingNew.swift `seedTag`/`seedIs`, SomethingNewRules `Kept.seed`, `underSeed`, `lookReqs(_:day:tag:)`; FoxyWebView.swift StoreSeedTag sink → `seedIs`; FoxyBridge+CashuID.swift `cashuIdPlanHash(seed:)` (OPEN-H5, review R2) | what the look kept goes with a seed change; the plan hash names the seed | **LATER (r3-new, AND-H4)**; the audit asks for IOS-H1's fixed form of `lookReqs` |
+| NostrEvent.swift `wrapFor`, NewPeek.swift `keysOf`/`wrapAsked` (M11) | a wrap counts only when p-tagged to the REQ's keys with its own id and signature | **LATER (r3-new, AND-H5)** |
+| SomethingNew.swift push file (`withPush`, SomethingNewRules `Push`/`PushFile`/`pushMoved`), SomethingNewRules `relayAddress` (M12, bb67b4df) | iOS's push token and relay ledger out of backed-up storage; the relay's onion address | **n/a**: no push and no token on Android (D8) |
+| FoxyBridge+Problem.swift `replyInFlight` by request id, `endReplyWatch`; FoxyBridge.swift `pageGone` → `endReplyWatch(nil)`; ProblemReports.swift `ReplyWatches.endAll` (dd1cdc61, NEW-H3, Medium #5a) | a reloaded or gone page ends every reply watch | **LATER (r3-problem, AND-H3)** |
+| FoxyBridge+Problem.swift `replyClaim` right before the post (Medium #5b) | spacing claimed only once the lookup goes | **LATER (r3-problem, M11)** |
+| ProblemReports.swift `invisible`, `holdsNever` on NFKC text (ad68611d, M1-M3) | the secret check reads text as a person sees it | **LATER (r3-problem, M11)** |
+| ProblemReports.swift OnionSpacing `betaUnplanned`, `betaTried` → Bool (NEW-H1, H7); BetaReportsApp.swift `keepsReports`, plans only where it could send, `pageState` without codes; BetaReports.swift codes retired (a8249ffd, 717df6c2, 9054a6e3) | diagnostics on every iOS build; TESTER/PAIR CODE gone | **n/a** while beta reports stay stubbed (D5); the stub's state follows the new shape (above) |
+| FoxySeal.swift HKDF-Expand counter an Int (81ff3977) | lengths 8,129 to 8,160 no longer trap | **had**: FoxySeal.kt `expand` counts with an Int (`i.toByte()` per block) |
+| TorService.swift `control(counted:)`, `controlWaiting`, `closeCircuits` waits and not while parked, `closeCircuitClaims`, `addOnionClaims`, `isCircuitAnswer` (648bdc84, NEW-H2) | a CLOSECIRCUIT never takes another command's answer | **n/a by design**: Android's control commands run one at a time on Tor.kt's one worker and jtorctl reads each answer in order, so no answer can be taken by another command. (A CLOSECIRCUIT may go while parked: local to Tor, nothing on the network.) r3-problem checks closeCircuits' input shapes (LOW) |
+| FoxyBridge.swift `PriceWalk` `redirects: false` (9ada0268) | the price walk follows no redirect | **done here**: NetBridge PriceWalk `followRedirects = false` (NetBridgeTest `thePriceWalkFollowsNoRedirect`) |
+| FoxyBridge.swift `handleBetaReports` without "tester"/"pair"/"pairMake" | | **n/a** (D5); contract updated |
 
 ## The re-pin to the final Build 34 (repin2, ab34/repin2)
 
