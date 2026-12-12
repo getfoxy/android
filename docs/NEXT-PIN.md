@@ -1,14 +1,107 @@
 # The Build 34 catch-up (android-b34): the re-pin, and what each iOS change needs
 
-Target: iOS **Build 34** with the second outside audit's fixes, `b34/merge4` at **d149cb04**
-(`d149cb047bbb41f5ca7f781cb99a12ea0f932855`), local only when this pin was taken: it is not on getfoxy/iOS yet, so CI (which
-fetches the pinned commit) cannot pass until it is pushed there. Before it, Android was pinned to the final Build 34 before
-that audit, **fe25a351** (ab34/repin2), to an earlier Build 34, **9c904b80** (ab34/repin), and before that to the released
-Build 31, **101c8577**. The plan is Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b
-quote keys, P2c one price, P2d small, then, after its appendix, repin2, P3 REPORT A PROBLEM, P4 SOMETHING NEW, native ops).
+Target: iOS **Build 34** with the third outside audit's fixes, `b34/merge5` at **803dbb05**
+(`803dbb059adec32b0b0a8f109eb99f60ba493542`; its Web/ is f4c11671's), local only when this pin was taken: it is not on
+getfoxy/iOS yet, so CI (which fetches the pinned commit) cannot pass until it is pushed there. Before it, Android was pinned to
+Build 34 after the second outside audit, **d149cb04** (ab34/r3-repin), to the final Build 34 before that audit, **fe25a351**
+(ab34/repin2), to an earlier Build 34, **9c904b80** (ab34/repin), and before that to the released Build 31, **101c8577**.
+The plan is Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b quote keys, P2c one price, P2d
+small, then, after its appendix, repin2, P3 REPORT A PROBLEM, P4 SOMETHING NEW, native ops).
 
 Status: **done** (here, with its test), **had** (Android had it, or the page brings it), **LATER (Pn)** (not built yet;
 the phase of the plan that builds it), **n/a** (nothing on Android matches).
+
+## The re-pin to 803dbb05 (Build 34 after outside audit #3; repin5, ab34/r3-repin5)
+
+- `tools/sync-core.sh 803dbb059adec32b0b0a8f109eb99f60ba493542 <ios clone>`, `tools/verify-core.sh`: 66 files, page hash
+  `ff1958c5…b1213d` (`a0848c9e…f409e6aa57` at d149cb04). 37 files changed: foxy-legal.js, foxy-wallet.js, index.html and the
+  34 language packs (one line each: SOMETHING NEW's shorter note). core/PIN's `repo=` set back to the https address by hand.
+- contract.json: refs moved by git's line mapping (`git diff -U0 d149cb04 803dbb05`, each token checked on its new line):
+  363 moved, 372 unchanged, none lost. Seven sit on changed lines and still hold their token: five on index.html's line 401
+  (the page's one line), and `inboxOpen`'s NostrInbox range and `inboxClose`'s TorService range, whose ends were checked by
+  hand to be the same functions' ends. 735 refs, every one checked with FOXY_IOS_REF against 803dbb05. No new op, push or
+  global: still 112 actions, 41 pushes and reads, 18 globals and scripts, 173 entries. docs/BRIDGE.md's table made again
+  (`contract-table.js --write`), its pin sentence by hand. The fake host needed nothing new.
+- Fixtures: none Android copies changed at iOS (`tests/fixtures` is the same at both). Money, tap and seed-order vectors
+  made again (only their source line moved). app/art/NOTICE.md and the fixtures README name the new pin (no art changed).
+- **The privacy text and SOMETHING NEW's note are platform-aware now** (iOS cb18bc73, a48b96f8): foxy-legal.js `noDiagnostics`
+  leaves out every block naming SHARE DIAGNOSTICS, and 26x-something-new.js `newRow` drops "Apple and our server only learn
+  that this is on.", where the phone says `window.FoxyPlatform` "android", or says none and its user agent holds "Android".
+  **Android sets no FoxyPlatform** (web/LaunchFacts.kt sets only `__foxyLaunch`) and leaves the WebView's own user agent
+  ("Mozilla/5.0 (Linux; Android …; wv) …"), so the page knows by the user agent, as 26f-flashcard.js `fcSheetWaitMs` has
+  known since Build 32. Nothing added: a FoxyPlatform global would be a contract entry with no iOS ref and change nothing a
+  phone shows. WebHostTest `theWebViewKeepsItsOwnUserAgentSoThePageKnowsItIsOnAndroid` holds both (no `userAgentString` set,
+  no `FoxyPlatform` anywhere in the sources). conformance/test/flows-platform-text.test.js plays the page under an Android
+  WebView's user agent (`page.js` `ANDROID_UA`, the new `userAgent` option of page.js and session.js): the privacy text has
+  no "Diagnostics from the app" and no SHARE DIAGNOSTICS (the chat's opt-out and REPORT A PROBLEM still there), SOMETHING
+  NEW's note is the short line (all 34 packs carry it), and the menu has no diagnostics rows (the stub's `beta: false`); under
+  jsdom's own user agent (iOS) every block is shown, and FoxyPlatform "ios" wins over an Android user agent. The Android
+  cases fail on the d149cb04 page ("no opt-out by a row Android does not have").
+- **PagePasteGuard is iOS's again byte for byte.** iOS took Android's numbered-entity lines (bc606d5f, 98e7c98b): iOS's
+  `script` at 803dbb05, its ten interpolations written @LIST@ … @LABEL@ and Swift's escapes read, hashes to
+  `70f522ae…a69b32`, the SHA PagePasteGuardTest pins. The test and PagePasteGuard.kt now name it iOS's at 803dbb05.
+- **Native port: a log line read as it shows** (iOS 3a4b785b, LogRedaction.swift `plainForm`): `FieldLog.plainForm` (NFKC,
+  then every `\p{Cf}` character out; an ASCII line returned as it is) runs before the phrase and key rules, so a phrase with
+  a zero-width space in each word, a fullwidth phrase, or an nsec with U+200B, U+2060, a tag character or U+FEFF after its
+  `nsec1` is taken out. On the log's own thread (`take`), never on launch, pay or receive. OutsideAudit3ScrubTest
+  `ios3a4b785b_*` (three fail at 845d478: the line kept whole; `anOrdinaryLineStaysAsItIs` holds the fast path).
+
+- Checks at 3f4ad52 (JDK 17, `--max-workers=2`, no emulator: nothing here is on launch, pay or receive; the log's fold runs on
+  its own thread): verify-core OK (66 files, `ff1958c5…b1213d`); conformance `npm test` with FOXY_IOS_REF 236 tests, 234
+  passed, 2 skipped (jsdom), 0 failed, coverage passed; `contract-table.js --check` OK; Gradle `testDebugUnitTest lintDebug
+  assembleDebug assembleDebugAndroidTest` green (2,625 unit tests, 9 skipped, 0 failed); tools/*.test.sh and *.test.js ok.
+
+### Text on the page that is false on Android, at 803dbb05
+
+Fixed by the page itself (above):
+- foxy-legal.js:82, the diagnostics sentence ("Diagnostics from the app (TestFlight and App Store, …) … Each report also
+  carries the Foxy build, iOS version, phone model … Turn diagnostics off with SHARE DIAGNOSTICS in the menu."): not shown.
+- foxy-legal.js:96, "In the app, open the menu and turn off SHARE DIAGNOSTICS.": not shown.
+- SOMETHING NEW's note, "… Apple and our server only learn that this is on.": the short line on Android.
+
+Still false on Android (iOS's words; core/web is not edited here):
+- foxy-legal.js:86, a problem report holds "the Foxy build, iOS version and phone model" (Android's says "other" for all
+  three: ProblemFacts.info).
+- foxy-legal.js:113, "The app's full privacy policy is here (github.com/getfoxy/iOS/blob/main/docs/PRIVACY.md)": Android's
+  is getfoxy/android's docs/PRIVACY.md.
+- SOMETHING NEW's short note, "Foxy checks your mints every 6 hours": true while Foxy's page is alive in the background; a
+  check with no page alive (D2) looks only at the Ecash ID's relay, not the mints.
+- "Face ID" in the PIN and till words (build/app/10-pin.js, 26m-till.js; 37 times in index.html): Android shows its own
+  screen-lock prompt.
+- Under "While Foxy is in beta", "We collect a little to make Foxy better:" now heads only the chat's questions on Android:
+  true, if thin.
+
+### Every native iOS change from d149cb04 to 803dbb05, and where Android stands
+
+Read from `git diff d149cb04 803dbb05 -- Foxy/` (16 Swift files). Most are iOS taking Android's outside audit #3 fixes.
+
+| iOS | What | Android |
+|---|---|---|
+| SomethingNew.swift `lookReqs(k, day:, tag:)` (cfce07c8, IOS-H1) | the look's REQs only under the seed they were kept under | **had** (r3-new, AND-H4: `lookAsks` in IOS-H1's fixed form) |
+| SomethingNewRules `pageLooks`, SomethingNewWake (9044dd7b, IOS-M2) | the page's look starts only while it is kept quiet and Foxy away | **had** (r3-new, AND-H6: `ready` ends the run when `quietPage` was let go by `cameToFrontDuringRun`) |
+| TorService.swift CLOSECIRCUIT waits (9a91fac9, IOS-M1) | SETCONF, DEL_ONION, SETEVENTS, SIGNAL wait for CLOSECIRCUITs out | **n/a by design** (Tor.kt's one worker, jtorctl reads answers in order; as at d149cb04) |
+| OnionSpacing `reportClaim` with the clock set back (64ee9b2f) | a batch "from the future" within 2 min waits | **had**, stricter: Android waits whatever the gap (M11); iOS waits only within 2 min |
+| ProblemReports/HelpTeam `repeatsAKey` (64ee9b2f, the M1 mirror) | a report or answer naming a key twice is refused | **had**: ReportJson refuses a key named twice, at any depth (review M1 of P3) |
+| FoxyBridge `pageBackground` → `endReplyWatch(nil)`; a watch's lookup and an answer only in front; answer claimed after its proof of work (64ee9b2f) | put away ends every watch; nothing posts from the background | **had** (r3-problem, AND-H3: `closeAll` from `letGo`, `host.inFront()` right before the post) |
+| OnionPost `nothingReached`, OnionSpacing `giveBack` (bb7db2f1) | a claim given back when Tor did not take the post | **had** (r3-problem, M11) |
+| ProblemReports `invisible` + `\p{Cf}`, 26x-help-chat.js `hcRefuse` (bb7db2f1) | every format character out before the secret check | **had** (review of r3-problem, L-2); the page part comes with the pin |
+| NostrInbox `NostrEvent.verified(wrap)` (7f885fcf) | a wrap told read only once its signature checks | **had** (r3-new, AND-H5; IdInbox `wrapRead`) |
+| Route.swift redirect scheme, port, userinfo (06dfee9e) | | **had** (r3-problem, M11: `Route.redirectProblem`) |
+| PagePasteGuard.swift numbered entity (bc606d5f, 98e7c98b) | | **had**; the template is iOS's byte for byte again (above) |
+| LogRedaction ncryptsec1, xprv and WIF shapes (3a4b785b) | | **had** (FieldLog `secrets`; WIF by its checksum, stricter than iOS's shape) |
+| LogRedaction `plainForm` (3a4b785b) | a log line read in NFKC, format characters out, before redaction | **done here** (above) |
+| CounterStore `p2pkQuoteUnreadable` (c7827b0b, e13ccb4d) | an unreadable quote index hands out no quote key, kept as written | **had** (r3-keys, M3) |
+| FoxyBridge seed change → `cardApprovals.removeAll()`, `cardSeen` reset (2e8dd444) | | **had** (r3-keys, M2: CardOwnerGate) |
+| FoxyBridge `presentScanner` and the camera pane refused in the background (2e8dd444) | | **had** (r3-ui, M8: WebHost's pane and scan, PlatformBridge) |
+| SeedStore protection recorded after the protected copy is in (782062cc) | | **had** (r3-keys, M4) |
+| FieldLog last-run record: tap and payment lines scrubbed outside Debug, read back on the log's queue, old rows cleaned (f4c11671) | | **had** (r3-lastrun): the same shapes and rules (`forLastRun`). Differences: iOS keeps "[foxy] pay steps:" and "[foxy] a request was paid" in every build, scrubbed; Android keeps them only in a debug build, whole (so never in a release) |
+
+iOS's last-run rules Android lacks: none. One iOS gap the comparison shows: on TestFlight (not Debug, not the App Store) iOS
+keeps `keepInTesting`'s lines ("[foxy] card", "[foxy] net:", keychain, seed) in the last-run record, and `lastRunScrubbed`
+does not name them, so a card line's amount or a request's mint host may be kept whole there (by design for testers, but
+not what the record's header promises); Android has no such channel
+(`testing` is a debug build only, which keeps every line whole by design). Gaps iOS still shares from r3-problem: WIF in
+ProblemReports `never`, and WebTransport in `noWebRTC`.
 
 ## The re-pin to d149cb04 (Build 34 after outside audit #2; r3-repin, ab34/r3-repin)
 
@@ -177,8 +270,8 @@ From the outside audit #3, Part B (Local/reports/build34/OUTSIDE-AUDIT-R3-2026-1
   check, the proof of work and the in-front check, and given back (`OnionSpacing.giveBack`) when Tor did not take the post;
   `reportClaim` waits when the clock went back past a batch; `Route.redirectProblem` refuses another scheme, another port
   and a user or password; PagePasteGuard's `entity` reads a numbered entity with no ';' as HTML does (`&#97bandon`). That
-  last one breaks the byte-for-byte match with iOS's PagePasteGuard.swift: the pinned SHA in PagePasteGuardTest is now
-  `70f522ae…a69b32`, and **iOS must take the same change** (then the pin is iOS's again). OutsideAudit3ScrubTest,
+  last one broke the byte-for-byte match with iOS's PagePasteGuard.swift: the pinned SHA in PagePasteGuardTest is now
+  `70f522ae…a69b32`, and iOS took the same change (98e7c98b): at 803dbb05 the pin is iOS's again. OutsideAudit3ScrubTest,
   OutsideAudit3NetworkTest, OutsideAudit3ProblemTest.m11_*, conformance paste-guard.test.js (the numbered entity).
 - **LOWs**: `TorMachine.closeCircuits` only for `reply-w-<16 hex>` and circuit ids of digits
   (TorMachineTest.onlyAWatchsLoginIsClosed); `ClearAddress.isPublic` IPv6 only in 2000::/3, not Teredo or 2001:db8::/32
