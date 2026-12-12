@@ -1,15 +1,66 @@
 # The Build 34 catch-up (android-b34): the re-pin, and what each iOS change needs
 
-Target: iOS **Build 34**, `b34/merge` at **9c904b80** (`9c904b806a2c2cb42a1cac61505ab82c6144a297`), local only when this pin
-was taken: it is not on getfoxy/iOS yet, so CI (which fetches the pinned commit) cannot pass until it is pushed there.
-Before it, Android was pinned to the released Build 31, **101c8577**. The plan is
-Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b quote keys, P2c one price, P2d small,
-P3 REPORT A PROBLEM, P4 SOMETHING NEW, P5 review and docs).
+Target: the final iOS **Build 34**, `b34/merge` at **fe25a351** (`fe25a351f7ebb05e3ccda19a8e5a938897f22370`), local only
+when this pin was taken: it is not on getfoxy/iOS yet, so CI (which fetches the pinned commit) cannot pass until it is
+pushed there. Before it, Android was pinned to an earlier Build 34, **9c904b80** (ab34/repin), and before that to the
+released Build 31, **101c8577**. The plan is Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b
+quote keys, P2c one price, P2d small, then, after its appendix, repin2, P3 REPORT A PROBLEM, P4 SOMETHING NEW, native ops).
 
-Status on `ab34/repin`: **done** (here, with its test), **had** (Android had it, or the page brings it), **LATER (Pn)** (not
-built yet; the phase of the plan that builds it), **n/a** (nothing on Android matches).
+Status: **done** (here, with its test), **had** (Android had it, or the page brings it), **LATER (Pn)** (not built yet;
+the phase of the plan that builds it), **n/a** (nothing on Android matches).
 
-## The re-pin (P1, ab34/repin)
+## The re-pin to the final Build 34 (repin2, ab34/repin2)
+
+- `tools/sync-core.sh fe25a351f7ebb05e3ccda19a8e5a938897f22370 <ios clone>`, `tools/verify-core.sh`: 66 files, page hash
+  `bf3269c6…5eefea` (`19d0a12f…49f92` at 9c904b80). 39 files changed: foxy-wallet.js, index.html, foxy-i18n.js and the
+  34 language packs. The clone's remote is ssh, so core/PIN's `repo=` was set back to the https address by hand.
+- contract.json: 225 refs moved by git's line mapping (`git diff -U0 9c904b80 fe25a351`, each token checked on its new
+  line, and a ref with no token only where its text is unchanged), 10 found by their token (three `problemReport` call
+  sites and `seedWipe`'s, whose lines the page rewrote, each checked by hand to be the same call; six whose span holds a
+  changed line but whose place did not move), 492 unchanged, none lost: 727 refs, every one checked with FOXY_IOS_REF.
+  Still 112 actions, 40 pushes, 18 globals and scripts, 172 entries.
+- `problemReport` (still LATER, P3): the new op `replyEnd` `{watch}` and `reply`'s `watch` (16 lowercase hex) in its
+  schema and behaviour; the new answers it may give (`Not sent: the screen's watch stopped.`, `Not yet: <n> s`, `Foxy was
+  put away before the report went. Nothing was sent.`, `It could not be reached in time. Nothing was sent.`) in its
+  errors; the page's waits (send 100 s, PROBLEM_SEND_WAIT_MS; answer 120 s; replyEnd 10 s). Android's stub answers
+  `replyEnd` as every other op ("Reports cannot be sent from this build."; iOS answers "ok" on every build): the page fires
+  it as a case screen goes and catches the error (`problemReplyWatchEnd`), and with no watch ever begun on Android there is
+  no circuit to close. conformance/test/flows-reply-watch.test.js plays it on Android's host.
+- The fake host answers `reply` with a `watch` and `replyEnd` as FoxyBridge+Problem.swift and ProblemReports.swift
+  `ReplyWatches` do at fe25a351: one case per watch on one circuit `reply-w-<watch>`, another case, an ended watch, a
+  name of another shape or a card sheet up "Not sent: the screen's watch stopped.", `replyEnd` "ok" and the circuit closed
+  for a watch that began (flows-reply-watch.test.js; fails before host.js's change: "Unknown problemReport step."). Money
+  moving over Tor (iOS's `moneyOutOverTor`) is not modelled: the fake host has no such state.
+- One price at every mint (iOS 528a200e and the commits with it, page side): `priceSource()` is now "flash" at any mint
+  (`EVERY_MINT`). flows-one-price.test.js plays both of its flows again at a mint that is not Forge (both fail on the
+  9c904b80 page: no source there). Nothing native: iOS's native change is comments only (PriceRules.swift, FoxyBridge.swift
+  `priceOne`'s note), and NetBridge `priceOne` serves `source` the same whatever the mint. Android's Flash stays Tor only,
+  which now holds at every mint (keeper's choice): in "continue without Tor" every mint shows the market's price.
+- Fixtures: none Android copies changed at iOS; the five copied at 9c904b80 are the same bytes at fe25a351. Money, tap and
+  seed-order vectors made again: only their source line moved. app/art/NOTICE.md names the new pin (no art changed).
+- docs/BRIDGE.md's table made again (`contract-table.js --write`), its counts paragraph by hand.
+- Checks at f7942a8: verify-core OK; conformance 219 tests (217 pass, the 2 jsdom skips as before) and coverage; contract-table
+  --check; Gradle testDebugUnitTest (2,374 tests, 9 skipped, none failed), lintDebug, assembleDebug, assembleDebugAndroidTest
+  (JDK 17). No Kotlin changed.
+
+### Every native iOS change from 9c904b80 to fe25a351, and where Android stands
+
+Read from `git diff 9c904b80 fe25a351 -- Foxy/` (19 Swift files). None adds a bridge action, push or global.
+
+| iOS | What | Android |
+|---|---|---|
+| FoxyBridge+Problem.swift `reply` `watch`, `replyEnd`; ProblemReports.swift `ReplyWatches`; OnionPost.swift `Handle.stop()`; TorService.swift `closeCircuits(login:)`, TorReturn.swift `circuitIDs` | a case screen's watch: one circuit bound to one case, not posted while money moves or a card sheet is up, the lookup in flight stopped and its circuits closed at `replyEnd` | contract and fake host **done** (here); native **LATER (P3)** (stub answers as today) |
+| ProblemReports.swift `reportClaim`, `betaWait`, `reportNotYet`, `reportAway`, `check` off the main thread, `holdsNever`/`neverIn`, `replyLookup` from a random start | report spacing and the secret check | **LATER (P3)** |
+| HelpTeam.swift pinned keys (D6), `isOne`/`isBool`, plain reply dropped once keys are pinned, `answerNotReached` | the team's signed messages | **LATER (P3)** |
+| FoxySeal.swift keyId 32 bytes only, HKDF-Expand at most 8160, constant-time commit compare | seal | **LATER (P3)** |
+| BetaReports.swift / BetaReportsApp.swift `recent` none while off, spacing noted only as a batch leaves | beta | **n/a** while beta reports stay stubbed (D5) |
+| SomethingNewRules.swift `planHash`/`lookStale`/`Look.plan,next`, FoxyBridge+CashuID.swift `planSeen`, FoxyBridge.swift `cashuIdLookNext.plan`; SomethingNewWake.swift `endNow`, the wait for the putting-away, `deadlinePark`, `wakeSendsBeta`; FoxyWebView.swift `putAwayWorking`/`putAways`; FoxyApp.swift background only, expiration ends the run | SOMETHING NEW's run | **LATER (P4)** |
+| SomethingNew.swift `walletDeleted`/`turnOff` drop the push token | | **LATER (P4)** (no push on Android, D8: nothing to drop; keep the hook) |
+| NostrInbox.swift `onWrapRead` only for a wrap whose id is its own hash | kept wraps | **LATER (P4)** |
+| SeedActions.swift `seedMigrate` tells `seedChanged` | the store's seed tag at once after an old install's words move | **LATER (native-ops)** |
+| PriceRules.swift, FoxyBridge.swift `priceOne`: comments only | Flash's price at every mint (page side) | **n/a** (nothing native; checked above) |
+
+## The re-pin to 9c904b80 (P1, ab34/repin)
 
 - `tools/sync-core.sh 9c904b806a2c2cb42a1cac61505ab82c6144a297 <ios clone>`, `tools/verify-core.sh`: 66 files, page hash
   `19d0a12f…49f92` (`c9ae50ab…bbf3` at 101c8577).
