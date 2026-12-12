@@ -16,7 +16,9 @@ const guard = fs.readFileSync(process.argv[2], 'utf8');
 const NAMES = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceCandidate',
   'RTCSessionDescription', 'RTCRtpSender', 'RTCRtpReceiver', 'RTCRtpTransceiver',
   'RTCIceTransport', 'RTCDtlsTransport', 'RTCSctpTransport', 'RTCCertificate',
-  'RTCPeerConnectionIceEvent', 'RTCDataChannelEvent', 'RTCTrackEvent'];
+  'RTCPeerConnectionIceEvent', 'RTCDataChannelEvent', 'RTCTrackEvent',
+  'WebTransport', 'WebTransportError', 'WebTransportBidirectionalStream', 'WebTransportDatagramDuplexStream',
+  'WebTransportReceiveStream', 'WebTransportSendStream'];
 
 const DOM = `
 (function (names, makeChild) {

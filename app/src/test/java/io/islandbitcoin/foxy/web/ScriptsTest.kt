@@ -29,6 +29,15 @@ class ScriptsTest {
         }
     }
 
+    /** (Outside audit #3, LOW) WebTransport's names go with WebRTC's: its UDP is as unseen. Fails at 4fd3538. */
+    @Test
+    fun webTransportIsRemovedToo() {
+        for (name in listOf("WebTransport", "WebTransportError", "WebTransportBidirectionalStream", "WebTransportDatagramDuplexStream",
+            "WebTransportReceiveStream", "WebTransportSendStream")) {
+            assertTrue(name, Scripts.noWebRTC.contains("'$name'"))
+        }
+    }
+
     @Test
     fun theFlagsAreWhatThePageReads() {
         assertEquals("if (window.top === window) window.__foxyClock24 = true;", Scripts.clock24(true))
