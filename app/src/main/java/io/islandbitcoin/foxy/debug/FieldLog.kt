@@ -253,8 +253,41 @@ object FieldLog {
     // Redaction: the shapes that carry money or a payee (an Ecash ID, the nprofile
     // it is delivered to and a Lightning address among them, as LogRedaction.swift),
     // an onion address, a nostr key and long hex. Mint hosts and sat amounts stay.
-    /** A WIF private key: 5 or 9 and 50 base58 (uncompressed), K, L or c and 51 (compressed), standing alone. */
+    /**
+     * The shape of a WIF private key: 5 or 9 and 50 base58 (uncompressed), K, L or c and 51 (compressed), standing alone. A
+     * run of this shape is a key only where [isWif] holds: hex between zeros has it about once in 840 hashes (review of
+     * r3-problem, M-1).
+     */
     internal const val WIF = "(?<![1-9A-HJ-NP-Za-km-z])(?:[59][1-9A-HJ-NP-Za-km-z]{50}|[KLc][1-9A-HJ-NP-Za-km-z]{51})(?![1-9A-HJ-NP-Za-km-z])"
+    private val wifShape = Regex(WIF)
+    private const val BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+    /**
+     * Whether `s` is a real WIF private key: Base58Check (the double SHA-256 checksum holds), version 0x80 (mainnet) or 0xEF
+     * (testnet), and a 32-byte key, or 33 bytes ending 0x01 (compressed).
+     */
+    fun isWif(s: String): Boolean {
+        var n = java.math.BigInteger.ZERO
+        val b58 = java.math.BigInteger.valueOf(58)
+        for (c in s) {
+            val d = BASE58.indexOf(c)
+            if (d < 0) return false
+            n = n.multiply(b58).add(java.math.BigInteger.valueOf(d.toLong()))
+        }
+        var bytes = n.toByteArray()
+        if (bytes.size > 1 && bytes[0] == 0.toByte()) bytes = bytes.copyOfRange(1, bytes.size)
+        if (bytes.size != 37 && bytes.size != 38) return false
+        val payload = bytes.copyOfRange(0, bytes.size - 4)
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val check = md.digest(md.digest(payload))
+        for (i in 0 until 4) if (check[i] != bytes[payload.size + i]) return false
+        val version = payload[0].toInt() and 0xff
+        if (version != 0x80 && version != 0xef) return false
+        return payload.size == 33 || (payload.size == 34 && payload[33] == 1.toByte())
+    }
+
+    /** Whether a text holds a real WIF private key anywhere ([WIF]'s shape, then [isWif]). */
+    fun holdsWif(text: String): Boolean = wifShape.findAll(text).any { isWif(it.value) }
 
     private val secrets: List<Pair<Regex, String>> = listOf(
         // standard base64 as well as URL-safe: a token cut at its first + or / left the rest readable (AND-H15a)
@@ -273,7 +306,6 @@ object FieldLog {
         // any version, and a WIF private key (51 or 52 base58, its checksum not read: a line of that shape goes whole)
         Regex("\\bncryptsec1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr key",
         Regex("\\b[xyztuv]prv[1-9A-HJ-NP-Za-km-z]{50,}", RegexOption.IGNORE_CASE) to "extended key",
-        Regex(WIF) to "private key",
         // and the other shapes that name a payee or a person (iOS 2a76e127, 81adc3db; red team NET-M2, P2-M10): a Nostr public
         // key, a bitcoin address and a BOLT12 offer (an LNURL is taken above)
         Regex("\\bnpub1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr public key",
@@ -416,6 +448,8 @@ object FieldLog {
         for ((pattern, what) in secrets) {
             out = pattern.replace(out) { m -> "<$what, ${m.value.length} chars, not logged>" }
         }
+        // (review of r3-problem, L-1) a WIF key last, after long hex, and only a real one: no part of a hash is left behind
+        out = wifShape.replace(out) { m -> if (isWif(m.value)) "<private key, ${m.value.length} chars, not logged>" else m.value }
         return out
     }
 

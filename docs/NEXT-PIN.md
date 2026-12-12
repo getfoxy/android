@@ -105,6 +105,13 @@ From the outside audit #3, Part B (Local/reports/build34/OUTSIDE-AUDIT-R3-2026-1
   back; WIF in `never`; LogRedaction's ncryptsec1, xprv and WIF; `Route.redirects` (scheme, port, userinfo); the paste
   guard's numbered entity with no ';'; the answer's check off the main queue; WebTransport in `noWebRTC`. (The IPv6
   ranges and closeCircuits' shapes are Android's own: iOS's open connection has no address list, and its login is fixed.)
+- **Review of r3-problem (MERGE AFTER FIXES)**: M-1, the WIF rule had refused about 1 in 840 payment hashes (hex between
+  zeros has a WIF's shape): a WIF is now refused only where it is one (`FieldLog.isWif`: Base58Check, the double SHA-256
+  checksum, version 0x80 or 0xEF, a 32-byte key or 33 ending 0x01), in the report check and the field log; L-1, the field
+  log takes a WIF out last, after long hex, so no part of a hash is left; L-2, every format character (`\p{Cf}`: tag
+  characters, U+FFF9-FFFB, U+1BCA0-3) is taken out with the invisible list before the secret check. **iOS's
+  `ProblemReports.invisible` and the page's `hcRefuse` should take out `\p{Cf}` the same way.** OutsideAudit3ScrubTest
+  review* (each fails at 1c9a8ae but `reviewM1_realWifsOfEveryKindAreRefused`, which guards the refusal kept).
 - Checks at the branch's head: `testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` green (2,537 unit tests,
   9 skipped, 0 failed); conformance `npm test` 219 passed, 8 skipped, 0 failed; `contract-table.js --check` and
   `tools/verify-core.sh` (66 files, page hash `bf3269c6…5eefea`) OK. No emulator run: nothing here is on launch, pay or

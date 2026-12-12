@@ -66,8 +66,6 @@ object ProblemReports {
         "cashu[AB][A-Za-z0-9_\\-+/=]{20,}", "(?i)creq[AB][A-Za-z0-9_\\-+/=]{20,}", "(?i)nsec1[02-9ac-hj-np-z]{20,}",
         "(?i)ncryptsec1[02-9ac-hj-np-z]{20,}", "(?i)[xyztuv]prv[1-9A-HJ-NP-Za-km-z]{50,}", "(?i)ln(bc|tb|bcrt)[0-9a-z]{30,}",
         "(?i)lnurl1[02-9ac-hj-np-z]{20,}", "(?i)lno1[02-9ac-hj-np-z]{20,}",
-        // (outside audit #3, M11) a WIF private key (beyond iOS); 64 hex is not here: a report's own `rk` is 64 hex
-        FieldLog.WIF,
     )
 
     /**
@@ -147,10 +145,16 @@ object ProblemReports {
      * page's own list (26x-help-chat.js `hcRefuse`), as iOS has it.
      */
     private val invisible = Regex(
-        "[\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0]",
+        // (review of r3-problem, L-2) and every format character (\p{Cf}: tag characters, U+FFF9-FFFB, U+1BCA0-3, ...)
+        "[\\p{Cf}\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\u3164\\ufe00-\\ufe0f\\ufeff\\uffa0]",
     )
 
-    private fun holdsAsWritten(s: String): Boolean = neverCompiled.any { it.matcher(s).find() }
+    /*
+     * (Outside audit #3, M11; review of r3-problem, M-1) and a WIF private key (beyond iOS), only a real one (its checksum,
+     * version and length: FieldLog.isWif), so a payment's hash of that shape still goes. 64 hex is not refused: a report's
+     * own `rk` is 64 hex.
+     */
+    private fun holdsAsWritten(s: String): Boolean = neverCompiled.any { it.matcher(s).find() } || FieldLog.holdsWif(s)
 
     /**
      * Whether a text holds one of [NEVER]'s shapes: as it is, and (iOS ad68611d) as a person reads it, NFKC (fullwidth

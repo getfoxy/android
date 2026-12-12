@@ -1,6 +1,7 @@
 package io.islandbitcoin.foxy.debug
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,5 +82,46 @@ class OutsideAudit3ScrubTest {
     fun m1_sealAndOpenStillAgreeAtSequenceZero() {
         assertArrayEquals(ByteArray(12), FoxySeal.i2osp(0, 12))
         assertArrayEquals(byteArrayOf(0, 0x20), FoxySeal.i2osp(0x20, 2))
+    }
+
+    // ---- review of r3-problem, M-1: only a real WIF is refused, never a hash of its shape
+    private val hash = "c42ee52c91fe35c2212ff3fe4a4af92a13c171cfc49a478fe3db0cfef436eba0"
+
+    @Test
+    fun reviewM1_aPaymentHashOfAWifsShapeStillGoes() {
+        assertFalse(ProblemReports.holdsNever("{\"payment\":{\"hash\":\"$hash\"}}"))
+        assertFalse(ProblemReports.neverIn(mapOf("payment" to mapOf("hash" to hash))))
+    }
+
+    @Test
+    fun reviewM1_realWifsOfEveryKindAreRefused() {
+        for (w in listOf(
+            "5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ", // mainnet, uncompressed
+            "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn", // mainnet, compressed
+            "91gGn1HgSap6CbU12F6z3pJri26xzp7Ay1VW6NHCoEayNXwRpu2", // testnet, uncompressed
+            "cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA", // testnet, compressed
+        )) {
+            assertTrue(w, ProblemReports.holdsNever("x $w y"))
+            assertTrue(w, FieldLog.redact("x $w y").contains("<private key, ${w.length} chars, not logged>"))
+        }
+    }
+
+    @Test
+    fun reviewM1_aWifWhoseChecksumFailsIsNoKey() {
+        assertFalse(FieldLog.redact("x 5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTK y").contains("not logged"))
+    }
+
+    // ---- review of r3-problem, L-1: no part of a hash is left in the log
+    @Test
+    fun reviewL1_aHashIsTakenOutWhole() {
+        assertEquals("payment hash <hex, 64 chars, not logged> paid", FieldLog.redact("payment hash $hash paid"))
+    }
+
+    // ---- review of r3-problem, L-2: every format character is taken out before the check
+    @Test
+    fun reviewL2_formatCharactersHideNothing() {
+        for (cf in listOf("\uDB40\uDC20", "\uDB40\uDC7F", "\uFFF9", "\uFFFB", "\uD82F\uDCA0", "\uD82F\uDCA3")) {
+            assertTrue(cf, ProblemReports.holdsNever("cash" + cf + "uB" + token.drop(6)))
+        }
     }
 }
