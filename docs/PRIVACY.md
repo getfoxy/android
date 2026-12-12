@@ -149,8 +149,9 @@ Two exceptions leave Foxy's Tor:
   nothing goes on the air unless you tap TAP. Paying by tap needs Android 12
   or later. A receiver's identifier is new for every payment, so Android
   cannot filter the scan for it: the paying phone hears every nearby
-  Bluetooth advertisement. Foxy sorts them inside the app and sends none of
-  them anywhere.
+  Bluetooth advertisement. Foxy sorts them inside the app, keeps a phone only
+  if its advertisement looks like a Foxy receiver's, keeps at most the 256
+  most recent, and sends none of them anywhere.
 - **NFC.** Foxy talks to a Foxy Card over NFC while you hold the card to
   the phone during a card session, and Foxy lets it talk only to the Foxy card
   applet. A Foxy Card's web address (getfoxy.io/card) opens Foxy; to allow
@@ -181,8 +182,10 @@ Two exceptions leave Foxy's Tor:
   would have held.
 - **Diagnostic log.** Foxy keeps a log of what it is doing, in memory, with
   ecash tokens, invoices, payment requests, LNURLs, Ecash IDs, Lightning
-  addresses, onion addresses, Nostr keys, bitcoin addresses, long
-  hexadecimal values and recovery words replaced by a placeholder. Mint
+  addresses, onion addresses, Nostr keys (encrypted ones too), extended
+  private keys (xprv and its kin), WIF private keys (checked by their
+  checksum), bitcoin addresses, long hexadecimal values and recovery words
+  replaced by a placeholder. Mint
   addresses and amounts stay in it. A shorter record of the connection (never
   a mint, an amount or a token) is saved on the phone for the next launch, so
   a stuck start can be explained, and deleted when it is read. You can read
@@ -273,6 +276,8 @@ asks the same collector over Tor (path /q), with one report's secret, whether th
 reply: once per opening, a random 1 to 10 minutes after you open it and only
 if it is still open then, at most once an hour, only while no payment is
 running and no card sheet is open, and for at most 90 days.
+Like a report and an answer, a lookup goes only while Foxy is in front, and
+one still under way stops when Foxy is put away or its screen reloads.
 It asks about one report at a time, picked at random, so the asking does not
 show that two reports came from one phone. If you only open Foxy for a moment,
 a reply takes longer to show. The answer is the same size whether there is one
