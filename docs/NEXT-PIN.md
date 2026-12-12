@@ -1121,3 +1121,12 @@ from the file; it fails at 0296d03. **iOS (d149cb04) has the same leak and a wid
 `[foxy] tap:` and `[foxy] a payment for a request` in every build, and also `[foxy] pay steps:` and `[foxy] a request was
 paid` (Android moved those two to testing in AND-H15c); LogRedaction keeps sat amounts and does not touch hosts the page
 writes into a line (`LogRedaction.host` covers only native lines that call it).
+
+Review (MERGE AFTER FIXES), fixed: (1) a record an earlier release saved is read back keeping only rows this build keeps, so
+v0.1.1's `pay steps` and `a request was paid` rows are dropped, not saved again; (2) the record is read back on the log's
+thread, not in `begin()` on the main thread at launch: `LastRunNoMoneyTest.launchCostOfAFullRecord`, 3,000 kept tap rows,
+begin() median 0.13 ms (0296d03 about 4 ms, 847f7b3 62-71 ms on this run); (3) free text is read as text: a figure after a
+code word goes if money's words follow it (`error 21009 sats`), a figure is kept before a unit only for a time, a size, a
+signal or a share and never when money follows (counts of parts, tries, handshakes and messages now go), dotless hosts with
+a port, hosts with `_` and IPv6 addresses become `<host>`, digits of other scripts `#`; (4) the test's finder takes the calls
+that begin with a condition too.

@@ -122,29 +122,44 @@ object FieldLog {
 
     /** An address with a scheme: a mint's URL, path and all. */
     private val addressShape = Regex("\\b[A-Za-z][A-Za-z0-9+.-]*://[^\\s'\"<>),;]+")
-    /** A host named bare (`mint.example.com`, `testnut.cashu.space:3338`): labels and a top-level name of letters. */
-    private val hostShape = Regex("(?<![A-Za-z0-9@._-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}(?::[0-9]{1,5})?(?:/[^\\s'\"<>),;]*)?(?![A-Za-z0-9-])")
+    /** A host named bare (`mint.example.com`, `my_mint.example.com:3338`): labels and a top-level name of letters. */
+    private val hostShape = Regex("(?<![A-Za-z0-9@._-])(?:[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?\\.)+[A-Za-z]{2,63}(?::[0-9]{1,5})?(?:/[^\\s'\"<>),;]*)?(?![A-Za-z0-9_-])")
+    /** A host with no dot but a port (`localhost:3338`, `mintserver:3338`); not a JSON key (`"code":402`). */
+    private val portHostShape = Regex("(?<![A-Za-z0-9@._\"-])[A-Za-z][A-Za-z0-9_-]*:[0-9]{1,5}(?![0-9])")
+    /** An IPv6 address, bracketed or not, with its port: two colons or more, and taken only with `::` or a hex letter in it. */
+    private val ipv6Shape = Regex("\\[?(?<![A-Za-z0-9:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![A-Za-z0-9:])\\]?(?::[0-9]{1,5})?")
+    /** A digit of any script but ASCII's (`٢`, `２`): a figure all the same. */
+    private val otherDigits = Regex("[\\p{Nd}&&[^0-9]]+")
     /** A figure: `21009`, `21,009`, `210.09`, `192.168.1.5`, and one written straight after a word (`air21009`). */
     private val figureShape = Regex("(?<![0-9_.,])[0-9]+(?:[.,][0-9]+)*")
-    /** What a figure kept is followed by: a time, a size, a signal, a share, or a count of the tap's own radio parts (not of pieces). */
-    private val figureKeptBefore = Regex("^\\s?(?:ms\\b|s\\b|dBm\\b|bytes?\\b|chars\\b|words\\b|%|minutes?\\b|parts?\\b|tries\\b|handshakes?\\b|advertisement(?:s\\b|\\(s\\))|message(?:s\\b|\\(s\\)|\\b))")
-    /** ... or preceded by: an error, a status, a code or a version. */
+    /** Money's words, after a figure: a figure followed by one is an amount whatever comes before it. */
+    private const val MONEY = "(?:m?sats?\\b|m?sat\\b|btc\\b|bitcoin|\\$|cents?\\b|usd\\b|dollars?\\b|eur\\b|euros?\\b|₿|¢)"
+    /** What a figure kept is followed by: a time, a size, a signal or a share, and not then money (`21009 bytes sats`). */
+    private val figureKeptBefore = Regex("^\\s?(?:ms\\b|s\\b|seconds?\\b|minutes?\\b|dBm\\b|bytes?\\b|%)(?!\\s*(?:of\\s+)?$MONEY)", RegexOption.IGNORE_CASE)
+    /** ... or preceded by an error, a status, a code or a version, and not followed by money (`error 21009 sats`). */
     private val figureKeptAfter = Regex("(?:error|status|code|\"code\":|answered|version|API)\\s?$")
+    private val moneyNext = Regex("^\\s*$MONEY", RegexOption.IGNORE_CASE)
 
     /**
      * A kept tap or request-payment line as a release keeps it across a restart: every address and host `<host>`, and
-     * every figure `#` that is not a time, a size, a signal strength, a share, a count of the tap's parts or a code. Fail
-     * closed: a figure the rules do not know is taken out. Any other line as it is.
+     * every figure `#` that is not a time, a size, a signal strength, a share or a code. Fail closed: a figure the rules do
+     * not know is taken out, and so is any figure money's words follow. Free text reaches these lines (an error's message,
+     * a reason, the other phone's words), so the rules read it as text, not as the app's own phrasing. Any other line as it is.
      */
     internal fun forLastRun(text: String): String {
         if (scrubbed.none { text.contains(it) }) return text
         var out = addressShape.replace(text, "<host>")
         out = hostShape.replace(out, "<host>")
+        out = ipv6Shape.replace(out) { m -> if (m.value.contains("::") || m.value.any { it in 'a'..'f' || it in 'A'..'F' }) "<host>" else m.value }
+        out = portHostShape.replace(out, "<host>")
+        out = otherDigits.replace(out, "#")
         val line = out
         return figureShape.replace(line) { m ->
             val after = line.substring(m.range.last + 1, minOf(line.length, m.range.last + 24))
             val before = line.substring(maxOf(0, m.range.first - 12), m.range.first)
-            if (figureKeptBefore.containsMatchIn(after) || figureKeptAfter.containsMatchIn(before)) m.value else "#"
+            val kept = figureKeptBefore.containsMatchIn(after) ||
+                (figureKeptAfter.containsMatchIn(before) && !moneyNext.containsMatchIn(after))
+            if (kept) m.value else "#"
         }
     }
 
@@ -155,7 +170,9 @@ object FieldLog {
     fun begin(directory: File, banner: String, testing: Boolean = false) {
         dir = directory
         this.testing = testing
-        takeLastRun()
+        // read back on the log's thread, before this run's first line (begin runs on the main thread at launch, and a full
+        // record scrubbed cost 40-49 ms there: review of r3-lastrun, 2); every reader drains first
+        try { saver.execute { takeLastRun() } } catch (_: java.util.concurrent.RejectedExecutionException) {}
         write(banner)
     }
 
@@ -247,7 +264,7 @@ object FieldLog {
         }
     }
 
-    /** Last run's diary into this run's buffer, then deleted. */
+    /** Last run's diary into this run's buffer, then deleted. On the log's thread ([begin]). */
     fun takeLastRun() {
         val d = dir ?: return
         val f = File(d, LAST_RUN_FILE)
@@ -263,8 +280,11 @@ object FieldLog {
             val tab = row.indexOf('\t')
             if (tab <= 0) return@mapNotNull null
             val ms = row.substring(0, tab).toLongOrNull() ?: return@mapNotNull null
-            // a record an earlier release saved, amounts and all, is read back as this one keeps it
-            val was = if (testing) row.substring(tab + 1) else forLastRun(row.substring(tab + 1))
+            // a record an earlier release saved, amounts and all, is read back as this one keeps it: a row this build would
+            // not keep is dropped (v0.1.1 kept a payment's steps and a request paid in a release), the rest scrubbed
+            val raw = row.substring(tab + 1)
+            if (!testing && !kept(raw)) return@mapNotNull null
+            val was = if (testing) raw else forLastRun(raw)
             val body = if (was.startsWith("last run · ")) was else "last run · $was"
             Line(ms, body, isBad(body))
         }

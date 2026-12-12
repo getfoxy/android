@@ -115,6 +115,8 @@ class FieldLogTest {
         // the next launch reads it, marks it, and deletes it
         FieldLog.resetForTests()
         FieldLog.begin(dir, "[foxy] Foxy 0.1.0 (1) on Android 16")
+        // read back on the log's thread (review of r3-lastrun, 2): deleted once it has been
+        FieldLog.drain()
         assertFalse("read once and deleted", file.exists())
         val texts = FieldLog.lines().map { it.text }
         assertTrue(texts.first().startsWith("last run · "))
