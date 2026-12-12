@@ -890,3 +890,22 @@ expected words moved.
 ## Captive Wi-Fi pill (b32/captive)
 
 The native strip is gone and `captive` rides in the `_privacy` snapshot. Until `core/` is re-pinned to a page that carries iOS b32/captive-pill (SIGN IN TO WI-FI in the price pill), Android shows no sign-in hint at all: merge this branch together with that re-pin. After a sign-in (flag cleared, network still there) Tor is asked to try again.
+
+## Outside audit #3: the keys and the seed (ab34/r3-keys)
+
+Local/reports/build34/OUTSIDE-AUDIT-R3-2026-12-12.md Part B, as verified in VERIFY-FIX-r3-android.md. Tests:
+`OutsideAudit3KeysTest` (ver-keys's probes, each failing at 4fd3538) and `P3DoorsTest.onlyUnlockFoxyOpensTheSeedEveryOtherReasonAsksItsOwn`.
+
+- **AND-H1** (docs only, as iOS 829266a9): SECURITY-INVARIANTS S7 and BRIDGE.md `p2pkKey` say the lock-key and quote-key
+  window is not a boundary against the page itself, and why. No code; interval sets would be a change on both platforms.
+- **AND-H2**: `SeedVault.wordsForScreen` always asks now (API 28-29's time-bound key no longer shows the words on an
+  earlier unlock); `SeedVault.unlock` and `PlatformBridge.biometric` keep the seed for the visit only for "Unlock Foxy".
+  Every other reason is a prompt of its own; a seed read after it, with the seed not kept, asks again (iOS keeps its M6).
+- **M2**: `CardOwnerGate.seedChanged` clears the keeper's yeses and what the card said. Card secrets and kept lists stay.
+- **M3**: a `"quote"` in foxy-p2pk.json that will not read refuses quote keys (Unreadable), is written back as
+  `"unreadable"` by a lock-key write, and a set-aside one does the same at bring-back. Never the lock keys' next.
+- **M4**: `setProtection(device)` records `device` only after the copy behind the lock is in and read back.
+- **LOW**: the owner's yes on API 29 is the screen-lock confirmation (a prompt there takes a Class 2 face).
+- **LOW zeroising**: CardOwnerC's pad, TapCrypto's okm, TapSession's agreed secret after the keys are made, and
+  `TapSession.end()` (private key, both keys) wherever a link lets its session go.
+- M5 is not real; nothing changed.
