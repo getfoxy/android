@@ -191,7 +191,9 @@ object SomethingNewAndroid {
             // a process started cold for the job: Tor installed here, as the activity would (the activity's install is then a no-op)
             Tor.install(context, release = !BuildConfig.DEBUG, forced = null)
             if (Tor.parked) Tor.resumed(3600) else if (!Tor.isRunning) Tor.start()
-            Tor.whenUp(withinMs) { done(Tor.isRunning) }
+            /* after the start, which Tor.start posts to the main looper: asked before it, a Tor not yet on its way answered at
+             * once, and the start that came after was never parked (seen on the emulator, a process started cold for the job) */
+            main.post { Tor.whenUp(withinMs) { done(Tor.isRunning) } }
         }
 
         override fun openDoor() = Route.openDoor()
