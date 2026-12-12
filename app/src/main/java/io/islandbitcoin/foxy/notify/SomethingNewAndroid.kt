@@ -227,7 +227,8 @@ object SomethingNewAndroid {
 /**
  * JobScheduler's periodic job (D1): SOMETHING NEW's run, on the main thread, only while no activity of Foxy's is started
  * (audit L4); in front, Foxy is doing all of it already. onStopJob (Android took the time back) ends the run at once, Tor
- * parked as at its deadline (iOS's expiration handler, audit review R4).
+ * parked as at its deadline (iOS's expiration handler, audit review R4); the job is told it is over (jobFinished) only once
+ * Tor has parked, at most 1.5 s on (outside audit #3 AND-H6).
  */
 class SomethingNewJob : JobService() {
     private val main = Handler(Looper.getMainLooper())
@@ -244,7 +245,9 @@ class SomethingNewJob : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        main.post { SomethingNewWake.endRun?.invoke() }
+        /* (outside audit #3 AND-H6) at once, here (onStopJob is called on the main thread): Tor's park starts before this
+         * answers, not after Android has taken the time back */
+        SomethingNewWake.endRun?.invoke()
         return false
     }
 }

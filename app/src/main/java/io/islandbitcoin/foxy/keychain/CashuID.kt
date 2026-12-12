@@ -459,9 +459,18 @@ object CashuID {
      * three-day groups. Group g gets one REQ when it holds nothing, and otherwise
      * the next power of two at or above the REQs its pairs fill, three to a REQ;
      * the rest are filler. One ID alone is the eleven REQs every listen of one ID
-     * always was. Sent oldest group first and today's last, its filler first and
-     * then its real REQs in the order of the IDs given. Every REQ of a group
-     * reaches back two days (NIP-59's backdating) before its oldest day.
+     * always was. Every REQ of a group reaches back two days (NIP-59's
+     * backdating) before its oldest day.
+     *
+     * (outside audit #3 M6; iOS 2fa3039a, Build 30) Sent today's group first: a
+     * payment made while Foxy was away is on today's keys, and is read in the
+     * first seconds of the listen, not after every older day. Each group is its
+     * filler first and then its real REQs in the order of the IDs given (the page
+     * puts the IDs that matter most last). Of today's group, its last
+     * [TODAY_KEPT_OPEN] REQs go first, and the inbox keeps them open ([todayFirst],
+     * IdInbox.stayOpen) to hear payments made while Foxy is in front; then the
+     * older groups, newest first; then the rest of today's group, last, where the
+     * REQs sent last stay open as before.
      */
     fun listenAsks(given: List<ListenID>, today: Int): List<ListenAsk> {
         val first = today - (WINDOW_DAYS - 1)
@@ -487,8 +496,24 @@ object CashuID {
             repeat(asks - real) { out.add(ListenAsk(emptyList(), group, since)) }
             for (at in pairs.indices step PAIRS_PER_ASK) out.add(ListenAsk(pairs.subList(at, minOf(pairs.size, at + PAIRS_PER_ASK)).toList(), group, since))
         }
-        return out
+        // (built oldest group first, as before; sent as the doc comment says)
+        val todays = out.filter { it.group == 0 }
+        val kept = todays.takeLast(TODAY_KEPT_OPEN)
+        val rest = todays.dropLast(kept.size)
+        // the older groups newest first, each in its own order
+        val older = (1 until GROUPS).flatMap { g -> out.filter { it.group == g } }
+        return kept + older + rest
     }
+
+    /**
+     * How many of today's REQs go first and stay open: half of the sixteen an
+     * Ecash ID's inbox holds open at once (IdInbox.MOST_OPEN_ASKS), so the older
+     * groups still go eight at a time (iOS 2fa3039a `todayKeptOpen`).
+     */
+    const val TODAY_KEPT_OPEN = 8
+
+    /** The REQs at the head of a listen's plan that are today's ([listenAsks]): the ones the inbox keeps open. */
+    fun todayFirst(plan: List<ListenAsk>): Int = plan.takeWhile { it.group == 0 }.size
 
     // MARK: The drop boxes: the delivery key's rotating children
 

@@ -367,7 +367,9 @@ class PutAway(
             vault.endLeaving()
             // the work of being put away is over: a SOMETHING NEW run waiting for it may start (audit H9)
             SomethingNewWake.putAwayWorking = false
-            Route.shutDoor()
+            /* (outside audit #3 AND-H6) not under a SOMETHING NEW run, which has the door open for its own questions and shuts
+             * it, parking Tor, as it ends (`hold` and `parkWhenFree` wait for it) */
+            if (!SomethingNewWake.isRunning) Route.shutDoor()
             after(afterMs) { parkWhenFree() }
         }
 

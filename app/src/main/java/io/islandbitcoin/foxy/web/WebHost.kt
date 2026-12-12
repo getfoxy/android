@@ -337,7 +337,7 @@ class WebHost(
     override fun scan(prompt: String, done: (String?, String?) -> Unit) {
         if (!usable()) return done(null, PlatformRules.NO_SCANNER_VIEW)
         // OPEN SETTINGS after this is the camera's (the app's page in Settings), not SOMETHING NEW's
-        io.islandbitcoin.foxy.notify.SomethingNew.refusedAt = null
+        io.islandbitcoin.foxy.notify.SomethingNew.otherPermissionAsked()
         permissions.camera { granted ->
             val refused = io.islandbitcoin.foxy.notify.QuestionLeft.cameraRefusal(granted)
             when {
@@ -358,6 +358,8 @@ class WebHost(
         pane.show(px[0], px[1], px[2], px[3], onCode)
         if (activity.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             // a yes that comes back with Foxy away binds nothing: the page asks for the pane again once its lock is down (M8)
+            // OPEN SETTINGS after this is the camera's (the app's page in Settings), not SOMETHING NEW's (outside audit #3 LOW)
+            io.islandbitcoin.foxy.notify.SomethingNew.otherPermissionAsked()
             permissions.camera { granted -> if (granted == true && inFront && usable()) live?.permissionGranted() }
         }
         return true
@@ -548,7 +550,11 @@ class WebHost(
 
     override fun bluetooth(): TapBluetooth? {
         if (destroyed) return null
-        return tapBluetooth ?: AndroidTapBluetooth(activity) { needed, done -> permissions.bluetooth(needed, done) }
+        return tapBluetooth ?: AndroidTapBluetooth(activity) { needed, done ->
+            // OPEN SETTINGS after this is Bluetooth's (the app's page in Settings), not SOMETHING NEW's (outside audit #3 LOW)
+            io.islandbitcoin.foxy.notify.SomethingNew.otherPermissionAsked()
+            permissions.bluetooth(needed, done)
+        }
             .also { tapBluetooth = it }
     }
 
@@ -710,6 +716,9 @@ class WebHost(
                 main.postDelayed({ once(false) }, 2_000)
             }
 
+            /** (outside audit #3 AND-H6) The run under way in this page, let go of when Foxy comes to the front. */
+            private var letGo: (() -> Unit)? = null
+
             override fun run(ms: Long, done: (List<String>, Int, Boolean, Int, Int) -> Unit) {
                 val ticket = io.islandbitcoin.foxy.keychain.Bytes.hex(ByteArray(8).also { java.security.SecureRandom().nextBytes(it) })
                 var answered = false
@@ -717,11 +726,17 @@ class WebHost(
                 fun once(found: List<String>, checks: Int, cut: Boolean, collected: Int, quotes: Int) {
                     if (answered) return
                     answered = true
+                    letGo = null
+                    // (outside audit #3 M10) the answer, which can hold quote ids, is let go of in the page once read
+                    evaluate(io.islandbitcoin.foxy.notify.NewRun.clear(ticket))
                     done(found, checks, cut, collected, quotes)
                 }
+                letGo = { once(emptyList(), 0, true, 0, 0) }
                 evaluate(io.islandbitcoin.foxy.notify.NewRun.start(ticket, ms))
                 fun look() {
                     if (answered) return
+                    // (outside audit #3 M10) a page destroyed meanwhile is not asked again: its run ends, cut short
+                    if (destroyed || webView == null) return once(emptyList(), 0, true, 0, 0)
                     if (SystemClock.elapsedRealtime() - began > ms + 500) return once(emptyList(), 0, true, 0, 0)
                     read(io.islandbitcoin.foxy.notify.NewRun.result(ticket)) { raw ->
                         val r = io.islandbitcoin.foxy.notify.NewRun.read(raw)
@@ -733,6 +748,12 @@ class WebHost(
 
             override fun routeAfterRun() {
                 bridge?.routeToPageAfterRun()
+            }
+
+            override fun cameToFront() {
+                // (outside audit #3 AND-H6; iOS 33c8587e) the page takes in the route again at once; its run is let go of
+                if (!destroyed) evaluate("window.FoxyWallet && window.FoxyWallet._newLookEnd && window.FoxyWallet._newLookEnd()")
+                letGo?.invoke()
             }
         }
     }

@@ -27,6 +27,15 @@ object NewRun {
         return "(window.__foxyNewRun&&window.__foxyNewRun.t==='$ticket')?window.__foxyNewRun.r:null"
     }
 
+    /**
+     * (outside audit #3 M10) The answer under this ticket let go of, once read or no longer wanted: it can hold quote ids,
+     * which alone collect a paid invoice, and nothing else reads it.
+     */
+    fun clear(ticket: String): String {
+        require(ticket.length == 16 && ticket.all { it in '0'..'9' || it in 'a'..'f' })
+        return "(function(){if(window.__foxyNewRun&&window.__foxyNewRun.t==='$ticket'){delete window.__foxyNewRun;}return true;})()"
+    }
+
     /** evaluateJavascript's result of [result]: the answer, or null while the page has not answered. */
     fun read(raw: String?): Answer? {
         if (raw == null || raw == "null") return null

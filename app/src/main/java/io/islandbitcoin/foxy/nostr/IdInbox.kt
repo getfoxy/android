@@ -96,6 +96,10 @@ class IdInbox private constructor(
         /** The most REQs an ID's inbox holds open at once at its one relay. */
         const val MOST_OPEN_ASKS = 16
 
+        /** (outside audit #3 M10) The most lines, and characters, a relay may queue while one of its wraps opens. */
+        const val MOST_WAITING_LINES = 4_096
+        const val MOST_WAITING_BYTES = 16L * 1024 * 1024
+
         /** How many stored wraps one page asks a relay for. */
         const val LIMIT = 500
 
@@ -939,10 +943,24 @@ class IdInbox private constructor(
         return true
     }
 
-    /** While REQs wait their turn at `relay`, the one that just ended is closed and the next goes; the last ones sent stay open. */
+    /**
+     * (outside audit #3 M6; iOS 2fa3039a `stayOpen`) The first this many REQs stay open once they end, whatever waits (the
+     * Ecash ID's today's keys, sent first: CashuID.listenAsks): they listen on for a payment made while Foxy is in front. At
+     * most half of `mostOpen`, so the REQs that wait still go, the rest of the slots in turn. Set before [open].
+     */
+    var stayOpen = 0
+
+    /** [stayOpen], held to half of `mostOpen` (none where only one REQ may be open). */
+    private val keptOpen: Int get() = if (mostOpen >= 2) minOf(maxOf(0, stayOpen), mostOpen / 2) else 0
+
+    /**
+     * While REQs wait their turn at `relay`, the one that just ended is closed and the next goes; the last ones sent stay open,
+     * and so does one of the first [keptOpen], which frees no slot.
+     */
     private fun sendNextAsk(after: Int, relay: Int) {
         val sent = sentAsks[relay] ?: asks.size
         if (sent >= asks.size || sockets[relay] == null) return
+        if (after < keptOpen) return
         sentAsks[relay] = sent + 1
         val next = built(sent)
         closedByUs.getOrPut(relay) { HashSet() }.add(asks[after].subscription)
@@ -1155,15 +1173,33 @@ class IdInbox private constructor(
      */
     private val relayHeld = HashSet<Int>()
     private val relayWaiting = HashMap<Int, ArrayDeque<String>>()
+    private val relayWaitingBytes = HashMap<Int, Long>()
 
     /** One line from relay `relay`'s socket: read now, or after the wrap that relay is waiting on. Main thread. */
     internal fun line(text: String, relay: Int) {
         if (closed) return
         if (relay in relayHeld) {
-            relayWaiting.getOrPut(relay) { ArrayDeque() }.addLast(text)
+            val q = relayWaiting.getOrPut(relay) { ArrayDeque() }
+            val bytes = (relayWaitingBytes[relay] ?: 0L) + text.length
+            /* (outside audit #3 M10) a relay that streams while one of its wraps opens is held to [MOST_WAITING_LINES] lines and
+             * [MOST_WAITING_BYTES]: past them it is let go for this listen, as a relay whose socket ended (its REQs not
+             * ended there: never heard on it), and what it queued goes with it */
+            if (q.size >= MOST_WAITING_LINES || bytes > MOST_WAITING_BYTES) return overflowed(relay)
+            q.addLast(text)
+            relayWaitingBytes[relay] = bytes
             return
         }
         took(text, relay)
+    }
+
+    /** (outside audit #3 M10) Relay `relay` queued too much behind an opening wrap: let go, its lines with it. Main thread. */
+    private fun overflowed(relay: Int) {
+        relayWaiting.remove(relay)
+        relayWaitingBytes.remove(relay)
+        val s = sockets[relay]
+        Log.line("[foxy] $label: a relay sent too much while a wrap opened; left for this listen")
+        if (s == null) return
+        if (oneRelay) relayLost(relay) else drop(s, relay)
     }
 
     /** Relay `relay`'s wrap is handed on: its next lines are read, until another wrap holds it. Main thread. */
@@ -1171,9 +1207,13 @@ class IdInbox private constructor(
         relayHeld.remove(relay)
         while (!closed && relay !in relayHeld) {
             val next = relayWaiting[relay]?.removeFirstOrNull() ?: break
+            relayWaitingBytes[relay] = maxOf(0L, (relayWaitingBytes[relay] ?: 0L) - next.length)
             took(next, relay)
         }
-        if (relayWaiting[relay]?.isEmpty() == true) relayWaiting.remove(relay)
+        if (relayWaiting[relay]?.isEmpty() == true) {
+            relayWaiting.remove(relay)
+            relayWaitingBytes.remove(relay)
+        }
     }
 
     /**
@@ -1230,12 +1270,29 @@ class IdInbox private constructor(
         if (relay >= 0) release(relay)
     }
 
-    /** [onWrapRead] for a wrap to one of this inbox's keys that is the event its id names (audit M11). Main thread. */
+    /**
+     * [onWrapRead] for a wrap to one of this inbox's keys that is the event its id names (audit M11), and (outside audit #3
+     * AND-H5, beyond iOS) a kind 1059 signed by its own key (BIP-340): a relay holding a genuine wrap's fields could otherwise
+     * send them under a signature of its own making and have the genuine wrap marked read, never news. Each id is checked once
+     * ([wrapsTold]: every relay sends the same wrap). Main thread.
+     */
     private fun wrapRead(wrap: NostrEvent.Event, named: String?) {
         val told = onWrapRead ?: return
-        if (wrap.id.isEmpty() || named == null || secrets[named] == null) return
-        if (NostrEvent.withId(wrap).id != wrap.id) return
-        told(wrap.id.lowercase(java.util.Locale.ROOT))
+        if (wrap.id.isEmpty() || wrap.kind != 1059 || named == null || secrets[named] == null) return
+        val id = wrap.id.lowercase(java.util.Locale.ROOT)
+        if (id in wrapsTold) return
+        if (!NostrEvent.verified(wrap)) return
+        wrapsTold.add(id)
+        told(id)
+    }
+
+    /** The wrap ids [wrapRead] has told, checked (a genuine wrap's id, once it is told, needs no second check), oldest first. */
+    private val wrapsTold = object : LinkedHashSet<String>() {
+        override fun add(element: String): Boolean {
+            val added = super.add(element)
+            if (size > SEEN_CAP) remove(first())
+            return added
+        }
     }
 
     /**
@@ -1272,6 +1329,9 @@ class IdInbox private constructor(
     /** One kept wrap, read as [took] reads a relay's with no relay: told read, opened unless seen or skipped, handed on; then `then`. */
     private fun keptOne(wrap: NostrEvent.Event?, then: () -> Unit) {
         if (wrap == null || closed) return then()
+        /* (outside audit #3 M6) a wrap to a key of a REQ not built yet (past the first `mostOpen`): that REQ is built now, as it
+         * would be when it goes, so the kept wrap opens at once and not only once the relay sends it again */
+        buildFor(wrap)
         val named = namedKey(wrap)
         wrapRead(wrap, named)
         if (wrap.id.isEmpty() || wrap.id in seen || wrap.id.lowercase(java.util.Locale.ROOT) in skipWraps) return then()
@@ -1290,6 +1350,32 @@ class IdInbox private constructor(
                 then()
             })
         })
+    }
+
+    /**
+     * (outside audit #3 M6) The places of the REQs a kept wrap can be to ([takeKept]): the Ecash ID's today's group, which is
+     * all the background look asks; null: any. Set before [takeKept].
+     */
+    var keptPlaces: Set<Int>? = null
+
+    /**
+     * (outside audit #3 M6) The REQ not built yet whose keys hold one `wrap` names, built ([built]), where this inbox holds none
+     * of them yet. Only for a wrap that is a kind 1059 with its own id, and only the REQs left to build, last first: the Ecash
+     * ID's today's REQs past the first eight go last (CashuID.listenAsks). Each REQ is built once, whatever comes; a REQ built
+     * here is the one sent later. Main thread.
+     */
+    private fun buildFor(wrap: NostrEvent.Event) {
+        if (unbuilt.isEmpty() || wrap.kind != 1059) return
+        val ps = wrap.tags.asSequence().filter { it.size >= 2 && it[0] == "p" }.take(MOST_P_TAGS).map { it[1].lowercase() }.toList()
+        if (ps.isEmpty() || ps.any { secrets[it] != null }) return
+        if (NostrEvent.withId(wrap).id != wrap.id) return
+        val names = ps.toSet()
+        val places = keptPlaces
+        for (index in unbuilt.keys.sortedDescending()) {
+            if (places != null && index !in places) continue
+            built(index)
+            if (asks[index].realKeys.any { it in names }) return
+        }
     }
 
     /** The key a wrap names: the first of its first [MOST_P_TAGS] `p` tags that is one of this inbox's, else its first. */
@@ -1335,6 +1421,7 @@ class IdInbox private constructor(
         onPaymentWrap = null
         onWrapRead = null
         relayWaiting.clear()
+        relayWaitingBytes.clear()
         relayHeld.clear()
         beingOpened.clear()
         deadline++

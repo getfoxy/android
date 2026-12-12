@@ -24,11 +24,11 @@ the phase of the plan that builds it), **n/a** (nothing on Android matches).
 - New in the contract:
   - `somethingNew` op `lookDrop` (iOS 33c8587e, outside audit #2 H10): the page posts it as MY ECASH ID shows a new ID or a
     listed one again, only while the switch is on, never waited for (`newLookDrop`). iOS answers "ok" on or off and drops the
-    kept look's next-day REQs (`lookNextDropped`). **Android: answered "ok" as iOS does, nothing dropped yet: LATER
-    (r3-new, outside audit #3 AND-H7).** SomethingNewTest `lookDropIsAnsweredOkAsIOSDoesAndChangesNothingYet` (fails at
-    4fd3538: Android answered "" as for an unknown op, which the page ignored).
+    kept look's next-day REQs (`lookNextDropped`). **Android: answered "ok" as iOS does, and (ab34/r3-new, outside audit #3
+    AND-H7) the next day's REQs dropped too.** SomethingNewTest `lookDropIsAnsweredOkAndDropsTheNextDaysReqs`.
   - the push `_newLookEnd` (iOS 33c8587e, OPEN-H9 b, SomethingNewWake `cameToFrontDuringRun`): Foxy came to the front
-    during the wake, the page's quiet time ends at once. Phase **LATER (r3-new, AND-H6)**: Android does not push it yet.
+    during the wake, the page's quiet time ends at once. Phase **P3 (ab34/r3-new, AND-H6)**: SomethingNewWake
+    `cameToFrontDuringRun` pushes it (below).
   - `betaReports`: TESTER CODE and PAIR CODE are gone (iOS a8249ffd, 9054a6e3): no `code`, and the state has no `tester`,
     `pair`, `testerDays`, `pairDays` or `keepDays`. Android's stub answers the state of a build that keeps none
     (`{"beta":false,"on":false,"seen":false,"count":0,"addressed":false,"envelope":"","waiting":[]}`), so the page shows no
@@ -80,12 +80,12 @@ the FOXY writer's.
 
 | iOS | What | Android |
 |---|---|---|
-| SomethingNew.swift `handle` "lookDrop", SomethingNewRules.swift `lookNextDropped` (33c8587e, H10) | a new Ecash ID shown drops the next day's REQs | **stub here** ("ok", nothing dropped); **LATER (r3-new, AND-H7)** |
-| SomethingNewWake.swift `cameToFrontDuringRun`, FoxyBridge.swift `torResumed` → it, `_newLookEnd` (OPEN-H9 b) | Foxy at the front during a run gets its route back at once | **LATER (r3-new, AND-H6)**; the page's `_newLookEnd` is in the contract (LATER) |
-| SomethingNewWake.swift `endNow(then:)`, `endRun` with a `then`, SomethingNewRules `parkWaitMost`/`parkWait`; FoxyApp.swift expiration completes the task after the park, `success: false` once expired (d5ef2319, e70616a6, b0a09ee9) | an early end finishes only once Tor has parked, bounded | **LATER (r3-new, AND-H6)**: Android's onStopJob/endNow |
+| SomethingNew.swift `handle` "lookDrop", SomethingNewRules.swift `lookNextDropped` (33c8587e, H10) | a new Ecash ID shown drops the next day's REQs | **done (r3-new, AND-H7)**: `lookDrop` → `lookNextDropped` |
+| SomethingNewWake.swift `cameToFrontDuringRun`, FoxyBridge.swift `torResumed` → it, `_newLookEnd` (OPEN-H9 b) | Foxy at the front during a run gets its route back at once | **done (r3-new, AND-H6)**: FoxyApplication's activity start → `cameToFrontDuringRun`; `_newLookEnd` P3 |
+| SomethingNewWake.swift `endNow(then:)`, `endRun` with a `then`, SomethingNewRules `parkWaitMost`/`parkWait`; FoxyApp.swift expiration completes the task after the park, `success: false` once expired (d5ef2319, e70616a6, b0a09ee9) | an early end finishes only once Tor has parked, bounded | **done (r3-new, AND-H6)**: `endNow` after the park (1.5 s, the deadline); onStopJob calls `endRun` at once |
 | SomethingNewWake.swift `bringUpTor` after OrbotLink's answer (OPEN-H9 c) | Tor not started into Orbot's tunnel | **n/a**: Android has no Orbot link (Orbot "none", TorMachine) |
-| SomethingNew.swift `seedTag`/`seedIs`, SomethingNewRules `Kept.seed`, `underSeed`, `lookReqs(_:day:tag:)`; FoxyWebView.swift StoreSeedTag sink → `seedIs`; FoxyBridge+CashuID.swift `cashuIdPlanHash(seed:)` (OPEN-H5, review R2) | what the look kept goes with a seed change; the plan hash names the seed | **LATER (r3-new, AND-H4)**; the audit asks for IOS-H1's fixed form of `lookReqs` |
-| NostrEvent.swift `wrapFor`, NewPeek.swift `keysOf`/`wrapAsked` (M11) | a wrap counts only when p-tagged to the REQ's keys with its own id and signature | **LATER (r3-new, AND-H5)** |
+| SomethingNew.swift `seedTag`/`seedIs`, SomethingNewRules `Kept.seed`, `underSeed`, `lookReqs(_:day:tag:)`; FoxyWebView.swift StoreSeedTag sink → `seedIs`; FoxyBridge+CashuID.swift `cashuIdPlanHash(seed:)` (OPEN-H5, review R2) | what the look kept goes with a seed change; the plan hash names the seed | **done (r3-new, AND-H4)**, `lookAsks` in IOS-H1's fixed form |
+| NostrEvent.swift `wrapFor`, NewPeek.swift `keysOf`/`wrapAsked` (M11) | a wrap counts only when p-tagged to the REQ's keys with its own id and signature | **done (r3-new, AND-H5)**; IdInbox's `wrapRead` checks the signature too (beyond iOS) |
 | SomethingNew.swift push file (`withPush`, SomethingNewRules `Push`/`PushFile`/`pushMoved`), SomethingNewRules `relayAddress` (M12, bb67b4df) | iOS's push token and relay ledger out of backed-up storage; the relay's onion address | **n/a**: no push and no token on Android (D8) |
 | FoxyBridge+Problem.swift `replyInFlight` by request id, `endReplyWatch`; FoxyBridge.swift `pageGone` → `endReplyWatch(nil)`; ProblemReports.swift `ReplyWatches.endAll` (dd1cdc61, NEW-H3, Medium #5a) | a reloaded or gone page ends every reply watch | **LATER (r3-problem, AND-H3)** |
 | FoxyBridge+Problem.swift `replyClaim` right before the post (Medium #5b) | spacing claimed only once the lookup goes | **LATER (r3-problem, M11)** |
@@ -1064,3 +1064,41 @@ Local/reports/build34/OUTSIDE-AUDIT-R3-2026-12-12.md Part B, as verified in VERI
 - **LOW zeroising**: CardOwnerC's pad, TapCrypto's okm, TapSession's agreed secret after the keys are made, and
   `TapSession.end()` (private key, both keys) wherever a link lets its session go.
 - M5 is not real; nothing changed.
+
+## Outside audit #3, Part B: SOMETHING NEW and the Ecash ID's inbox (ab34/r3-new)
+
+Ported from iOS d149cb04 (33c8587e, 2cb5ac4f, d5ef2319, 2fa3039a's listen order) with ver-new's probes
+(`notify/R3NewProbeTest`, its set-up now naming a seed tag as iOS's SomethingNewTests do) and new tests in
+`notify/AuditR3NewTest`, `nostr/IdInboxR3Test`, `SomethingNewTest`, `CashuIDTest`, `CashuIdPeekTest`, `MoneyInFlightTest` and
+`PutAwayLeavingTest`.
+- **AND-H4**: `Kept.seed`; `underSeed` with review R2's rule (an earlier Build 34's file takes the seed known now and drops
+  only its look); `lookAsks` asks `lookReqs(underSeed(k, tag), day, tag)` (the audit's IOS-H1 form: nothing while the seed is
+  not known); `keepLook` keeps under the seed; FoxyServices `seedChanged` → `SomethingNew.seedIs` on SomethingNew's worker;
+  `CashuIdBridge.planHash(plan, seed)` begins `seed:<tag>\n` (hashed on the worker, where the tag is read). The tag is
+  StoreSeedTag.current() (FoxyApplication sets `SomethingNew.seedTag`).
+- **AND-H5**: `NostrEvent.wrapFor`; NewPeek keeps each REQ's keys (`keysOf`) and counts only a kind 1059 p-tagged to them with
+  its own id and BIP-340 signature. IdInbox `wrapRead` (never news again) only after kind 1059 and the signature (beyond iOS,
+  whose own LOW is open), each id checked once. The tests' fake wraps are real gift wraps now.
+- **AND-H6**: `endNow` is over only once Tor has parked, at most `PARK_WAIT_MOST_S` (1.5 s) and never past the deadline
+  (`parkWait`); onStopJob calls `endRun` at once (no post). An activity's start (FoxyApplication) calls
+  `cameToFrontDuringRun`: quietPage cleared, `_newLookEnd` pushed, `routeToPageAfterRun`, the NewPeek and the page's NewRun
+  let go of, so the run ends (Tor left up in front); a run whose page work had not begun does not start it (the outside
+  audit's IOS-M2). PutAway's leave does not shut the door under a run. FoxyBridge.resolve removes money in flight inside
+  `host.post`, after the answer is handed to the page.
+- **AND-H7**: `lookDrop` → `lookNextDropped` (on the worker). Beyond iOS: a listen whose next-day plan hashes differently
+  from the kept look's `next` drops tomorrow's REQs (`nextStale`). **Left as they are (keeper: Build 35 design)**: the look's
+  fillers and its one relay per wake, as on iOS.
+- **M6**: `CashuID.listenAsks` sends today's group first (its last `TODAY_KEPT_OPEN` = 8, kept open: IdInbox `stayOpen`), the
+  older groups newest first, the rest of today's last (iOS 2fa3039a). `takeKept` builds the REQ a kept wrap is to on demand
+  (only today's group's places, `keptPlaces`, last first). Measured (IdInboxR3Test, JVM): a payment on today's keys at an open
+  of 20 IDs away a week (80 REQs) lands in relay turn 1, before turn 5; a kept wrap to an unbuilt REQ opens in about 2 ms (before:
+  never, until the relay sent it again).
+- **M10 (SOMETHING NEW)**: IdInbox `relayWaiting` held to 4,096 lines and 16 MB a relay (past it the relay is let go for the
+  listen); NewPeek reads at most 4,096 lines or 8 MB; `window.__foxyNewRun` deleted once read (`NewRun.clear`); the page's run
+  stops reading back once its WebView is gone.
+- **LOWs**: KeptFile.save writes beside, fsyncs, then ATOMIC_MOVE + REPLACE_EXISTING (never deletes first); `refusedAt` is
+  cleared when SOMETHING NEW goes on and before every other permission ask with an OPEN SETTINGS (the camera's scan and
+  preview, Bluetooth).
+- Speed: the receive path's added work is one BIP-340 check per new wrap id (200 wraps: about 10 ms of 73 ms read-and-open in
+  the JVM) and the today-first order, which brings the first payment forward.
+
