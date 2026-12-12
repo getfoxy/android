@@ -49,8 +49,8 @@ class PagePasteGuardTest {
     }
 
     /**
-     * iOS B4-H15 (34355f0e, dee69b50): the template is iOS's script at 9c904b80 (Build 34; ab276d8b's, Build 31's, until
-     * then) byte for byte, its ten interpolations written @LIST@, @FEWEST@, @EXACT@, @WINDOW@, @OFF@, @LONGEST@, @NOSTR@,
+     * iOS B4-H15 (34355f0e, dee69b50): the template is iOS's script at 803dbb05 (Build 34 after outside audit #3; 9c904b80's
+     * with the numbered-entity change, which iOS took from Android in 98e7c98b; ab276d8b's, Build 31's, before) byte for byte, its ten interpolations written @LIST@, @FEWEST@, @EXACT@, @WINDOW@, @OFF@, @LONGEST@, @NOSTR@,
      * @SPLIT@, @FORMAT@ and @LABEL@ (the SHA-256 of that text, as iOS's string is at run time, its multi-line literal's
      * indent taken off). It
      * takes every built-in a paste or execCommand uses when it runs, finds the parts with no regular expression or array
@@ -61,9 +61,9 @@ class PagePasteGuardTest {
         val t = PagePasteGuard.TEMPLATE
         val sha = MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
         /* iOS's at 9c904b80 was f5e24a169e10f34858d609f9d39388715caea7c1d6cb13da5ee5071948e80dce. (Outside audit #3, M11) Android's
-         * `entity` reads a numbered entity with no ';' as HTML does, ahead of iOS: iOS's script must take the same change,
-         * and this pin then becomes iOS's again. */
-        assertEquals("iOS PagePasteGuard.swift at 9c904b80 + the entity change", "70f522ae229135d3d477617f52517732b349c43f8852832e6338ca5c42a69b32", sha)
+         * `entity` read a numbered entity with no ';' as HTML does, ahead of iOS; iOS took the same lines (bc606d5f, 98e7c98b),
+         * so from 803dbb05 this is iOS's script byte for byte again. */
+        assertEquals("iOS PagePasteGuard.swift at 803dbb05", "70f522ae229135d3d477617f52517732b349c43f8852832e6338ca5c42a69b32", sha)
         for (taken in listOf(
             "uncurry = Function.prototype.bind.bind(Function.prototype.call), apply = Reflect.apply",
             "normalize = uncurry(String.prototype.normalize)", "prevent = uncurry(Event.prototype.preventDefault)",
