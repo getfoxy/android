@@ -287,6 +287,29 @@ class IdInbox private constructor(
                 connect, main, after)
         }
 
+        /**
+         * (Build 34) The REQs at `places` of an inbox made with `make(wanted, stablePads = true, padSalt = salt)`, as that inbox
+         * will send them: each one's `since` and its keys in the order sent, worked out by the same [reqKeys] the inbox runs at
+         * the same place (iOS NostrInbox.swift `stableREQs`). SOMETHING NEW's look keeps the next day's this way, made while the
+         * seed is in hand (CashuIdBridge, review M1). Null if one cannot be made; the copies of the secrets made here are wiped,
+         * the caller wipes its own.
+         */
+        fun stableReqs(wanted: List<Wanted>, salt: ByteArray, places: List<Int>): List<Pair<Long, List<ByteArray>>>? {
+            val out = ArrayList<Pair<Long, List<ByteArray>>>()
+            for (at in places) {
+                if (at !in wanted.indices || wanted[at].secrets.size > ASK_KEYS) return null
+                out.add(wanted[at].since to (stableKeys(wanted[at], salt, at) ?: return null))
+            }
+            return out
+        }
+
+        /** One REQ's keys as an inbox with stable fillers and `salt` builds it at place `at` ([Stable.reqs]); its secrets' copies wiped. */
+        internal fun stableKeys(one: Wanted, salt: ByteArray, at: Int): List<ByteArray>? {
+            val b = reqKeys(one, true, true, salt, at) ?: return null
+            b.held.values.forEach { Bytes.wipe(it) }
+            return b.keys
+        }
+
         /** One REQ's keys, with copies of its secrets by key and whose each is. */
         private class Built(val keys: List<ByteArray>, val held: HashMap<String, ByteArray>, val byKey: HashMap<String, Int>)
 
@@ -391,6 +414,18 @@ class IdInbox private constructor(
      * it opened with, and the wrap's id, in place of [onPaymentFrom] (iOS NostrInbox `onPaymentWrap`, Build 30).
      */
     var onPaymentWrap: ((body: String, index: Int, wrap: String) -> Unit)? = null
+
+    /**
+     * (Build 34) Every wrap addressed to one of this inbox's real keys, by its id, as it is read: opened or not, handled before
+     * or not (the Ecash ID's: SOMETHING NEW's look takes only wraps this never saw as new, SomethingNew.wrapRead). (Build 34
+     * audit M11) Only a wrap that is the event its id names: a relay could send a made-up event under a genuine wrap's id,
+     * p-tagged to one of these keys, and the genuine one would then never be told as new. The id is the hash of the event's
+     * own fields, so checking it (one SHA-256, no signature) is enough (iOS NostrInbox.swift `onWrapRead`).
+     */
+    var onWrapRead: ((wrap: String) -> Unit)? = null
+
+    /** Whether [close] has run. */
+    val isClosed: Boolean get() = closed
 
     /**
      * The relays this inbox listens on: every one of [NostrInbox.RELAYS], or the Ecash ID's day inbox's
@@ -1094,6 +1129,7 @@ class IdInbox private constructor(
             p.newest = maxOf(p.newest, wrap.createdAt)
         }
         if (relay >= 0) eventsBy[relay] = (eventsBy[relay] ?: 0) + 1
+        wrapRead(wrap, named)
         /* Every relay sends the same wrap: one that has opened is not opened again. An id
          * is remembered only once its wrap has opened and checked out, so a relay sending
          * a wrap that only claims the id cannot make the genuine one drop as a copy. */
@@ -1194,6 +1230,68 @@ class IdInbox private constructor(
         if (relay >= 0) release(relay)
     }
 
+    /** [onWrapRead] for a wrap to one of this inbox's keys that is the event its id names (audit M11). Main thread. */
+    private fun wrapRead(wrap: NostrEvent.Event, named: String?) {
+        val told = onWrapRead ?: return
+        if (wrap.id.isEmpty() || named == null || secrets[named] == null) return
+        if (NostrEvent.withId(wrap).id != wrap.id) return
+        told(wrap.id.lowercase(java.util.Locale.ROOT))
+    }
+
+    /**
+     * (Build 34, wake-collect) Wraps SOMETHING NEW's look was sent in the background and kept sealed (SomethingNew.heldNow),
+     * opened now, before any relay is asked (iOS NostrInbox.swift `takeKept`): each is read as a line of this inbox's first
+     * REQ with no relay and no page, so it is opened, checked and handed on exactly as a relay's would be, once ([seen]);
+     * one to a key this inbox does not hold is passed over, and a relay sends it again later as always. Opened on [opening]
+     * where there is one, one after another. `done(taken)` on the main thread: the ids of the wraps this inbox opened, or
+     * had handled before ([skipWraps]); only those may be let go of by the caller (review L2). None where the inbox is
+     * closed. How many were given to it. Main thread.
+     */
+    fun takeKept(events: List<String>, done: ((Set<String>) -> Unit)? = null): Int {
+        if (closed || asks.isEmpty()) {
+            done?.invoke(emptySet())
+            return 0
+        }
+        val list = events.take(64).filter { it.toByteArray(Charsets.UTF_8).size <= NostrInbox.LARGEST_PAYMENT }
+        val taken = HashSet<String>()
+        fun next(i: Int) {
+            if (i >= list.size || closed) {
+                done?.invoke(taken)
+                return
+            }
+            val wrap = NostrEvent.parse(list[i])
+            keptOne(wrap) {
+                if (wrap != null && (wrap.id in seen || wrap.id.lowercase(java.util.Locale.ROOT) in skipWraps)) taken.add(wrap.id)
+                next(i + 1)
+            }
+        }
+        next(0)
+        return list.size
+    }
+
+    /** One kept wrap, read as [took] reads a relay's with no relay: told read, opened unless seen or skipped, handed on; then `then`. */
+    private fun keptOne(wrap: NostrEvent.Event?, then: () -> Unit) {
+        if (wrap == null || closed) return then()
+        val named = namedKey(wrap)
+        wrapRead(wrap, named)
+        if (wrap.id.isEmpty() || wrap.id in seen || wrap.id.lowercase(java.util.Locale.ROOT) in skipWraps) return then()
+        val key = named?.takeIf { secrets[it] != null } ?: secrets.keys.singleOrNull() ?: return then()
+        val secret = secrets[key] ?: return then()
+        val off = opening
+        if (off == null) {
+            NostrEvent.unwrap(wrap, secret)?.let { opened(it, wrap, named) }
+            return then()
+        }
+        val copy = secret.copyOf()
+        off(Runnable {
+            val rumor = try { unwrapping(wrap, copy) } catch (e: Throwable) { null } finally { Bytes.wipe(copy) }
+            main(Runnable {
+                if (!closed && rumor != null && secrets[key] != null && wrap.id !in seen) opened(rumor, wrap, named)
+                then()
+            })
+        })
+    }
+
     /** The key a wrap names: the first of its first [MOST_P_TAGS] `p` tags that is one of this inbox's, else its first. */
     private fun namedKey(wrap: NostrEvent.Event): String? {
         val ps = wrap.tags.asSequence().filter { it.size >= 2 && it[0] == "p" }.take(MOST_P_TAGS).map { it[1].lowercase() }.toList()
@@ -1235,6 +1333,7 @@ class IdInbox private constructor(
         onAskEnded = null
         onPaymentFrom = null
         onPaymentWrap = null
+        onWrapRead = null
         relayWaiting.clear()
         relayHeld.clear()
         beingOpened.clear()

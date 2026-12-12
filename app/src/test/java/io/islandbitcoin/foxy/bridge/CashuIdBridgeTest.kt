@@ -105,6 +105,74 @@ class CashuIdBridgeTest {
         }
     }
 
+    /**
+     * (Build 34) SOMETHING NEW through the inbox (FoxyBridge+CashuID.swift at fe25a351): a wrap the background look kept is
+     * opened first, before any relay is asked, handed to the page once and let go from the file; a full listen keeps today's
+     * REQs of today's group as sent and the next day's as the inbox will send them, with their plans (H10); every wrap read
+     * is never news again; a listen with another plan of the day drops a look kept for the old one. Off, none of it.
+     */
+    @Test
+    fun somethingNewsLookIsKeptAtAFullListenAndItsKeptWrapsOpenFirst() {
+        val newDir = TestSupport.tempDir("cashu-id-new")
+        io.islandbitcoin.foxy.notify.SomethingNew.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = true }
+        io.islandbitcoin.foxy.notify.SomethingNew.kept = io.islandbitcoin.foxy.notify.SomethingNewRules.KeptFile(java.io.File(newDir, "kept.json"))
+        try {
+            val sn = io.islandbitcoin.foxy.notify.SomethingNew
+            val to = CashuID.dropKey(Bytes.fromHex(foxy["nostr"] as String)!!, today.toLong(), 3)
+            val wrap = NostrEvent.giftWrapped("{\"kept\":1}", to)
+            assertEquals(1, sn.keepHeld(listOf(io.islandbitcoin.foxy.notify.SomethingNewRules.heldEvent("[\"EVENT\",\"s\"," + NostrEvent.json(wrap) + "]")!!)))
+            send("""{"action":"cashuIdInboxOpen","id":"o","ids":[[0,$today]],"next":[[0,${today + 1}]],"any":[]}""")
+            // opened before the relay has answered anything
+            assertEquals("the kept wrap, before any relay", 1, pushes("_cashuIdArrived").size)
+            assertTrue(pushes("_cashuIdArrived")[0].contains("_cashuIdArrived(\"{\\\"kept\\\":1}\", 0, \"${wrap.id}\")"))
+            assertTrue("taken: let go from the file", sn.heldNow().isEmpty())
+            assertEquals("and never news again", setOf(wrap.id), sn.wrapsRead)
+            relays.sockets[0].listener.opened()
+            // the relay's copy is not handed on a second time
+            val reqs = relays.sockets[0].sent.map { Json.parse(it) as List<Any?> }
+            relays.sockets[0].listener.text("[\"EVENT\",\"${reqs.last()[1]}\"," + NostrEvent.json(wrap) + "]")
+            assertEquals(1, pushes("_cashuIdArrived").size)
+            eoseAll(0)
+            relays.sockets[1].listener.opened()
+            eoseAll(1)
+            assertEquals(Triple("o", "1", null), reply("o"))
+            // today's group is sent last: one REQ for one ID, kept as sent
+            val todayKeys = (reqs.last()[2] as Map<String, Any?>)["#p"] as List<*>
+            val look = sn.lookAsks(today)
+            assertEquals(1, look.size)
+            assertEquals(todayKeys, look[0].keys.map { Bytes.hex(it) })
+            val tomorrow = sn.lookAsks(today + 1)
+            assertEquals("the next day's, made with the seed in hand", 1, tomorrow.size)
+            assertEquals(48, tomorrow[0].keys.size)
+            assertTrue("none the day after", sn.lookAsks(today + 2).isEmpty())
+            // a listen of today with another plan (two IDs) drops the look kept for one
+            send("""{"action":"cashuIdInboxOpen","id":"p","ids":[[0,$today],[7,$today]],"any":[]}""")
+            assertTrue(sn.lookAsks(today).isEmpty())
+        } finally {
+            io.islandbitcoin.foxy.notify.SomethingNew.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = false }
+            io.islandbitcoin.foxy.notify.SomethingNew.kept = null
+            newDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun withSomethingNewOffNothingIsKeptAndNextIsIgnored() {
+        val newDir = TestSupport.tempDir("cashu-id-new-off")
+        io.islandbitcoin.foxy.notify.SomethingNew.kept = io.islandbitcoin.foxy.notify.SomethingNewRules.KeptFile(java.io.File(newDir, "kept.json"))
+        try {
+            send("""{"action":"cashuIdInboxOpen","id":"o","ids":[[0,$today]],"next":[[0,${today + 1}]],"any":[]}""")
+            relays.sockets[0].listener.opened()
+            eoseAll(0)
+            relays.sockets[1].listener.opened()
+            eoseAll(1)
+            assertEquals(Triple("o", "1", null), reply("o"))
+            assertFalse(java.io.File(newDir, "kept.json").exists())
+        } finally {
+            io.islandbitcoin.foxy.notify.SomethingNew.kept = null
+            newDir.deleteRecursively()
+        }
+    }
+
     @Test
     fun theInboxListensOnEveryIdNamedAndPushesWhatArrives() {
         val ids = """[[0,$today],[7,${today - 4}]]"""

@@ -1,0 +1,267 @@
+package io.islandbitcoin.foxy.notify
+
+import io.islandbitcoin.foxy.debug.Log
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+
+/**
+ * SOMETHING NEW (iOS Build 34, Foxy/Notify/SomethingNew.swift at fe25a351; docs/NOTIFICATIONS.md there): off by default.
+ * Turned on, the phone looks every six hours or so, over Tor, at its own mints and the Ecash ID's inbox
+ * (SomethingNewWake.kt), and says "You have something new in Foxy" only if something came.
+ *
+ * Android (the keeper, 2026-12-11): the wake is Android's own JobScheduler periodic job (D1), there is no server and no
+ * push (D8), so nothing about the switch ever leaves the phone: iOS's relay registration (/r, /u), its push token and its
+ * ledger have nothing to do here. The hooks iOS gives them stay ([turnOff], [walletDeleted]) and do the rest of their
+ * work: the switch off, the kept file gone, the job cancelled. The first home screen's one ask is Android 13's
+ * POST_NOTIFICATIONS question, once; on Android 12 and older, or where it is granted already, no question (D3). Battery
+ * optimisation is never asked about (D4).
+ *
+ * This object holds the rules' state and nothing of Android: the switch ([store]), the kept file ([kept]), the
+ * notification centre ([center]) and the job ([jobs]) are handed in by SomethingNewAndroid.install, and by the tests.
+ * Kept-file work is serialised on one lock; a wrap read is written in a batch half a second later, off the caller's thread.
+ */
+object SomethingNew {
+    /** The switch, the phone's own word (SharedPreferences on a phone). */
+    interface Store {
+        var on: Boolean
+    }
+
+    /** What the system's notifications answer, and how one is shown. */
+    interface Center {
+        enum class Status { AUTHORIZED, NOT_DETERMINED, DENIED }
+
+        fun status(): Status
+
+        /** The system's own question (Android 13+'s POST_NOTIFICATIONS); `done` on the main thread. */
+        fun request(done: (Boolean) -> Unit)
+
+        /** "You have something new in Foxy": one at a time, a new one replacing the last. */
+        fun post()
+    }
+
+    /** The periodic job (JobScheduler on a phone). */
+    interface Jobs {
+        fun schedule()
+        fun cancel()
+    }
+
+    @Volatile var store: Store = object : Store { override var on = false }
+    @Volatile var kept: SomethingNewRules.KeptFile? = null
+    @Volatile var center: Center? = null
+    @Volatile var jobs: Jobs? = null
+
+    /** Where the batched writes of wraps read go; a test calls [flushWraps] itself. */
+    private val writer: ScheduledExecutorService by lazy {
+        Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "foxy-something-new").apply { isDaemon = true } }
+    }
+
+    val enabled: Boolean get() = store.on
+
+    /** The words of the notification, as FoxyLang knows them (Localizable.strings "You have something new in Foxy"). */
+    const val BODY = "You have something new in Foxy"
+    const val TITLE = "Foxy"
+
+    // MARK: The switch
+
+    /**
+     * The page's `somethingNew` action (FoxyBridge). `op`:
+     *  - "first": the one ask by itself, on the first home screen: the system's question if it was never answered, and on
+     *    with a yes: "ok" (on), "refused" (no, or refused before), "skip" (allowed already: left off, nothing asked).
+     *  - "on": the switch turned on: the question if it was never answered; "ok" or "refused" (refused in Settings: the
+     *    page says how to allow it there, and OPEN SETTINGS opens the app's notification settings).
+     *  - "off": "ok".
+     *  - "status": "on" or "off", the phone's own word.
+     * `done` on the main thread for "first" and "on" (the question), at once for the rest.
+     */
+    fun handle(op: String, done: (String) -> Unit) {
+        when (op) {
+            "first" -> turnOn(first = true, done)
+            "on" -> turnOn(first = false, done)
+            "off" -> {
+                turnOff()
+                done("ok")
+            }
+            "status" -> done(if (enabled) "on" else "off")
+            else -> done("")
+        }
+    }
+
+    private fun turnOn(first: Boolean, done: (String) -> Unit) {
+        val refused = { refusedAt = clock(); done("refused") }
+        val c = center ?: return refused()
+        when (c.status()) {
+            Center.Status.AUTHORIZED -> {
+                if (first) return done("skip")
+                switchedOn()
+                done("ok")
+            }
+            Center.Status.NOT_DETERMINED -> c.request { granted ->
+                if (!granted) return@request refused()
+                switchedOn()
+                done("ok")
+            }
+            Center.Status.DENIED -> refused()
+        }
+    }
+
+    /** A monotonic clock in ms (a test's own). */
+    @Volatile var clock: () -> Long = { System.nanoTime() / 1_000_000 }
+
+    /** When SOMETHING NEW was last refused ([clock]); none yet: null. */
+    @Volatile var refusedAt: Long? = null
+
+    /** OPEN SETTINGS within this long of a refusal opens the app's notification settings (the page's NOTIFICATIONS ARE OFF). */
+    const val SETTINGS_FOR_MS = 10 * 60 * 1000L
+
+    /** Whether OPEN SETTINGS is the one under NOTIFICATIONS ARE OFF: SOMETHING NEW was refused in the last ten minutes. */
+    fun notificationSettingsWanted(): Boolean = refusedAt?.let { clock() - it < SETTINGS_FOR_MS } ?: false
+
+    private fun switchedOn() {
+        store.on = true
+        Log.line("[foxy] something new: on; the phone looks every 6 hours")
+        jobs?.schedule()
+    }
+
+    /** The switch turned off: what was kept for the look goes with it, and the job. */
+    fun turnOff() {
+        store.on = false
+        synchronized(lock) {
+            wrapsWaiting.clear()
+            kept?.remove()
+        }
+        jobs?.cancel()
+        Log.line("[foxy] something new: off")
+    }
+
+    /**
+     * DELETE ALL DATA (SeedBridge `seedWipe`): off, and everything kept for it gone. iOS also forgets its push token and owes
+     * the relay a removal (audit M12); Android has neither (D8), so this is [turnOff] where anything is on or kept.
+     */
+    fun walletDeleted() {
+        val k = kept
+        if (!enabled && (k == null || !k.file.exists())) return
+        turnOff()
+    }
+
+    // MARK: What is kept for the look
+
+    private val lock = Any()
+
+    /**
+     * Reads the file, lets `change` alter it and writes it back if it did. Null, and nothing written, where it cannot be read
+     * now, or where nothing is installed (a JVM test with no file, a host before install).
+     */
+    fun <T> withKept(change: (SomethingNewRules.Kept) -> Pair<SomethingNewRules.Kept, T>): T? {
+        synchronized(lock) {
+            val file = kept ?: return null
+            val before = file.load() ?: return null
+            val (after, out) = change(before)
+            if (after != before) file.save(after)
+            return out
+        }
+    }
+
+    /**
+     * The listen that heard every ID: today's REQs of today's group as the inbox sent them, and the next day's as it will
+     * send them (CashuIdBridge). Kept only while SOMETHING NEW is on.
+     */
+    fun keepLook(look: SomethingNewRules.Look) {
+        if (!enabled || (look.today.isEmpty() && look.tomorrow.isEmpty())) return
+        withKept { it.copy(look = look) to Unit }
+    }
+
+    /**
+     * (Build 34 audit H10) A listen begins on `day` with the IDs' plan whose hash is `plan`: a look kept for another plan of
+     * that day goes, so the look never sends REQs the inbox itself no longer sends (their fillers would show the real keys).
+     */
+    fun planSeen(day: Int, plan: String) {
+        if (!enabled) return
+        withKept { k ->
+            val look = k.look
+            (if (look != null && SomethingNewRules.lookStale(look, day, plan)) k.copy(look = null) else k) to Unit
+        }
+    }
+
+    /** The REQs the look sends today: the inbox's own, or none. */
+    fun lookAsks(day: Int): List<CashuIdPeek.Ask> {
+        val reqs = withKept { k -> k to SomethingNewRules.lookReqs(k.look, day) } ?: emptyList()
+        return reqs.mapNotNull { CashuIdPeek.ask(it.since, it.keys) }
+    }
+
+    /** Wraps the inbox read, waiting to be written (one write for many: a listen reads them one after another). */
+    private val wrapsWaiting = ArrayList<String>()
+    private var wrapsWriteSoon = false
+
+    /** A wrap to one of the ID's keys was read by the inbox: never news again. Any thread. */
+    fun wrapRead(id: String) {
+        if (!enabled || id.length != 64) return
+        val schedule = synchronized(lock) {
+            if (id !in wrapsWaiting) wrapsWaiting.add(id)
+            val s = !wrapsWriteSoon
+            wrapsWriteSoon = true
+            s
+        }
+        if (schedule) writer.schedule({ flushWraps() }, 500, TimeUnit.MILLISECONDS)
+    }
+
+    /** The wraps waiting, written. */
+    fun flushWraps() {
+        val waiting = synchronized(lock) {
+            val w = ArrayList(wrapsWaiting)
+            wrapsWaiting.clear()
+            wrapsWriteSoon = false
+            w
+        }
+        if (waiting.isEmpty() || !enabled) return
+        withKept { k ->
+            val wraps = ArrayList(k.wraps)
+            for (id in waiting) if (id !in wraps) wraps.add(id)
+            k.copy(wraps = if (wraps.size > SomethingNewRules.WRAPS_MOST) wraps.takeLast(SomethingNewRules.WRAPS_MOST) else wraps) to Unit
+        }
+    }
+
+    /** The wraps read, or null where the file cannot be read now. */
+    val wrapsRead: Set<String>?
+        get() {
+            flushWraps()
+            return withKept { k -> k to k.wraps.toSet() }
+        }
+
+    /** (wake-collect) Wraps the look was sent, kept sealed for the open: how many were new to the file. Nothing while off. */
+    fun keepHeld(events: List<SomethingNewRules.Held>): Int {
+        if (!enabled || events.isEmpty()) return 0
+        return withKept { k ->
+            val before = k.held?.size ?: 0
+            val after = SomethingNewRules.hold(k, events)
+            after to maxOf(0, (after.held?.size ?: 0) - before)
+        } ?: 0
+    }
+
+    /** The wraps kept for the open, left in the file (review L2): the inbox is handed them, and [dropHeld] lets go of those it took. */
+    fun heldNow(): List<String> {
+        if (!enabled) return emptyList()
+        return withKept { k -> k to SomethingNewRules.heldNow(k) } ?: emptyList()
+    }
+
+    /** `tried`: every wrap handed to the inbox this open; one never taken at HELD_TRIES_MOST opens goes (review L-c). */
+    fun dropHeld(ids: Set<String>, tried: Set<String> = emptySet()) {
+        if (ids.isEmpty() && tried.isEmpty()) return
+        withKept { k -> SomethingNewRules.dropHeld(k, ids, tried) to Unit }
+    }
+
+    // MARK: The notification
+
+    /** Findings: the notification once, only for what was not told before. True if shown. */
+    fun tell(found: List<String>): Boolean {
+        if (!enabled || found.isEmpty()) return false
+        // only salted hashes are kept of what was told, in the file out of backups (review M3)
+        val fresh = withKept { k ->
+            val fresh = SomethingNewRules.fresh(found, k.told, k.salt)
+            if (fresh.isEmpty()) k to false else k.copy(told = SomethingNewRules.remember(fresh, k.told)) to true
+        } ?: false
+        if (!fresh) return false
+        center?.post()
+        return true
+    }
+}

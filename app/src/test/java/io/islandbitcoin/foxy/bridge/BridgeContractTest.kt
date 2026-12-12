@@ -60,10 +60,14 @@ class BridgeContractTest {
         val D7A0_LATER = setOf("betaStep", "betaReports")
 
         /**
-         * iOS Build 34's two new actions, not built on Android yet (NEXT-PIN.md): REPORT A PROBLEM (P3 of the catch-up) and
-         * SOMETHING NEW (P4), each answered by its stub, as iOS answers where the feature is off.
+         * iOS Build 34's new actions not built on Android yet (NEXT-PIN.md): REPORT A PROBLEM (P3 of the catch-up), answered by
+         * its stub, as iOS answers where the feature is off. SOMETHING NEW (P4) is served (P3 phase), its stub kept for a P1 or
+         * P2 host ([B34_BUILT]).
          */
-        val B34_LATER = setOf("problemReport", "somethingNew")
+        val B34_LATER = setOf("problemReport")
+
+        /** iOS Build 34's actions Android serves since its catch-up: SOMETHING NEW (P4, PlatformBridge, notify/SomethingNew.kt). */
+        val B34_BUILT = setOf("somethingNew")
     }
 
     private val host = FakeHost()
@@ -119,7 +123,8 @@ class BridgeContractTest {
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
         // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3;
         // instant pay's mintQuoteSubscribe and mintQuoteUnsubscribe; less pasteStart and pasteStop (iOS 36b8a82b)
-        assertEquals(75, p3.size) // and iOS Build 29's mintStop, and Build 31's printed code: qrBoxAsk, qrNotePost, cardViewKey
+        assertEquals(76, p3.size) // and iOS Build 29's mintStop, and Build 31's printed code: qrBoxAsk, qrNotePost, cardViewKey; Build 34's somethingNew
+        assertTrue("SOMETHING NEW is the platform's", p3.containsAll(B34_BUILT) && PlatformBridge.ACTIONS.containsAll(B34_BUILT))
         assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
         assertTrue("stage 3's doors are P3", p3.containsAll(BUILD_26_BUILT_STAGE_3))
         assertTrue("the Ecash ID's doors are P3", p3.containsAll(FOXY_ID))
@@ -154,7 +159,7 @@ class BridgeContractTest {
             setOf("captured", "seedProtection", "tapPayStart", "torRebuild", "httpsPost", "cardTapReady") + BUILD_26_BUILT_STAGE_3 +
                 FOXY_ID + BUILD_26_LATER + D7A0_LATER + B34_LATER + "orbotRefresh" + "orbotAccess" + "cardMailLook" +
                 // Build 31's printed code: served on a P3 host, stubbed for a P1 or P2 one
-                setOf("qrBoxAsk", "qrNotePost", "cardViewKey"),
+                setOf("qrBoxAsk", "qrNotePost", "cardViewKey") + B34_BUILT,
             stubs,
         )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)
@@ -256,6 +261,8 @@ class BridgeContractTest {
             // iOS Build 31, a 3.3 card's printed code: a box and a note that are none, and a card's viewing key read (none kept)
             "qrBoxAsk" to ""","box":"zz"""", "qrNotePost" to ""","box":"zz","inner":"x"""",
             "cardViewKey" to ""","op":"read","key":"$POINT"""",
+            // iOS Build 34: SOMETHING NEW's switch, off here
+            "somethingNew" to ""","op":"status"""",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
         // and each again with what the page should not send, which must still be a listed answer
@@ -278,6 +285,7 @@ class BridgeContractTest {
             "cardMailLook" to ""","asks":[{"secrets":["${"11".repeat(32)}"],"since":0}]""",
             "onionOpen" to ""","url":"http://x.onion/","warm":"ZZ"""", "onionDrop" to ""","warm":5""",
             "mintQuoteSubscribe" to ""","url":"http://mint.minibits.cash","quote":"q\"x"""", "mintQuoteUnsubscribe" to ""","quote":5""",
+            "somethingNew" to ""","op":"always"""",
         )
         for (round in listOf(bodies, wrong)) {
             for ((name, extra) in round) {

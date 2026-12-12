@@ -35,7 +35,12 @@ class PlatformBridge(
             "exportText",
             // iOS build 3: NAME CARD's keyboard (NameField: Android raises it for the page's own field)
             "nameFieldStart", "nameFieldStop",
+            // iOS Build 34: SOMETHING NEW's switch and the first home screen's one ask (notify/SomethingNew.kt)
+            "somethingNew",
         )
+
+        /** SOMETHING NEW's ops (FoxyBridge.swift `handleSomethingNew`); any other is refused. */
+        val SOMETHING_NEW_OPS = setOf("first", "on", "off", "status")
 
         /**
          * What `bluetoothAsk` answers on a phone with no Bluetooth Foxy can use
@@ -285,6 +290,12 @@ class PlatformBridge(
                 if (bluetoothPress()) return@post resolve(id, "ok", null)
                 val refused = host.openSettings()
                 if (refused == null) resolve(id, "ok", null) else resolve(id, null, refused)
+            }
+            "somethingNew" -> {
+                val op = body["op"] as? String ?: ""
+                if (op !in SOMETHING_NEW_OPS) return resolve(id, null, "unknown op")
+                // the system's question is asked on the main thread, on the activity in front
+                host.post { io.islandbitcoin.foxy.notify.SomethingNew.handle(op) { answer -> resolve(id, answer, null) } }
             }
             "openCompany" -> {
                 val site = PlatformRules.companySite(body["which"]) ?: return resolve(id, null, PlatformRules.NOT_A_COMPANY)

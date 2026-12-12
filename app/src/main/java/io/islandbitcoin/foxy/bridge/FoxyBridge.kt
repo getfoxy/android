@@ -339,9 +339,18 @@ class FoxyBridge(
      * (FoxyBridge.swift `startTor`'s onChange → `warmSpare`). Main thread.
      */
     fun torChanged() {
+        /* (Build 34) Not while SOMETHING NEW looks in the background (SomethingNewWake): the page is not told the route is open,
+         * so it starts nothing of its own, no warm onion address either (review M4); it is told the route once the run ends. */
+        if (io.islandbitcoin.foxy.notify.SomethingNewWake.quietPage) return
         pushPrivacy()
         delivery.torChanged()
     }
+
+    /**
+     * (Build 34) SOMETHING NEW's run has ended: the page told the route as it is now (SomethingNewWake), parked in the
+     * background, or up where Foxy came to the front during the run. Main thread.
+     */
+    fun routeToPageAfterRun() = pushPrivacy()
 
     /** Foxy is back from being put away: an onion address may be made again (`torResumed` → `warmSpare`). Main thread. */
     fun cameBack() {

@@ -9,6 +9,7 @@ import io.islandbitcoin.foxy.debug.FieldLog
 import io.islandbitcoin.foxy.debug.Log
 import io.islandbitcoin.foxy.keychain.SeedVault
 import io.islandbitcoin.foxy.network.Route
+import io.islandbitcoin.foxy.notify.SomethingNewWake
 import io.islandbitcoin.foxy.tor.Cancel
 import io.islandbitcoin.foxy.tor.Tor
 import io.islandbitcoin.foxy.tor.TorScheduler
@@ -298,6 +299,7 @@ class PutAway(
 
     /** Back from a stop under the confirmation, with its answer. */
     private fun settle(yes: Boolean) {
+        SomethingNewWake.putAwayWorking = false
         awaitingAnswer = false
         promptAnswer = null
         parkRun += 1
@@ -325,6 +327,9 @@ class PutAway(
 
     private fun awayNow(since: Long = sched.now()) {
         backgroundedAt = since
+        // (Build 34 audit H9) SOMETHING NEW's run waits while this still works (SomethingNewRules.start); (R2) a newer one
+        SomethingNewWake.putAwayWorking = true
+        SomethingNewWake.putAways += 1
         wentAway()
         vault.putAway()
         // off the main thread, after the lines before it (PERF-APP-04)
@@ -340,19 +345,30 @@ class PutAway(
         fun hold() {
             if (run != parkRun) return
             if (sched.now() - began > HOLD_AT_MOST_MS) return
+            /* (Build 34 audit H9) SOMETHING NEW's run has the door open and parks Tor itself as it ends: the door is not shut
+             * under it here; looked at again in half a second */
+            if (SomethingNewWake.isRunning) return after(HOLD_EVERY_MS) { hold() }
             Route.shutDoor()
             after(HOLD_EVERY_MS) { hold() }
+        }
+
+        /* Tor off the network, but not under SOMETHING NEW's run (audit H9): it is waited for, and parked once it is over (a
+         * run that began before this putting-away leaves Tor to it, SomethingNewRules.deadlinePark's `newerPutAway`) */
+        fun parkWhenFree() {
+            if (run != parkRun) return
+            if (SomethingNewWake.isRunning) return after(HOLD_EVERY_MS) { parkWhenFree() }
+            parkTor()
+            hold()
         }
 
         fun leave(afterMs: Long) {
             if (run != parkRun || left) return
             left = true
             vault.endLeaving()
+            // the work of being put away is over: a SOMETHING NEW run waiting for it may start (audit H9)
+            SomethingNewWake.putAwayWorking = false
             Route.shutDoor()
-            after(afterMs) {
-                if (run == parkRun) parkTor()
-                hold()
-            }
+            after(afterMs) { parkWhenFree() }
         }
 
         fun decide(page: Page, tidying: Boolean): Boolean {
@@ -417,6 +433,7 @@ class PutAway(
         parkRun += 1
         cancelTimers()
         vault.endLeaving()
+        SomethingNewWake.putAwayWorking = false
         Route.openDoor()
         if (first) return firstStart()
         val wentAway = backgroundedAt != null
@@ -433,6 +450,7 @@ class PutAway(
 
     /** The activity is going: no timer outlives it. */
     fun cancel() {
+        SomethingNewWake.putAwayWorking = false
         parkRun += 1
         awaitingAnswer = false
         awayEarly = false

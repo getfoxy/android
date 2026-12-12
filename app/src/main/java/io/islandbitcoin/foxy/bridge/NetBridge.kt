@@ -330,6 +330,8 @@ class NetBridge(
 
     /** What has been said to the page: the _privacy push, through the one evaluate path. */
     fun pushPrivacy() {
+        // (Build 34) not during SOMETHING NEW's background look, whatever reports the change (review M4): the run's end tells it
+        if (io.islandbitcoin.foxy.notify.SomethingNewWake.quietPage) return
         val js = "window.FoxyWallet && window.FoxyWallet._privacy && window.FoxyWallet._privacy(${env.snapshot()})"
         host.post { host.evaluate(js) }
     }
@@ -348,7 +350,8 @@ class NetBridge(
      */
     fun tellPageTheRoute() {
         host.post {
-            if (routeTold) return@post
+            // (Build 34) not during SOMETHING NEW's background look (review M4): the run's end tells it (`routeToPageAfterRun`)
+            if (routeTold || io.islandbitcoin.foxy.notify.SomethingNewWake.quietPage) return@post
             val page = routePage
             val js = "!!(window.FoxyWallet && window.FoxyWallet._privacy && (window.FoxyWallet._privacy(${env.snapshot()}), true))"
             host.read(js) { taken -> if (taken == "true" && page == routePage) routeTold = true }
