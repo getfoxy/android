@@ -70,7 +70,7 @@ object SomethingNewWake {
         /** The page's work within `ms`: what it found, how many questions it asked, cut short, invoices collected and quotes seen paid. */
         fun run(ms: Long, done: (found: List<String>, checks: Int, cut: Boolean, collected: Int, quotes: Int) -> Unit)
 
-        /** The run is over: the page is told the route as it is now (FoxyBridge.routeToPageAfterRun). */
+        /** The run is over: the page up at its end is told the route as it is now (FoxyBridge.routeToPageAfterRun). */
         fun routeAfterRun()
     }
 
@@ -109,15 +109,16 @@ object SomethingNewWake {
 
         var over = false
         val putAwaysAtStart = putAways
-        var page: Page? = null
         fun finish(shown: Boolean) {
             if (over) return
             over = true
             endRun = null
             running = false
             quietPage = false
-            // the page hears the route as it is now: parked in the background, up if Foxy came to the front meanwhile
-            page?.routeAfterRun()
+            /* the page up now hears the route as it is now: parked in the background, up if Foxy came to the front meanwhile;
+             * the page there is at the end, whichever (iOS: WebHostController.current), not the one the run used: a page
+             * made meanwhile (a run in a cold process, Foxy opened during it) was told nothing while the run kept it quiet */
+            env.page()?.routeAfterRun()
             done(shown)
         }
 
@@ -173,7 +174,6 @@ object SomethingNewWake {
                 val ready: (Boolean) -> Unit = ready@{ isReady ->
                     if (over) return@ready
                     val plan = SomethingNewRules.plan(storeOpen = isReady, page = isReady)
-                    if (plan == SomethingNewRules.Plan.LOOK) page = live
                     env.log("[foxy] something new: Tor in $torMs ms; " + if (plan == SomethingNewRules.Plan.LOOK) "looking" else "the Ecash ID's inbox only (no page)")
                     val found = ArrayList<String>()
                     var checks = 0

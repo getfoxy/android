@@ -109,6 +109,8 @@ class SomethingNewWakeTest {
 
     @After
     fun tearDown() {
+        // no run of one test outlives it
+        SomethingNewWake.endRun?.invoke()
         SomethingNew.store = object : SomethingNew.Store { override var on = false }
         SomethingNew.kept = null
         SomethingNew.center = null
@@ -299,6 +301,32 @@ class SomethingNewWakeTest {
         env.advance(6_000)
         assertEquals(true, shown)
         assertEquals(0, env.parked)
+    }
+
+    /** Review of P4, M2: the page up at the end is told the route, not the one the run began with (iOS: the current host). */
+    @Test
+    fun thePageUpAtTheEndIsToldTheRoute() {
+        // a cold process: no page, the peek only; Foxy opened meanwhile, its page loaded before the run's end
+        var shown: Boolean? = null
+        SomethingNewWake.wake("test", env) { shown = it }
+        env.advance(2_100)
+        assertEquals("Tor up, no page: nothing to look at, Tor being parked", 1, env.parked)
+        val opened = FakePage(env)
+        env.thePage = opened
+        env.advance(3_000)
+        assertEquals(false, shown)
+        assertEquals("the page that came up during a peek-only run is told", 1, opened.told)
+        // a page replaced during the run (the activity made again): the new one is told, the old one is gone
+        val old = FakePage(env).also { it.answerIn = 3_000 }
+        env.thePage = old
+        val began = env.clock
+        SomethingNewWake.wake("test", env) { shown = it }
+        env.advance(began + 3_000)
+        val fresh = FakePage(env)
+        env.thePage = fresh
+        env.advance(began + 10_000)
+        assertEquals(1, fresh.told)
+        assertEquals(0, old.told)
     }
 
     @Test
