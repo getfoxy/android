@@ -102,6 +102,35 @@ function isLockSecret(s) {
 const isHex = (v, n) => typeof v === 'string' && new RegExp('^[0-9a-fA-F]{' + n + '}$').test(v);
 const MESSAGES = CONTRACT.filter((e) => e.kind === 'message');
 
+/* (Build 34) The bridge's answer to a watch's lookup not sent (ProblemReports.swift `replyWatchEnded`, the page's
+ * PROBLEM_REPLY_WATCH_ENDED). */
+const REPLY_WATCH_ENDED = "Not sent: the screen's watch stopped.";
+
+/* ProblemReports.swift `ReplyWatches` at fe25a351, in memory: a watch (16 lowercase hex) bound to one case code
+ * (FX-XXXXXX), its circuit `reply-w-<watch>`; ended watches never asked on again; at most `most` / 2 of each kept. */
+function makeReplyWatches(most = 256) {
+  const bound = new Map();
+  const ended = new Set();
+  const isLabel = (s) => /^[0-9a-f]{16}$/.test(s);
+  const isCase = (s) => /^FX-[0-9A-HJKMNP-TV-Z]{6}$/.test(s);
+  return {
+    circuit(label, caseCode) {
+      if (!isLabel(label) || !isCase(caseCode) || ended.has(label)) return null;
+      if (bound.has(label)) return bound.get(label) === caseCode ? 'reply-w-' + label : null;
+      bound.set(label, caseCode);
+      while (bound.size > most / 2) bound.delete(bound.keys().next().value);
+      return 'reply-w-' + label;
+    },
+    end(label) {
+      if (!isLabel(label) || !bound.has(label)) return null;
+      bound.delete(label);
+      ended.add(label);
+      if (ended.size > most / 2) ended.delete(ended.values().next().value);
+      return 'reply-w-' + label;
+    },
+  };
+}
+
 /* The phases in the order Android ships them; STORE, the native store's own doors, only to a page that asks for .store.js. */
 const PHASE_ORDER = ['P1', 'P2', 'P3', 'LATER', 'STORE'];
 function laterThan(phase, host) {
@@ -282,10 +311,13 @@ function makeHost(o) {
     exported: [],        // [label, characters] of every text handed to exportText
     approvals: [],       // every cardOwnerApprove body the keeper said yes to
     posts: [],           // [url, body] of every httpsPost that reached a website
+    replyLookups: [],    // the circuit of every reply lookup that would have gone (problemReport reply)
+    circuitsClosed: [],  // every watch circuit replyEnd closed
     /* the keeper's yeses and the card's own answers, as the phone holds them (lib/card-gate.js: CardOwnerGate.kt,
      * NativeSeedBridge.swift `cardOwnerAllows`): fed by cardOwnerApprove and the card session, asked by cardOwnerSign */
     cardGate: makeGate(),
   };
+  const replyWatches = makeReplyWatches();
   const violate = (kind, detail) => host.violations.push({ kind, detail: String(detail).slice(0, 400) });
   for (const name of (opts.unknown || [])) {
     const e = ACTIONS.get(name);
@@ -498,12 +530,34 @@ function makeHost(o) {
       return ['refused', null];
     },
     /* Builds 33 and 34 (FoxyBridge+Problem.swift): the phone's line and facts; a report, a reply's look and an answer go to
-     * no collector here, so each is answered as an onion nobody publishes answers */
+     * no collector here, so each is answered as an onion nobody publishes answers. A reply's `watch` (Build 34, 16
+     * lowercase hex) is one screen's visit of one case (ProblemReports.swift `ReplyWatches`): its lookups on one circuit,
+     * `reply-w-<watch>`, bound to the first case it names; another case, an ended watch or a name of another shape is
+     * answered "Not sent: the screen's watch stopped." and nothing goes, as is a lookup while a card sheet is up.
+     * `replyEnd` ends the watch (never asked on again), closes its circuit when it had begun, and answers "ok". */
     problemReport: (m) => {
       switch (m.op) {
         case 'info': return J({ build: '34', ios: '26', phone: 'iPhone17,1' });
         case 'facts': return J({ build: '34', ios: '26', phone: 'iPhone17,1', net: 'wifi', lowData: false, lowPower: false, heat: 'nominal', beta: [] });
-        case 'send': case 'reply': case 'answer':
+        case 'reply': {
+          if (!/^[0-9a-f]{64}$/.test(String(m.key || ''))) return NO("That is not a case's key.");
+          const watch = typeof m.watch === 'string' ? m.watch : '';
+          let circuit = 'reply-' + crypto.randomBytes(8).toString('hex');
+          if (watch) {
+            const c = replyWatches.circuit(watch, String(m.case || ''));
+            if (!c) return NO(REPLY_WATCH_ENDED);
+            if (host.cardHeld) return NO(REPLY_WATCH_ENDED);
+            circuit = c;
+          }
+          host.replyLookups.push(circuit);
+          return NO('Our server did not answer.');
+        }
+        case 'replyEnd': {
+          const login = replyWatches.end(String(m.watch || ''));
+          if (login) host.circuitsClosed.push(login);
+          return ['ok', null];
+        }
+        case 'send': case 'answer':
           return NO('Our server did not answer.');
         default: return NO('Unknown problemReport step.');
       }

@@ -230,7 +230,7 @@
     "p1": {
       "text": null,
       "error": "Reports cannot be sent from this build.",
-      "why": "No REPORT A PROBLEM on Android yet (P3 of the Build 34 catch-up, NEXT-PIN.md): every op answered as iOS answers a build that may not send one (ProblemReports.maySend false). The page reads info and facts as {} and shows the error at SEND, at a reply's look and at APPROVE or DENY; nothing leaves the phone."
+      "why": "No REPORT A PROBLEM on Android yet (P3 of the Build 34 catch-up, NEXT-PIN.md): every op answered as iOS answers a build that may not send one (ProblemReports.maySend false). The page reads info and facts as {} and shows the error at SEND, at a reply's look and at APPROVE or DENY; nothing leaves the phone. `replyEnd` gets the same answer (iOS answers it \"ok\" on every build): the page fires it as a screen goes and catches any error, and with no watch ever begun there is no circuit to close."
     },
     "payloadSchema": {
       "fields": {
@@ -239,13 +239,14 @@
         "op": "string",
         "body": "string?",
         "key": "string?",
-        "case": "string?"
+        "case": "string?",
+        "watch": "string?"
       }
     },
     "reply": {
       "via": "FoxyWallet._scanResult(id, text, error)",
       "format": "text",
-      "note": "info: {\"build\",\"ios\",\"phone\"}; facts: the phone's facts as JSON; send and answer: the collector's HTTP status; reply: the team's answer, read and checked (HelpTeam.readAnswer)",
+      "note": "info: {\"build\",\"ios\",\"phone\"}; facts: the phone's facts as JSON; send and answer: the collector's HTTP status; reply: the team's answer, read and checked (HelpTeam.readAnswer); replyEnd: \"ok\"",
       "errors": [
         "Reports cannot be sent from this build.",
         "This report could not be sent (<why>).",
@@ -254,23 +255,32 @@
         "Our server did not answer.",
         "This answer could not be sent (<why>).",
         "Answers to the team cannot be sent from this build yet.",
+        "Not sent: the screen's watch stopped.",
+        "Not yet: <n> s",
+        "Foxy was put away before the report went. Nothing was sent.",
+        "It could not be reached in time. Nothing was sent.",
         "Unknown problemReport step.",
         "<onion post failure>"
       ]
     },
-    "behaviour": "REPORT A PROBLEM (iOS Builds 33 and 34, docs/PROBLEM-REPORTS.md). `op` \"info\": {build, ios, phone} for the report's app line; \"facts\": the screen, the device's memory, battery, Low Power Mode and heat, the network's kind, generation and Low Data Mode, and the beta steps held, each from a fixed list and rounded (a help request's fields); \"send\": `body`, the exact text WHAT'S SENT showed, checked again (ProblemReports.check) and posted over Tor to the beta collector's onion, path /p, on a circuit of its own, answered with the collector's status; \"reply\": one case's secret `key` (and its `case`) with its proof of work, alone, to /q, never logged, at most once in two minutes of a beta batch, answered with the team's signed answer (HelpTeam, Ed25519) or an error; \"answer\": the person's APPROVE or DENY to a team's request, sealed to the team's inbox keys (FoxySeal v1) and posted with the case's secret to /a. Only where the build may send (a beta build, or an App Store build while ProblemReports.allowOnAppStore), and Tor only.",
-    "timing": "The page waits 10 s for info and facts, 90 s for send, reply and answer.",
+    "behaviour": "REPORT A PROBLEM (iOS Builds 33 and 34, docs/PROBLEM-REPORTS.md). `op` \"info\": {build, ios, phone} for the report's app line; \"facts\": the screen, the device's memory, battery, Low Power Mode and heat, the network's kind, generation and Low Data Mode, and the beta steps held, each from a fixed list and rounded (a help request's fields); \"send\": `body`, the exact text WHAT'S SENT showed, checked again (ProblemReports.check) and posted over Tor to the beta collector's onion, path /p, on a circuit of its own, answered with the collector's status, or \"Not yet: <n> s\" within two minutes of a beta batch (the page waits that long and sends again) or \"Foxy was put away before the report went. Nothing was sent.\"; \"reply\": one case's secret `key` (and its `case`) with its proof of work, alone, to /q, never logged, at most once in two minutes of a beta batch, answered with the team's signed answer (HelpTeam, Ed25519) or an error; (Build 34) with `watch` (16 lowercase hex), a case screen's watch of that one case (ProblemReports.swift ReplyWatches): every lookup of that visit on one circuit, `reply-w-<watch>`, bound to the first case it names; another case, an ended watch, money moving over Tor or a card sheet up answers \"Not sent: the screen's watch stopped.\" and nothing goes; \"replyEnd\": `{watch}`, the screen went: its lookup in flight stopped (answered as ended), the watch never asked on again, its circuit closed (TorService.closeCircuits), answered \"ok\"; \"answer\": the person's APPROVE or DENY to a team's request, sealed to the team's inbox keys (FoxySeal v1) and posted with the case's secret to /a (\"It could not be reached in time. Nothing was sent.\" when it timed out before it went). Only where the build may send (a beta build, or an App Store build while ProblemReports.allowOnAppStore), and Tor only.",
+    "timing": "The page waits 10 s for info, facts and replyEnd, 100 s for send (PROBLEM_SEND_WAIT_MS), 90 s for reply and 120 s for answer.",
     "pageRef": [
       "Web/foxy-wallet.js:57565@'problemReport'",
       "Web/foxy-wallet.js:57631@'problemReport'",
       "Web/foxy-wallet.js:58937@'problemReport'",
+      "Web/foxy-wallet.js:59033@op: 'replyEnd'",
       "Web/foxy-wallet.js:59458@'problemReport'",
       "Web/foxy-wallet.js:59680@'problemReport'"
     ],
     "iosRef": [
       "Foxy/Bridge/FoxyBridge.swift:507@\"problemReport\"",
       "Foxy/Bridge/FoxyBridge+Problem.swift:115@handleProblemReport",
-      "Foxy/Debug/ProblemReports.swift:33@static func maySend"
+      "Foxy/Debug/ProblemReports.swift:33@static func maySend",
+      "Foxy/Bridge/FoxyBridge+Problem.swift:157@body[\"watch\"]",
+      "Foxy/Bridge/FoxyBridge+Problem.swift:195@case \"replyEnd\"",
+      "Foxy/Debug/ProblemReports.swift:259@final class ReplyWatches",
+      "Foxy/Debug/ProblemReports.swift:167@replyWatchEnded"
     ]
   },
   {
