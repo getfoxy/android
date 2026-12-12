@@ -118,6 +118,14 @@ class FakeBluetooth(
         if (approved != null) approved = true
     }
 
+    /**
+     * The system's question left unanswered (QuestionLeft.Record: put by an earlier run and never answered, or come back
+     * empty), as AndroidTapBluetooth reads it: only while the permissions are still not all granted.
+     */
+    var left = false
+
+    override fun leftUnanswered() = left && !(granted && scanGranted)
+
     /** A question taken off screen with no answer (the launcher's empty map): nothing is kept. */
     fun unanswered() {
         refusal.answered(null)

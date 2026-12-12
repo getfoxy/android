@@ -85,6 +85,11 @@ class AndroidTapBluetooth(
 
     override fun refused(): Boolean = refusal.refused()
 
+    /** Read only when a start would otherwise ask, never on a launch with the permissions granted. */
+    override fun leftUnanswered(): Boolean =
+        !(granted() && scanGranted()) && io.islandbitcoin.foxy.notify.QuestionLeft.record(context)
+            .left(io.islandbitcoin.foxy.notify.QuestionLeft.Question.BLUETOOTH)
+
     override fun consented(): Boolean =
         prefs.getBoolean(APPROVED, false) || (Build.VERSION.SDK_INT >= 31 && (granted() || scanGranted()))
 

@@ -260,6 +260,11 @@ class TapPayer(
             say("the Bluetooth permissions were refused before; not asking again")
             return deny()
         }
+        // a listen starts by itself (home): a system question left unanswered is put again only by the receive screen's TAP
+        if (b.leftUnanswered()) {
+            say("the system's Bluetooth question was left unanswered; not put again by a listen")
+            return deny()
+        }
         say("asking for the Bluetooth permissions")
         b.askScan { granted ->
             if (finished) return@askScan

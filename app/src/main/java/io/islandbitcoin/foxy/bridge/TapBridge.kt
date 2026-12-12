@@ -302,7 +302,8 @@ class TapBridge(
         }
     }
 
-    private fun make(payload: String, early: Boolean) {
+    /** A receiver for what the page wants; `byItself` when Foxy, not the page, makes it ([back]: TapReceiver.byItself). */
+    private fun make(payload: String, early: Boolean, byItself: Boolean = false) {
         // the receiver this payment's answer key waits for (its M9 clock), set once it is made
         var answering: TapReceiver? = null
         val r = TapReceiver(
@@ -313,6 +314,7 @@ class TapBridge(
         )
         r.turned = tapTurned
         r.early = early
+        r.byItself = byItself
         r.foreground(front)
         answering = r
         receiver = r
@@ -533,7 +535,7 @@ class TapBridge(
         }
         val w = wanted ?: return
         Log.line("[tap] receive: Foxy is back; on the air again with a new service")
-        make(w.first, w.second)
+        make(w.first, w.second, byItself = true)
     }
 
     /** The page went: nothing is advertised or listened for on behalf of a page that is gone (FoxyBridge+Tap.swift `stopTap`). */

@@ -30,6 +30,11 @@ class TapReceiver(
     private var unwatch: (() -> Unit)? = null
     private var started = false
     private var gone = false
+    /**
+     * Made again by itself, not by the page's step (TapBridge.back: Foxy in front again): it never puts up a system
+     * question left unanswered ([TapBluetooth.leftUnanswered]); the page's TAP over the `denied` it says makes a new one.
+     */
+    var byItself = false
     /** Started while Foxy had no yes for Bluetooth ([TapBluetooth.consented]): said `denied`, nothing on the air. */
     var heldForConsent = false
         private set
@@ -84,6 +89,11 @@ class TapReceiver(
         // refused before and not granted since: denied, with no dialog, as iOS reads `.unauthorized`
         if (b.refused()) {
             diary("[tap] receive: the Bluetooth permissions were refused before; not asking again")
+            return link.radioState(TapStage.DENIED)
+        }
+        // made again by itself (Foxy back in front): a system question left unanswered waits for TAP (QuestionLeft)
+        if (byItself && b.leftUnanswered()) {
+            diary("[tap] receive: the system's Bluetooth question was left unanswered; not put again by itself")
             return link.radioState(TapStage.DENIED)
         }
         diary("[tap] receive: asking for the Bluetooth permissions")
