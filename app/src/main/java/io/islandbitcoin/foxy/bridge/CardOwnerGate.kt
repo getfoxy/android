@@ -336,10 +336,14 @@ class CardOwnerGate(
     /**
      * The seed was made, replaced or erased: the owner keys noted were the old seed's, and a claim with one of them made the
      * card the old words' holder's, never this phone's (outside red team 2: B3-H7 reopened for up to 16 keys until restart).
+     * And the keeper's yeses and what the card said were given under the old words: a yes for wallet A is not wallet B's
+     * (outside audit #3, M2). The card secrets and the kept lists stay, as on iOS (the keeper, 2026-11-23).
      */
     @Synchronized
     fun seedChanged() {
         ownerKeys.clear()
+        approvals.clear()
+        seen = CardOwner.Seen()
         kept.forget()
     }
 
