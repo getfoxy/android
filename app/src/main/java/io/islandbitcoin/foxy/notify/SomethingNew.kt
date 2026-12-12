@@ -152,8 +152,11 @@ object SomethingNew {
      * Reads the file, lets `change` alter it and writes it back if it did. Null, and nothing written, where it cannot be read
      * now, or where nothing is installed (a JVM test with no file, a host before install).
      */
-    fun <T> withKept(change: (SomethingNewRules.Kept) -> Pair<SomethingNewRules.Kept, T>): T? {
+    fun <T> withKept(onlyOn: Boolean = false, change: (SomethingNewRules.Kept) -> Pair<SomethingNewRules.Kept, T>): T? {
         synchronized(lock) {
+            /* (review of P4, L2) a write asked while on is let go when the switch went off meanwhile: turnOff and DELETE ALL
+             * DATA remove the file under this lock, and a write after them would make it again */
+            if (onlyOn && !enabled) return null
             val file = kept ?: return null
             val before = file.load() ?: return null
             val (after, out) = change(before)
@@ -168,7 +171,7 @@ object SomethingNew {
      */
     fun keepLook(look: SomethingNewRules.Look) {
         if (!enabled || (look.today.isEmpty() && look.tomorrow.isEmpty())) return
-        withKept { it.copy(look = look) to Unit }
+        withKept(onlyOn = true) { it.copy(look = look) to Unit }
     }
 
     /**
@@ -214,7 +217,7 @@ object SomethingNew {
             w
         }
         if (waiting.isEmpty() || !enabled) return
-        withKept { k ->
+        withKept(onlyOn = true) { k ->
             val wraps = ArrayList(k.wraps)
             for (id in waiting) if (id !in wraps) wraps.add(id)
             k.copy(wraps = if (wraps.size > SomethingNewRules.WRAPS_MOST) wraps.takeLast(SomethingNewRules.WRAPS_MOST) else wraps) to Unit
@@ -231,7 +234,7 @@ object SomethingNew {
     /** (wake-collect) Wraps the look was sent, kept sealed for the open: how many were new to the file. Nothing while off. */
     fun keepHeld(events: List<SomethingNewRules.Held>): Int {
         if (!enabled || events.isEmpty()) return 0
-        return withKept { k ->
+        return withKept(onlyOn = true) { k ->
             val before = k.held?.size ?: 0
             val after = SomethingNewRules.hold(k, events)
             after to maxOf(0, (after.held?.size ?: 0) - before)
@@ -256,7 +259,7 @@ object SomethingNew {
     fun tell(found: List<String>): Boolean {
         if (!enabled || found.isEmpty()) return false
         // only salted hashes are kept of what was told, in the file out of backups (review M3)
-        val fresh = withKept { k ->
+        val fresh = withKept(onlyOn = true) { k ->
             val fresh = SomethingNewRules.fresh(found, k.told, k.salt)
             if (fresh.isEmpty()) k to false else k.copy(told = SomethingNewRules.remember(fresh, k.told)) to true
         } ?: false

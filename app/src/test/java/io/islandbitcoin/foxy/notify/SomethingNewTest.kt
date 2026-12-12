@@ -160,6 +160,31 @@ class SomethingNewTest {
         assertTrue(SomethingNew.heldNow().isEmpty())
     }
 
+    /** Review of P4, L2: a write that passed the switch's check just before a turn-off never makes the kept file again. */
+    @Test
+    fun aTurnOffBetweenTheCheckAndTheWriteWritesNothing() {
+        // on for the first look at the switch (the caller's), off by the time the lock is held (turnOff landed between)
+        fun offAfterOneLook() = object : SomethingNew.Store {
+            var looks = 0
+            override var on: Boolean
+                get() = looks++ == 0
+                set(_) {}
+        }
+        SomethingNew.store = offAfterOneLook()
+        SomethingNew.keepLook(look)
+        SomethingNew.store = offAfterOneLook()
+        assertEquals(0, SomethingNew.keepHeld(listOf(SomethingNewRules.heldEvent(mapOf("id" to "a".repeat(64), "pubkey" to "b".repeat(64),
+            "sig" to "c".repeat(128), "created_at" to 1.0, "kind" to 1059.0, "content" to "", "tags" to emptyList<Any>()))!!)))
+        SomethingNew.store = offAfterOneLook()
+        assertFalse(SomethingNew.tell(listOf("q:x")))
+        SomethingNew.store = object : SomethingNew.Store { override var on = true }
+        SomethingNew.wrapRead("e".repeat(64))
+        SomethingNew.store = offAfterOneLook()
+        SomethingNew.flushWraps()
+        assertFalse("nothing made the file again", SomethingNew.kept!!.file.exists())
+        assertEquals(0, center.posted)
+    }
+
     @Test
     fun deleteAllDataTurnsItOff() {
         answer("on")
