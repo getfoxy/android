@@ -95,6 +95,25 @@ class ProblemReportsTest {
         assertNull(ProblemReports.check(body { it["notes"] = listOf("cashuB", "o2FteBtodHRwczovL21pbnQubWluaWJpdHMuY2FzaGFh") }))
     }
 
+    /**
+     * Review M1 (p3): a key named twice, in either order and at any depth, is refused whole: Apple's JSONSerialization keeps
+     * the first copy, a reader that kept the last let an escaped token through beside a harmless copy.
+     */
+    @Test
+    fun aKeyNamedTwiceIsRefusedAtAnyDepth() {
+        val token = "\\u0063ashuBo2FteBtodHRwczovL21pbnQubWluaWJpdHMuY2FzaGFh"
+        val plain = String(body())
+        val first = plain.replace("\"text\":\"my payment is stuck\"", "\"text\":\"$token\",\"text\":\"ok\"")
+        val last = plain.replace("\"text\":\"my payment is stuck\"", "\"text\":\"ok\",\"text\":\"$token\"")
+        assertTrue(first != plain && last != plain)
+        assertEquals("not an object", ProblemReports.check(first.toByteArray()))
+        assertEquals("not an object", ProblemReports.check(last.toByteArray()))
+        val deep = String(body { it["answers"] = mapOf("q1" to "a") }).replace("\"q1\":\"a\"", "\"q1\":\"a\",\"q1\":\"b\"")
+        assertEquals("not an object", ProblemReports.check(deep.toByteArray()))
+        assertNull(ReportJson.parseObject("{\"a\":{\"b\":1,\"b\":2}}"))
+        assertNull(ReportJson.parseObject("[{\"b\":1,\"b\":2}]".let { "{\"x\":$it}" }))
+    }
+
     @Test
     fun theReplyKeysIdIsNeededAndOfItsShape() {
         assertEquals("rk", ProblemReports.check(body { it.remove("rk") }))

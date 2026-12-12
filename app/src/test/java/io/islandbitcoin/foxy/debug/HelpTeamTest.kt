@@ -194,6 +194,20 @@ class HelpTeamTest {
         assertNotNull(HelpTeam.answerPost(secret, "FX-7K3Q9P", body))
     }
 
+    /** Review M1 (p3): an answer, or a collector's answer, that names a key twice, in either order, is refused. */
+    @Test
+    fun aKeyNamedTwiceIsRefusedInAnAnswer() {
+        val token = "\\u0063ashuBo2FteCJodHRwczovL21pbnQuZXhhbXBsZQ"
+        for (pair in listOf("\"note\":\"$token\",\"note\":\"ok\"", "\"note\":\"ok\",\"note\":\"$token\"")) {
+            val body = "{\"case\":\"FX-7K3Q9P\",\"items\":{$pair},\"ok\":true,\"req\":\"rq01\",\"v\":1}".toByteArray()
+            assertEquals(pair, "not an object", HelpTeam.answerCheck(body, "FX-7K3Q9P"))
+            assertNull(HelpTeam.answerPost("5a".repeat(32), "FX-7K3Q9P", body))
+        }
+        assertEquals("not an object", HelpTeam.answerCheck("{\"case\":\"FX-7K3Q9P\",\"ok\":true,\"ok\":false,\"req\":\"rq01\",\"v\":1}".toByteArray(), "FX-7K3Q9P"))
+        val raw = collector(mapOf("r" to "x")).replaceFirst("{", "{\"d\":\"2026-01-01\",")
+        assertNull(HelpTeam.readAnswer(raw, "cd".repeat(32), "FX-7K3Q9P", emptyList()))
+    }
+
     /** Audit M4: a time out before the answer went is "could not be reached", so the person may send it again. */
     @Test
     fun anAnswerThatTimedOutBeforeItWentSaysNothingWasSent() {

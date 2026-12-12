@@ -303,7 +303,8 @@ object ProblemReports {
 /**
  * The JSON a report, an answer and a team message are read with: iOS's JSONSerialization as these checks use it. Unlike
  * the bridge's [io.islandbitcoin.foxy.bridge.Json], a number keeps how it was written ([Num]), so "1" is told from 1.0, 1e0
- * and true (iOS audit M1, `isOne`); a key named twice keeps its last value, as an NSDictionary does; and nesting is
+ * and true (iOS audit M1, `isOne`); a key named twice, at any depth, is refused whole (review M1 of p3: Apple's
+ * JSONSerialization keeps the first copy, so keeping either would let a second copy hide from a check); and nesting is
  * allowed to 512, past which the text is not read at all ([neverIn][ProblemReports.neverIn] refuses past 32 on its own).
  */
 internal object ReportJson {
@@ -373,8 +374,8 @@ internal object ReportJson {
                 if (i >= s.length || s[i] != ':') fail("colon")
                 i++
                 space()
-                // the last of a key named twice, as an NSDictionary keeps it
-                out.remove(k)
+                // a key named twice: no copy is taken, the text is not read
+                if (out.containsKey(k)) fail("a key named twice")
                 out[k] = value(depth + 1)
                 space()
                 if (i >= s.length) fail("end")
