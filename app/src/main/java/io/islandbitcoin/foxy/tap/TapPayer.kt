@@ -167,8 +167,9 @@ class TapPayer(
     private fun say(what: String) = diary("[tap] pay: $what")
 
     // what the scan heard: each receiver's service, and who is left alone
-    private val seen = HashMap<String, UUID>()
-    private val skip = HashMap<String, Double>()
+    // (outside audit #3, M10: each at most Recent.MOST_PHONES, the least recently heard let go first)
+    private val seen = Recent<String, UUID>()
+    private val skip = Recent<String, Double>()
 
     // receivers whose connect or discovery failed: how many times running, and until when none is made to them again
     private val failures = HashMap<String, Int>()

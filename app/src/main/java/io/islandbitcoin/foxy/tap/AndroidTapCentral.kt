@@ -142,7 +142,8 @@ class AndroidTapCentral(
         lost = { if (!closed) payer.scanFailed(ScanCallback.SCAN_FAILED_INTERNAL_ERROR) },
         say = ::say,
     )
-    private val devices = HashMap<String, BluetoothDevice>()
+    // only Foxys' (TapScanRules), and at most Recent.MOST_PHONES of them (outside audit #3, M10)
+    private val devices = Recent<String, BluetoothDevice>()
     private val links = HashMap<String, Link>()
 
     /** A connect has failed with GATT 133 in this listen: from now the scan rests while each link is made. */
@@ -165,7 +166,7 @@ class AndroidTapCentral(
             val ad = TapAdvert(device.address, connectable, read.manufacturerData, read.services, read.full, result.rssi)
             main.post {
                 if (closed || !scan.scanning) return@post
-                devices[device.address] = device
+                if (TapScanRules.service(ad) != null) devices[device.address] = device
                 payer.discovered(ad)
             }
         }

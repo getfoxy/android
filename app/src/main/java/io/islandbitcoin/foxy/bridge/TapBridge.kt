@@ -515,6 +515,8 @@ class TapBridge(
         if (!r.heldForConsent) return false
         Log.line("[foxy] bluetooth: pressed through after REJECT; taken as APPROVE")
         bluetooth.consent()
+        // the person pressed: this receiver now asks the system's question as the page's TAP would (outside audit #3, LOW)
+        r.byItself = false
         r.retryConsented()
         payer?.retryConsented()
         return true
