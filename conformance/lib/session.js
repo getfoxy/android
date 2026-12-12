@@ -29,6 +29,7 @@ async function boot(o) {
     storage: file ? undefined : opts.storage,
     store: file,
     web: opts.web,
+    userAgent: opts.userAgent,
     postMessage: (m, w) => host.postMessage(m, w),
     beforeScripts: (w) => {
       host.window = w;
