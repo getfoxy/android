@@ -228,6 +228,7 @@ class TapReceiverLink(
     /** The session is over: counted when it gave this phone's key and put no code on the screen ([TapGuesses]). */
     private fun letSessionGo() {
         guesses.ended(session)
+        session?.end()
         session = null
     }
 
@@ -428,6 +429,7 @@ class TapReceiverLink(
         handshakeTimer?.cancel()
         handshakeTimer = null
         if (wasUp) radio.close()
+        session?.end()
         session = null
         talkingTo = null
         subscribed.clear()

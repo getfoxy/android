@@ -120,6 +120,8 @@ object CardOwnerC {
             fun block(i: Int, more: ByteArray): ByteArray = sha256(C_LABEL, byteArrayOf(i.toByte()), x, big, more)
             val one = block(1, ByteArray(0))
             val sealed = ByteArray(32) { (s[it].toInt() xor one[it].toInt()).toByte() }
+            // the pad is s to anyone holding the envelope: gone once used (outside audit #3, LOW zeroising)
+            Bytes.wipe(one)
             val tag = block(0, sealed).copyOfRange(0, 16)
             Bytes.wipe(x)
             return big + sealed + tag

@@ -1042,3 +1042,25 @@ and the instrumented `PageFieldsTest`.
   an export's answer are dropped once their page went (`pageTurn`, bumped at pageGone); the last PAYMENT frame is held to
   MOST_PAYMENT_TOTAL with the parts; OPEN SETTINGS over a receiver Foxy made by itself clears `byItself` before
   `retryConsented`, so the press asks the system's question.
+
+## Outside audit #3: the keys and the seed (ab34/r3-keys)
+
+Local/reports/build34/OUTSIDE-AUDIT-R3-2026-12-12.md Part B, as verified in VERIFY-FIX-r3-android.md. Tests:
+`OutsideAudit3KeysTest` (ver-keys's probes and the review's, each failing at 4fd3538 or at the review's base b9f4cce).
+
+- **AND-H1** (docs only, as iOS 829266a9): SECURITY-INVARIANTS S7 and BRIDGE.md `p2pkKey` say the lock-key and quote-key
+  window is not a boundary against the page itself, and why. No code; interval sets would be a change on both platforms.
+- **AND-H2**: `SeedVault.wordsForScreen` always asks now (API 28-29's time-bound key no longer shows the words on an
+  earlier unlock). Every biometric reason still keeps the seed for the visit, as iOS does (its M6, by design; the
+  keeper's D3): limiting it to "Unlock Foxy" put a second prompt on SEND ALL with no lock and on the till's close and
+  codes, so the review had it reverted.
+- **M2**: `CardOwnerGate.seedChanged` clears the keeper's yeses and what the card said. Card secrets and kept lists stay.
+- **M3**: a `"quote"` in foxy-p2pk.json that will not read refuses quote-key reservations (Unreadable) and is never
+  confirmed past; it is written back as `"unreadable"` by a lock-key write and by a copy aside, and a set-aside one
+  comes back so (the flag set only once the write lands). A peek and the walks' window read the lock keys' next as a
+  hint, so FIND LOST MONEY still walks and opens what it served. Never reserved from the lock keys' next.
+- **M4**: `setProtection(device)` records `device` only after the copy behind the lock is in and read back.
+- **LOW**: the owner's yes on API 29 is the screen-lock confirmation (a prompt there takes a Class 2 face).
+- **LOW zeroising**: CardOwnerC's pad, TapCrypto's okm, TapSession's agreed secret after the keys are made, and
+  `TapSession.end()` (private key, both keys) wherever a link lets its session go.
+- M5 is not real; nothing changed.
