@@ -42,4 +42,12 @@ class TorCircuitIdsTest {
         assertEquals(emptyList<String>(), TorReturn.circuitIDs(login, listOf("x7 BUILT SOCKS_USERNAME=\"$login\"")))
         assertEquals(emptyList<String>(), TorReturn.circuitIDs(login, listOf("7 SOCKS_USERNAME=\"$login\"")))
     }
+
+    /** Review L4: a line with a leading space, or words with several spaces between them, is read as Tor means it. */
+    @Test
+    fun leadingSpacesAndEmptyWordsAreRead() {
+        assertEquals(listOf("7"), TorReturn.circuitIDs(login, listOf(" 7 BUILT  \$A~a   PURPOSE=GENERAL  SOCKS_USERNAME=\"$login\" ")))
+        assertEquals(listOf("7", "9"), TorReturn.circuitIDs(login, listOf("\n\n7  BUILT x SOCKS_USERNAME=\"$login\"\n   \n  9 BUILT y SOCKS_USERNAME=\"$login\"\n")))
+        assertEquals(emptyList<String>(), TorReturn.circuitIDs(login, listOf("   ", "", " \n ")))
+    }
 }
