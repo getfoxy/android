@@ -9,6 +9,7 @@
     <string name="notify_channel_description">Platba odeslaná nebo přijatá, když je Foxy otevřený. Částka se nikdy nezobrazuje.</string>
     <string name="notify_sent">Platba odeslána</string>
     <string name="notify_received">Platba přijata</string>
+    <string name="notify_something_new">Ve Foxy máš něco nového</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Namiřte na kód</string>
@@ -19,6 +20,7 @@
     <string name="scan_live_unread">Tento kód se nepodařilo přečíst.\nDržte nad ním kameru a zkuste to znovu.</string>
     <string name="scan_prompt_token">Naskenujte ecash token</string>
     <string name="scan_prompt_mint">Naskenovat adresu mintu</string>
+    <string name="scan_prompt_sent">Naskenujte, co poslali</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">V tomto telefonu · mimo webovou stránku</string>
@@ -82,6 +84,7 @@
     <string name="bio_set_pin">Chcete-li nastavit PIN</string>
     <string name="bio_change_pin">Pro změnu PINu</string>
     <string name="bio_ecash_ids">Pro zobrazení vašich Ecash ID</string>
+    <string name="bio_send_everything">Poslat vše</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Povolit Foxy připojit se k %1$s?</string>

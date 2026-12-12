@@ -284,12 +284,13 @@ object Scripts {
           });
           lock(E, 'attachShadow', function attachShadow(init) {
             if (!isTop && !topWatch) throw new ErrorC('Foxy makes no shadow root from a frame no live watcher sees');
-            // each field read once, into a new dictionary: no clonable root (cloneNode would copy one no list here holds)
+            // each field read once, into a new dictionary: no clonable root (cloneNode would copy one no list here holds). A
+            // function is a dictionary to WebIDL too (fn.mode, fn.clonable): read the same way (outside review of Build 31, M7)
             var args = arguments;
-            if (init !== null && typeof init === 'object') {
+            if (init !== null && (typeof init === 'object' || typeof init === 'function')) {
               if (init.clonable) throw new ErrorC('Foxy makes no clonable shadow root');
               args = [{ __proto__: null, mode: init.mode, delegatesFocus: init.delegatesFocus, slotAssignment: init.slotAssignment,
-                        serializable: init.serializable }];
+                        serializable: init.serializable, clonable: false }];
             }
             var root = apply(attach, this, args);
             put(madeRoots, root);

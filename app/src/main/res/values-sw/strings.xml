@@ -9,6 +9,7 @@
     <string name="notify_channel_description">Malipo yaliyotumwa au kupokelewa wakati Foxy iko wazi. Hakuna kiasi kinachoonyeshwa kamwe.</string>
     <string name="notify_sent">Malipo yametumwa</string>
     <string name="notify_received">Malipo yamepokelewa</string>
+    <string name="notify_something_new">Una kitu kipya kwenye Foxy</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Elekeza kwenye msimbo</string>
@@ -19,6 +20,7 @@
     <string name="scan_live_unread">Msimbo huo haukuweza kusomwa.\nElekeza kamera juu yake ujaribu tena.</string>
     <string name="scan_prompt_token">Changanua tokeni ya ecash</string>
     <string name="scan_prompt_mint">Changanua anwani ya mint</string>
+    <string name="scan_prompt_sent">Changanua walichotuma</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Kwenye simu hii · si ukurasa wa wavuti</string>
@@ -82,6 +84,7 @@
     <string name="bio_set_pin">Ili kuweka PIN</string>
     <string name="bio_change_pin">Kubadili PIN yako</string>
     <string name="bio_ecash_ids">Kuona Ecash ID zako</string>
+    <string name="bio_send_everything">Tuma kila kitu</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Ruhusu Foxy iwasiliane na %1$s?</string>

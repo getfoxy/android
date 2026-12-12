@@ -263,6 +263,11 @@ const ATTACKS = [
     body: `
       var out = [];
       try { document.createElement('div').attachShadow({ mode: 'open', clonable: true }); out.push('clonable made'); } catch (e) {}
+      // a function is a dictionary to WebIDL too (iOS Build 34, outside review of Build 31, M7)
+      var fn = function () {}; fn.mode = 'open'; fn.clonable = true;
+      try { document.createElement('div').attachShadow(fn); out.push('clonable made from a function'); } catch (e) {}
+      var fn2 = function () {}; fn2.mode = 'open';
+      try { var r2 = document.createElement('div').attachShadow(fn2); if (r2.clonable) out.push('a function root is clonable'); } catch (e) { out.push('a function refused'); }
       var n = 0, init = {}; Object.defineProperty(init, 'mode', { get: function () { n++; return 'open'; } });
       document.createElement('div').attachShadow(init);
       out.push('mode read ' + n);

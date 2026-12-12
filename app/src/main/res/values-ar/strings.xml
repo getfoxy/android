@@ -9,6 +9,7 @@
     <string name="notify_channel_description">دفعة أُرسلت أو استُلمت أثناء فتح Foxy. لا يُعرض أي مبلغ على الإطلاق.</string>
     <string name="notify_sent">تم إرسال الدفعة</string>
     <string name="notify_received">تم استلام الدفعة</string>
+    <string name="notify_something_new">لديك شيء جديد في Foxy</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">وجّه الكاميرا نحو الرمز</string>
@@ -19,6 +20,7 @@
     <string name="scan_live_unread">تعذرت قراءة ذلك الرمز.\nثبّت الكاميرا عليه للمحاولة مجدداً.</string>
     <string name="scan_prompt_token">امسح رمز ecash</string>
     <string name="scan_prompt_mint">امسح عنوان المينت</string>
+    <string name="scan_prompt_sent">امسح ما أرسلوه</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">على هذا الهاتف · وليس على صفحة الويب</string>
@@ -82,6 +84,7 @@
     <string name="bio_set_pin">لتعيين PIN</string>
     <string name="bio_change_pin">لتغيير رمز PIN الخاص بك</string>
     <string name="bio_ecash_ids">لعرض معرّفات Ecash ID الخاصة بك</string>
+    <string name="bio_send_everything">إرسال كل شيء</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">هل تسمح لتطبيق Foxy بالاتصال بـ ⁦%1$s⁩؟</string>

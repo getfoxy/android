@@ -1,7 +1,87 @@
-# The Build 31 catch-up (android-b31) and what the next pin needs
+# The Build 34 catch-up (android-b34): the re-pin, and what each iOS change needs
+
+Target: iOS **Build 34**, `b34/merge` at **9c904b80** (`9c904b806a2c2cb42a1cac61505ab82c6144a297`), local only when this pin
+was taken: it is not on getfoxy/iOS yet, so CI (which fetches the pinned commit) cannot pass until it is pushed there.
+Before it, Android was pinned to the released Build 31, **101c8577**. The plan is
+Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b quote keys, P2c one price, P2d small,
+P3 REPORT A PROBLEM, P4 SOMETHING NEW, P5 review and docs).
+
+Status on `ab34/repin`: **done** (here, with its test), **had** (Android had it, or the page brings it), **LATER (Pn)** (not
+built yet; the phase of the plan that builds it), **n/a** (nothing on Android matches).
+
+## The re-pin (P1, ab34/repin)
+
+- `tools/sync-core.sh 9c904b806a2c2cb42a1cac61505ab82c6144a297 <ios clone>`, `tools/verify-core.sh`: 66 files, page hash
+  `19d0a12f…49f92` (`c9ae50ab…bbf3` at 101c8577).
+- contract.json: 482 refs moved by git's line mapping (`git diff -U0`, each token checked on its new line), 1 found by its
+  token (`betaReports`' page line), 206 unchanged, none lost. 112 actions (+ `problemReport`, `somethingNew`), 40 pushes
+  (+ `_newCircuits`, `newBackground`), 18 globals and scripts (+ `__foxyPageLoad`), 172 entries. New fields: `price`
+  `source`, `mintRequest` `notMint`, `cashuIdInboxOpen` `next`, `p2pkReserve`/`p2pkPubkeys`/`p2pkKey` `use`,
+  `betaReports` `code` (and its answer's tester and pairing codes). docs/BRIDGE.md's table made again, its counts paragraph
+  by hand.
+- Fixtures: no fixture Android copied changed at iOS; five new ones copied unchanged for P3 and P4 (`foxy-seal-v1.json`,
+  `help-team-vectors.json`, `problem-vectors.json`, `reply-plain-vectors.json`, `something-new-next.json`; no test reads
+  them yet). Money, tap and seed-order vectors made again: only their source line moved.
+  `tools/seed-order-vectors/generate.sh` now also cuts P2PK's `Use`, `account`, `quoteAccount` and `quoteConfirmMost`
+  (iOS's CounterStore.swift names them since Build 33's quote keys).
+- The fake host (`conformance/lib/host.js`) answers `problemReport` (info, facts; a send, reply or answer as an onion nobody
+  publishes), `somethingNew` (as SomethingNew.handle, by o.notifications) and `price` with `source`, as iOS does.
+
+## Every native iOS change from 101c8577 to 9c904b80, and where Android stands
+
+Read from `git diff 101c8577 9c904b80 -- Foxy/` (62 files, 28 of them Swift).
+
+### Bridge actions, pushes and globals (the page calls these)
+
+| iOS | What | Android |
+|---|---|---|
+| FoxyBridge+Problem.swift `problemReport` (new; Builds 33, 34) | REPORT A PROBLEM: `info`, `facts`, `send` (/p), `reply` (/q), `answer` (/a) to the beta collector's onion over Tor; ProblemReports, FoxySeal v1, HelpTeam (Ed25519, 6,042 B) | **LATER (P3)**: stub "Reports cannot be sent from this build." for every op (iOS's answer where `maySend` is false); the page reads info and facts as `{}` and shows the error at SEND. BridgeContractTest `B34_LATER` |
+| FoxyBridge.swift `somethingNew` (new), Notify/SomethingNew*.swift, NewPeek.swift, CashuIDPeek.swift, FoxyApp.swift (BGTaskScheduler, push token) | SOMETHING NEW: the switch, the first home screen's one ask, a 6-hourly look over Tor, "You have something new in Foxy" | **LATER (P4)**: stub "refused" for every op (D1/D2 for the keeper first). See "You should know" below: the page shows the switch and spends its one first ask against the stub |
+| FoxyBridge.swift `TorService.newCircuits` → push `_newCircuits` (M3) | Tor took NEWNYM: the page lets its spare go | **done**: TorMachine `onNewnym` (NEWNYM only, not a network move) → Tor.newCircuits → FoxyBridge.pushNewCircuits (TorResilienceTest, BridgeContractTest) |
+| SomethingNewWake.swift `newBackground` (evaluated) | the background run inside a loaded page | **LATER (P4)** (in the contract as a LATER push) |
+| FoxyWebView.swift `__foxyPageLoad` (Build 32) | which load of the page this is, for the beta reports | **n/a** while Android has no beta reports (LATER global; the page reads undefined as a first load) |
+| FoxyBridge.swift `price` `source` (Build 34), PriceRules.swift `flash` | one source by name: Flash's GraphQL as "<usd> <seconds>", or mempool's or Kraken's alone | **LATER (P2c)**: accepted and answered by the walk (NetBridge.price comment); the page refuses a walk's bare figure as Flash's, so Forge's price falls back to the market's, never a wrong one |
+| NativeSeedBridge.swift `p2pkUseCheck`, P2PK.swift `Use`, CounterStore.swift quote index, SeedActions.swift (Build 33) | a mint quote's NUT-20 key from the words, m/129373'/30'/0'/0'/i, its own index (no pace, no 20,000), `use: "quote"` in the answer | **LATER (P2b, money)**: `use` is not read; Android answers lock keys with no `use`, which the page takes as a phone with no quote keys: one count-0 peek a launch (nothing moved), random quote keys as before. No lock index is spent on quotes |
+| FoxyBridge+CashuID.swift `cashuIdInboxOpen` `next`, `cashuIdWanted`, `cashuIdLookNext`; NostrInbox `onWrapRead`, `stableREQs`, `takeKept` | the next day's REQs kept for SOMETHING NEW's look; kept wraps opened first at the open | **LATER (P4)**: `next` ignored (only read while SOMETHING NEW is on, on iOS too) |
+| FoxyBridge.swift `mintRequest` `notMint` (Build 32) | no mint's question: left out of the beta reports' mint steps | **n/a**: ignored (no beta reports) |
+| FoxyBridge.swift `betaStep` "queued" (Build 32), `betaReports` tester/pair/pairMake (Build 33), BetaReports*.swift | the beta reports' queue off the main thread, tester and pairing codes | **done** as stubs: "queued", and the off-beta state with the new fields (D5: beta reports stay stubbed) |
+| FoxyBridge.swift `biometricReasons` + "Send everything" | SEND ALL asks the lock before it sends | **done**: PlatformRules.BIOMETRIC_REASONS, FoxyLang `bio_send_everything` in 35 packs |
+| Localizable.strings ×34: "Scan what they sent", "Send everything", "You have something new in Foxy" | | **done**: 177 keys (FoxyLangTest). "Scan what they sent" is translated but not shown: iOS's `scannerPrompts` still lists only two prompts, so FIND LOST MONEY's scanner has a blank title on both platforms (copied as is) |
+| NativeSeedBridge.swift `seedWipe` → SomethingNew.walletDeleted | DELETE ALL DATA turns SOMETHING NEW off | **LATER (P4)** |
+| FoxyBridge.swift `quietPage`, `routeToPageAfterRun` | no `_privacy` while the background run looks | **LATER (P4)** |
+
+### Build 32 and 33 outside-review fixes in native code
+
+| iOS | What | Android |
+|---|---|---|
+| SeedPhraseShape.swift, PagePasteGuard.swift (M8, M12, L8, LOW-1) | the phrase check and the page guard read through NFKC, 421 ignorable code points, numbered labels and rich text; fullwidth nsec refused | **LATER (P2a)**: SeedPhraseShape.kt and web/PagePasteGuard.kt are still at ab276d8b's rule (rich text to be checked against Chromium) |
+| FoxyWebView.swift `attachShadow` (M7) | a function is a dictionary to WebIDL too; `clonable: false` always | **done**: Scripts.kt `noFrames` line for line (NoFramesGuardTest reads iOS's script; conformance no-frames' clonable case now also tries a function) |
+| SeedActions.swift `forgetCardViews` (H14, L9) | card viewing keys go with the seed, also at an adoption the keychain would not answer for and at a create with no seed | had for a wipe and a replace (FoxyServices `seedChanged` wipes CardViewKeys); the two L9 edges **LATER (P2a)** |
+| MintPush.swift `refused` (L10) | `"error": null` is no refusal | **LATER (P2a)**: MintPush.kt |
+| TapProtocol.swift `resetCounts` (L12) | a new payment's stall and misses start from nothing | **LATER (P2a)**: the Android payer's write pump |
+| TorService.swift `watchCircuits` weak link (H10) | a replaced control link was kept alive by its own observer | **LATER (P2a)**: a quick look at jtorctl's listeners |
+| H13, LOW-4, LOW-5 (Ecash ID heard-day, inbox wake) | | had: page only, brought by the pin |
+| TorService.swift `setUpNudges`, Route.swift `lowData` | beta reports' counts | n/a (no beta reports) |
+| FoxyWebView.swift `launchFacts` reads `notice` | launch speed on iOS | n/a (Android's LaunchFacts reads no queue) |
+
+### Carried from the Build 31 catch-up (still LATER)
+
+The spare's warm slots (speed), Nostr RelayHealth and Tor's timed nudge (reliability), today's REQs first and kept open
+(speed), the Android payer's quick writes (needs a two-phone test), `reminder` and the till's four (stubs).
+
+## You should know
+
+- **SOMETHING NEW's first ask is spent against the stub.** The page marks the ask made before it asks the phone
+  (`newFirstAsk`), and shows the SETTINGS row wherever a phone answers. On an Android build of this pin the first home
+  screen asks once, hears "refused", and never asks by itself again, even after P4; turning the switch on says
+  notifications are off. Ship no Android build of this pin to people before P4, or accept that P4 relies on the switch.
+- **REPORT A PROBLEM shows on Android** and fails at SEND with "Reports cannot be sent from this build." until P3.
+
 
 Target: iOS **Build 31**, `b31/final-merge` at **ab276d8b** (Build 30's twelve branches, mint racing, the printed-QR phone
 work, and their fixes). The page is pinned at the released Build 31, **101c8577**: after ab276d8b it changed only the page (the race's no-answer error became a catalog string, 97264a4d) and `project.yml`; no native file changed.
+
+# Before: the Build 31 catch-up (android-b31)
 
 ## Every native iOS change from 2cb3fd1d to ab276d8b, and where Android stands
 

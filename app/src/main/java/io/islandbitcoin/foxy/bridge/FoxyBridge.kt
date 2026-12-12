@@ -213,6 +213,9 @@ class FoxyBridge(
         /** Payments sent to another wallet: counted in [moneyInFlight] until answered, as a mint's swap is. */
         val MONEY_DELIVERIES = setOf("onionPost", "nostrSend", "httpsPost", "qrNotePost")
 
+        /** The page's `_newCircuits` push, as iOS evaluates it (FoxyBridge.swift `TorService.newCircuits`). */
+        const val NEW_CIRCUITS_JS = "window.FoxyWallet && window.FoxyWallet._newCircuits && window.FoxyWallet._newCircuits()"
+
         /** The asset loader's origin, the only one the bridge answers. */
         const val ORIGIN = "https://appassets.androidplatform.net"
 
@@ -321,6 +324,14 @@ class FoxyBridge(
 
     /** The route changed: the page hears it (`_privacy`), through the one evaluate path. */
     fun pushPrivacy() = net.pushPrivacy()
+
+    /**
+     * Tor took NEWNYM: the page's spare, kept on a circuit Tor has just retired, is let go (`_newCircuits`, its `dropSpare`;
+     * iOS Build 34 FoxyBridge `TorService.newCircuits`, outside review of Build 31, M3). Through the one evaluate path.
+     */
+    fun pushNewCircuits() {
+        host.post { host.evaluate(NEW_CIRCUITS_JS) }
+    }
 
     /**
      * Tor or the network changed (Tor.onChange): the page hears it, and with

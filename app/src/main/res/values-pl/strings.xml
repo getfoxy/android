@@ -9,6 +9,7 @@
     <string name="notify_channel_description">Płatność wysłana lub otrzymana, gdy Foxy jest otwarty. Kwota nigdy nie jest wyświetlana.</string>
     <string name="notify_sent">Wysłano płatność</string>
     <string name="notify_received">Otrzymano płatność</string>
+    <string name="notify_something_new">Masz coś nowego w Foxy</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Skieruj na kod</string>
@@ -19,6 +20,7 @@
     <string name="scan_live_unread">Nie udało się odczytać tego kodu.\nTrzymaj na nim aparat, aby spróbować ponownie.</string>
     <string name="scan_prompt_token">Zeskanuj token ecash</string>
     <string name="scan_prompt_mint">Zeskanuj adres mintu</string>
+    <string name="scan_prompt_sent">Zeskanuj to, co wysłali</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Na tym telefonie · poza stroną internetową</string>
@@ -82,6 +84,7 @@
     <string name="bio_set_pin">Aby ustawić PIN</string>
     <string name="bio_change_pin">Aby zmienić swój PIN</string>
     <string name="bio_ecash_ids">Aby zobaczyć swoje Ecash ID</string>
+    <string name="bio_send_everything">Wyślij wszystko</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Zezwolić Foxy na połączenie z %1$s?</string>
