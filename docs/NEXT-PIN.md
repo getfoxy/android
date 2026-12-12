@@ -977,3 +977,24 @@ expected words moved.
 ## Captive Wi-Fi pill (b32/captive)
 
 The native strip is gone and `captive` rides in the `_privacy` snapshot. Until `core/` is re-pinned to a page that carries iOS b32/captive-pill (SIGN IN TO WI-FI in the price pill), Android shows no sign-in hint at all: merge this branch together with that re-pin. After a sign-in (flag cleared, network still there) Tor is asked to try again.
+
+## Outside audit #3, Part B: activity, camera, page view and tap (ab34/r3-ui)
+
+Fixed on Android only (none is a page change); tests in `r3probe/R3UiProbeTest`, `tap/R3TapProbeTest`, `QuestionLeftTest`
+and the instrumented `PageFieldsTest`.
+- **M7**: FRESH_TASK starts a fresh explicit launch (MAIN/LAUNCHER, or a debug `foxy:` ACTION_VIEW) carrying only
+  `QuestionLeft.fresh`'s allowlist: a card tap's two extras (CardTapActivity's own, never from Recents) and, in a debug build,
+  the three test switches. CLEANED carries this process's random word (`QuestionLeft.cleanedPass`), not `true`. Every extra
+  MainActivity reads goes through `readable`/`string`/`flag` (BadParcelableException and RuntimeException caught; an
+  unreadable intent becomes an empty one). A question's launch that throws answers its waiters (camera and Bluetooth
+  unanswered, notifications no) through `OneAtATime.ask(failed = …)`, now or when its turn comes.
+- **M8**: `scan` and `previewStart` asked while Foxy is away are refused (Cancelled. / no camera view), and WebHost checks
+  again inside the camera question's answer (no scanner, no pane bound with Foxy away).
+- **M9**: the page's WebView is IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS and (API 30+)
+  IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS; the page's fields still take the keyboard (PageFieldsTest).
+- **M10 (tap)**: the central keeps a BluetoothDevice only for an advertisement TapScanRules takes; `devices`, TapPayer's
+  `seen`/`skip` and TapProximity's last-advert maps are `Recent` (LRU, 256).
+- **LOWs**: PhraseInput measures SHORTEST after NFKC (plain ASCII stays on the fast path); NameField's 300 ms raise and
+  an export's answer are dropped once their page went (`pageTurn`, bumped at pageGone); the last PAYMENT frame is held to
+  MOST_PAYMENT_TOTAL with the parts; OPEN SETTINGS over a receiver Foxy made by itself clears `byItself` before
+  `retryConsented`, so the press asks the system's question.

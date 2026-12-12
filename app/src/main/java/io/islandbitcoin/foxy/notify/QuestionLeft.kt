@@ -40,8 +40,56 @@ object QuestionLeft {
     /** In MainActivity's saved state, with [OPEN]: which ([names]), for the log. */
     const val WHICH = "foxy.question.which"
 
-    /** On the intent of [Act.FRESH_TASK]'s start: the task was cleared once already for this launch. */
+    /**
+     * On the intent of [Act.FRESH_TASK]'s start: the task was cleared once already for this launch. Its value is [cleanedPass],
+     * which only this process knows (outside audit #3, M7): MainActivity is exported, as the launcher's, and another app's
+     * `true` no longer stops the cleaning.
+     */
     const val CLEANED = "foxy.question.cleaned"
+
+    /** This process's word for [CLEANED]: 128 random bits, made with the process, never written anywhere or sent. */
+    val cleanedPass: String = java.security.SecureRandom().let { r -> ByteArray(16).also(r::nextBytes) }.joinToString("") { "%02x".format(it) }
+
+    /** Whether [CLEANED]'s value is this process's [cleanedPass]. */
+    fun cleaned(value: String?): Boolean =
+        value != null && java.security.MessageDigest.isEqual(value.toByteArray(Charsets.UTF_8), cleanedPass.toByteArray(Charsets.UTF_8))
+
+    /**
+     * What [Act.FRESH_TASK]'s start carries of the intent it came with (outside audit #3, M7): a fresh explicit intent, never a
+     * copy of the caller's (its flags, data, clip data and extras), with only what MainActivity reads. A card tap's two extras
+     * ([io.islandbitcoin.foxy.flashcard.CardTapRoute]: only CardTapActivity's, and never from Recents, where they are a replay);
+     * in a debug build its `foxy:` deep link and the three test switches ([debugStrings], [debugFlags]). [string] and [flag] read
+     * the caller's extras (safely, MainActivity's). [link] is what to send as an ACTION_VIEW's data, or null for a plain launch.
+     */
+    class Fresh(val link: String?, val strings: Map<String, String>, val flags: Map<String, Boolean>)
+
+    fun fresh(
+        debug: Boolean,
+        action: String?,
+        data: String?,
+        fromHistory: Boolean,
+        debugStrings: List<String>,
+        debugFlags: List<String>,
+        string: (String) -> String?,
+        flag: (String) -> Boolean,
+    ): Fresh {
+        val strings = LinkedHashMap<String, String>()
+        val flags = LinkedHashMap<String, Boolean>()
+        val tap = string(io.islandbitcoin.foxy.flashcard.CardTapRoute.EXTRA)
+        if (!fromHistory && io.islandbitcoin.foxy.flashcard.CardTapRoute.fromFoxy(tap)) {
+            strings[io.islandbitcoin.foxy.flashcard.CardTapRoute.EXTRA] = tap!!
+            string(io.islandbitcoin.foxy.flashcard.CardTapRoute.TAG_EXTRA)?.let { strings[io.islandbitcoin.foxy.flashcard.CardTapRoute.TAG_EXTRA] = it }
+        }
+        var link: String? = null
+        if (debug) {
+            if (action == VIEW && data != null && data.startsWith("foxy:", ignoreCase = true)) link = data
+            for (k in debugStrings) string(k)?.let { strings[k] = it }
+            for (k in debugFlags) if (flag(k)) flags[k] = true
+        }
+        return Fresh(link, strings, flags)
+    }
+
+    private const val VIEW = "android.intent.action.VIEW"
 
     enum class Act { NONE, CLEAR_ABOVE, FRESH_TASK }
 
@@ -83,25 +131,29 @@ object QuestionLeft {
      */
     class OneAtATime {
         private var up: Question? = null
-        private val waiting = ArrayDeque<Pair<Question, () -> Unit>>()
+        private val waiting = ArrayDeque<Triple<Question, ((RuntimeException) -> Unit)?, () -> Unit>>()
 
         /** The question on screen, if any. */
         val showing: Question? get() = up
 
-        fun ask(q: Question, launch: () -> Unit) {
+        /**
+         * [failed]: a [launch] that throws, now or when its turn comes after another's answer (outside audit #3, M7): whoever
+         * waits on the question is answered there, and the throw goes no further. Without it the throw goes on to the caller.
+         */
+        fun ask(q: Question, failed: ((RuntimeException) -> Unit)? = null, launch: () -> Unit) {
             if (up != null) {
-                waiting.addLast(q to launch)
+                waiting.addLast(Triple(q, failed, launch))
                 return
             }
             up = q
-            // (review L1) a launch that throws never leaves its question "up": the next one waiting still goes up, and the
-            // throw goes on to the caller as it did before questions were queued
+            // (review L1) a launch that throws never leaves its question "up": the next one waiting still goes up
             try {
                 launch()
             } catch (e: RuntimeException) {
                 if (up == q) up = null
-                waiting.removeFirstOrNull()?.let { ask(it.first, it.second) }
-                throw e
+                failed?.invoke(e)
+                if (up == null) waiting.removeFirstOrNull()?.let { ask(it.first, it.second, it.third) }
+                if (failed == null) throw e
             }
         }
 
@@ -110,7 +162,7 @@ object QuestionLeft {
             if (up == q) up = null
             if (up != null) return
             val next = waiting.removeFirstOrNull() ?: return
-            ask(next.first, next.second)
+            ask(next.first, next.second, next.third)
         }
     }
 }

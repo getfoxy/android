@@ -42,12 +42,23 @@ object PhraseInput {
      * shorter text passes, so typing still works. (A Nostr key's form is longer than [SHORTEST], so the shortcut stays.)
      */
     fun refuses(text: CharSequence?, wordlist: List<String>?): Boolean {
-        if (text == null || text.length < SHORTEST) return false
+        if (text == null) return false
+        // measured on the text as the checks read it (outside audit #3, LOW): NFKC can lengthen it (a ligature is two
+        // letters), so plain ASCII is measured as it is and anything else after NFKC; a key or a word stays on the fast path
+        if (text.length < SHORTEST && (ascii(text) || normalizedLength(text) < SHORTEST)) return false
         val t = text.toString()
         if (SeedPhraseShape.refusedOutright(t) != null) return true
         if (wordlist == null || wordlist.size != 2048) return ClipboardFilter.parts(t).size >= SeedPhraseShape.FEWEST
         return ClipboardFilter.holdsSeedPhrase(t, wordlist)
     }
+
+    private fun ascii(text: CharSequence): Boolean {
+        for (i in 0 until text.length) if (text[i].code > 0x7F) return false
+        return true
+    }
+
+    private fun normalizedLength(text: CharSequence): Int =
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFKC).length
 
     /** What the keyboard's text becomes: itself, or nothing when [refuses] says so. */
     fun entered(text: CharSequence?, refuses: (CharSequence) -> Boolean): CharSequence? {

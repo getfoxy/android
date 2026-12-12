@@ -55,11 +55,15 @@ class QuestionLeftTest {
         assertTrue("with isTaskRoot", "taskRoot = isTaskRoot" in create)
         assertTrue("a fresh task clears the old one", "Intent.FLAG_ACTIVITY_CLEAR_TASK" in create)
         assertTrue("a restored question is finished from above", "Intent.FLAG_ACTIVITY_CLEAR_TOP" in create)
-        // (review of notify-ask, nit 1) the restart forwards the intent it came with (a card tap's extra), marks it so it
-        // never restarts again, and goes no further in the first instance
+        // (review of notify-ask, nit 1; outside audit #3, M7) the restart is a fresh explicit launch carrying only what Foxy
+        // reads of the one it came with (a card tap's extras), marks it with this process's word so it never restarts again,
+        // and goes no further in the first instance
         val restart = create.substringAfter("QuestionLeft.Act.FRESH_TASK ->").substringBefore("QuestionLeft.Act.CLEAR_ABOVE")
-        assertTrue("the original intent is forwarded", "Intent(intent" in restart)
-        assertTrue("the loop guard is set", ".putExtra(QuestionLeft.CLEANED, true)" in restart)
+        assertFalse("the caller's intent is not copied", "Intent(intent" in restart || "Intent(came" in restart)
+        assertTrue("a fresh explicit intent", "Intent(this, MainActivity::class.java)" in restart)
+        assertTrue("only the allowlist", "QuestionLeft.fresh(" in restart)
+        assertTrue("the loop guard is set", ".putExtra(QuestionLeft.CLEANED, QuestionLeft.cleanedPass)" in restart)
+        assertTrue("and read as this process's word", "QuestionLeft.cleaned(" in create)
         assertTrue("the first instance is marked second", "second = true" in restart)
         assertTrue("and stops after finishing", Regex("""finish\(\)\s*\n\s*return""").containsMatchIn(restart))
         assertTrue("the question's state saved", "outState.putBoolean(QuestionLeft.OPEN" in main)
@@ -125,12 +129,12 @@ class QuestionLeftTest {
     fun mainActivityTreatsEveryQuestionTheSame() {
         val main = File("src/main/java/io/islandbitcoin/foxy/MainActivity.kt").readText()
         for (q in listOf("CAMERA", "NOTIFICATIONS", "BLUETOOTH")) {
-            assertTrue("$q is put up one at a time", "asking.ask(Question.$q) {" in main)
+            assertTrue("$q is put up one at a time, answering its waiters if it cannot be", "asking.ask(Question.$q, failed = {" in main)
             assertTrue("$q's answer lets the next one up", "asking.answered(Question.$q)" in main)
             assertTrue("$q's result read the same way", "answered(Question.$q, result)" in main)
         }
         assertEquals("the questions' launchers are started only through OneAtATime", 3, Regex("""(camera|notifications|bluetooth)Launcher\.launch\(""").findAll(main).count())
-        assertEquals(3, Regex("""asking\.ask\(Question\.[A-Z]+\) \{ (camera|notifications|bluetooth)Launcher\.launch\(""").findAll(main).count())
+        assertEquals(3, Regex("""(?s)asking\.ask\(Question\.[A-Z]+, failed = \{.*?\n {12}\}\) \{ (camera|notifications|bluetooth)Launcher\.launch\(""").findAll(main).count())
         assertFalse("no launcher reads an empty result as a refusal", "ActivityResultContracts.RequestPermission()" in main)
         val save = main.substringAfter("override fun onSaveInstanceState(outState: Bundle)").substringBefore("override fun onStart")
         assertTrue("every question's waiters are looked at", "cameraAsked.isNotEmpty()" in save && "notificationsAsked.isNotEmpty()" in save && "bluetoothAsked.isNotEmpty()" in save)
@@ -152,5 +156,62 @@ class QuestionLeftTest {
         one.ask(QuestionLeft.Question.BLUETOOTH) { went += "bluetooth" }
         assertEquals(listOf("threw", "bluetooth"), went)
         assertEquals(QuestionLeft.Question.BLUETOOTH, one.showing)
+    }
+
+    /** (outside audit #3, M7) a launch that throws, with someone to tell, answers them and goes no further; the next goes up. */
+    @Test
+    fun aLaunchThatThrowsAnswersWhoeverWaits() {
+        val one = QuestionLeft.OneAtATime()
+        val went = mutableListOf<String>()
+        one.ask(QuestionLeft.Question.NOTIFICATIONS) { went += "notifications" }
+        // queued behind the notifications question, and throws when its turn comes (inside the other's answer)
+        one.ask(QuestionLeft.Question.CAMERA, failed = { went += "camera failed" }) { throw IllegalStateException("not registered") }
+        one.ask(QuestionLeft.Question.BLUETOOTH) { went += "bluetooth" }
+        one.answered(QuestionLeft.Question.NOTIFICATIONS)
+        assertEquals(listOf("notifications", "camera failed", "bluetooth"), went)
+        assertEquals(QuestionLeft.Question.BLUETOOTH, one.showing)
+        // and at once, with nothing up
+        val two = QuestionLeft.OneAtATime()
+        two.ask(QuestionLeft.Question.CAMERA, failed = { went += "at once" }) { throw IllegalStateException("x") }
+        assertEquals(null, two.showing)
+        assertEquals("at once", went.last())
+    }
+
+    /** (outside audit #3, M7) CLEANED is this process's word, not any app's `true`. */
+    @Test
+    fun cleanedIsThisProcesssWordOnly() {
+        assertTrue(QuestionLeft.cleaned(QuestionLeft.cleanedPass))
+        assertFalse(QuestionLeft.cleaned(null))
+        assertFalse(QuestionLeft.cleaned("true"))
+        assertFalse(QuestionLeft.cleaned(QuestionLeft.cleanedPass + "0"))
+        assertFalse(QuestionLeft.cleaned(QuestionLeft.cleanedPass.uppercase().takeIf { it != QuestionLeft.cleanedPass } ?: "x"))
+        assertEquals(32, QuestionLeft.cleanedPass.length)
+    }
+
+    /** (outside audit #3, M7) FRESH_TASK carries only what MainActivity reads: a card tap's (not from Recents), and in debug the link and switches. */
+    @Test
+    fun theFreshLaunchCarriesOnlyTheAllowlist() {
+        val tap = io.islandbitcoin.foxy.flashcard.CardTapRoute.EXTRA
+        val tag = io.islandbitcoin.foxy.flashcard.CardTapRoute.TAG_EXTRA
+        val extras = mapOf(tap to io.islandbitcoin.foxy.flashcard.CardTapRoute.pass, tag to "https://getfoxy.io/card#new", "other.app" to "x", "FoxyForceTransport" to "obfs4")
+        val flags = setOf("FoxyNoTor", "other.flag")
+        fun fresh(debug: Boolean, fromHistory: Boolean = false, action: String? = "android.intent.action.MAIN", data: String? = null, ex: Map<String, String> = extras) =
+            QuestionLeft.fresh(debug, action, data, fromHistory, listOf("FoxyForceTransport"), listOf("FoxyAllowCapture", "FoxyNoTor"), { ex[it] }, { it in flags })
+
+        val release = fresh(debug = false, action = "android.intent.action.VIEW", data = "foxy://receive?amt=5")
+        assertEquals(mapOf(tap to io.islandbitcoin.foxy.flashcard.CardTapRoute.pass, tag to "https://getfoxy.io/card#new"), release.strings)
+        assertTrue("no debug switch in a release", release.flags.isEmpty())
+        assertNull("no deep link in a release", release.link)
+
+        val debug = fresh(debug = true, action = "android.intent.action.VIEW", data = "foxy://receive?amt=5")
+        assertEquals("foxy://receive?amt=5", debug.link)
+        assertEquals("obfs4", debug.strings["FoxyForceTransport"])
+        assertEquals(mapOf("FoxyNoTor" to true), debug.flags)
+        assertFalse("nobody else's extra", "other.app" in debug.strings)
+        assertNull("only foxy: links", fresh(debug = true, action = "android.intent.action.VIEW", data = "https://evil.example/").link)
+        assertNull("only ACTION_VIEW", fresh(debug = true, data = "foxy://receive").link)
+
+        assertTrue("a tap from Recents is a replay, not carried", fresh(debug = false, fromHistory = true).strings.isEmpty())
+        assertTrue("another app's card extra is not carried", fresh(debug = false, ex = mapOf(tap to "forged", tag to "https://getfoxy.io/card#new")).strings.isEmpty())
     }
 }

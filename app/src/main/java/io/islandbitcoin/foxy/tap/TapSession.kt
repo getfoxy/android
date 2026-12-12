@@ -317,9 +317,10 @@ class TapSession(
                 val k = keys ?: return Step.Stop("a payment before there was a key")
                 val b = openBody(rest, k.payerToReceiver, k, first) ?: return Step.Stop("a payment that would not open")
                 heardCounter++
-                // the last part of several, or the only one
+                // the last part of several, or the only one; held to the same cap as the parts (outside audit #3, LOW)
                 val whole = gathered + b
                 gathered = ByteArray(0)
+                if (whole.size > TapCrypto.MOST_PAYMENT_TOTAL) return Step.Stop("a payment bigger than any Foxy sends")
                 val joined = utf8(whole) ?: return Step.Stop("a payment whose parts do not read as text")
                 note(
                     "a payment arrived, sealed (${rest.size} bytes on the wire" +
