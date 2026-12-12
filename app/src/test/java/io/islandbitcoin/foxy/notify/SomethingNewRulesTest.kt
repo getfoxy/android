@@ -71,12 +71,13 @@ class SomethingNewRulesTest {
         val file = SomethingNewRules.KeptFile(File(File(dir, "SomethingNew"), "kept.json"))
         var k = file.load()!!
         assertEquals("a fresh salt", 64, k.salt.length)
-        val told = r.remember(r.fresh(listOf("q:abc", "r:def"), k.told, k.salt), k.told)
+        val told = r.remember(r.fresh(listOf("q:quote-xyz", "r:deposit-wvu"), k.told, k.salt), k.told)
         val look = SomethingNewRules.Look(100, listOf(SomethingNewRules.Req(1, listOf("ab".repeat(32)))), emptyList(), "p1", "p2")
         k = k.copy(told = told, wraps = listOf(hex(64, 'e')), look = look, heldTries = mapOf(hex(64, 'f') to 2))
         file.save(k)
         val text = file.file.readText()
-        assertFalse("no quote id in what is kept", text.contains("abc") || text.contains("def"))
+        // (ids with letters past f: hex, every hash and the salt, may hold "abc" by chance, and did once)
+        assertFalse("no quote id in what is kept", text.contains("xyz") || text.contains("wvu"))
         assertEquals(k, file.load())
         // a broken file is started again
         file.file.writeText("not json")
