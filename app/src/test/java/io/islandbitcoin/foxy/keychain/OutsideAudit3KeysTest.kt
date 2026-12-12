@@ -64,20 +64,21 @@ class OutsideAudit3KeysTest {
         assertEquals(listOf(SeedVault.SHOW_REASON), gate.fresh)
     }
 
+    /**
+     * Review of ab34/r3-keys, L1 (the keeper's D3, copy iOS): every reason the page may give still opens the seed with its
+     * own prompt and keeps it for the visit, as iOS's M6 does (judged by design): SEND ALL with no lock, and the till's
+     * close and codes, ask once.
+     */
     @Test
-    fun andH2_onlyUnlockFoxyKeepsTheSeedForTheVisit() {
+    fun andH2_everyBiometricReasonStillKeepsTheSeedAsOnIos() {
         val v = vault()
         assertNull(v.write(TestSupport.SAVED))
         assertNull(v.setProtection(SeedVault.DEVICE))
-        v.forgetNativeSeed()
-        gate.asked.clear()
-        for (reason in listOf("To open the till", "To see your Ecash IDs", "Send everything", "To set a PIN", "Leave POS mode")) {
-            assertNull("$reason: the bridge asks a prompt of its own", v.unlock(reason, true))
-            assertNull("$reason keeps no seed", v.kept())
+        for (reason in listOf("Send everything", "To close the till", "To show the cashier codes", "Unlock Foxy")) {
+            v.forgetNativeSeed()
+            assertEquals(reason, "yes", v.unlock(reason, true))
+            assertNotNull("$reason keeps the seed for the visit", v.kept())
         }
-        assertTrue("and the seed's own prompt was never put up for them", gate.asked.isEmpty())
-        assertEquals("yes", v.unlock(SeedVault.UNLOCK_REASON, true))
-        assertNotNull("Unlock Foxy keeps it, as before", v.kept())
     }
 
     // ---- M4: protection said only once the seed is behind the lock ----------------------------------------------------
@@ -101,6 +102,48 @@ class OutsideAudit3KeysTest {
         assertNull(relaunched.setProtection(SeedVault.DEVICE))
         assertEquals(SeedVault.DEVICE, relaunched.protection())
         assertFalse(File(folder, SeedVault.FILE_NAME).exists())
+    }
+
+    @Test
+    fun m4_aDeathAfterTheSealBeforeTheDeleteLeavesProtectionNoneAndOneSeed() {
+        val v = vault()
+        assertNull(v.write(TestSupport.SAVED))
+        v.afterWriteBeforeDelete = { throw Died() }
+        try {
+            v.setProtection(SeedVault.DEVICE)
+            fail("killed after the seal")
+        } catch (d: Died) {
+        }
+        val relaunched = vault()
+        assertEquals("not recorded before the move finished", SeedVault.NONE, relaunched.protection())
+        assertTrue(File(folder, SeedVault.FILE_NAME).exists())
+        assertTrue(File(folder, SeedVault.DEVICE_FILE_NAME).exists())
+        // both copies hold the same words; the move again finishes it, and a write under none never leaves two seeds
+        assertEquals(SeedVault.Answer.Found(TestSupport.SAVED), relaunched.read())
+        assertNull(relaunched.setProtection(SeedVault.DEVICE))
+        assertEquals(SeedVault.DEVICE, relaunched.protection())
+        assertFalse(File(folder, SeedVault.FILE_NAME).exists())
+    }
+
+    @Test
+    fun m4_aRecordThatFailsAfterTheMoveSaysNoneAndTheNextMoveFinishesIt() {
+        val v = vault()
+        assertNull(v.write(TestSupport.SAVED))
+        val protection = File(folder, SeedVault.PROTECTION_NAME)
+        protection.delete()
+        assertTrue("the record cannot be written", protection.mkdirs())
+        assertEquals("the choice could not be saved", v.setProtection(SeedVault.DEVICE))
+        assertEquals(SeedVault.NONE, v.protection())
+        assertFalse("the seed went behind the lock", File(folder, SeedVault.FILE_NAME).exists())
+        assertEquals(SeedVault.Answer.Found(TestSupport.SAVED), v.read())
+        // a write under none takes it out again: never two seeds
+        assertTrue(protection.delete())
+        assertNull(v.write(TestSupport.SAVED))
+        assertFalse(File(folder, SeedVault.DEVICE_FILE_NAME).exists())
+        assertTrue(File(folder, SeedVault.FILE_NAME).exists())
+        // and the move, asked again, is recorded
+        assertNull(v.setProtection(SeedVault.DEVICE))
+        assertEquals(SeedVault.DEVICE, v.protection())
     }
 
     // ---- M2: a keeper's yes for wallet A outlives a seed change -------------------------------------------------------
@@ -133,14 +176,110 @@ class OutsideAudit3KeysTest {
         } catch (e: CounterStore.Failure.Unreadable) {
             // refused: the page makes a random quote key
         }
-        try {
-            store.p2pkQuoteNext()
-            fail("nor is it peeked at")
-        } catch (e: CounterStore.Failure.Unreadable) {
-        }
-        assertFalse("nor confirmed past", store.p2pkQuoteConfirm(10))
+        // a peek and the walks' window read the lock keys' next as a hint (review of ab34/r3-keys: FIND LOST MONEY)
+        assertEquals(3L, store.p2pkQuoteNext())
+        assertEquals(3L, store.p2pkQuoteReserve(0))
+        // a walk served past 10, and still nothing written past a key it found: that would make a guess the index
+        store.noteQuoteServed(100)
+        assertFalse("not confirmed past", store.p2pkQuoteConfirm(10))
+        assertEquals("\"5000\"", Regex("\"quote\":([^,}]*)").find(File(File(folder, "q"), CounterStore.P2PK_FILE_NAME).readText())!!.groupValues[1])
         // the lock keys go on as before
         assertEquals(3L, store.p2pkReserve(1))
+        try {
+            store.p2pkQuoteReserve(1)
+            fail("still refused after a lock-key write")
+        } catch (e: CounterStore.Failure.Unreadable) {
+        }
+    }
+
+    private fun walkEnv(counters: CounterStore): SeedEnvironment {
+        val v = SeedActionsTest.StubVault()
+        return SeedEnvironment(
+            savedSeed = { v.savedSeed() },
+            seedPresent = { v.words != null },
+            write = { null },
+            counters = counters,
+            candidates = SeedCandidates(),
+            wordlist = { TestSupport.wordlist },
+            generate = { TestSupport.MADE },
+            migrationWindowOpen = { false },
+            closeMigrationWindow = { },
+            flags = Flags(folder),
+        )
+    }
+
+    /** Review of ab34/r3-keys, MEDIUM: an unreadable quote index still lets FIND LOST MONEY walk and open quote keys. */
+    @Test
+    fun m3_anUnreadableQuoteIndexStillWalksAndOpensWhatAWalkServed() {
+        val e = walkEnv(quoteStore("{\"next\":3,\"quote\":\"5000\"}"))
+        val peek = SeedActions.p2pkReserve(0, e, P2PK.Use.QUOTE)
+        assertNull(peek.error)
+        assertEquals("the peek answers, as a quote peek", "quote", (Json.parse(peek.text!!) as Map<*, *>)["use"])
+        assertNull(SeedActions.p2pkPubkeys(SeedActions.P2PKRange(0, 10), e, P2PK.Use.QUOTE).error)
+        val key = SeedActions.p2pkKey(5, e, P2PK.Use.QUOTE)
+        assertNull("a key inside what the walk served", key.error)
+        assertEquals(5L, ((Json.parse(key.text!!) as Map<*, *>)["index"] as Number).toLong())
+        assertNotNull("but no reservation", SeedActions.p2pkReserve(1, e, P2PK.Use.QUOTE).error)
+    }
+
+    private val tagA = "aaaaaaaaaaaaaaaa"
+
+    @Test
+    fun m3_aSetAsideUnreadableQuoteComesBackUnreadable() {
+        val dir = File(folder, "b").apply { mkdirs() }
+        File(dir, "foxy-p2pk.replaced.1800000000.$tagA.json").writeText("{\"next\":5,\"quote\":\"x\"}")
+        val s = CounterStore(dir) { 1_800_000_100 }
+        s.markSeed(tagA)
+        assertEquals("the lock keys come back", 5L, s.p2pkNext())
+        try {
+            s.p2pkQuoteReserve(1)
+            fail("a quote index that would not read came back as a guess")
+        } catch (e: CounterStore.Failure.Unreadable) {
+        }
+        val written = Json.parse(File(dir, CounterStore.P2PK_FILE_NAME).readText()) as Map<*, *>
+        assertEquals(CounterStore.QUOTE_UNREADABLE, written["quote"])
+        try {
+            CounterStore(dir) { 1_800_000_100 }.p2pkQuoteReserve(1)
+            fail("nor after a relaunch")
+        } catch (e: CounterStore.Failure.Unreadable) {
+        }
+    }
+
+    /** Review of ab34/r3-keys, L2: the flag is said in memory only once the file says it. */
+    @Test
+    fun m3_aBringBackWhoseWriteFailsLeavesMemoryAsTheFile() {
+        val dir = File(folder, "l2").apply { mkdirs() }
+        File(dir, CounterStore.P2PK_FILE_NAME).writeText("{\"next\":0,\"quote\":50}")
+        File(dir, "foxy-p2pk.replaced.1800000000.$tagA.json").writeText("{\"next\":5,\"quote\":\"x\"}")
+        val s = CounterStore(dir) { 1_800_000_100 }
+        var writes = 0
+        s.fileOp = { op -> if (op == "write ${CounterStore.P2PK_FILE_NAME}" && ++writes == 2) throw java.io.IOException("full") }
+        try {
+            s.markSeed(tagA)
+            fail("the write failed")
+        } catch (e: CounterStore.Failure.Unwritable) {
+        }
+        s.fileOp = {}
+        assertEquals("memory as the file says", CounterStore(dir) { 1_800_000_100 }.p2pkQuoteNext(), s.p2pkQuoteNext())
+        // the next use brings it back again, and this time it lands
+        s.belongTo(tagA)
+        try {
+            s.p2pkQuoteReserve(1)
+            fail("refused once it landed")
+        } catch (e: CounterStore.Failure.Unreadable) {
+        }
+    }
+
+    @Test
+    fun m3_anIndexCopiedAsideKeepsItsQuoteUnreadable() {
+        val dir = File(folder, "c2").apply { mkdirs() }
+        File(dir, CounterStore.P2PK_FILE_NAME).writeText("{\"next\":3,\"quote\":\"5000\"}")
+        val s = CounterStore(dir) { 1_800_000_200 }
+        s.renameFile = { _, _ -> false }
+        s.moveAside()
+        val aside = Json.parse(File(dir, "foxy-p2pk.replaced.1800000200.unknown.json").readText()) as Map<*, *>
+        assertEquals(3L, (aside["next"] as Number).toLong())
+        assertEquals("never copied as no quote at all", CounterStore.QUOTE_UNREADABLE, aside["quote"])
     }
 
     @Test
