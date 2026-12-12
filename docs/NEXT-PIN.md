@@ -66,7 +66,7 @@ Read from `git diff 9c904b80 fe25a351 -- Foxy/` (19 Swift files). None adds a br
 | SomethingNewRules.swift `planHash`/`lookStale`/`Look.plan,next`, FoxyBridge+CashuID.swift `planSeen`, FoxyBridge.swift `cashuIdLookNext.plan`; SomethingNewWake.swift `endNow`, the wait for the putting-away, `deadlinePark`, `wakeSendsBeta`; FoxyWebView.swift `putAwayWorking`/`putAways`; FoxyApp.swift background only, expiration ends the run | SOMETHING NEW's run | **LATER (P4)** |
 | SomethingNew.swift `walletDeleted`/`turnOff` drop the push token | | **LATER (P4)** (no push on Android, D8: nothing to drop; keep the hook) |
 | NostrInbox.swift `onWrapRead` only for a wrap whose id is its own hash | kept wraps | **LATER (P4)** |
-| SeedActions.swift `seedMigrate` tells `seedChanged` | the store's seed tag at once after an old install's words move | **LATER (native-ops)** |
+| SeedActions.swift `seedMigrate` tells `seedChanged` | the store's seed tag at once after an old install's words move | **had**: SeedActions.migrate already calls `changed(env, words)` after the write (SeedActions.kt, `migrate`), as iOS now does (review of repin2) |
 | PriceRules.swift, FoxyBridge.swift `priceOne`: comments only | Flash's price at every mint (page side) | **n/a** (nothing native; checked above) |
 
 ## The re-pin to 9c904b80 (P1, ab34/repin)

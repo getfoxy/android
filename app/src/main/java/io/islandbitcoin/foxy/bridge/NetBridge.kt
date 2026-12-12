@@ -627,7 +627,7 @@ class NetBridge(
      * (iOS Build 34, FoxyBridge.swift `priceOne`) One price source: "flash" (Flash's public GraphQL, POST, its answer read by
      * [PriceRules.flash] and handed to the page as "<dollars a bitcoin> <Flash's time in seconds>"), or "mempool" or "kraken"
      * (the walk's first two, one at a time, its figure as the walk gives it). Any other name is refused. Flash's request is always the same bytes: no login, no cookie (Route's client keeps none), no
-     * header but its Content-Type; no redirect is followed (its answer comes from the host asked, and a POST is never turned
+     * header but its Content-Type and the generic User-Agent and Accept-Language Route adds to every request (the same for every Foxy); no redirect is followed (its answer comes from the host asked, and a POST is never turned
      * into a GET); over Tor whenever Tor is up, and on the open connection only once the person chose CONTINUE WITHOUT TOR
      * for this session (Route.unprotected; keeper 2026-12-11, as iOS's Route.start does), never while Tor is merely not up
      * yet; on the circuit every request the page did not label shares ([SHARED_CIRCUIT], iOS's unlabelled session, which is
