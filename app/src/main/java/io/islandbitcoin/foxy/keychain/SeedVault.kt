@@ -141,12 +141,6 @@ class SeedVault(
         const val GUARD_ON_REASON = "Put your screen lock in front of your wallet"
         const val GUARD_OFF_REASON = "Take your screen lock off your wallet"
 
-        /**
-         * The PIN lock's own reason (PlatformRules.BIOMETRIC_REASONS), and the only one whose yes [unlock] turns into the
-         * seed kept for the visit (outside audit #3, AND-H2): the others are a second check in front of one step.
-         */
-        const val UNLOCK_REASON = "Unlock Foxy"
-
         /** A `device` read the person said no to, or could not be asked for. */
         const val DECLINED = "the screen lock was not given"
         const val UNAVAILABLE = "this phone has no biometric or screen lock to ask"
@@ -893,14 +887,14 @@ class SeedVault(
      * nothing is kept: the prompt is the seed's own (its key's CryptoObject), so
      * the yes opens the seed too and the counter read that follows asks nothing
      * more (FoxyBridge.swift `handleBiometric`, "a yes is remembered"). "yes",
-     * "no" or "unavailable"; null when there is no such seed, or the reason is
-     * not [UNLOCK_REASON], and the bridge asks a prompt of its own. iOS keeps an
-     * approval for every reason (its M6, judged by design there).
+     * "no" or "unavailable"; null when there is no such seed, and the bridge
+     * asks a prompt of its own. Every reason the page may give keeps the seed,
+     * as on iOS (its M6, judged by design; the keeper's D3, copy iOS): limiting
+     * it to "Unlock Foxy" put a second prompt on SEND ALL with no lock and on
+     * the till's close and codes (review of ab34/r3-keys, L1).
      */
     fun unlock(reason: String, credential: Boolean): String? {
         onSeedThread()
-        // only the lock over the whole wallet keeps the seed for the visit; a till's or a PIN's yes is that step's alone
-        if (reason != UNLOCK_REASON) return null
         val device = deviceStore ?: return null
         if (kept() != null) return null
         val at = epochNow
