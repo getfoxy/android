@@ -173,6 +173,10 @@ object SomethingNewAndroid {
         }
     }
 
+    /** Foxy is in the background for SOMETHING NEW's run (audit L4): no activity resumed, and no screen-lock confirmation of its own up. */
+    fun backgroundNow(context: Context): Boolean =
+        FoxyApplication.resumedActivities == 0 && (context.applicationContext as? FoxyApplication)?.services?.auth?.confirming != true
+
     /** What the run needs of this phone (SomethingNewWake.Env). Main thread. */
     internal class PhoneEnv(private val context: Context) : SomethingNewWake.Env {
         private val main = Handler(Looper.getMainLooper())
@@ -183,7 +187,9 @@ object SomethingNewAndroid {
             main.postDelayed({ r() }, ms)
         }
 
-        override val background: Boolean get() = FoxyApplication.resumedActivities == 0
+        /* no activity resumed, and not Foxy's own screen-lock confirmation over it (API 28-29: Settings' activity stops Foxy's
+         * and nothing is put away, PutAway `ownPrompt`) */
+        override val background: Boolean get() = backgroundNow(context)
 
         override val moneyOut: Boolean get() = (MainActivity.live?.host?.moneyInFlight ?: 0) > 0
 
@@ -228,7 +234,7 @@ class SomethingNewJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         main.post {
-            if (FoxyApplication.resumedActivities > 0) {
+            if (!SomethingNewAndroid.backgroundNow(applicationContext)) {
                 Log.line("[foxy] something new: the job came with Foxy in front; nothing to do")
                 return@post jobFinished(params, false)
             }
