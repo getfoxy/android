@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
-# cardsim-test.sh — the card session end to end against the real applet (ENG-667, ENG-682).
+# cardsim-test.sh — the card session end to end against the real applet (ENG-667).
 #
-# Builds a card repository's simulator at the commit a pin file names, with that
-# repository's own tooling (tools/cardsim/run.sh: Maven, jCardSim, its
-# CardServer), starts it on a loopback port, and runs the pin's test class
-# (app/src/testDebug) against it: the bridge, CardGate and the debug build's
-# SimCardLink driving CashuApplet itself. Fails if the test was skipped.
+# Builds the Cashu Card's simulator at the commit tools/cardsim.PIN names
+# (cashucard/cashucard, card protocol 3.2), with that repository's own tooling
+# (tools/cardsim/run.sh: Maven, jCardSim, its CardServer), starts it on a
+# loopback port, and runs CardSimEndToEndTest (app/src/testDebug) against it:
+# the bridge, CardGate and the debug build's SimCardLink driving CashuApplet
+# itself. Fails if any of it was skipped.
 #
-# Two pins, one run each (CI runs both):
-#   tools/cardsim.PIN     getfoxy/card, Foxy 1.x (1.20): CardSimEndToEndTest, the default
-#   tools/cardsim-2.PIN   lnflash/cashu-javacard, card protocol 2.0: CardSim2EndToEndTest
-#
-#   tools/cardsim-test.sh [--pin <file>]                fetch the pinned commit into a scratch folder
-#   tools/cardsim-test.sh [--pin <file>] <card clone>   take the pinned commit from a local clone of the pin's repo
-#                                                       (read with `git archive`; its working tree is never touched)
+#   tools/cardsim-test.sh                fetch the pinned commit into a scratch folder
+#   tools/cardsim-test.sh <card clone>   take the pinned commit from a local clone of the pin's repo
+#                                        (read with `git archive`; its working tree is never touched)
 #
 # FOXY_CARDSIM_PORT picks the port (47439 unless set: not one of the four
 # ports a debug build looks on, so a simulator already running for a phone is
@@ -22,19 +19,9 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 pin="$root/tools/cardsim.PIN"
-if [ "${1:-}" = "--pin" ]; then
-  [ $# -ge 2 ] || { echo "cardsim-test: --pin needs a file" >&2; exit 2; }
-  pin="$2"
-  shift 2
-fi
-[ -f "$pin" ] || { echo "cardsim-test: no pin file $pin" >&2; exit 2; }
 repo="$(sed -n 's/^repo=//p' "$pin")"
 commit="$(sed -n 's/^commit=//p' "$pin")"
-test="$(sed -n 's/^test=//p' "$pin")"
-case "$test" in
-  CardSimEndToEndTest|CardSim2EndToEndTest) ;;
-  *) echo "cardsim-test: $pin names no test this script runs: $test" >&2; exit 2 ;;
-esac
+test=CardSimEndToEndTest
 port="${FOXY_CARDSIM_PORT:-47439}"
 case "$port" in ''|*[!0-9]*) echo "cardsim-test: FOXY_CARDSIM_PORT is not a port: $port" >&2; exit 2 ;; esac
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "cardsim-test: $pin has no 40-hex commit" >&2; exit 2; }

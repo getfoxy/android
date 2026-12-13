@@ -10,11 +10,10 @@ import io.islandbitcoin.foxy.keychain.NUT13
 import io.islandbitcoin.foxy.keychain.SeedCandidates
 import io.islandbitcoin.foxy.keychain.SeedEnvironment
 import io.islandbitcoin.foxy.keychain.SeedVault
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
-import org.junit.Before
-import org.junit.Test
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.InetAddress
@@ -24,17 +23,14 @@ import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executor
 
 /**
- * What the card simulator's end-to-end tests share: the bridge as the page posts
- * to it, CardGate, the debug build's SimCardLink, and a card applet running in
- * jCardSim behind its CardServer on a loopback port, the line protocol
- * getfoxy/card and lnflash/cashu-javacard both keep in tools/cardsim/run.sh.
+ * The bridge as the page posts to it, CardGate and the debug build's SimCardLink,
+ * for [CardSimEndToEndTest]: a card on a loopback port behind the line protocol
+ * of cashucard's tools/cardsim (CardServer), the applet itself in jCardSim.
  *
- * Run by tools/cardsim-test.sh, which builds the simulator at one pin, starts
- * it, and passes its port as `-Pfoxy.cardsimPort`; skipped when no port is
- * given (a plain `testDebugUnitTest`). [CardSimEndToEndTest] is Foxy 1.x's
- * applet (tools/cardsim.PIN), [CardSim2EndToEndTest] card protocol 2.0's
- * (tools/cardsim-2.PIN, ENG-682). The commands are the page's, as
- * 08a-flashcard.js builds them (`cardCommand`).
+ * Run by tools/cardsim-test.sh, which builds the simulator at tools/cardsim.PIN,
+ * starts it, and passes its port as `-Pfoxy.cardsimPort`; a test that needs it
+ * ([newCard]) is skipped when no port is given (a plain `testDebugUnitTest`).
+ * The commands are the page's, as 08a-flashcard.js builds them (`cardCommand`).
  */
 abstract class CardSimSession {
     protected val port: Int? = System.getProperty("foxy.cardsimPort")?.toIntOrNull()
@@ -53,20 +49,23 @@ abstract class CardSimSession {
         closeMigrationWindow = {},
         flags = Flags(dir),
     )
-    protected val bridge = FoxyBridge(host, { env }, Executor { it.run() }, isDebug = true)
+    protected val bridge = FoxyBridge(host, { env }, Executor { it.run() }, isDebug = true, cardOwnerExecutor = Executor { it.run() })
     private var ids = 0
 
-    protected val mint = "https://mint.example.com/Bitcoin"
-    protected val keyset = "0059534ce0bfa19a"
-    /** secp256k1's generator, compressed: a point, for a piece's C, a refund key and a blinded output. */
-    protected val g = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
-
-    @Before
-    fun aCardSimulatorIsRunning() {
+    /** A card out of its packet, on the simulator's reader. */
+    protected fun newCard() {
         assumeTrue("no card simulator: run tools/cardsim-test.sh", port != null)
         host.cardLinks = { SimCardLink(main, listOf(port!!)) }
-        // a card out of its packet, on the reader
         assertEquals("ok", ctl("new"))
+    }
+
+    /**
+     * The sheet is taken down whatever the test did. The simulator serves one connection at a time, so a test that
+     * failed with its sheet up left its card connected, and the next test's [ctl] waited for an answer until it timed out.
+     */
+    @After
+    fun theSheetIsTakenDown() {
+        bridge.pageGone()
     }
 
     /** One line to the simulator's control (CardServer `ctl`), between sessions: it serves one connection at a time. */
@@ -123,26 +122,13 @@ abstract class CardSimSession {
         "b0" + ins + "%02x".format(p1) + "%02x".format(p2) + (if (data.isEmpty()) "" else "%02x".format(data.length / 2) + data) +
             (if (le == null) "" else "%02x".format(le))
 
+    /** An answer that is an object (`{"sig": …}`), read. */
+    protected fun answer(action: String, extra: Map<String, Any?>): Map<String, Any?> {
+        val (text, error) = ask(action, extra)
+        assertEquals(action, null, error)
+        @Suppress("UNCHECKED_CAST")
+        return Json.parse(text!!) as Map<String, Any?>
+    }
+
     protected fun u32(n: Long) = "%08x".format(n)
-
-    /** A piece as the card stores it: keyset (8), amount (4), nonce (32), C (33), date (4). */
-    protected fun piece(amount: Long, seed: Int): String =
-        keyset + u32(amount) + (0 until 32).joinToString("") { "%02x".format((seed + it) and 0xff) } + g + u32(0)
-
-    /** A card that is on no reader: the sheet waits, and the page takes it down. */
-    @Test
-    fun aSheetWithNoCardIsTakenDownByThePage() {
-        assertEquals("ok", ctl("off"))
-        val begun = post("cardBegin", mapOf("text" to "Tap behind the phone."))
-        main.settle(500)
-        assertEquals(null, reply(begun))
-        assertEquals("ok" to null, ask("cardEnd", mapOf("error" to "Cancelled")))
-        main.pump("the begin answered") { reply(begun) != null }
-        assertEquals(null to CardLinkError.CANCELLED.words, reply(begun))
-        assertEquals("ok", ctl("on"))
-    }
-
-    protected companion object {
-        val CardOwnerKeyShape = Regex("^0[23][0-9a-f]{64}$")
-    }
 }

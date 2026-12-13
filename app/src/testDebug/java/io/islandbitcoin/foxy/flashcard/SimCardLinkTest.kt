@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * The debug build's card simulator link (debug/.../flashcard/SimCardLink.kt),
- * against a fake card server on loopback that speaks getfoxy/card's
+ * against a fake card server on loopback that speaks the Cashu Card's
  * CardServer line protocol: the ports tried in turn, "tap" until a card is on
  * the reader, each command as "apdu HEX" and its answer, "gone" as a card
  * lost, "end" as the sheet closes, and the session rules NfcCardLink keeps
@@ -33,7 +33,7 @@ class SimCardLinkTest {
     }
 
     @Test
-    fun theFourPortsAreGetfoxyCards() {
+    fun theFourPortsAreTheSimulators() {
         assertEquals(listOf(47431, 47432, 47433, 47434), SimCardLink.PORTS)
         assertEquals(60_000L, SimCardLink.WAIT_MS)
     }
@@ -41,21 +41,21 @@ class SimCardLinkTest {
     @Test
     fun aCardOnTheReaderIsFoundAndTalkedTo() {
         val card = server()
-        card.answer = { hex -> if (hex == "00a404000af0464f5859434152440100") "01149000" else "6d00" }
+        card.answer = { hex -> if (hex == "00a404000bf04341534855434152440100") "03029000" else "6d00" }
         val link = link(listOf(freePort(), card.port))
         link.begin("Tap behind the phone.") { found.add(it) }
         main.pump("a card") { found.isNotEmpty() }
         assertEquals(listOf<CardLinkError?>(null), found)
         assertEquals(listOf("connected: Reading the card"), progress)
         var answer: ByteArray? = null
-        link.send(CardGate.bytes("00a404000af0464f5859434152440100")!!) { a, w -> assertNull(w); answer = a }
+        link.send(CardGate.bytes("00a404000bf04341534855434152440100")!!) { a, w -> assertNull(w); answer = a }
         main.pump("the answer") { answer != null }
-        assertEquals("01149000", CardGate.hex(answer!!))
+        assertEquals("03029000", CardGate.hex(answer!!))
         link.say("Keep the card there")
         assertEquals("say: Keep the card there", progress.last())
         link.end(null, "Done.")
         main.pump("the end said to the server") { "end" in card.heard }
-        assertEquals(listOf("tap", "apdu 00a404000af0464f5859434152440100", "end"), card.heard)
+        assertEquals(listOf("tap", "apdu 00a404000bf04341534855434152440100", "end"), card.heard)
         assertEquals("end: Done.", progress.last())
         assertEquals(1, gone)
         // nothing more after the end

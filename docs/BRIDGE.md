@@ -397,10 +397,8 @@ Every other action is gated: 80 of the 102.
   from its SET_OWNER or its first limits on), a lift put back as the card said it, the keeper's yes
   for exactly that command (used up), or a move kept for that card. The card's
   answers reach the rule from the session in hand only (`CardBridge` hands every
-  9000 answer to `CardOwnerGate.saw` before the page hears it), and only while
-  the applet that answered the SELECT is Foxy's 1.x one: protocol 2.0's
-  (CASHUCARD) answers are never read by the rule, and while it is the applet
-  chosen the rule signs nothing (a load still signs). A `cardSendMany` batch
+  9000 answer to `CardOwnerGate.saw` before the page hears it), and only from
+  the card still in hand. A `cardSendMany` batch
   sends nothing more once the card is looked for again or the session ends. A set-owner that is
   no point on P-256 is a bad request; a record whose refund key is not this seed's
   lock key at `refundIndex`, or whose `refundIndex` is past the lock keys the
@@ -425,12 +423,10 @@ Every other action is gated: 80 of the 102.
   the gate before it is carried: the SELECT of a card's applet by its whole
   name first, then only the applet's instructions under class `B0` (SET_TAG
   `52` is not one, as upstream), and the applet chosen again after a card
-  comes back. Two names are chosen (ENG-682): card protocol 2.0's
-  (`F0 43 41 53 48 55 43 41 52 44 01`, CASHUCARD) and Foxy 1.x's
-  (`F0 46 4F 58 59 43 41 52 44 01`, the pinned page's `CARD_AID`, dropped at
-  the v0.1.3 re-pin; getfoxy/iOS at Build 26 still chooses only 1.x); the
-  instructions are iOS's 32 at Build 26, `53` among them, which is 1.x's
-  change load and 2.0's REFRESH (ANDROID-MAPPING.md, "Card protocol 2.0"). Android has no system NFC
+  comes back. One name is chosen, the Cashu Card's
+  (`F0 43 41 53 48 55 43 41 52 44 01`), and only a card that answers `02 03` or
+  later, or `03` and any minor, is carried anything after it; the instructions
+  are `CardGate.INSTRUCTIONS` (ANDROID-MAPPING.md, "The card's protocol"). Android has no system NFC
   sheet: Foxy draws its own over the page (`flashcard/CardSheetView.kt`, "Ready
   to Scan", the page's line, Cancel; a tick and a word or the reason in red),
   and reads the card in reader mode on the resumed activity only
@@ -438,7 +434,7 @@ Every other action is gated: 80 of the 102.
   card; Cancel or Back cancels; Foxy put away ends it. Progress is pushed
   (`_card`) only from the session in hand, before the reply it goes with. A
   debug build with no NFC (the emulator), or started with the `FoxyCardSim`
-  extra, reaches getfoxy/card's applet in jCardSim over loopback instead
+  extra, reaches the Cashu Card's applet in jCardSim over loopback instead
   (`SimCardLink`, ports 47431-47434), as iOS's Simulator build does.
   ENG-668 adds the card held to the phone with no session open: its NDEF
   address, `https://getfoxy.io/card`, reaches `CardTapActivity` (an invisible
@@ -1805,7 +1801,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Shape:** page → native, action: `{ action: "cardBegin", id, text }`
 - **Payload:** `text`: string
 - **Called from:** `Web/foxy-wallet.js:82245`
-- **Native:** Open the NFC session with one printable line (<=120 chars) of the page's text; answers when a card is there. One session at a time. Android (ENG-667): bridge/CardBridge.kt over a flashcard/CardLink: on a phone with NFC, reader mode (NfcAdapter.enableReaderMode, NFC-A/B, the NDEF check skipped) with Foxy's own card sheet over the page (Android has no system one: "Ready to Scan", the line, Cancel), on the resumed activity only; in a debug build with no NFC (the emulator), or started with the FoxyCardSim extra, the getfoxy/card simulator over loopback (SimCardLink, ports 47431-47434). The sheet waits 60 s for a card ("the session timed out"); Cancel or Back is "the session was cancelled"; no NFC adapter, or NFC switched off, is "NFC is not available on this phone". With no line from the page the sheet says "Hold the card to the back of the phone" (iOS: the top). Foxy put away while the sheet waits ends it "Foxy was put away" (the begin answered "the session was cancelled"); with a card in hand the card is lost. iOS since Build 26: each session counts as one for the keeper's yeses (cardOwnerApprove): yeses given since the last session are bound to this one, and what the last card said is forgotten; Android the same since stage 3 (CardOwnerGate.sessionBegan, and sessionEnded when the session ends for any reason, the page's own cardEnd, the sheet gone, Foxy put away, the page gone, or a new session over an old one). A sheet ended by iOS for a reason that is not the person's own (Foxy put away while it waits, a system interruption) answers "the session was interrupted" (CardLinkError.interrupted) where it used to answer "the session was cancelled"; Android still answers "the session was cancelled" there (LATER: the fifth word in CardLink.kt).
+- **Native:** Open the NFC session with one printable line (<=120 chars) of the page's text; answers when a card is there. One session at a time. Android (ENG-667): bridge/CardBridge.kt over a flashcard/CardLink: on a phone with NFC, reader mode (NfcAdapter.enableReaderMode, NFC-A/B, the NDEF check skipped) with Foxy's own card sheet over the page (Android has no system one: "Ready to Scan", the line, Cancel), on the resumed activity only; in a debug build with no NFC (the emulator), or started with the FoxyCardSim extra, the Cashu Card's simulator over loopback (SimCardLink, ports 47431-47434). The sheet waits 60 s for a card ("the session timed out"); Cancel or Back is "the session was cancelled"; no NFC adapter, or NFC switched off, is "NFC is not available on this phone". With no line from the page the sheet says "Hold the card to the back of the phone" (iOS: the top). Foxy put away while the sheet waits ends it "Foxy was put away" (the begin answered "the session was cancelled"); with a card in hand the card is lost. iOS since Build 26: each session counts as one for the keeper's yeses (cardOwnerApprove): yeses given since the last session are bound to this one, and what the last card said is forgotten; Android the same since stage 3 (CardOwnerGate.sessionBegan, and sessionEnded when the session ends for any reason, the page's own cardEnd, the sheet gone, Foxy put away, the page gone, or a new session over an old one). A sheet ended by iOS for a reason that is not the person's own (Foxy put away while it waits, a system interruption) answers "the session was interrupted" (CardLinkError.interrupted) where it used to answer "the session was cancelled"; Android still answers "the session was cancelled" there (LATER: the fifth word in CardLink.kt).
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "ok"
 - **Errors:** "<CardLinkError words>"
 - **Timing:** Page waits 63 s.

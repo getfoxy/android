@@ -60,7 +60,7 @@ class PumpedMain : CardMain {
 }
 
 /**
- * A card server on loopback that speaks getfoxy/card's CardServer line protocol
+ * A card server on loopback that speaks the Cashu Card's CardServer line protocol
  * ("tap", "apdu HEX", "end"), with a card the test puts on and takes off and
  * answers it scripts. One connection at a time, as the real one serves.
  */

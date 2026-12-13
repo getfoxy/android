@@ -17,9 +17,7 @@ import java.io.File
  * carries whatever the parameters, and SET_TAG (52) is not one of them, as
  * upstream. The list is also held to the page's own (`CARD_INS` in the pinned
  * core/web), as iOS's tests/flashcard-model.js holds it: every one the page
- * sends, and REFRESH (53) of card protocol 2.0 besides, which the page at the
- * pin does not send yet (ENG-682). Two applets are chosen: 2.0's (CASHUCARD)
- * and, until the v0.1.3 re-pin, Foxy's 1.x (FOXYCARD).
+ * sends. One applet is chosen, the Cashu Card's.
  */
 class CardGateTest {
     private fun bytes(hex: String): ByteArray = CardGate.bytes(hex)!!

@@ -1,3 +1,2 @@
-repo=https://github.com/getfoxy/card
-commit=88840aaea8b2c55ac1b6588d82818dfd2326008e
-test=CardSimEndToEndTest
+repo=https://github.com/cashucard/cashucard
+commit=08ebca1784165a259ec2db5a3ce7476ea6e41c97

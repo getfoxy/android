@@ -493,23 +493,15 @@ the payer this time:
 card were used for this change.** What runs without them: `CardGateTest`,
 `NfcCardLinkTest`, `CardSessionTest`, `CardSheetModelTest` and
 `SimCardLinkTest` (JVM); `tools/cardsim-test.sh`, the bridge and the debug
-build's `SimCardLink` against getfoxy/card's own applet in jCardSim (a card
-set up, loaded, read, paid from, pulled away and found again), and against
-cashu-javacard's 2.0 applet (ENG-682); and the
+build's `SimCardLink` against the Cashu Card's own applet, protocol 3.2, in
+jCardSim (a card set up, loaded, read, paid from, held to its limits, pulled
+away and found again); and the
 conformance flows *P3 (ENG-667) …*, the page's own card code against iOS's
 model of the card. What only a phone, a radio and a hand can show is below.
 
-**Card protocol 2.0 (ENG-682).** A card set up by Flash or on cashu-javacard
-2.0 (applet `F0 43 41 53 48 55 43 41 52 44 01`, CASHUCARD) does not read in
-this build: the page at the pin chooses Foxy 1.x's applet, which a 2.0 card
-answers `6A82`, and the page says "That is not a Foxy card." The native gate
-already carries 2.0 (`CardGateTest`, and `tools/cardsim-test.sh` against
-cashu-javacard at `tools/cardsim-2.PIN`). A 2.0 card reads only after the
-v0.1.3 re-pin to the getfoxy/iOS page that chooses CASHUCARD; these steps then
-take a 2.0 card, and the simulator in step 0 is cashu-javacard's
-(`sh tools/cardsim/run.sh` in a clone of lnflash/cashu-javacard, the same line
-protocol on the same port). ANDROID-MAPPING.md, "Card protocol 2.0", has the
-plan.
+**Which cards.** A Cashu Card of protocol 2.3 or later. An older card, or one
+of Foxy's own 1.x, is told to be out of date and nothing on it is touched
+(ANDROID-MAPPING.md, "The card's protocol").
 
 Needs the debug build on the Pixel 8 Pro (`./gradlew assembleDebug`, `adb
 install -r app/build/outputs/apk/debug/app-debug.apk`), NFC on (Settings →
@@ -522,7 +514,7 @@ log or `adb logcat --pid=$(adb shell pidof io.islandbitcoin.getfoxy)` for the
 `[card] sheet:` lines; no command, answer or PIN is ever logged.
 
 0. **The simulator first, on the Pixel, with no card (optional, moves
-   nothing).** On the Mac: `git clone https://github.com/getfoxy/card`,
+   nothing).** On the Mac: `git clone https://github.com/cashucard/cashucard`,
    `sh tools/cardsim/run.sh` in it (port 47431), then
    `adb reverse tcp:47431 tcp:47431` and
    `adb shell am start -n io.islandbitcoin.getfoxy/io.islandbitcoin.foxy.MainActivity --ez FoxyCardSim true`.
@@ -1131,10 +1123,9 @@ phone with a screen lock set.
     and the card keeps its limit. A TRANSFER's yes answers "Nothing was
     changed on the card." Free the space (`adb shell rm /sdcard/fill`) and
     both work.
-14. **A protocol 2.0 card.** Hold a CASHUCARD card (cashu-javacard) up where
-    the page sends SELECT CASHUCARD with `tools/cdp-eval.js`: every
-    `cardOwnerSign` but load answers "Nothing was changed on the card."
-    (`the applet chosen is not Foxy's 1.x one`); a load signs.
+14. **An older card.** Hold a card of protocol 2.0 to 2.2, or Foxy's own 1.x,
+    up at TAP CARD: the page says it runs older software Foxy no longer works
+    with, and logcat shows nothing sent after the SELECT.
 15. **A batch stopped part way.** During a card's first load, take the card
     away and hold it up again at once: logcat shows no LOAD sent after the
     `cardAgain` from the batch that was running.
