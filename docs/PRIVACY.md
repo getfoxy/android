@@ -76,8 +76,9 @@ app name and no cookies.
   day you opened Foxy to another by what was asked (anyone who has your ID can
   work the keys out). Foxy asks while it is open, and, if you turn SOMETHING
   NEW on, about every six hours in the background as well (see "SOMETHING NEW"
-  below). MY ECASH ID shows a new ID each time you open it, so
-  each person you give one to holds their own; Foxy asks for all of your IDs
+  below). MY ECASH ID shows the same ID until a payment
+  comes to it or you name it, then a new one, so two people you show it to
+  before then get the same ID; Foxy asks for all of your IDs
   together, so a relay that knows two of them can tell they are one person's.
   The names you give your IDs, when each was made and what each received stay
   on your phone (MY IDS); only the names go out, in the encrypted copy to your
@@ -197,7 +198,8 @@ Two exceptions leave Foxy's Tor:
   a stuck start can be explained, and deleted when it is read. You can read
   the log on the ERRORS and LOGS screens. It leaves the phone only if you tap
   COPY and paste it somewhere yourself. A problem report does not carry this
-  log. It carries the app's money journal, a separate record (see below).
+  log, nor the app's money journal, a separate record of what its payments
+  did: the journal goes only if we ask for it and you tap APPROVE (see below).
 
 Uninstalling Foxy deletes its storage and its Keystore keys from the phone.
 Write down your recovery words first if you want to keep the wallet.
@@ -255,13 +257,15 @@ exactly that. It goes over Tor only, on a circuit of its own, only while Foxy
 is in front, to Island Bitcoin's collector (path /p), so it carries no IP
 address.
 
-A report holds: the app's line, which on Android reads "other" for the build,
-the system and the phone, and the app's language; the few words you wrote; if it is about a
-payment, that payment's direction, amount, fee, mint, state and times, and its
-public references (the pieces' Y values, keysets, payment hash, quote id once
-settled); if it came from FIND LOST MONEY, the steps and answers you chose and
-references to what you pasted (never the token or invoice itself); and the
-app's money journal around that time, held to a fixed list of fields. It is not
+A first report holds: the app's line, which on Android reads "other" for the
+build, the system and the phone, and the app's language; the few words you
+wrote and what you said it is about; if it was made from a payment, that
+payment's direction, amount, fee, mint, state and times, and its public
+references (the pieces' Y values, keysets, payment hash, quote id once
+settled); and if it came from FIND LOST MONEY, the steps and answers you chose
+and references to what you pasted (never the token or invoice itself). It does
+not hold the app's money journal: we can ask for that afterwards, and it goes
+only if you tap APPROVE (below). It is not
 built to hold your recovery words, any key, ecash that can be spent, a token, an
 invoice, a quote id not yet claimed, your balance, contacts, or notes you wrote
 on a payment. Sixty-four hex characters you typed or pasted that are not one of
@@ -281,19 +285,21 @@ hash of it, so nothing in it names your phone. After you sent a report, Foxy
 asks the same collector over Tor (path /q), with one report's secret, whether there is a
 reply: once per opening, a random 1 to 10 minutes after you open it and only
 if it is still open then, at most once an hour, only while no payment is
-running and no card sheet is open, and for at most 90 days.
+running and no card sheet is open, and for at most 90 days. While ASK FOXY is
+open on a case waiting for us, it asks about that case every 10 to 30 seconds,
+for up to 20 minutes.
 Like a report and an answer, a lookup goes only while Foxy is in front, and
 one still under way stops when Foxy is put away or its screen reloads.
 It asks about one report at a time, picked at random, so the asking does not
 show that two reports came from one phone. If you only open Foxy for a moment,
 a reply takes longer to show. The answer is the same size whether there is one
 or not, and the collector keeps no record of the asking. A reply is plain
-text, kept with the report and gone with it after 90 days; the app shows it on
-the home screen (FOXY REPLIED and the case code) and under MENU, HELP, MY
-SUPPORT REPORTS, with a line under it: Foxy never asks for your words, keys or
-money. Each case there also shows what was sent: the words you wrote and the
-payment's date, direction and amount, kept on your phone only, beside its case
-code.
+text, which the collector keeps with the report and deletes with it after 90
+days. The app says on the home screen that there is one (FOXY REPLIED and the
+case code) and shows it in ASK FOXY, as FOXY TEAM only when the phone has
+checked our signature on it, with a line under it: Foxy never asks for your
+words, keys or money. The conversation, with the words you wrote, stays on your
+phone for up to a year after the case is closed.
 
 A reply can ask you for more facts. Foxy shows such a request only if it
 carries our signature. It names what it wants from a fixed list: the app's line

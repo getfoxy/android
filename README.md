@@ -1,88 +1,120 @@
-# getfoxy-android
-Send and receive bitcoin, lightning and cashu privately, easily and semi-offline - Android Fork
+# Foxy for Android
 
-## What this is
+A Cashu ecash and Lightning wallet for Android that reaches the mint only
+through its own Tor. The Android port of [Foxy for iOS](https://github.com/getfoxy/iOS).
 
-The Android port of [Foxy](https://github.com/getfoxy/iOS). Foxy's wallet is a
-web page (cashu-ts underneath) hosted by a thin native shell that does what a
-page cannot: Tor, the seed, the camera, the clipboard, notifications. The iOS
-page ships here **byte for byte**; the Android app is a Kotlin host and an
-Android System WebView implementing the same bridge. Every network request goes
-through the app's own Tor or is refused, unless the person chooses, in a native
-dialog, to continue without Tor for the session.
+- **Ecash and Lightning.** Holds ecash from a mint you choose, and pays and is
+  paid over Lightning or as ecash.
+- **Tor built in.** Every request goes through Foxy's own Tor or is refused,
+  unless you choose, in an Android dialog, to continue without it until Tor
+  connects or the app closes.
+- **Tap to pay.** Ecash handed from one phone to another over Bluetooth,
+  between Android phones and iPhones. Paying by tap needs Android 12 or later.
+- **Twelve words.** The seed is sealed with a key in the Android Keystore and
+  is in no backup.
 
-## Layout
+**Status.** The page is iOS Build 34's. This version has been tested on
+emulators, not yet on a phone with a card or a second phone; earlier ones were
+run on a phone too ([docs/DEVICE-TESTS.md](docs/DEVICE-TESTS.md)). It is on
+Google Play **internal testing** only. It has had no formal audit. **Do not
+hold in it what you would not carry in cash.**
 
-| Path | What |
-|---|---|
-| `core/web/` | the iOS app's `Web/` directory, unmodified, at the commit in `core/PIN` (getfoxy/iOS `ca41d6c`, Build 27; what the Kotlin app does not do yet is LATER below; the page runs on the native store alone, which this build wakes) |
-| `core/PIN`, `core/SHA256SUMS`, `core/UPSTREAM-LICENSE` | where it came from, the sha256 of every file (in the iOS page-hash order, so `sha256(SHA256SUMS)` is the hash the app's menu shows), and the upstream licence |
-| `tools/sync-core.sh <commit> [repo]` | re-import `core/web` from an iOS commit and regenerate the pins |
-| `tools/verify-core.sh [--against <ios-clone>]` | fail if any file in `core/web` differs from `SHA256SUMS`, is missing, extra or a link |
-| `docs/BRIDGE.md` | the page ↔ native contract: every message, payload, reply, error, ordering rule and iOS `file:line` |
-| `docs/ROUTE.md` | the network invariant: how requests leave, every host, the WebView's network block, what Android must do |
-| `docs/ANDROID-MAPPING.md` | each iOS component and its Android replacement, by phase; the audit findings closed by design |
-| `docs/SECURITY-INVARIANTS.md` | every host-dependent security claim, restated for Android with the test that proves it |
-| `conformance/` | `contract.json` and a node + jsdom suite that boots `core/web/index.html` against a fake native host built from it |
-| `app/` | the Kotlin app (P2): `MainActivity` and `web/WebHost` (the WebView and its walls), `bridge/` (the contract's table, the shim's other half, the seed actions' checks, the P2 actions in `NetBridge`, the one queue of native dialogs), `keychain/` (the seed vault, BIP-39, NUT-13, P2PK, the counter file, sealed files), `network/` (`Route`, OkHttp through Tor's SOCKS port with a SOCKS5 factory per circuit label, host approvals, the phone's network), `tor/` (tor-android in process, the transport ladder, the bridges, the directory seed), `debug/` (the field log); JVM tests in `app/src/test`, phone tests in `app/src/androidTest` |
-| `app/tor-seed/` | iOS's relay directory seed (`tor-microdescs.xz`, byte for byte) and its pins; `gradle/tor-seed.gradle.kts` unpacks it into the APK |
-| `tools/check-no-network.sh` | fail if anything under `app/src` can reach the network other than through `network/` (with its self-test, `tools/check-no-network.test.sh`) |
-| `tools/leak-test.sh`, `tools/leak-check.js` | the P2 leak test: an emulator capture through each transport, and the analysis that holds every flow of the app's to Tor (with its tests, `tools/leak-check.test.js`) |
-| `tools/cdp-eval.js`, `tools/real-money.js`, `tools/fake-invoice.js` | drive the page of a debug build over WebView debugging; the money rules of a leg on a real mint (the person's go, 100 sats or less, the person's own invoice: docs/DEVICE-TESTS.md "Real money"); an invoice that pays no one, for the scanner check only, never paid |
-| `tools/cardsim-test.sh`, `tools/cardsim.PIN`, `tools/cardsim-2.PIN` | the card session end to end: a card applet at a pinned commit, built with its repository's own tooling and run in jCardSim, driven through the bridge and the debug build's simulator link; getfoxy/card's Foxy 1.x applet (`CardSimEndToEndTest`) and lnflash/cashu-javacard's card protocol 2.0 applet (`CardSim2EndToEndTest`, ENG-682) |
-| `docs/DEVICE-TESTS.md` | what is checked on a phone: the instrumented tests and the checks by hand |
-| `docs/RELEASE.md` | the Play internal-testing release: the upload key (read from outside the repository), R8 off, what a release leaves out, the Play Console steps, the Data safety answers and the checklist |
-| `docs/PRIVACY.md` | the public privacy policy (the URL Play links) |
-| `docs/store/` | the Play listing: its text (`en-US/`), icon and feature graphic (`graphics/`, `tools/make-art.py --store`), screenshots, and the App content answers (`app-content.md`); its README says what goes where |
-| `tools/release-signing.test.sh` | the release signing, with a throwaway keystore and a stub for the Keychain: the key read only when a release is signed, a missing or wrong one failing clearly, a signed and an unsigned bundle |
-| `app/art/NOTICE.md`, `tools/make-art.py` | the app's icons and splash, cut from the iOS art at `core/PIN`'s commit: each source, its sha256 and the upstream licence; the script that cuts them (Pillow, by hand) |
+## How it is built
 
-## Checks
+Foxy's wallet is a web page (cashu-ts underneath) hosted by a thin native shell
+that does what a page cannot: Tor, the seed, the camera, Bluetooth, NFC,
+notifications. The iOS page ships here **byte for byte**, at getfoxy/iOS
+`803dbb05` (Build 34, [core/PIN](core/PIN)); the Android app is a Kotlin host
+and an Android System WebView that answer the same bridge.
+
+## What is in
+
+- Lightning: invoices, Lightning addresses and LNURL; ecash sent and received;
+  bitcoin on chain through a mint that offers it; the price and its chart.
+- Tor with obfs4 and Snowflake bridges, separate circuits, and a question
+  before a new host is contacted.
+- The seed screens, restore from the words, a PIN, and the screen lock.
+- The scanner (animated codes too), the guarded clipboard and share.
+- Tap to pay, both sides, and payment requests paid phone to phone over an
+  onion address, over Nostr relays, or to a website.
+- The Ecash ID: a name you give out to be paid at.
+- The Foxy Card / Cashu Card over NFC, protocol 2.3 and later: set up, load,
+  read, pay, limits and PIN. Older cards are refused.
+- SOMETHING NEW, a check about every six hours for a payment waiting (off until
+  you turn it on).
+- ASK FOXY, FIND LOST MONEY and REPORT A PROBLEM.
+
+## What is not
+
+- **Diagnostics.** iOS can send anonymous timings if you allow it; Android
+  sends none and has no switch for it.
+- **Orbot.** Foxy uses its own Tor only.
+- **Cashier codes** for a shop's till cannot be made.
+- The fifteen-day reminder, and a shake of the phone to copy the logs.
+
+Each of these is marked LATER in `conformance/contract.json`, with what the
+page is told instead.
+
+## Build and test
+
+JDK 17 and the Android SDK, platform 37.1:
 
 ```sh
+git clone https://github.com/getfoxy/android.git && cd android
+./gradlew assembleDebug
+```
+
+```sh
+# the app: unit tests, lint, and no network code outside network/
+./gradlew testDebugUnitTest lintDebug
+tools/check-no-network.sh
+
+# the page is the pinned one, and it runs against the bridge's contract (Node 22)
 tools/verify-core.sh
 cd conformance && npm ci && npm test
-# with a clone of getfoxy/iOS, every iOS file:line in the contract and the docs is checked too:
-FOXY_IOS_REF=/path/to/ios-clone npm test
 
-# the leak test's analysis and the money rules
-node --test tools/leak-check.test.js tools/fake-invoice.test.js tools/real-money.test.js
+# the card, end to end: the Cashu Card's own applet (protocol 3.2, the commit
+# in tools/cardsim.PIN) in a card simulator; needs Maven
+tools/cardsim-test.sh
 
-# the app (JDK 17, Android SDK platform 37.1: tor-android's AAR asks for it)
-tools/check-no-network.sh && tools/check-no-network.test.sh
-./gradlew testDebugUnitTest lintDebug lintRelease assembleDebug assembleDebugAndroidTest bundleRelease
-# the release signing, with a throwaway key (docs/RELEASE.md)
-tools/release-signing.test.sh
-# the card session against getfoxy/card's applet in jCardSim (JDK 17 and Maven; tools/cardsim.PIN)
-tools/cardsim-test.sh [path/to/getfoxy-card-clone]
-# and against card protocol 2.0, lnflash/cashu-javacard's applet (tools/cardsim-2.PIN)
-tools/cardsim-test.sh --pin tools/cardsim-2.PIN [path/to/cashu-javacard-clone]
-# on a phone (docs/DEVICE-TESTS.md)
+# on a phone or an emulator
 ./gradlew connectedDebugAndroidTest
 ```
 
-Dependencies are pinned to exact versions in `gradle/libs.versions.toml` and by
-SHA-256 in `gradle/verification-metadata.xml`, checked strictly on every build;
-after changing a pin, regenerate it on macOS and on Linux:
+With `FOXY_IOS_REF=/path/to/ios-clone`, the conformance suite also checks every
+iOS `file:line` the contract and the docs cite. CI
+([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all but the last on
+every push and pull request.
+
+Dependencies are pinned by version (`gradle/libs.versions.toml`) and by SHA-256
+(`gradle/verification-metadata.xml`), checked on every build. After changing
+one, write the hashes again on macOS and on Linux:
 `./gradlew --write-verification-metadata sha256 help testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest`.
-Tor comes as Guardian Project's prebuilt `tor-android` AAR, so its hash alone
-would only prove it has not changed since it was first downloaded:
-`tools/verify-tor-android.sh` also checks the AAR, its .pom and .module against
-Guardian Project's OpenPGP signatures, made by the key pinned in
-`gradle/signatures/` (the key, where it came from, and its fingerprint are in the
-script). After moving the `torAndroid` pin, run `tools/verify-tor-android.sh --fetch`
-and commit the new signatures; `tools/verify-tor-android.test.sh` checks the check.
+Tor is Guardian Project's `tor-android`, whose signature
+`tools/verify-tor-android.sh` checks; after moving that pin, run it with
+`--fetch` and commit the new signatures.
 
-CI (`.github/workflows/ci.yml`) runs the core and conformance checks, with the
-iOS repository fetched at the pinned commit, and the app's checks and builds,
-on every push and pull request.
+## Where things are
 
-## Phases
-
-| Phase | What lands |
+| Path | What |
 |---|---|
-| **P0** | the contract, the pinned core, the conformance suite |
-| **P1** shell | Kotlin app: WebView at the asset origin with no network, the bridge and shim, lifecycle, seed and counters in the Keystore, the field log; every network action refused |
-| **P2** Tor (this) | tor-android + IPtProxy, `Route` over OkHttp through Tor's SOCKS port, mint/price/chart requests, the Tor gate, host approvals, continue-without-Tor |
-| **P3** platform | scanner (CameraX + zxing-cpp), clipboard and share, notifications, haptics, biometrics, native seed screens: the first build for a phone; the NFC card's owner key (ENG-666; the signed time it served left iOS with Build 26) and its session over reader mode with Foxy's own card sheet (ENG-667), and a card held to the phone opening Foxy (`_cardTapped`, ENG-668); tap to pay's receiving side, a GATT server with the Bluetooth question, shake to TAP and the screen turned (ENG-670), and its paying side, a BLE scan and GATT client (ENG-671); the onion inbox and post, payment requests paid phone to phone over Tor (ENG-672); Nostr, payment requests paid over NIP-17 gift wraps to relays reached through Tor, and a key per request listening for them (ENG-677); and from Build 26, new circuits when a return's requests go unanswered (`torRebuild`: SIGNAL NEWNYM once per return, then Tor's network off and on) and a payment posted to a request's https address, over Tor only (`httpsPost`); the keeper's yes in a native dialog before an owner's command reaches a card, every owner's signature but a load held to it (`cardOwnerApprove`), a card's load in batches (`cardSendMany`) and a text saved as a file where the person chooses (`exportText`); the Ecash ID, a name a person gives out to be paid at: its keys from the words, its signatures, and its inboxes on the day's drop keys, the ANY WALLET keys and a restore's copies, over Nostr through Tor (eight actions and three pushes) |
-| **LATER** | Orbot (`orbotRefresh`, `orbotAccess`); and what else getfoxy/iOS added up to Build 26: the fifteen-day reminder, the till (four actions and a push), `_shaken`, `_arrived`. Each action is answered by its contract stub until it is built (docs/ANDROID-MAPPING.md, "Build 26: not on Android yet") |
+| `app/` | the Kotlin app; JVM tests in `app/src/test` and `app/src/testDebug`, tests for a phone in `app/src/androidTest` |
+| `core/` | the iOS page and its pin, never edited here; `tools/sync-core.sh <commit>` moves it |
+| `conformance/` | the bridge's contract, and a suite that runs the page against it |
+| `tools/` | the checks above, the Tor leak test, and the scripts that make vectors and art |
+
+## Documents
+
+- [The bridge](docs/BRIDGE.md): every message between the page and the app.
+- [The network](docs/ROUTE.md): how requests leave, and every host.
+- [Security claims](docs/SECURITY-INVARIANTS.md): each one, with the test that proves it.
+- [From iOS to Android](docs/ANDROID-MAPPING.md): what each iOS part became.
+- [Device tests](docs/DEVICE-TESTS.md): what is checked on a phone.
+- [Release](docs/RELEASE.md) and [the Play listing](docs/store/README.md).
+- [Privacy policy](docs/PRIVACY.md).
+
+## Licence
+
+MIT for the code ([LICENSE](LICENSE)). The page and the art come from Foxy for
+iOS under its own terms ([core/UPSTREAM-LICENSE](core/UPSTREAM-LICENSE),
+[app/art/NOTICE.md](app/art/NOTICE.md)).
