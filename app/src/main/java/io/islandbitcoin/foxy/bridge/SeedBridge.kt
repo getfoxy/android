@@ -254,6 +254,27 @@ class SeedBridge(
             return Check.Ok(SeedActions.P2PKRange(start, n))
         }
 
+        /**
+         * p2pkPubkeys {start, count, use: "quote"}: count 1 to 300, every index a normal BIP-32 child. No 20,000: the quote
+         * keys' index has none (CounterStore.p2pkQuoteReserve), and the page walks back from the newest it knows.
+         */
+        fun p2pkQuotePubkeysCheck(body: Map<String, Any?>): Check<SeedActions.P2PKRange> {
+            val start = counterValue(body["start"]) ?: return Check.Refuse("bad request")
+            val n = count(body["count"], 1..P2PK.MOST_SCANNED) ?: return Check.Refuse("bad request")
+            if (!P2PK.quoteScanFits(start, n)) return Check.Refuse("bad request")
+            return Check.Ok(SeedActions.P2PKRange(start, n))
+        }
+
+        /**
+         * The optional `use` of a p2pk action (iOS Build 33): absent, null or "lock" for a lock key (NUT-13's path), "quote"
+         * for a mint quote's NUT-20 key ([P2PK.Use]). Anything else is refused, never read as a lock.
+         */
+        fun p2pkUseCheck(body: Map<String, Any?>): Check<P2PK.Use> = when (body["use"]) {
+            null, "lock" -> Check.Ok(P2PK.Use.LOCK)
+            "quote" -> Check.Ok(P2PK.Use.QUOTE)
+            else -> Check.Refuse("bad request")
+        }
+
         /** p2pkKey {index}: an index a normal BIP-32 child has. */
         fun p2pkKeyCheck(body: Map<String, Any?>): Check<Long> {
             val index = counterValue(body["index"]) ?: return Check.Refuse("bad request")
@@ -480,9 +501,19 @@ class SeedBridge(
             "counterReserve" -> run(id, counterReserveCheck(body)) { r, env -> SeedActions.counterReserve(r, env) }
             "counterReserveAt" -> run(id, counterReserveAtCheck(body)) { r, env -> SeedActions.counterReserveAt(r, env) }
             "restoreSecrets" -> run(id, restoreSecretsCheck(body)) { r, env -> SeedActions.restoreSecrets(r, env) }
-            "p2pkReserve" -> run(id, p2pkReserveCheck(body)) { r, env -> SeedActions.p2pkReserve(r, env) }
-            "p2pkPubkeys" -> run(id, p2pkPubkeysCheck(body)) { r, env -> SeedActions.p2pkPubkeys(r, env) }
-            "p2pkKey" -> run(id, p2pkKeyCheck(body)) { r, env -> SeedActions.p2pkKey(r, env) }
+            "p2pkReserve", "p2pkPubkeys", "p2pkKey" -> when (val u = p2pkUseCheck(body)) {
+                is Check.Refuse -> resolve(id, null, u.why)
+                is Check.Ok -> {
+                    val use = u.value
+                    when (action) {
+                        "p2pkReserve" -> run(id, p2pkReserveCheck(body)) { r, env -> SeedActions.p2pkReserve(r, env, use) }
+                        "p2pkPubkeys" -> run(id, if (use == P2PK.Use.QUOTE) p2pkQuotePubkeysCheck(body) else p2pkPubkeysCheck(body)) { r, env ->
+                            SeedActions.p2pkPubkeys(r, env, use)
+                        }
+                        else -> run(id, p2pkKeyCheck(body)) { r, env -> SeedActions.p2pkKey(r, env, use) }
+                    }
+                }
+            }
             "seedShow" -> seedShow(id, body["verify"] as? Boolean ?: false)
             "seedEnter" -> seedEnter(id)
             "seedAdopt" -> seedAdopt(id, body)
@@ -893,7 +924,11 @@ class SeedBridge(
                 var reply = SeedReply.refuse("Nothing was erased.")
                 try {
                     // the words are recoverable only from paper once they are gone: the device owner too, as for a replace
-                    if (h.deviceOwnerApproves(DELETE_REASON)) reply = guarded { SeedActions.wipe(environment()) }
+                    if (h.deviceOwnerApproves(DELETE_REASON)) {
+                        reply = guarded { SeedActions.wipe(environment()) }
+                        // (Build 34) DELETE ALL DATA turns SOMETHING NEW off, and what it kept goes (SomethingNew.walletDeleted)
+                        if (reply.text != null) io.islandbitcoin.foxy.notify.SomethingNew.walletDeleted()
+                    }
                 } catch (e: RuntimeException) {
                     // only the owner's question can throw here (guarded catches the wipe's own): nothing was erased
                     Log.line("[foxy] seed wipe: the owner's question failed (${e.javaClass.simpleName}); nothing erased")

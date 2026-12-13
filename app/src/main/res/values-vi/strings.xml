@@ -9,6 +9,8 @@
     <string name="notify_channel_description">Khoản thanh toán đã gửi hoặc đã nhận khi Foxy đang mở. Không bao giờ hiển thị số tiền.</string>
     <string name="notify_sent">Đã gửi thanh toán</string>
     <string name="notify_received">Đã nhận thanh toán</string>
+    <string name="notify_something_new">Bạn có điều mới trong Foxy</string>
+    <string name="notify_channel_new">CÓ ĐIỀU MỚI</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Hướng camera vào mã</string>
@@ -19,6 +21,7 @@
     <string name="scan_live_unread">Không đọc được mã đó.\nGiữ camera hướng vào mã để thử lại.</string>
     <string name="scan_prompt_token">Quét token ecash</string>
     <string name="scan_prompt_mint">Quét địa chỉ Mint</string>
+    <string name="scan_prompt_sent">Quét thứ họ đã gửi</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Trên điện thoại này · ngoài trang web</string>
@@ -82,6 +85,7 @@
     <string name="bio_set_pin">Để đặt PIN</string>
     <string name="bio_change_pin">Để đổi mã PIN</string>
     <string name="bio_ecash_ids">Để xem các Ecash ID của bạn</string>
+    <string name="bio_send_everything">Gửi tất cả</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Cho phép Foxy kết nối tới %1$s?</string>

@@ -9,6 +9,8 @@
     <string name="notify_channel_description">Intlawulo ethunyelweyo okanye efunyenweyo ngelixa i-Foxy ivuliwe. Akukho xabiso likhe liboniswe.</string>
     <string name="notify_sent">Intlawulo ithunyelwe</string>
     <string name="notify_received">Intlawulo ifunyenwe</string>
+    <string name="notify_something_new">Unento entsha kwi-Foxy</string>
+    <string name="notify_channel_new">INTO ENTSHA</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Khomba kwikhowudi</string>
@@ -19,6 +21,7 @@
     <string name="scan_live_unread">Loo khowudi ayikwazanga ukufundeka.\nGcina ikhamera ikhombe kuyo ukuze uzame kwakhona.</string>
     <string name="scan_prompt_token">Skena ithokheni ye-ecash</string>
     <string name="scan_prompt_mint">Skena idilesi ye-mint</string>
+    <string name="scan_prompt_sent">Skena abakuthumeleyo</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Kule fowuni · hayi kwiphepha lewebhu</string>
@@ -82,6 +85,7 @@
     <string name="bio_set_pin">Ukuseta i-PIN</string>
     <string name="bio_change_pin">Ukutshintsha i-PIN yakho</string>
     <string name="bio_ecash_ids">Ukubona ii-Ecash ID zakho</string>
+    <string name="bio_send_everything">Thumela yonke into</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Vumela i-Foxy iqhagamshele ku-%1$s?</string>

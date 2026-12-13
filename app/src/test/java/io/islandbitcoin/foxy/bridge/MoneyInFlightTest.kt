@@ -33,7 +33,8 @@ class MoneyInFlightTest {
         after = { _, r -> r() },
     )
     private val dir = TestSupport.tempDir("money")
-    private val bridge = FoxyBridge(FakeHost(), {
+    private val host = FakeHost()
+    private val bridge = FoxyBridge(host, {
         SeedEnvironment(
             savedSeed = { SeedVault.SecretsSeed.Absent }, seedPresent = { false }, write = { null },
             counters = CounterStore(dir), candidates = SeedCandidates(), wordlist = { null }, generate = { "" },
@@ -103,5 +104,23 @@ class MoneyInFlightTest {
         assertEquals(2, bridge.moneyInFlight)
         bridge.pageGone()
         assertEquals("the delivery goes with its page; the melt is the mint's, still out", 1, bridge.moneyInFlight)
+    }
+
+    /**
+     * Outside audit #3 AND-H6: an answer is money in flight until it is on its way to the page, on the main thread (inside
+     * host.post): removed before, a put-away or a SOMETHING NEW run reading the count on the main thread meanwhile parked Tor
+     * with the answer not yet in the page.
+     */
+    @Test
+    fun anAnswerIsMoneyInFlightUntilItIsOnItsWayToThePage() {
+        ask("melt", "/v1/melt/bolt11")
+        assertEquals(1, bridge.moneyInFlight)
+        host.holdPosts = true
+        answers[0](RouteAnswer.Failed(java.io.IOException("x"), false, 0))
+        assertEquals("answered, but not yet handed to the page: still out", 1, bridge.moneyInFlight)
+        host.holdPosts = false
+        host.runPosts()
+        assertEquals(0, bridge.moneyInFlight)
+        assertTrue(host.evaluated.any { it.contains("melt") })
     }
 }

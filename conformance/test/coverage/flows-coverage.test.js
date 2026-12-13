@@ -30,7 +30,6 @@ const NOT_EXERCISED = {
   isDebug: 'nothing in the page at the pinned commit asks it (it reads window.FOXY_DEBUG)',
   seedMigrate: 'Build 27: the words an older install kept in the page (foxy.seed.v1) are never given to a page that runs on the native store (foxy-store.js NEVER_COPIED), and the bring-in stops on them (StoreLaunch "oldWords"); checked statically and by flows-p1-p2 (never asked)',
   counterReserveAt: 'a recovery path (reserving a range the mint said was already signed); checked statically',
-  p2pkPubkeys: 'scanning for the index a token in hand is locked to; checked statically',
   counterAdvance: 'a restore lifting a counter; checked statically',
   captured: 'nothing in the page at the pinned commit asks it: iOS 0b5044bc (CAP-M3) took the page\'s capture code out',
   nameFieldStart: 'NAME CARD\'s keyboard (iOS build 3): the page asks it only with window.webkit.messageHandlers.foxy and on the NAME CARD screen of a card set-up, which no flow reaches; NameFieldTest holds the Kotlin',

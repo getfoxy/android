@@ -19,6 +19,15 @@ the commit in `core/PIN` (`d0deb8bb`, iOS build 4: the same bytes, but for the t
 a printed-code note's worked example (the day's box, its secret b, the inner layer P, and note Q's event with its work
 commitment, work hash and work bits). `QrBoxTest` holds the Kotlin stamp to it, as `FoxyTests/QrBoxTests.swift` does.
 
+Five more from iOS's `tests/fixtures/` at `9c904b80` (Build 34; the same bytes at `fe25a351`, the final Build 34, at `d149cb04`, Build 34 with the second outside audit's fixes, and at `803dbb05`, Build 34 with the third outside audit's fixes, the commit in `core/PIN`), copied unchanged for the phases
+of the Build 34 catch-up that will read them (docs/NEXT-PIN.md); no test reads them yet:
+`foxy-seal-v1.json` (sha256 `645742e4…567c8a88`), FoxySeal v1's seals and refusals (test keys only), and
+`help-team-vectors.json` (sha256 `3c4b0627…54673423`), the team's signed answers and their refusals, which
+`FoxyTests/HelpTeamTests.swift` holds FoxySeal.swift and HelpTeam.swift to; `problem-vectors.json` (sha256
+`f974e19c…96b3b7bc`), report bodies ProblemReports.check takes or refuses; `reply-plain-vectors.json` (sha256
+`39104098…36cbae20`), a team reply's text made plain (all four for REPORT A PROBLEM, P3); and `something-new-next.json`
+(sha256 `b130d429…41a70ea1`), the page's `next` for an Ecash ID listen (cashuIdInboxOpen, SOMETHING NEW, P4).
+
 `cashu-id-vectors.json` (sha256 `2046537e…43c8fde7`) is copied unchanged from iOS's `tests/fixtures/` at the commit in
 `core/PIN` (7df1ac05, build 3, the same bytes as at b377babd, the same bytes as at 69108290, the same bytes as at c5754036; only its "about" changed since the Ecash ID build's copy): NUT-28's own vectors (cashubtc/nuts tests/28-tests.md) and
 Foxy's, worked out by the iOS harness's BigInt arithmetic, which shares no code

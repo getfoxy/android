@@ -208,10 +208,15 @@ class FoxyBridge(
     cardViewStore: Pair<(card: String) -> io.islandbitcoin.foxy.keychain.TextStore, (card: String) -> Boolean> = CardViewKeys.memory(),
     /** Where a printed-code note's work is ground (QrBoxBridge): a thread of its own unless a test gives another. */
     qrWorker: java.util.concurrent.Executor? = null,
+    /** REPORT A PROBLEM's Tor post, Tor's control link and the phone's facts (ProblemBridge, iOS Builds 33 and 34). */
+    problemEnvironment: ProblemEnvironment = ProblemEnvironment.none(),
 ) {
     companion object {
         /** Payments sent to another wallet: counted in [moneyInFlight] until answered, as a mint's swap is. */
         val MONEY_DELIVERIES = setOf("onionPost", "nostrSend", "httpsPost", "qrNotePost")
+
+        /** The page's `_newCircuits` push, as iOS evaluates it (FoxyBridge.swift `TorService.newCircuits`). */
+        const val NEW_CIRCUITS_JS = "window.FoxyWallet && window.FoxyWallet._newCircuits && window.FoxyWallet._newCircuits()"
 
         /** The asset loader's origin, the only one the bridge answers. */
         const val ORIGIN = "https://appassets.androidplatform.net"
@@ -254,7 +259,8 @@ class FoxyBridge(
         val P3_ACTIONS: Set<String> =
             SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + CardBridge.ACTIONS + TapBridge.ACTIONS +
                 DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS + SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS +
-                CardSecrets.ACTIONS + CardMailBridge.ACTIONS + MintPushBridge.ACTIONS + CardViewKeys.ACTIONS + QrBoxBridge.ACTIONS
+                CardSecrets.ACTIONS + CardMailBridge.ACTIONS + MintPushBridge.ACTIONS + CardViewKeys.ACTIONS + QrBoxBridge.ACTIONS +
+                ProblemBridge.ACTION
 
         /** Main frame, asset origin, nothing else (FoxyBridge.swift `answers`). */
         fun answers(isMainFrame: Boolean, origin: String?): Boolean = isMainFrame && origin == ORIGIN
@@ -297,6 +303,8 @@ class FoxyBridge(
     private val cardViews = CardViewKeys(cardViewStore.first, cardViewStore.second, cardSecretExecutor ?: seedExecutor, ::resolve)
     private val delivery = DeliveryBridge(deliveryEnvironment, host, ::resolve, inboxAnswers)
     private val ids = CashuIdBridge(seedEnvironment, seedExecutor, host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
+    /** REPORT A PROBLEM and the help threads' answers (FoxyBridge+Problem.swift): money out and a card sheet up stop a watch's lookup. */
+    private val problems = ProblemBridge(problemEnvironment, host, ::resolve, { net.moneyInFlight.isNotEmpty() }, { cards.open })
     /** A Cashu Card's boxes (FoxyBridge+CardMail.swift), behind the page's Drop Off switch, off as Foxy ships. */
     private val cardMail = CardMailBridge(host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
 
@@ -323,14 +331,31 @@ class FoxyBridge(
     fun pushPrivacy() = net.pushPrivacy()
 
     /**
+     * Tor took NEWNYM: the page's spare, kept on a circuit Tor has just retired, is let go (`_newCircuits`, its `dropSpare`;
+     * iOS Build 34 FoxyBridge `TorService.newCircuits`, outside review of Build 31, M3). Through the one evaluate path.
+     */
+    fun pushNewCircuits() {
+        host.post { host.evaluate(NEW_CIRCUITS_JS) }
+    }
+
+    /**
      * Tor or the network changed (Tor.onChange): the page hears it, and with
      * Tor up an onion address starts warming for the next request
      * (FoxyBridge.swift `startTor`'s onChange → `warmSpare`). Main thread.
      */
     fun torChanged() {
+        /* (Build 34) Not while SOMETHING NEW looks in the background (SomethingNewWake): the page is not told the route is open,
+         * so it starts nothing of its own, no warm onion address either (review M4); it is told the route once the run ends. */
+        if (io.islandbitcoin.foxy.notify.SomethingNewWake.quietPage) return
         pushPrivacy()
         delivery.torChanged()
     }
+
+    /**
+     * (Build 34) SOMETHING NEW's run has ended: the page told the route as it is now (SomethingNewWake), parked in the
+     * background, or up where Foxy came to the front during the run. Main thread.
+     */
+    fun routeToPageAfterRun() = pushPrivacy()
 
     /** Foxy is back from being put away: an onion address may be made again (`torResumed` → `warmSpare`). Main thread. */
     fun cameBack() {
@@ -359,6 +384,8 @@ class FoxyBridge(
         cardMail.close()
         // and every mint's quote socket, each told CLOSED: the watch polls on, and may try one again once Foxy is back
         mintPush.putAway()
+        // (outside audit #3, AND-H3) and every screen's reply watch: its lookups stopped (the page told), its circuits closed
+        problems.closeAll(tellPage = true)
     }
 
     /**
@@ -393,6 +420,8 @@ class FoxyBridge(
         store?.pageGone()
         // and no mint's quote socket for a page that is gone (instant pay): the next page's watches open their own
         mintPush.pageGone()
+        // (iOS dd1cdc61, outside audit #3 AND-H3) and no reply lookup of a screen's watch, nor its circuit, for a page that is gone
+        problems.closeAll(tellPage = false)
     }
 
     /**
@@ -407,6 +436,8 @@ class FoxyBridge(
         net.pageStarted()
         // and a page loaded again holds no quote socket of the page before (iOS's reloadFromFile reaches pageGone)
         mintPush.pageGone()
+        // (outside audit #3, AND-H3) nor any reply watch of the page before, its lookups stopped and its circuits closed
+        problems.closeAll(tellPage = false)
     }
 
     /** Foxy's page left the screen (the activity stopped): nothing is advertised while it is away (ENG-670). Main thread. */
@@ -519,6 +550,8 @@ class FoxyBridge(
         for (action in MintPushBridge.ACTIONS) {
             put(action) { id, body -> mintPush.handle(action, id, body) }
         }
+        // REPORT A PROBLEM (FoxyBridge+Problem.swift, iOS Builds 33 and 34)
+        put(ProblemBridge.ACTION) { id, body -> problems.handle(id, body) }
         // the later phase's actions the page asks first, answered as the contract's p1 stubs say
         for ((action, stub) in ContractStubs.p1) {
             if (action in P3_ACTIONS) continue
@@ -598,10 +631,14 @@ class FoxyBridge(
 
     /** The one reply path: `_scanResult(id, text, error)`, on the main thread, from any thread. */
     fun resolve(id: String, text: String?, error: String?) {
-        // answered: no longer money in flight (FoxyBridge.swift `resolve`)
-        net.moneyInFlight.remove(id)
-        deliveries.remove(id)
         val js = replyScript(id, text, error)
-        host.post { host.evaluate(js) }
+        host.post {
+            host.evaluate(js)
+            /* answered: no longer money in flight (FoxyBridge.swift `resolve`); (outside audit #3 AND-H6) only once the answer is
+             * on its way to the page, on the main thread: removed before, a put-away or a SOMETHING NEW run reading the count
+             * from the main thread meanwhile parked Tor with the answer not yet in the page */
+            net.moneyInFlight.remove(id)
+            deliveries.remove(id)
+        }
     }
 }

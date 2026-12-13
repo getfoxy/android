@@ -29,6 +29,7 @@ async function boot(o) {
     storage: file ? undefined : opts.storage,
     store: file,
     web: opts.web,
+    userAgent: opts.userAgent,
     postMessage: (m, w) => host.postMessage(m, w),
     beforeScripts: (w) => {
       host.window = w;
@@ -55,7 +56,7 @@ async function boot(o) {
     W._routeWaitMs = 0;
     W._keysetCheckDelay = [0, 0];
   }
-  if (w.CashuTS && w.CashuTS.createNewMintKeys) host.mint = fakeMint(w, { p2pk: !!opts.p2pk, nut17: !!opts.nut17 });
+  if (w.CashuTS && w.CashuTS.createNewMintKeys) host.mint = fakeMint(w, { p2pk: !!opts.p2pk, nut17: !!opts.nut17, nut20: !!opts.nut20 });
   // _privacy is a P2 push: a P1 host has no route to report
   if (opts.phase !== 'P1') host.push('_privacy', snapshot(host.state));
   const s = {

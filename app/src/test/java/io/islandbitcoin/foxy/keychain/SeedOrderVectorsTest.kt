@@ -12,7 +12,7 @@ import java.io.File
  * from getfoxy/iOS's CounterStore.swift at the commit in core/PIN, compiled unchanged. Each case builds the same folder
  * here (the record of some kind naming some files, those files set aside under some naming and stamp, other set-asides,
  * files written again after the record, a reach), asks belongTo with the same tag, and must come to what iOS came to:
- * the same refusal, counter, index, reach, record tag and names (stamps as S).
+ * the same refusal, counter, index, quote keys' index, reach, record tag and names (stamps as S).
  */
 @Suppress("UNCHECKED_CAST")
 class SeedOrderVectorsTest {
@@ -48,7 +48,7 @@ class SeedOrderVectorsTest {
                 val indexFile = File(dir, CounterStore.P2PK_FILE_NAME)
                 val seedFile = File(dir, CounterStore.SEED_FILE_NAME)
                 write(mapOf(ks to 5000L), counterFile)
-                write(mapOf("next" to 10L), indexFile)
+                write(mapOf("next" to 10L, "quote" to 50L), indexFile)
                 pause()
                 when (record) {
                     "malformed" -> seedFile.writeText("not json")
@@ -82,7 +82,7 @@ class SeedOrderVectorsTest {
                     "untagged-now-other" -> write(mapOf(ks to 7000L), File(dir, "foxy-counters.replaced.${recSec + 1}.json"))
                     "tagged-use" -> {
                         write(mapOf(ks to 6000L), File(dir, "foxy-counters.replaced.100.${tags[use]}.json"))
-                        write(mapOf("next" to 30L), File(dir, "foxy-p2pk.replaced.100.${tags[use]}.json"))
+                        write(mapOf("next" to 30L, "quote" to 70L), File(dir, "foxy-p2pk.replaced.100.${tags[use]}.json"))
                     }
                 }
                 pause()
@@ -100,6 +100,7 @@ class SeedOrderVectorsTest {
                 assertEquals(label, c["refused"], refused)
                 assertEquals(label, (c["counter"] as Double?)?.toLong(), try { fresh.next(ks) } catch (e: CounterStore.Failure) { null })
                 assertEquals(label, (c["index"] as Double?)?.toLong(), try { fresh.p2pkNext() } catch (e: CounterStore.Failure) { null })
+                assertEquals(label, (c["quote"] as Double?)?.toLong(), try { fresh.p2pkQuoteNext() } catch (e: CounterStore.Failure) { null })
                 assertEquals(label, (c["reach"] as Double).toLong(), fresh.reach(ks))
                 val tag = try { fresh.seedTag() } catch (e: CounterStore.Failure) { null }
                 assertEquals(label, c["seedTag"], tag?.let { t -> tags.entries.firstOrNull { it.value == t }?.key ?: t })

@@ -100,8 +100,8 @@ class WebHost(
      * (registered in onCreate: a launcher cannot be registered after STARTED).
      */
     interface Permissions {
-        /** CAMERA, asked if not granted; `done(granted)`. */
-        fun camera(done: (Boolean) -> Unit)
+        /** CAMERA, asked if not granted; `done(true)` granted, `done(false)` refused, `done(null)` unanswered (QuestionLeft). */
+        fun camera(done: (Boolean?) -> Unit)
 
         /** POST_NOTIFICATIONS (API 33+), asked if not granted; `done(granted)`. */
         fun notifications(done: (Boolean) -> Unit)
@@ -123,7 +123,7 @@ class WebHost(
 
         companion object {
             val NONE = object : Permissions {
-                override fun camera(done: (Boolean) -> Unit) = done(false)
+                override fun camera(done: (Boolean?) -> Unit) = done(false)
                 override fun notifications(done: (Boolean) -> Unit) = done(false)
                 override fun bluetooth(permissions: List<String>, done: (Boolean?) -> Unit) = done(null)
             }
@@ -167,6 +167,21 @@ class WebHost(
          * The accessibility cost is the same as on iOS (docs/ANDROID-MAPPING.md).
          */
         const val PAGE_TEXT_ZOOM = 100
+
+        /**
+         * Whether a request is a frame's document, which Foxy's page never asks for (Scripts.noFrames): a request that is
+         * not the main frame's, for a page (a path ending in .html, .htm, .xhtml or /), or asked for as a document is asked
+         * for (an Accept that starts text/html, which an image, a script, a style or a fetch never sends). Refused before
+         * the loader is asked, the native stand-in for iOS's decidePolicyFor cancelling every frame's navigation: a frame
+         * that loads Foxy's own page would run its scripts in a window the page can read. `about:blank`, `srcdoc`, `data:`
+         * and `blob:` frames ask nothing here; the page policy (frame-src 'none') and noFrames are what stop those.
+         */
+        fun framesDocument(isForMainFrame: Boolean, path: String?, accept: String?): Boolean {
+            if (isForMainFrame) return false
+            val p = (path ?: "").lowercase()
+            if (p.endsWith("/") || p.endsWith(".html") || p.endsWith(".htm") || p.endsWith(".xhtml")) return true
+            return (accept ?: "").trimStart().lowercase().startsWith("text/html")
+        }
 
         fun refusal(): WebResourceResponse =
             WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
@@ -321,10 +336,16 @@ class WebHost(
 
     override fun scan(prompt: String, done: (String?, String?) -> Unit) {
         if (!usable()) return done(null, PlatformRules.NO_SCANNER_VIEW)
+        // OPEN SETTINGS after this is the camera's (the app's page in Settings), not SOMETHING NEW's
+        io.islandbitcoin.foxy.notify.SomethingNew.otherPermissionAsked()
         permissions.camera { granted ->
+            val refused = io.islandbitcoin.foxy.notify.QuestionLeft.cameraRefusal(granted)
             when {
-                !granted -> done(null, PlatformRules.CAMERA_DENIED)
+                // refused, or unanswered (cancelled): the scanner is not opened, so the camera is not either
+                refused != null -> done(null, refused)
                 !usable() -> done(null, PlatformRules.NO_SCANNER_VIEW)
+                // answered after Foxy went away (outside audit #3, M8): not opened over FOXY IS LOCKED
+                !inFront -> done(null, PlatformRules.SCAN_CANCELLED)
                 !ScannerActivity.start(activity, prompt, done) -> done(null, PlatformRules.NO_SCANNER_VIEW)
             }
         }
@@ -332,11 +353,14 @@ class WebHost(
 
     override fun previewShow(rect: PlatformRules.Rect, onCode: (String) -> Unit): Boolean {
         val pane = live ?: return false
-        if (!usable()) return false
+        if (!usable() || !inFront) return false
         val px = pixels(rect)
         pane.show(px[0], px[1], px[2], px[3], onCode)
         if (activity.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            permissions.camera { granted -> if (granted) live?.permissionGranted() }
+            // a yes that comes back with Foxy away binds nothing: the page asks for the pane again once its lock is down (M8)
+            // OPEN SETTINGS after this is the camera's (the app's page in Settings), not SOMETHING NEW's (outside audit #3 LOW)
+            io.islandbitcoin.foxy.notify.SomethingNew.otherPermissionAsked()
+            permissions.camera { granted -> if (granted == true && inFront && usable()) live?.permissionGranted() }
         }
         return true
     }
@@ -473,6 +497,16 @@ class WebHost(
     /** This app's own page in Settings, and nothing else (a camera or notification permission refused once). */
     override fun openSettings(): String? {
         if (!usable()) return PlatformRules.NO_SETTINGS
+        /* (Build 34) Under SOMETHING NEW's NOTIFICATIONS ARE OFF (refused in the last ten minutes): the app's notification
+         * settings, where they are allowed (the keeper's D3); any other OPEN SETTINGS, the app's own page, as before */
+        if (io.islandbitcoin.foxy.notify.SomethingNew.notificationSettingsWanted()) {
+            try {
+                activity.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
+                return null
+            } catch (e: ActivityNotFoundException) {
+                Log.line("[foxy] the notification settings would not open; the app's page instead")
+            }
+        }
         return try {
             activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
             null
@@ -516,7 +550,11 @@ class WebHost(
 
     override fun bluetooth(): TapBluetooth? {
         if (destroyed) return null
-        return tapBluetooth ?: AndroidTapBluetooth(activity) { needed, done -> permissions.bluetooth(needed, done) }
+        return tapBluetooth ?: AndroidTapBluetooth(activity) { needed, done ->
+            // OPEN SETTINGS after this is Bluetooth's (the app's page in Settings), not SOMETHING NEW's (outside audit #3 LOW)
+            io.islandbitcoin.foxy.notify.SomethingNew.otherPermissionAsked()
+            permissions.bluetooth(needed, done)
+        }
             .also { tapBluetooth = it }
     }
 
@@ -660,6 +698,66 @@ class WebHost(
     /** Every WebView feature P1 needs is there. Without them the page is not loaded at all. */
     fun supported(): Boolean = REQUIRED_FEATURES.all { WebViewFeature.isFeatureSupported(it) }
 
+    /** SOMETHING NEW's question, on this page's activity (handed to SomethingNewAndroid while the page is up). */
+    private val newAsker: ((Boolean) -> Unit) -> Unit = { done -> permissions.notifications(done) }
+
+    /**
+     * (Build 34) SOMETHING NEW's run in this page (SomethingNewWake), while it is loaded: never a page made for the run (D2).
+     * The page's `newBackground` is called as iOS's callAsyncJavaScript calls it, and its answer read back under a ticket of
+     * its own. Null with no page loaded. Main thread.
+     */
+    fun newPage(): io.islandbitcoin.foxy.notify.SomethingNewWake.Page? {
+        if (destroyed || webView == null || bridge == null || !pageFinished) return null
+        return object : io.islandbitcoin.foxy.notify.SomethingNewWake.Page {
+            override fun ready(done: (Boolean) -> Unit) {
+                var answered = false
+                val once = { ok: Boolean -> if (!answered) { answered = true; done(ok) } }
+                read("!!(window.FoxyWallet && window.FoxyWallet.newBackground)") { once(it == "true") }
+                main.postDelayed({ once(false) }, 2_000)
+            }
+
+            /** (outside audit #3 AND-H6) The run under way in this page, let go of when Foxy comes to the front. */
+            private var letGo: (() -> Unit)? = null
+
+            override fun run(ms: Long, done: (List<String>, Int, Boolean, Int, Int) -> Unit) {
+                val ticket = io.islandbitcoin.foxy.keychain.Bytes.hex(ByteArray(8).also { java.security.SecureRandom().nextBytes(it) })
+                var answered = false
+                val began = SystemClock.elapsedRealtime()
+                fun once(found: List<String>, checks: Int, cut: Boolean, collected: Int, quotes: Int) {
+                    if (answered) return
+                    answered = true
+                    letGo = null
+                    // (outside audit #3 M10) the answer, which can hold quote ids, is let go of in the page once read
+                    evaluate(io.islandbitcoin.foxy.notify.NewRun.clear(ticket))
+                    done(found, checks, cut, collected, quotes)
+                }
+                letGo = { once(emptyList(), 0, true, 0, 0) }
+                evaluate(io.islandbitcoin.foxy.notify.NewRun.start(ticket, ms))
+                fun look() {
+                    if (answered) return
+                    // (outside audit #3 M10) a page destroyed meanwhile is not asked again: its run ends, cut short
+                    if (destroyed || webView == null) return once(emptyList(), 0, true, 0, 0)
+                    if (SystemClock.elapsedRealtime() - began > ms + 500) return once(emptyList(), 0, true, 0, 0)
+                    read(io.islandbitcoin.foxy.notify.NewRun.result(ticket)) { raw ->
+                        val r = io.islandbitcoin.foxy.notify.NewRun.read(raw)
+                        if (r != null) once(r.found, r.checks, r.cut, r.collected, r.quotes) else main.postDelayed({ look() }, 250)
+                    }
+                }
+                main.postDelayed({ look() }, 250)
+            }
+
+            override fun routeAfterRun() {
+                bridge?.routeToPageAfterRun()
+            }
+
+            override fun cameToFront() {
+                // (outside audit #3 AND-H6; iOS 33c8587e) the page takes in the route again at once; its run is let go of
+                if (!destroyed) evaluate("window.FoxyWallet && window.FoxyWallet._newLookEnd && window.FoxyWallet._newLookEnd()")
+                letGo?.invoke()
+            }
+        }
+    }
+
     /**
      * The order is the contract's: the bridge (and the seed executor behind it,
      * made by FoxyServices) before the listener, the listener and every
@@ -669,6 +767,8 @@ class WebHost(
     @SuppressLint("RequiresFeature")
     fun create() {
         destroyed = false
+        // SOMETHING NEW's question is asked on this activity (MainActivity's POST_NOTIFICATIONS launcher)
+        io.islandbitcoin.foxy.notify.SomethingNewAndroid.asker = newAsker
         if (!supported()) {
             Log.line("[foxy] this phone's WebView lacks a feature Foxy needs; the page is not loaded")
             return
@@ -694,7 +794,9 @@ class WebHost(
             // a card's secrets c, sealed beside nothing else (CardSecrets)
             cardSecretStore = services::cardSecretStore,
             // a 3.3 card's viewing key, sealed beside nothing else, wiped with the seed (CardViewKeys)
-            cardViewStore = services::cardViewStore to services::cardViewErase)
+            cardViewStore = services::cardViewStore to services::cardViewErase,
+            // REPORT A PROBLEM: over Tor alone, only as the page asks (FoxyBridge+Problem.swift)
+            problemEnvironment = services.problem())
         bridge = b
         // a page made again while Foxy has the focus: in front since it was last away
         if (focused) b.windowFocused()
@@ -707,13 +809,18 @@ class WebHost(
         }.also { if (inFront) it.enable() }
         // every change of Tor's or of the network is pushed to the page (_privacy), and Tor up warms an onion address
         Tor.onChange = { bridge?.torChanged() }
+        // Tor's new circuits (NEWNYM): the page lets its spare go (`_newCircuits`, iOS Build 34)
+        Tor.newCircuits = { bridge?.pushNewCircuits() }
         Tor.moneyOut = { (bridge?.moneyInFlight ?: 0) > 0 }
         // a seed written or deleted closes every seed screen, so none shows words from before (L4)
         services.vault.onChanged = { main.post { bridge?.seedChanged() } }
         WebViewCompat.addWebMessageListener(view, Scripts.NATIVE_OBJECT, ALLOWED_ORIGINS) { _, message, sourceOrigin, isMainFrame, _ ->
             b.onMessage(message.data, isMainFrame, sourceOrigin.toString().trimEnd('/'))
         }
-        // the shim first, then the rest, as iOS orders its user scripts
+        // no frames, first of all and in every frame of every origin, as iOS adds noFrames before any other user script
+        // (the keeper's decision of 2026-12-04, d6 A): its null contentWindow is the one that stays (Scripts.noFrames)
+        WebViewCompat.addDocumentStartJavaScript(view, Scripts.noFrames, setOf("*"))
+        // the shim, then the rest, as iOS orders its user scripts
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.shim, ALLOWED_ORIGINS)
         // every frame, whatever its origin: a blank iframe must not get WebRTC back (Scripts.noWebRTC), and no clipboard read
         // of the WebView's own, and no phrase pasted or dropped into the page's fields, before any of the page's own script
@@ -901,7 +1008,9 @@ class WebHost(
         live?.destroy()
         live = null
         destroyed = true
+        if (io.islandbitcoin.foxy.notify.SomethingNewAndroid.asker === newAsker) io.islandbitcoin.foxy.notify.SomethingNewAndroid.asker = null
         Tor.onChange = null
+        Tor.newCircuits = null
         Tor.moneyOut = { false }
         services.vault.onChanged = {}
         services.vault.forgetNativeSeed()
@@ -939,6 +1048,11 @@ class WebHost(
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
             val url = request.url
+            // no frame's document, from anywhere (Scripts.noFrames' native backstop)
+            if (framesDocument(request.isForMainFrame, url.path, request.requestHeaders?.entries?.firstOrNull { it.key.equals("Accept", true) }?.value)) {
+                Log.line("[foxy] webview: a frame's document refused")
+                return refusal()
+            }
             // the store's two answers, from memory only while the store is awake (never for the pinned page)
             store?.let { s ->
                 if (s.servingCheck && PageLoads.page(url.toString()) == PAGE_URL) return storeAnswer("text/html", StoreHost.CHECK_PAGE)

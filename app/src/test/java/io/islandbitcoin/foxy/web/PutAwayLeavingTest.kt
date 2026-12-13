@@ -402,4 +402,31 @@ class PutAwayLeavingTest {
         assertEquals("the question waits for the person, not a no at once", null, answer)
         assertEquals("the first start is still no return", 0, page.cameBack)
     }
+
+    /**
+     * Outside audit #3 AND-H6: the leave step does not shut the door under a SOMETHING NEW run, which opened it for its own
+     * questions and shuts it, parking Tor, as it ends (the hold and the park already waited for it; the leave did not).
+     */
+    @Test
+    fun theLeaveLeavesTheDoorToASomethingNewRun() {
+        val sn = io.islandbitcoin.foxy.notify.SomethingNew
+        val wake = io.islandbitcoin.foxy.notify.SomethingNewWake
+        sn.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = true }
+        val env = io.islandbitcoin.foxy.notify.FakeEnv().also { it.torComes = null }
+        try {
+            wake.wake("test", env) {}
+            assertTrue(wake.isRunning)
+            Route.openDoor()
+            away.back()
+            away.away()
+            sched.advance(PutAway.FIRST_LOOK_MS + 100)
+            assertTrue("the leave step ran", !wake.putAwayWorking)
+            assertTrue("the door left to the run", !Route.shut())
+            assertEquals("Tor left to the run", 0, parks)
+        } finally {
+            wake.endRun?.invoke()
+            env.advance(env.clock + 60_000)
+            sn.store = object : io.islandbitcoin.foxy.notify.SomethingNew.Store { override var on = false }
+        }
+    }
 }

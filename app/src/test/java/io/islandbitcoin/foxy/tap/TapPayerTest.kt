@@ -666,7 +666,7 @@ class TapPayerTest {
         air.payer.start()
         air.settle()
         assertEquals(listOf(TapStage.UNSUPPORTED), air.stages)
-        assertEquals(0, air.bluetooth.scanAsks)
+        assertEquals(0, air.bluetooth.asks)
         assertNull(air.central)
         for (sdk in 28..30) {
             assertFalse(BluetoothAnswer.pays(sdk))
@@ -701,7 +701,7 @@ class TapPayerTest {
         assertTrue("the scan starts", air.c.scanning)
         air.hear(3.0)
         assertNotNull("and the receiver is found", air.offer)
-        assertEquals(0, air.bluetooth.scanAsks)
+        assertEquals(0, air.bluetooth.asks)
 
         // taken away while listening (the radio's next word reads it), then granted again while away
         val (again, r2) = listening(rssi = -58)
@@ -731,37 +731,40 @@ class TapPayerTest {
             air.payer.start()
             air.settle()
             assertEquals(listOf(TapStage.UNSUPPORTED), air.stages)
-            assertEquals(0, air.bluetooth.scanAsks)
+            assertEquals(0, air.bluetooth.asks)
         }
     }
 
+    /**
+     * A listen starts by itself (home, the send screens), so it never puts the system's question up (the keeper's rule of
+     * 2026-12-12, review of ask-left M1): denied, whether never asked, refused before, or taken back by Android (unused-app
+     * auto-revoke, Settings); a grant a person's step brings (APPROVE, TAP) is looked at ([TapPayer.lookAgain]).
+     */
     @Test
-    fun thePayersQuestionIsAskedOnceAndARefusalIsDeniedWithNoSecondDialog() {
+    fun aListenNeverAsksAndARefusalIsDeniedWithNoDialog() {
         val air = PayerAir()
         air.bluetooth.scanGranted = false
-        air.bluetooth.grantScanOnAsk = false
         air.payer.start()
         air.settle()
-        assertEquals(1, air.bluetooth.scanAsks)
+        assertEquals("no question", 0, air.bluetooth.asks)
         assertEquals(listOf(TapStage.DENIED), air.stages)
         assertNull(air.central)
+        // the receive screen's TAP asked and it was granted: the listen goes on
+        air.bluetooth.scanGranted = true
+        air.payer.lookAgain()
+        air.settle()
+        assertTrue(air.c.scanning)
 
         val again = PayerAir()
         again.bluetooth.scanGranted = false
         again.bluetooth.keptScan.value = true
         again.payer.start()
         again.settle()
-        assertEquals("refused before: denied, no dialog", 0, again.bluetooth.scanAsks)
+        assertEquals("refused before: denied, no dialog", 0, again.bluetooth.asks)
         assertEquals(listOf(TapStage.DENIED), again.stages)
-
-        val yes = PayerAir()
-        yes.bluetooth.scanGranted = false
-        yes.bluetooth.grantScanOnAsk = null
-        yes.payer.start()
-        assertTrue("nothing until answered", yes.stages.isEmpty())
-        yes.bluetooth.answerScan(true)
-        yes.settle()
-        assertTrue(yes.c.scanning)
+        again.payer.lookAgain()
+        again.settle()
+        assertNull("still not granted: nothing", again.central)
     }
 
     @Test

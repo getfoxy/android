@@ -9,6 +9,8 @@
     <string name="notify_channel_description">Bayaran yang dihantar atau diterima semasa Foxy dibuka. Tiada amaun dipaparkan sama sekali.</string>
     <string name="notify_sent">Bayaran dihantar</string>
     <string name="notify_received">Bayaran diterima</string>
+    <string name="notify_something_new">Anda ada sesuatu yang baharu dalam Foxy</string>
+    <string name="notify_channel_new">ADA SESUATU YANG BAHARU</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Halakan pada kod</string>
@@ -19,6 +21,7 @@
     <string name="scan_live_unread">Kod itu tidak dapat dibaca.\nKekalkan kamera padanya untuk mencuba lagi.</string>
     <string name="scan_prompt_token">Imbas token ecash</string>
     <string name="scan_prompt_mint">Imbas alamat mint</string>
+    <string name="scan_prompt_sent">Imbas apa yang mereka hantar</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Pada telefon ini · bukan halaman web</string>
@@ -82,6 +85,7 @@
     <string name="bio_set_pin">Untuk menetapkan PIN</string>
     <string name="bio_change_pin">Untuk menukar PIN anda</string>
     <string name="bio_ecash_ids">Untuk melihat Ecash ID anda</string>
+    <string name="bio_send_everything">Hantar semuanya</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Benarkan Foxy menghubungi %1$s?</string>

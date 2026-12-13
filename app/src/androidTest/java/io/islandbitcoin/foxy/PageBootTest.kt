@@ -41,15 +41,17 @@ class PageBootTest {
             // the debug flags and the clock
             assertEquals(BuildConfig.DEBUG.toString(), Page.eval(s, "window.FOXY_DEBUG === true"))
             assertTrue(Page.eval(s, "typeof window.__foxyClock24") == "\"boolean\"")
-            // S17: no WebRTC, here or in a fresh blank frame
+            // S17: no WebRTC
             assertEquals("\"undefined\"", Page.eval(s, "typeof RTCPeerConnection"))
-            assertEquals("\"undefined\"", Page.eval(s, "(function () { var f = document.createElement('iframe'); document.body.appendChild(f);" +
-                " var t = f.contentWindow ? typeof f.contentWindow.RTCPeerConnection : 'undefined'; f.remove(); return t; })()"))
-            // reached without contentWindow, straight after the append, and one frame further down
-            assertEquals("\"undefined undefined\"", Page.eval(s, "(function () { var f = document.createElement('iframe'); document.body.appendChild(f);" +
-                " var a = typeof window[window.length - 1].RTCPeerConnection;" +
-                " var d = window[window.length - 1].document; var g = d.createElement('iframe'); d.body.appendChild(g);" +
-                " var b = typeof window[window.length - 1][0].RTCPeerConnection; f.remove(); return a + ' ' + b; })()"))
+            // no frames (Scripts.noFrames, iOS Build 30's rule): none is made, none put in by markup is kept, no frame's
+            // window is had the instant it is added (the window Android's document-start scripts never reach)
+            assertEquals("\"refused\"", Page.eval(s, "(function () { try { document.createElement('iframe'); return 'made'; }" +
+                " catch (e) { return /Foxy makes no frames/.test(e.message) ? 'refused' : 'threw ' + e.message; } })()"))
+            assertEquals("\"0 0 none\"", Page.eval(s, "(function () { var d = document.createElement('div'); document.body.appendChild(d);" +
+                " d.innerHTML = '<iframe srcdoc=\"x\"></iframe><iframe></iframe><object type=\"text/html\" data=\"index.html\"></object><embed src=\"index.html\">';" +
+                " var w = window[0]; var r = window.length + ' ' + d.querySelectorAll('iframe,object,embed').length + ' ' + (w ? typeof w.RTCPeerConnection : 'none');" +
+                " d.remove(); return r; })()"))
+            assertEquals("null", Page.eval(s, "Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow').get.call(document.body)"))
 
             // nothing the page asked on this boot was an unknown action (the P1 and P2 tables and the later
             // stubs cover the boot); the field log also holds an earlier run's lines ("last run · …") and
@@ -58,17 +60,23 @@ class PageBootTest {
             assertTrue("unknown actions on boot: ${unknown.map { it.text }}", unknown.isEmpty())
 
             // S16: navigation and new windows go nowhere
-            val href = Page.eval(s, "location.href")
+            // the page's address without the query: each load the app starts carries its own `?load=` (PageLoads)
+            val href = Page.eval(s, "location.origin + location.pathname")
             assertEquals("\"https://appassets.androidplatform.net/assets/web/index.html\"", href)
             Page.eval(s, "setTimeout(function () { location.href = 'https://example.com/'; }, 0); 0")
             Page.eval(s, "setTimeout(function () { window.__opened = String(window.open('https://example.com/')); }, 0); 0")
             Thread.sleep(3_000)
-            assertEquals(href, Page.eval(s, "location.href"))
+            assertEquals(href, Page.eval(s, "location.origin + location.pathname"))
             assertEquals("\"null\"", Page.eval(s, "window.__opened"))
             assertTrue("still the page that booted", Page.until(s, Page.STARTED, 5_000))
         }
     }
 
+    /**
+     * The page can make no subframe to post from any more (Scripts.noFrames): the markup that made one before makes none,
+     * and the main frame is answered. The bridge still refuses a message from a subframe (FoxyBridge.onMessage's
+     * isMainFrame), which no page script can now reach.
+     */
     @Test
     fun aSubframeIsNotAnsweredAndTheMainFrameIs() {
         ActivityScenario.launch(MainActivity::class.java).use { s ->
@@ -77,18 +85,18 @@ class PageBootTest {
                 var heard = {};
                 var real = window.FoxyWallet._scanResult;
                 window.FoxyWallet._scanResult = function (id) { heard[id] = true; return real.apply(this, arguments); };
-                // a subframe of the page, posting as the page would
-                var f = document.createElement('iframe');
-                f.srcdoc = '<p>frame</p>';
-                document.body.appendChild(f);
-                await new Promise(function (ok) { f.onload = ok; setTimeout(ok, 2000); });
-                var w = f.contentWindow;
+                // a subframe of the page, posting as the page would: made by markup, as createElement refuses
+                var holder = document.createElement('div');
+                document.body.appendChild(holder);
+                holder.innerHTML = '<iframe srcdoc="<p>frame</p>"></iframe>';
+                await new Promise(function (ok) { setTimeout(ok, 2000); });
+                var w = window[0] || null;
                 var offered = !!(w && w.foxyNative);
                 if (offered) w.foxyNative.postMessage(JSON.stringify({ action: 'seedStatus', id: 'frame-1', quiet: true }));
                 // and the main frame, which must be answered (the control)
                 window.webkit.messageHandlers.foxy.postMessage({ action: 'isDebug', id: 'main-1' });
                 await new Promise(function (ok) { setTimeout(ok, 3000); });
-                f.remove();
+                holder.remove();
                 window.FoxyWallet._scanResult = real;
                 return (heard['frame-1'] ? 'frame answered' : 'frame not answered') + ', ' + (heard['main-1'] ? 'main answered' : 'main not answered');
             """.trimIndent(), 15_000)

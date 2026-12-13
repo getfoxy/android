@@ -9,6 +9,8 @@
     <string name="notify_channel_description">Ìsanwó tí a fi ránṣẹ́ tàbí gbà nígbà tí Foxy wà ní ṣíṣí. A kì í fi iye owó hàn rárá.</string>
     <string name="notify_sent">A ti fi ìsanwó ránṣẹ́</string>
     <string name="notify_received">A ti gba ìsanwó</string>
+    <string name="notify_something_new">O ní nǹkan tuntun nínú Foxy</string>
+    <string name="notify_channel_new">NǸKAN TUNTUN</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Tọ́ka sí kóòdù náà</string>
@@ -19,6 +21,7 @@
     <string name="scan_live_unread">Kò ṣeé ka kóòdù yẹn.\nJẹ́ kí kámẹ́rà dúró lórí rẹ̀ láti tún gbìyànjú.</string>
     <string name="scan_prompt_token">Síkáànì tókìnì ecash kan</string>
     <string name="scan_prompt_mint">Ṣàyẹ̀wò àdírẹ́sì mint</string>
+    <string name="scan_prompt_sent">Ṣàyẹ̀wò ohun tí wọ́n fi ránṣẹ́</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Lórí fóònù yìí · kì í ṣe ojú-ìwé wẹ́ẹ̀bù</string>
@@ -82,6 +85,7 @@
     <string name="bio_set_pin">Láti ṣètò PIN</string>
     <string name="bio_change_pin">Láti yí PIN rẹ padà</string>
     <string name="bio_ecash_ids">Láti wo àwọn Ecash ID rẹ</string>
+    <string name="bio_send_everything">Fi gbogbo rẹ̀ ránṣẹ́</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Ṣé kí Foxy kàn sí %1$s?</string>

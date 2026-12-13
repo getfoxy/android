@@ -99,6 +99,14 @@ class FakeControl(private val sched: FakeScheduler) : TorControl {
         onionsDeleted.add(serviceId)
     }
 
+    /** The circuits CLOSECIRCUIT was asked to close, in order (a watch's that went, iOS Build 34). */
+    val circuitsClosed = mutableListOf<String>()
+
+    override fun closeCircuit(id: String, timeoutMs: Long, done: (Boolean) -> Unit) {
+        circuitsClosed.add(id)
+        sched.post { done(true) }
+    }
+
     /** Whether Tor answers a DEL_ONION (false: no answer, sent again later). */
     var delOnionAnswers = true
 

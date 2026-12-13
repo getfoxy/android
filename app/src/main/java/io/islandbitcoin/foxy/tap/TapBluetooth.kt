@@ -76,9 +76,6 @@ interface TapBluetooth {
     /** The payer's permissions are granted ([BluetoothAnswer.scanPermissions]). */
     fun scanPermitted(): Boolean
 
-    /** Asks for them, the system's own question; `done(granted)`. Answered at once when nothing needs asking. */
-    fun askScan(done: (Boolean) -> Unit)
-
     /** The person refused the payer's question on this install and it is still not granted ([refused], for the scan). */
     fun scanRefused(): Boolean
 
@@ -99,7 +96,6 @@ interface TapBluetooth {
         override val scans = false
         override val pays = false
         override fun scanPermitted() = false
-        override fun askScan(done: (Boolean) -> Unit) = done(false)
         override fun scanRefused() = false
         override fun central(payer: TapPayer): TapCentral? = null
     }

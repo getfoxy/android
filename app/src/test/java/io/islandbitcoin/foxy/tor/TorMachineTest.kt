@@ -75,6 +75,46 @@ class TorMachineTest {
         assertEquals(TorTransport.DIRECT, memory.remembered)
     }
 
+    /**
+     * (iOS Build 34, TorService.swift `closeCircuits`) A case screen's watch that went: Tor's circuit list is read and every
+     * circuit made for its login, and only those, is closed; with no control link, nothing is asked. Fails at 31e766e
+     * (no closeCircuits on Android).
+     */
+    @Test
+    fun aWatchsCircuitsAndOnlyThoseAreClosed() {
+        val m = machine()
+        m.closeCircuits("reply-w-0123456789abcdef")
+        assertTrue("no control link: nothing asked", control.asked.none { it == "circuit-status" })
+        connected(m)
+        control.info["circuit-status"] = "7 BUILT \$A~a,\$B~b,\$C~c BUILD_FLAGS=IS_INTERNAL,NEED_CAPACITY PURPOSE=HS_CLIENT_REND " +
+            "SOCKS_USERNAME=\"reply-w-0123456789abcdef\" TIME_CREATED=2026-12-11T10:00:00\n" +
+            "8 BUILT \$D~d PURPOSE=GENERAL SOCKS_USERNAME=\"0123456789abcdef0123456789abcdef\"\n" +
+            "9 EXTENDED \$E~e PURPOSE=HS_CLIENT_INTRO SOCKS_USERNAME=\"reply-w-0123456789abcdef\" SOCKS_PASSWORD=\"x\""
+        m.closeCircuits("reply-w-0123456789abcdef")
+        sched.drain()
+        assertEquals(listOf("7", "9"), control.circuitsClosed)
+        // a Tor that does not answer: nothing closed, nothing broken
+        control.info.remove("circuit-status")
+        m.closeCircuits("reply-w-0123456789abcdef")
+        sched.drain()
+        assertEquals(2, control.circuitsClosed.size)
+    }
+
+    /**
+     * (Outside audit #3, LOW) Only a watch's login of its one shape is looked for, and only circuit ids of digits are closed.
+     * Fails at 4fd3538 (any login was looked for).
+     */
+    @Test
+    fun onlyAWatchsLoginIsClosed() {
+        val m = machine()
+        connected(m)
+        control.info["circuit-status"] = "7 BUILT \$A~a PURPOSE=GENERAL SOCKS_USERNAME=\"problem-0123456789abcdef\""
+        for (login in listOf("problem-0123456789abcdef", "reply-w-0123456789ABCDEF", "reply-w-0123", "")) m.closeCircuits(login)
+        sched.drain()
+        assertTrue("no other login's circuits looked for", control.asked.none { it == "circuit-status" })
+        assertTrue(control.circuitsClosed.isEmpty())
+    }
+
     @Test
     fun withoutDirectoryInfoACircuitIsNotReady() {
         control.info["status/enough-dir-info"] = "0"

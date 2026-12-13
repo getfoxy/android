@@ -73,7 +73,26 @@ object OnionPost {
         /** The payment went and no whole answer came in [ANSWER_MS]: their phone may have it (REL-CONN-29). */
         object AnswerLost : Failure(ANSWER_LOST_TEXT)
 
+        /** The same for an onion that is a service, not a phone (OnionPost.swift `serviceText`): the problem reports' collector. */
+        val serviceText: String
+            get() = when (this) {
+                NotOnion -> "That is not an onion address."
+                NoTor -> Route.REFUSAL
+                is Unreachable, LostBeforeSending -> "It could not be reached over Tor."
+                RefusedBySocks -> "Tor refused the connection."
+                TimedOut, AnswerLost -> "It did not answer in time."
+                Broken -> "The connection broke."
+            }
+
         override fun toString(): String = javaClass.simpleName + (if (this is Unreachable) "($code)" else "")
+    }
+
+    /**
+     * (iOS Build 34) A post that can be stopped: [stop] closes its connection to Tor's port, sends nothing more, and its
+     * `done` is never told (the caller answers for it). A reply's lookup whose screen went (the problem bridge's `replyEnd`).
+     */
+    class Handle internal constructor(private val stopping: () -> Unit) {
+        fun stop() = stopping()
     }
 
     /**
@@ -172,17 +191,19 @@ object OnionPost {
         answerMs: Long? = null,
         warm: Warm? = null,
         done: (Result) -> Unit,
-    ) {
+    ): Handle? {
         val target = target(url) ?: run {
             warm?.drop("the payment's address is not an onion")
-            return done(Result.Failed(Failure.NotOnion))
+            done(Result.Failed(Failure.NotOnion))
+            return null
         }
         /* Tor or nowhere: an onion name is never handed to the open connection.
          * And, as every request on Android, nothing new leaves while Foxy is
          * being put away (Route's door), a way opened ahead included. */
         if (!tor.isRunning || tor.socksPort <= 0 || doorShut()) {
             warm?.drop("no Tor")
-            return done(Result.Failed(Failure.NoTor))
+            done(Result.Failed(Failure.NoTor))
+            return null
         }
         val request = request(target, body)
         var label = circuit
@@ -191,7 +212,7 @@ object OnionPost {
                 val age = now() - warm.openedAtMs
                 if (warm.take(request, timeoutMs, answerMs, done)) {
                     Log.line("[foxy] onion post: the payment goes on the way opened ahead $age ms ago")
-                    return
+                    return null
                 }
                 // not good any more: a new stream on its circuit, where Tor has the rendezvous with their phone already
                 Log.line("[foxy] onion post: the way opened ahead $age ms ago is no longer good; a new stream on its circuit")
@@ -202,10 +223,13 @@ object OnionPost {
             }
         }
         // the login is the circuit label (IsolateSOCKSAuth); the bridge's labels are 16-64 hex (MintCircuit)
-        if (label.toByteArray(Charsets.UTF_8).size !in 1..255) return done(Result.Failed(Failure.RefusedBySocks))
+        if (label.toByteArray(Charsets.UTF_8).size !in 1..255) {
+            done(Result.Failed(Failure.RefusedBySocks))
+            return null
+        }
         val exchange = Exchange(done, answerMs, request, tag = label.take(6))
         exchange.arm(timeoutMs) { exchange.finish(Result.Failed(Failure.TimedOut)) }
-        start(exchange, label, tor, target, timeoutMs)
+        return if (start(exchange, label, tor, target, timeoutMs)) Handle { exchange.drop() } else null
     }
 
     /**
@@ -465,6 +489,22 @@ object OnionPost {
             closeSocket()
             note("the way opened ahead is let go, nothing sent: $why")
             told?.invoke(failure)
+        }
+
+        /**
+         * (iOS Build 34, `Handle.stop`) Stopped by its caller: nothing more is sent, its socket is closed, and `done` is never
+         * told. Nothing once it has ended.
+         */
+        fun drop() {
+            synchronized(lock) {
+                if (over || ended != null) return
+                done = null
+                over = true
+                stopClockLocked()
+            }
+            reaching.remove(this)
+            closeSocket()
+            note("stopped by its caller")
         }
 
         /** Over, or let go: nothing more is done on the socket. */

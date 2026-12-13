@@ -28,7 +28,11 @@ class PagePasteGuardTest {
         assertTrue(js.contains("FEWEST = ${SeedPhraseShape.FEWEST}, EXACT = ${SeedPhraseShape.FEWEST_EXACT}, WINDOW = ${SeedPhraseShape.WINDOW}, OFF = ${SeedPhraseShape.longestOff},"))
         // iOS Build 30: text refused outright (a Nostr secret key, or too long), by the same numbers as SeedPhraseShape's
         assertTrue(js.contains("LONGEST = ${SeedPhraseShape.LONGEST_TEXT}, NOSTR = ${SeedPhraseShape.NOSTR_KEY_LETTERS},"))
-        assertTrue(js.contains("SPLIT = " + SeedPhraseShape.NOSTR_KEY_IGNORED.joinToString(",", "[", "]") + ";"))
+        // iOS Build 32 (M8, LOW-1, L8): both lists of characters deleted before reading, as ranges, and the label's length
+        assertTrue(js.contains("SPLIT = " + SeedPhraseShape.pairs(SeedPhraseShape.NOSTR_KEY_IGNORED_RANGES) +
+            ", FORMAT = " + SeedPhraseShape.pairs(SeedPhraseShape.FORMAT_IGNORED_RANGES) + ", LABEL = ${SeedPhraseShape.LABEL_LONGEST};"))
+        assertTrue("the controls, the breaks and the space are one range", js.contains("SPLIT = [[0,32],"))
+        assertTrue("a few dozen ranges, not thousands of code points", js.substringAfter("SPLIT = ").substringBefore(";").length < 2000)
         // iOS c8c8faf1: one letter off only for a part of four to nine letters
         assertTrue(js.contains("if (p.length >= 4 && p.length <= OFF) {"))
         for (piece in listOf(
@@ -45,8 +49,10 @@ class PagePasteGuardTest {
     }
 
     /**
-     * iOS B4-H15 (34355f0e, dee69b50): the template is iOS's script at ab276d8b (Build 31; acba4461's until then) byte for
-     * byte, its eight interpolations written @LIST@, @FEWEST@, @EXACT@, @WINDOW@, @OFF@, @LONGEST@, @NOSTR@ and @SPLIT@ (the SHA-256 of that text, as iOS's string is at run time). It
+     * iOS B4-H15 (34355f0e, dee69b50): the template is iOS's script at 803dbb05 (Build 34 after outside audit #3; 9c904b80's
+     * with the numbered-entity change, which iOS took from Android in 98e7c98b; ab276d8b's, Build 31's, before) byte for byte, its ten interpolations written @LIST@, @FEWEST@, @EXACT@, @WINDOW@, @OFF@, @LONGEST@, @NOSTR@,
+     * @SPLIT@, @FORMAT@ and @LABEL@ (the SHA-256 of that text, as iOS's string is at run time, its multi-line literal's
+     * indent taken off). It
      * takes every built-in a paste or execCommand uses when it runs, finds the parts with no regular expression or array
      * method, keeps its maps without a prototype, and, a built-in missing then, stops every paste, drop and pasted input.
      */
@@ -54,7 +60,10 @@ class PagePasteGuardTest {
     fun theTemplateIsIOSsScriptThatTakesItsBuiltInsWhenItRuns() {
         val t = PagePasteGuard.TEMPLATE
         val sha = MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
-        assertEquals("iOS PagePasteGuard.swift at ab276d8b", "681b4e095785d2be13086b5e0a9ed4b59fb4f17788848d7371441316603ec950", sha)
+        /* iOS's at 9c904b80 was f5e24a169e10f34858d609f9d39388715caea7c1d6cb13da5ee5071948e80dce. (Outside audit #3, M11) Android's
+         * `entity` read a numbered entity with no ';' as HTML does, ahead of iOS; iOS took the same lines (bc606d5f, 98e7c98b),
+         * so from 803dbb05 this is iOS's script byte for byte again. */
+        assertEquals("iOS PagePasteGuard.swift at 803dbb05", "70f522ae229135d3d477617f52517732b349c43f8852832e6338ca5c42a69b32", sha)
         for (taken in listOf(
             "uncurry = Function.prototype.bind.bind(Function.prototype.call), apply = Reflect.apply",
             "normalize = uncurry(String.prototype.normalize)", "prevent = uncurry(Event.prototype.preventDefault)",

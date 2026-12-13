@@ -44,6 +44,8 @@ class SeedAdoptOrderTest {
     private var writeProblem: String? = null
     /** Reads of the saved seed (each a biometric or screen-lock prompt on a phone), and how many came before a delete. */
     private var seedReads = 0
+    /** How many times the card viewing keys were let go (SeedEnvironment.forgetCardViews). */
+    private var forgotCardViews = 0
     private var seedReadsAtDelete: Int? = null
 
     /** A process ending: an Error, so no catch of an Exception on the way swallows it. */
@@ -91,6 +93,7 @@ class SeedAdoptOrderTest {
             migrationWindowOpen = { windowOpen }, closeMigrationWindow = {}, flags = Flags(flagsDir),
             step = { s -> if (s == killAt) throw Killed(s) },
             currentTag = { tagKnown },
+            forgetCardViews = { forgotCardViews++ },
         )
 
         /** Runs `body`, which must be cut off at [killAt]. */
@@ -461,6 +464,32 @@ class SeedAdoptOrderTest {
         }
     }
 
+    /**
+     * The quote keys' index (`"quote"` in foxy-p2pk.json, iOS Build 33) goes aside and comes back with the lock keys': a seed
+     * that comes back never hands out its own quote keys a second time (iOS SeedAdoptOrderTests, the same numbers).
+     */
+    @Test
+    fun aSeedThatComesBackTakesBackItsOwnQuoteIndex() {
+        oldSeedInUse()
+        val p = Process()
+        assertEquals("none made yet: from the lock keys' next", 10L, quoteStart(p))
+        repeat(29) { quoteStart(p) }
+        assertEquals("the lock keys' index untouched", 10L, p.counters.p2pkNext())
+        val b = p.candidates.add(typedOther)
+        assertNull(restore(p, b, 0, 1_000).error)
+        assertEquals("{\"adopted\":true}", SeedActions.adopt(b, p.env, mapOf(a to 900L), mapOf(a to 950L)) { true }.text)
+        assertEquals("B takes none of A's quote index", 0L, quoteStart(p))
+        val q = Process()
+        val back = q.candidates.add(saved)
+        assertNull(restore(q, back, 0, 1_000).error)
+        assertEquals("{\"adopted\":true}", SeedActions.adopt(back, q.env, mapOf(a to 300L)) { true }.text)
+        val r = Process()
+        assertEquals("A's own quote index back, not B's and not the lock keys'", 40L, quoteStart(r))
+        assertEquals("and its lock index as before", 10L, lockStart(r))
+    }
+
+    private fun quoteStart(p: Process): Long? = start(SeedActions.p2pkReserve(1, p.env, P2PK.Use.QUOTE), "quote key")
+
     /** Set aside as `unknown` (no record vouched for them), files are never brought back to any seed. */
     @Test
     fun filesSetAsideAsUnknownAreNeverBroughtBack() {
@@ -749,6 +778,41 @@ class SeedAdoptOrderTest {
         val q = Process()
         assertEquals("the keychain refused the write", SeedActions.adopt(q.candidates.add(typedOther), q.env) { true }.error)
         writeProblem = null
+    }
+
+    /**
+     * iOS outside review of Build 32, L9 (SeedActionsTests.testCardViewsGoOnAnUnknownAdoptionAndAtACreateWithNoSeed): the two
+     * ways the old wallet's card viewing keys outlived it. An adoption the vault would not answer for (the new seed is likely
+     * written) let none go, and neither did the next launch's seedCreate after an ERASE cut off between its delete and its
+     * wipe of the keys. Each lets them go now; a seedCreate refused because a seed is saved does not. Fails first at 3bb1869
+     * (no hook: 0 in both).
+     */
+    @Test
+    fun cardViewsGoOnAnUnknownAdoptionAndAtACreateWithNoSeed() {
+        oldSeedInUse()
+        writeProblem = SeedVault.UNKNOWN_OUTCOME + "it did not read back"
+        val p = Process()
+        assertNotNull(SeedActions.adopt(p.candidates.add(typedOther), p.env) { true }.error)
+        writeProblem = null
+        assertEquals("an adoption the vault would not answer for lets the old card viewing keys go", 1, forgotCardViews)
+
+        forgotCardViews = 0
+        assertEquals("a seed already exists", SeedActions.create(Process().env).error)
+        assertEquals("a seed saved: its card viewing keys stay", 0, forgotCardViews)
+
+        // an ERASE killed after its delete: the next launch finds no seed and makes one
+        keychain = null
+        assertEquals("""{"created":true}""", SeedActions.create(Process().env).text)
+        assertEquals("no seed: no wallet owns the card viewing keys left behind", 1, forgotCardViews)
+
+        // and a plain refusal after a write that did not happen lets nothing go
+        oldSeedInUse()
+        forgotCardViews = 0
+        writeProblem = "the keychain refused the write"
+        val q = Process()
+        assertEquals("the keychain refused the write", SeedActions.adopt(q.candidates.add(typedOther), q.env) { true }.error)
+        writeProblem = null
+        assertEquals(0, forgotCardViews)
     }
 
     @Test

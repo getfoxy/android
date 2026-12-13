@@ -168,7 +168,10 @@
   if (Array.isArray(stallSaid) && stallSaid[0] === gen) stalled = stallSaid[1] === true;
   var waiters = [];
   var listeners = [];
-  var measured = { posts: 0, postLongestMs: 0, batches: 0, batchLongestMs: 0, opsSent: 0 };
+  var measured = { posts: 0, postLongestMs: 0, batches: 0, batchLongestMs: 0, opsSent: 0, durableBatches: 0, durableMs: 0 };
+  /* (Build 32) when each batch out was posted, by its seq, until native says it is durable: each batch's wait for its write, summed in
+   * `measured.durableMs` (`durableBatches` of them), for the beta reports' `store.write` (backlog 576). Times only. */
+  var postedAt = {};
 
   function join(k, v) {
     if (NEVER_COPIED[k] === 1 || PAGE_ONLY[k] === 1) return;
@@ -186,6 +189,7 @@
     open.forEach(function (v, k) { ops.push([k, v]); });
     open = null;
     seq += 1;
+    postedAt[seq] = t;
     measured.batches += 1;
     measured.opsSent += ops.length;
     var mh = handler();
@@ -303,7 +307,14 @@
 
   function onDurable(g, s) {
     if (g !== gen || typeof s !== 'number' || s <= durable) return;
+    var was = durable, at = now();
     durable = Math.min(s, seq);
+    for (var q = was + 1; q <= durable; q++) {
+      if (postedAt[q] === undefined) continue;
+      measured.durableBatches += 1;
+      measured.durableMs += Math.max(0, at - postedAt[q]);
+      delete postedAt[q];
+    }
     release();
   }
 
@@ -317,6 +328,7 @@
     if (g !== gen) return;
     down = String(why || 'down');
     open = null;
+    postedAt = {};
     tell({ down: down });
   }
 

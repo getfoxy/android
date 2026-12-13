@@ -9,6 +9,8 @@
     <string name="notify_channel_description">Biyan da aka tura ko aka karɓa yayin da Foxy ke buɗe. Ba a taɓa nuna adadin kuɗi ba.</string>
     <string name="notify_sent">An tura biya</string>
     <string name="notify_received">An karɓi biya</string>
+    <string name="notify_something_new">Kana da wani sabon abu a Foxy</string>
+    <string name="notify_channel_new">WANI SABON ABU</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Nuna kan lambar</string>
@@ -19,6 +21,7 @@
     <string name="scan_live_unread">Ba a iya karanta wannan lambar ba.\nRiƙe kamara a kanta don sake gwadawa.</string>
     <string name="scan_prompt_token">Skena token ɗin ecash</string>
     <string name="scan_prompt_mint">Skena adireshin mint</string>
+    <string name="scan_prompt_sent">Duba abin da suka aika</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">A kan wannan wayar · ba a shafin yanar gizo ba</string>
@@ -82,6 +85,7 @@
     <string name="bio_set_pin">Don saita PIN</string>
     <string name="bio_change_pin">Don canja PIN ɗinka</string>
     <string name="bio_ecash_ids">Don ganin Ecash IDs ɗinka</string>
+    <string name="bio_send_everything">Tura komai</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Ka amince Foxy ya tuntuɓi %1$s?</string>

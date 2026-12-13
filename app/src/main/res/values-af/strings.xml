@@ -9,6 +9,8 @@
     <string name="notify_channel_description">\'n Betaling gestuur of ontvang terwyl Foxy oop is. Geen bedrag word ooit gewys nie.</string>
     <string name="notify_sent">Betaling gestuur</string>
     <string name="notify_received">Betaling ontvang</string>
+    <string name="notify_something_new">Jy het iets nuuts in Foxy</string>
+    <string name="notify_channel_new">IETS NUUTS</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Mik na die kode</string>
@@ -19,6 +21,7 @@
     <string name="scan_live_unread">Daardie kode kon nie gelees word nie.\nHou die kamera daarop om weer te probeer.</string>
     <string name="scan_prompt_token">Skandeer \'n ecash-token</string>
     <string name="scan_prompt_mint">Skandeer die mint-adres</string>
+    <string name="scan_prompt_sent">Skandeer wat hulle gestuur het</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Op hierdie foon · nie die webblad nie</string>
@@ -82,6 +85,7 @@
     <string name="bio_set_pin">Om \'n PIN te stel</string>
     <string name="bio_change_pin">Om jou PIN te verander</string>
     <string name="bio_ecash_ids">Om jou Ecash ID\'s te sien</string>
+    <string name="bio_send_everything">Stuur alles</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Laat Foxy toe om %1$s te kontak?</string>

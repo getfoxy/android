@@ -352,6 +352,76 @@
     return wrap;
   }
 
+  /* The same circuit, for home's price area while Foxy connects (build/app/26zd-home-connecting.js, Build 34): there is no
+   * percentage to draw there, so it runs on its own three-second loop, as the connecting screen's design first did — the
+   * legs draw and the relays light one after another, the triangle floods, the eye shuts, the phone goes green — and
+   * starts again. It fills whatever holds it (the price area sizes it to the space it has), so every length in it is a
+   * share of its size, not a pixel. Held still, drawn whole, for someone who asked the phone for less motion. */
+  var LOOP_CSS = [
+    '@keyframes ftg-l-s1{0%,5%{stroke-dashoffset:233}30%,100%{stroke-dashoffset:0}}',
+    '@keyframes ftg-l-s2{0%,30%{stroke-dashoffset:288}55%,100%{stroke-dashoffset:0}}',
+    '@keyframes ftg-l-s3{0%,55%{stroke-dashoffset:233}75%,100%{stroke-dashoffset:0}}',
+    '@keyframes ftg-l-n1{0%{opacity:0;transform:scale(.3)}8%,100%{opacity:1;transform:scale(1)}}',
+    '@keyframes ftg-l-n2{0%,28%{opacity:0;transform:scale(.3)}36%,100%{opacity:1;transform:scale(1)}}',
+    '@keyframes ftg-l-n3{0%,53%{opacity:0;transform:scale(.3)}61%,100%{opacity:1;transform:scale(1)}}',
+    '@keyframes ftg-l-fill{0%,58%{clip-path:inset(100% 0 0 0)}84%,100%{clip-path:inset(0 0 0 0)}}',
+    '@keyframes ftg-l-eo{0%,76%{opacity:1}80%,100%{opacity:0}}',
+    '@keyframes ftg-l-es{0%,76%{opacity:0}80%,100%{opacity:1}}',
+    '@keyframes ftg-l-done{0%,88%{opacity:0}94%,100%{opacity:1}}',
+    '@keyframes ftg-l-ring{from{transform:translate(-50%,-50%) rotate(0)}to{transform:translate(-50%,-50%) rotate(360deg)}}',
+    '.ftg-loop .ftg-seg:nth-child(1){animation:ftg-l-s1 3s linear infinite}',
+    '.ftg-loop .ftg-seg:nth-child(2){animation:ftg-l-s2 3s linear infinite}',
+    '.ftg-loop .ftg-seg:nth-child(3){animation:ftg-l-s3 3s linear infinite}',
+    '.ftg-loop .ftg-n1{animation:ftg-l-n1 3s ease-out infinite}',
+    '.ftg-loop .ftg-n2{animation:ftg-l-n2 3s ease-out infinite}',
+    '.ftg-loop .ftg-n3{animation:ftg-l-n3 3s ease-out infinite}',
+    '.ftg-loop .ftg-fill{animation:ftg-l-fill 3s ease-out infinite}',
+    '.ftg-loop .ftg-eye-open{animation:ftg-l-eo 3s linear infinite}',
+    '.ftg-loop .ftg-eye-shut{animation:ftg-l-es 3s linear infinite}',
+    '.ftg-loop .ftg-done{animation:ftg-l-done 3s ease-out infinite}',
+    '.ftg-loop .ftg-ring{opacity:1 !important;animation:ftg-l-ring 18s linear infinite}',
+    '@media (prefers-reduced-motion: reduce){.ftg-loop *{animation:none !important}' +
+      '.ftg-loop .ftg-seg{stroke-dashoffset:0 !important}.ftg-loop .ftg-node{opacity:1 !important;transform:none !important}}',
+  ].join('\n');
+
+  function circuitLoop() {
+    if (typeof document === 'undefined') return null;
+    if (!document.getElementById('ftg-loop-css')) {
+      var st = document.createElement('style');
+      st.id = 'ftg-loop-css';
+      st.textContent = LOOP_CSS;
+      (document.head || document.body).appendChild(st);
+    }
+    var wrap = circuit();
+    wrap.className = 'ftg-loop';
+    wrap.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+    var nodesIn = wrap.querySelectorAll('.ftg-node');
+    for (var i = 0; i < nodesIn.length; i++) nodesIn[i].setAttribute('class', 'ftg-node ftg-n' + (i + 1));
+    var shells = wrap.querySelectorAll('.ftg-shell');
+    for (var k = 0; k < shells.length; k++) shells[k].style.display = 'none';
+    // the phone and what is on it, as shares of the circuit (the design: 16.67% wide, 50.26% high, on the incenter)
+    var phone = wrap.querySelector('.ftg-phone');
+    if (phone) {
+      phone.style.width = '16.67%';
+      phone.style.height = '50.26%';
+      phone.style.borderRadius = '26% / 13.3%';
+      var spans = phone.children;
+      for (var j = 0; j < spans.length; j++) {
+        var sp = /** @type {HTMLElement} */ (spans[j]);
+        if (sp.className === 'ftg-done') { sp.style.left = '6%'; sp.style.right = '6%'; sp.style.top = '3%'; sp.style.bottom = '3%'; sp.style.borderRadius = '20% / 10%'; continue; }
+        if (sp.style.top === '6px' || sp.style.bottom === '6px') { sp.style.display = 'none'; continue; }
+        sp.style.width = '48%'; sp.style.height = 'auto'; sp.style.aspectRatio = '1';
+      }
+      var svgs = phone.querySelectorAll('svg');
+      for (var q = 0; q < svgs.length; q++) {
+        var sv = /** @type {any} */ (svgs[q]);
+        if (sv.getAttribute('class') === 'ftg-eye-open' || sv.getAttribute('class') === 'ftg-eye-shut') { sv.style.width = '100%'; sv.style.height = '100%'; }
+        else { sv.style.width = '60%'; sv.style.height = '60%'; }
+      }
+    }
+    return wrap;
+  }
+
   // 0 below `from`, 1 above `to`, and the way between
   function ramp(p, from, to) {
     if (p <= from) return 0;
@@ -1392,6 +1462,8 @@
      * (`homeFirst`): the app boots from what is on file then, and does not
      * wait for the mint or a price before showing it. */
     isHomeFirst: function () { return homeFirst(); },
+    // the circuit on its own loop, for home's price area while Foxy connects (`circuitLoop`)
+    circuitLoop: function () { return circuitLoop(); },
 
     /* Nothing of this file's is going up, and what the page is showing is
      * what should be seen: the phone's cover over a return can come off.
@@ -1907,10 +1979,16 @@
    *
    * It comes back once on a beta build whose notice was never seen, though the
    * opening screen was passed on an earlier build (whose words said nothing of
-   * reports): `foxy.beta.told` is written beside `foxy.warned` when it is. */
+   * reports): `foxy.beta.told` is written beside `foxy.warned` when it is.
+   *
+   * (Build 33, review M3) And once more on a beta build whose phone holds an OLDER notice as seen: Build 33's words say more is
+   * sent (screens used, how long things take), and the phone keeps and sends nothing until they are seen (BetaReports.swift
+   * `noticeVersion`, which says `betaSeen` false until then). `foxy.beta.told` now holds which notice was told
+   * (`BETA_NOTICE_TOLD`): an older build's (a time) is not this one. */
   var warning = null;
   var WARNED = 'foxy.warned';
   var BETA_TOLD = 'foxy.beta.told';
+  var BETA_NOTICE_TOLD = 'notice-33';
   function launchFacts() {
     var L = window.__foxyLaunch;
     return (L && typeof L === 'object') ? L : {};
@@ -1921,7 +1999,7 @@
     try {
       if (!FoxyStore.getItem(WARNED)) return true;
       var L = launchFacts();
-      return L.beta === true && L.betaSeen === false && !FoxyStore.getItem(BETA_TOLD);
+      return L.beta === true && L.betaSeen === false && FoxyStore.getItem(BETA_TOLD) !== BETA_NOTICE_TOLD;
     } catch (e) { return false; }
   }
   /* PROCEED on a beta build: the phone is told the notice was seen, which is
@@ -1936,7 +2014,7 @@
   function betaConfirmed(answer) {
     try {
       Promise.resolve(answer).then(function (v) {
-        if (v && v.seen === true) { try { FoxyStore.setItem(BETA_TOLD, String(Date.now())); } catch (x) {} }
+        if (v && v.seen === true) { try { FoxyStore.setItem(BETA_TOLD, BETA_NOTICE_TOLD); } catch (x) {} }
       }).catch(function () {});
     } catch (x) {}
   }
@@ -1972,12 +2050,16 @@
     '@keyframes ftg-grain{0%,100%{transform:translate(0,0)}50%{transform:translate(-2%,1.5%)}}' +
     '#ftg-warn p{margin:0}' +
     '#ftg-warn-go:active{transform:scale(.98)}';
-  /* The keeper's words (2026-11-19). The middle one only on a beta build: an App Store build sends no reports. */
+  /* The keeper's words (2026-11-19). The middle one on every build that keeps reports (every build since the keeper's 2026-12-12
+   * decision), naming them diagnostics. (Build 33: the middle
+   * one is the keeper's new notice of 2026-12-09, for what field testers' reports now carry.) */
   var WARNING_WORDS = {
     title: 'Foxy is in beta.',
     young: 'Foxy is young beta software, so expect rough edges. Only keep small amounts in it.',
-    reports: "While we're in beta, Foxy sends us a little data about what worked and what didn't, so we can fix problems " +
-      "quickly. It never includes your money, your keys or who you paid.",
+    // (the keeper, 2026-12-12) every build, TestFlight and the App Store alike: the same promises, named diagnostics
+    reports: "To help us fix problems, Foxy sends us diagnostics: how long things take, what failed, and which screens " +
+      "you used. Never your amounts, balance, addresses, contacts or words. It goes over Tor, with nothing that identifies " +
+      "you. Turn it off anytime: Menu \u2192 Settings \u2192 Share diagnostics.",
     agree: 'By continuing, you agree to our Terms and Privacy Policy.',
   };
   /* The design (risk-warning.html), with the texture as a

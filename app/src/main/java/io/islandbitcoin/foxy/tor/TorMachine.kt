@@ -54,6 +54,12 @@ interface TorControl {
      */
     fun watchCircuits(timeoutMs: Long = 5_000, done: (Boolean) -> Unit) = done(false)
 
+    /**
+     * `CLOSECIRCUIT <id>` (TorService.swift `closeCircuits`, iOS Build 34): whether Tor answered 250. A control link that
+     * cannot send one answers false.
+     */
+    fun closeCircuit(id: String, timeoutMs: Long = 5_000, done: (Boolean) -> Unit) = done(false)
+
     /** The link is let go (a relaunch, or its daemon ended): its worker stops; nothing more is asked of it. */
     fun close() {}
 }
@@ -118,8 +124,17 @@ class TorMachine(
      * in flight is cut (REL-CONN-23; TorService.swift's `Route.letJobsGo`).
      */
     private val onNewCircuits: () -> Unit = {},
+    /**
+     * Tor took NEWNYM, and only then (not a move between networks): the page's spare rides a retired circuit and is let go
+     * (iOS Build 34 TorService `newCircuits` → the page's `_newCircuits`; outside review of Build 31, M3).
+     */
+    private val onNewnym: () -> Unit = {},
 ) {
     companion object {
+        /** The only SOCKS login [closeCircuits] closes: a case screen's watch (ReplyWatches.circuitName). */
+        val WATCH_LOGIN = Regex("reply-w-[0-9a-f]{16}")
+        /** A circuit id as Tor gives it: digits only. */
+        val CIRCUIT_ID = Regex("[0-9]{1,16}")
         /** The longest a relaunch for a control link given up while Tor was up waits for money out over it. */
         const val WEDGED_MONEY_WAIT_MS: Long = 20_000
         /** About twenty seconds of asking for the SOCKS listener at [TorReturn.pollDelayMs]'s pace (PERF-APP-07). */
@@ -1008,6 +1023,7 @@ class TorMachine(
         ctrl.signal("NEWNYM", 4_000) { took ->
             // idle pooled connections ride the circuits Tor has just retired: they go, none in flight is cut (REL-CONN-23)
             if (took) onNewCircuits()
+            if (took) onNewnym()
             done(took)
         }
         true
@@ -1145,6 +1161,24 @@ class TorMachine(
             val ends = onions.toEnd(answer?.let { OnionLedger.detachedIds(it) })
             if (ends.isNotEmpty()) Log.line("[foxy] tor: ${ends.size} onion address(es) left up are ended")
             ends.forEach { sendDelOnion(ctrl, it) }
+        }
+    }
+
+    /**
+     * (iOS Build 34 review of reply-fast, M2; TorService.swift `closeCircuits(login:)`) Every circuit Tor lists as made for
+     * the SOCKS login `login` is closed: a case screen's watch that went, so a payment that starts now shares Tor with nothing
+     * of it. With no control link, nothing (the circuits age out as Tor's own do).
+     */
+    fun closeCircuits(login: String) {
+        // (outside audit #3, LOW) only a watch's login, of its one shape, and only circuit ids of digits are ever asked to close
+        if (!WATCH_LOGIN.matches(login)) return
+        val ctrl = control ?: return
+        ctrl.getInfo("circuit-status", 5_000) { answer ->
+            if (control !== ctrl || answer == null) return@getInfo
+            val ids = TorReturn.circuitIDs(login, listOf(answer)).filter { CIRCUIT_ID.matches(it) }
+            // how many, never which: the login names a case screen's visit
+            if (ids.isNotEmpty()) Log.line("[foxy] tor: a watch's ${ids.size} circuit(s) closed")
+            for (id in ids) ctrl.closeCircuit(id, 5_000) {}
         }
     }
 

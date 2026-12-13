@@ -211,6 +211,26 @@ class FoxyServices(context: Context) {
         },
     )
 
+    /** Where REPORT A PROBLEM's check, proofs of work and facts run: one thread of its own, made at the first report. */
+    private val problemWorker by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "foxy-problem").apply { isDaemon = true } }
+    }
+
+    /**
+     * What REPORT A PROBLEM uses (iOS FoxyBridge+Problem.swift): OnionPost over Tor alone to the collector's onion (a Debug
+     * build may name a test collector's, D9), Tor's control link to close a watch's circuits, and the phone's facts.
+     * Nothing runs until the page asks.
+     */
+    fun problem(): io.islandbitcoin.foxy.bridge.ProblemEnvironment = io.islandbitcoin.foxy.bridge.ProblemEnvironment(
+        isBeta = BuildConfig.BETA,
+        destination = { io.islandbitcoin.foxy.debug.ProblemReports.destination },
+        post = { url, body, circuit, timeoutMs, answerMs, done -> OnionPost.send(url, body, circuit, timeoutMs, answerMs = answerMs, done = done) },
+        closeCircuits = { login -> Tor.closeCircuits(login) },
+        info = { io.islandbitcoin.foxy.debug.ProblemFacts.info() },
+        facts = { io.islandbitcoin.foxy.debug.ProblemFacts.read(app) },
+        worker = java.util.concurrent.Executor { r -> problemWorker.execute(r) },
+    )
+
     /**
      * The seed's tag side (webstore/StoreSeedTag over the note beside the vault, StoreSeedNotes), made with the
      * services whether the native store wakes or sleeps, as iOS installs StoreSeedTag at every launch: every seed file
@@ -275,8 +295,19 @@ class FoxyServices(context: Context) {
         seedRefused = storeSeedTag?.let { tag -> { seed -> tag.refusesSeed(seed) } },
         // the seed's tag when known without a prompt (docs/SEED-ADOPT-ORDER.md, settleCounters and seedWipe's settle)
         currentTag = { seedTag.current() },
+        // the two L9 edges seedChanged does not hear: an adoption the vault would not answer for, a create with no seed
+        forgetCardViews = {
+            val gone = wipeCardViewKeys()
+            if (gone > 0) io.islandbitcoin.foxy.debug.Log.line("[foxy] cards: $gone viewing key(s) let go with the old wallet")
+        },
         seedChanged = { seed ->
             seedTag.changedSeed(seed)
+            /* (outside audit #3 AND-H4; iOS 33c8587e `seedIs`) SOMETHING NEW's kept look, wraps and told hashes, made under the seed
+             * before, go: on its own thread, never this one's caller's (the tag is known in memory now, `changedSeed`) */
+            if (seed != null && io.islandbitcoin.foxy.notify.SomethingNew.enabled) {
+                val tag = seedTag.current()
+                io.islandbitcoin.foxy.notify.SomethingNew.worker(Runnable { io.islandbitcoin.foxy.notify.SomethingNew.seedIs(tag) })
+            }
             // every 3.3 card's viewing key goes with the wallet it was read for (CardViewKeys)
             val gone = wipeCardViewKeys()
             if (gone > 0) io.islandbitcoin.foxy.debug.Log.line("[foxy] cards: $gone viewing key(s) wiped with the seed")

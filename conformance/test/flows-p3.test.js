@@ -62,8 +62,9 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
   });
   const p3 = CONTRACT.filter((e) => e.kind === 'action' && e.phase === 'P3').map((e) => e.name);
   // 71 at iOS build 4: 67 at build 3, with cardOwnerNeedsProof, cardTapReady, onionOpen, onionDrop, mintQuoteSubscribe and
-  // mintQuoteUnsubscribe, less pasteStart and pasteStop (iOS 36b8a82b); 72 with Build 29's mintStop; 75 with Build 31's qrBoxAsk, qrNotePost and cardViewKey
-  assert.equal(p3.length, 75);
+  // mintQuoteUnsubscribe, less pasteStart and pasteStop (iOS 36b8a82b); 72 with Build 29's mintStop; 75 with Build 31's qrBoxAsk, qrNotePost and cardViewKey;
+  // 77 with Build 34's problemReport (the catch-up's P3) and somethingNew (P4)
+  assert.equal(p3.length, 77);
   // The page asks a card's owner key only inside a card session, which
   // opens with cardBegin: they are asked of a P3 host, as the page's card code asks them, by
   // the ENG-666 flows, and the session itself by the ENG-667 flows (both flows-card.test.js).
@@ -99,6 +100,12 @@ test('P3: a host serving P1, P2 and P3 actions answers every platform door the s
   // a PIN tap, and its mailbox) or a payment to a card's printed code: the fake host's card model is 2.3 (lib/flashcard-card.js).
   // CardViewKeysTest and QrBoxTest hold the Kotlin, and the coverage check names them (NOT_EXERCISED).
   afterAReturnOrForAWebsite.push('qrBoxAsk', 'qrNotePost', 'cardViewKey');
+  // And Build 34's SOMETHING NEW only on the first home screen past the opening and the lock, or its switch in SETTINGS:
+  // asked of a P3 host by flows-something-new.test.js (SomethingNewTest holds the Kotlin)
+  afterAReturnOrForAWebsite.push('somethingNew');
+  // And Build 34's REPORT A PROBLEM only when a person sends a report or a case screen is up: asked of a P3 host by
+  // flows-reply-watch.test.js; ProblemBridgeTest holds the Kotlin.
+  afterAReturnOrForAWebsite.push('problemReport');
   assert.deepEqual(p3.filter((a) => !inACardSession.includes(a) && !IN_A_TAP_LINK.includes(a) && !IN_A_PAY_LINK.includes(a) && !betweenTwoPhones.includes(a)
     && !afterAReturnOrForAWebsite.includes(a) && !(s.host.asked.get(a) > 0)), [],
     'every other P3 action was asked of the P3 host');

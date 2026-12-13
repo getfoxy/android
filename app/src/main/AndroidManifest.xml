@@ -52,7 +52,12 @@
      PutAway and Tor install, its splash over the seed words). CardTapActivity draws
      nothing, keeps no history or Recents entry, has a task of its own, and decides
      (CardTapRoute): a new page, the page on top of its task handed the tap
-     (singleTop, onNewIntent), or nothing while anything is over the page. -->
+     (singleTop, onNewIntent), or nothing while anything is over the page.
+
+     Build 34: SOMETHING NEW (notify/SomethingNewAndroid.kt). RECEIVE_BOOT_COMPLETED
+     only so JobScheduler keeps its one periodic job across a reboot (setPersisted);
+     the job is there only while the switch is on. No receiver is declared: Foxy
+     does nothing at boot. Battery optimisation is never asked about (D4). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -68,6 +73,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
@@ -132,6 +138,13 @@
                 <data android:scheme="https" android:host="getfoxy.io" android:path="/card" />
             </intent-filter>
         </activity>
+
+        <!-- Build 34: SOMETHING NEW's periodic job (notify/SomethingNewAndroid.kt), JobScheduler's only, never reachable from
+             outside; kept across a reboot (RECEIVE_BOOT_COMPLETED, JobInfo.setPersisted) only while the switch is on -->
+        <service
+            android:name=".notify.SomethingNewJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- P3: Foxy's own screens over the page, each FLAG_SECURE, none reachable from outside -->
         <activity

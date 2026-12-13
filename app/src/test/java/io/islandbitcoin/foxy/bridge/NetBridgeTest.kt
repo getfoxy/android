@@ -27,6 +27,7 @@ class NetBridgeTest {
     private val screen = PromptQueueTest.Screen()
     private val prompts = PromptQueue(screen.show)
     private val sent = mutableListOf<Sent>()
+    private val routes = mutableListOf<String>()
     private val cancelled = mutableListOf<RouteRequest>()
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private var tor = false
@@ -51,6 +52,8 @@ class NetBridgeTest {
                 null
             } else {
                 sent.add(Sent(r, c, d))
+                // the way Route.start would carry it at this moment: Tor whenever it runs, else the person's open connection
+                routes.add(if (tor) "tor" else if (unprotected && !r.torOnly) "open" else "none")
                 val cancel: () -> Unit = { cancelled.add(r) }
                 cancel
             }
@@ -341,6 +344,27 @@ class NetBridgeTest {
         assertEquals("the source still asking is called off", listOf(sent[2].request), cancelled)
     }
 
+    /**
+     * iOS d149cb04 (9ada0268, outside audit #2 low): the walk follows no redirect, as Flash's ask follows none: a price comes
+     * from the host asked, and a redirect is no price. Every source of the walk and of a `source` ask by name. Fails at
+     * 4fd3538: the walk's requests followed redirects.
+     */
+    @Test
+    fun thePriceWalkFollowsNoRedirect() {
+        tor = true
+        net.handle("price", "p", body("""{"agree":true}"""))
+        var i = 0
+        while (i < sent.size) {
+            sent[i].done(RouteAnswer.Done(503, ByteArray(0), sent[i].request.url))
+            i++
+        }
+        assertEquals(6, sent.size)
+        net.handle("price", "m", body("""{"source":"mempool"}"""))
+        net.handle("price", "k", body("""{"source":"kraken"}"""))
+        assertEquals(8, sent.size)
+        sent.forEach { assertFalse("no redirect followed: " + it.request.url.host, it.request.followRedirects) }
+    }
+
     /** FOXY-MED-87, REL-CONN-10: with Tor off, the onion source is skipped and the clear sources still give the price. */
     @Test
     fun withTorOffTheOnionSourceIsSkippedAndTheClearOnesAnswer() {
@@ -388,6 +412,120 @@ class NetBridgeTest {
         net.handle("price", "q", emptyMap())
         timers.last().second()
         assertEquals(Triple("q", "", "no price source answered"), replies.last())
+    }
+
+    private val flashAnswer = """{"data":{"realtimePrice":{"btcSatPrice":{"base":46670968750,"offset":12},"denominatorCurrency":"USD","timestamp":1796962646}}}"""
+
+    /**
+     * iOS Build 34 (FoxyBridge.swift `priceOne`): `source: "flash"` asks Flash's public GraphQL alone, the same bytes from
+     * every Foxy (POST, its one Content-Type, the fixed query), no redirect followed, over Tor while it is up, on the circuit every
+     * unlabelled request shares, and answers "<usd> <seconds>". Fails at 3bb1869: the walk answered it (six sources, a bare
+     * figure).
+     */
+    @Test
+    fun flashsPriceIsOneFixedPostOverTorAndAnswersItsFigureAndTime() {
+        tor = true
+        net.handle("price", "f", body("""{"source":"flash"}"""))
+        val s = sent.single()
+        assertEquals("https://api.flashapp.me/graphql", s.request.url.toString())
+        assertEquals("POST", s.request.method)
+        assertEquals(mapOf("Content-Type" to "application/json"), s.request.headers)
+        assertEquals("""{"query":"query{realtimePrice{btcSatPrice{base offset} denominatorCurrency timestamp}}"}""", String(s.request.body!!))
+        assertFalse("no redirect followed", s.request.followRedirects)
+        assertEquals("Tor carries it while Tor is up", listOf("tor"), routes)
+        assertEquals(NetBridge.SHARED_CIRCUIT, s.circuit)
+        assertEquals(10_000, s.request.timeoutMs)
+        s.done(RouteAnswer.Done(200, flashAnswer.toByteArray(), s.request.url))
+        assertEquals(Triple("f", "46670.96875 1796962646", null), replies.single())
+        // the same request every time: nothing in it names the phone or the moment
+        net.handle("price", "g", body("""{"source":"flash","agree":true}"""))
+        assertEquals(String(s.request.body!!), String(sent.last().request.body!!))
+        assertEquals(s.request.headers, sent.last().request.headers)
+    }
+
+    @Test
+    fun flashsPriceIsRefusedWhenItsAnswerIsNotUsable() {
+        tor = true
+        val cases = listOf(
+            RouteAnswer.Done(302, ByteArray(0), Route.parse("https://api.flashapp.me/graphql")!!) to "Flash's price was not usable.",
+            RouteAnswer.Done(200, """{"errors":[{"message":"no"}]}""".toByteArray(), Route.parse("https://api.flashapp.me/graphql")!!) to "Flash's price was not usable.",
+            RouteAnswer.Done(200, "not json".toByteArray(), Route.parse("https://api.flashapp.me/graphql")!!) to "Flash's price was not usable.",
+            RouteAnswer.Done(200, flashAnswer.replace("46670968750", "46670968750000").toByteArray(), Route.parse("https://api.flashapp.me/graphql")!!) to "Flash's price was not usable.",
+            RouteAnswer.TooLarge to "Flash's price was not usable.",
+            RouteAnswer.Failed(IOException("no"), false, 0) to "Flash's price did not answer.",
+        )
+        for ((i, c) in cases.withIndex()) {
+            net.handle("price", "f$i", body("""{"source":"flash"}"""))
+            sent.last().done(c.first)
+            assertEquals(Triple("f$i", "", c.second), replies.last())
+        }
+    }
+
+    /**
+     * Keeper 2026-12-11: once the person chose CONTINUE WITHOUT TOR for this session (Route.unprotected), Flash is asked on
+     * the open connection, the same fixed request and the same checks, as iOS's Route.start does. Fails at 1e73f12 (the
+     * request was Tor only and refused with Tor down).
+     */
+    @Test
+    fun flashsPriceGoesOnTheOpenConnectionOnceThePersonChoseToContinueWithoutTor() {
+        unprotected = true
+        net.handle("price", "f", body("""{"source":"flash"}"""))
+        val s = sent.single()
+        assertEquals(listOf("open"), routes)
+        assertFalse("the open connection may carry it", s.request.torOnly)
+        assertEquals("https://api.flashapp.me/graphql", s.request.url.toString())
+        assertEquals("POST", s.request.method)
+        assertEquals(mapOf("Content-Type" to "application/json"), s.request.headers)
+        assertEquals("""{"query":"query{realtimePrice{btcSatPrice{base offset} denominatorCurrency timestamp}}"}""", String(s.request.body!!))
+        assertFalse("no redirect followed", s.request.followRedirects)
+        s.done(RouteAnswer.Done(200, flashAnswer.toByteArray(), s.request.url))
+        assertEquals(Triple("f", "46670.96875 1796962646", null), replies.single())
+        // the same checks on that route
+        net.handle("price", "g", body("""{"source":"flash"}"""))
+        sent.last().done(RouteAnswer.Done(200, """{"errors":[{"message":"no"}]}""".toByteArray(), s.request.url))
+        assertEquals(Triple("g", "", "Flash's price was not usable."), replies.last())
+    }
+
+    /**
+     * Never in the clear while Tor is merely not up yet: with no Tor and no CONTINUE WITHOUT TOR (Tor starting, or failed and
+     * the person not asked yet), Flash is refused with nothing sent. And a route that will not send it is refused too.
+     */
+    @Test
+    fun flashsPriceIsRefusedWithNoTorAndNoChoiceToContinueWithoutIt() {
+        net.handle("price", "f", body("""{"source":"flash"}"""))
+        assertTrue(sent.isEmpty())
+        assertEquals(Triple("f", "", Route.REFUSAL), replies.single())
+        tor = true
+        routeOpen = false
+        net.handle("price", "g", body("""{"source":"flash"}"""))
+        assertTrue(sent.isEmpty())
+        assertEquals(Triple("g", "", Route.REFUSAL), replies.last())
+    }
+
+    /** iOS Build 34: `source: "mempool"` or `"kraken"` is that one source alone, its figure as the walk gives it; any other name is refused. */
+    @Test
+    fun oneMarketSourceIsAskedAloneAndAnyOtherNameIsRefused() {
+        tor = true
+        net.handle("price", "m", body("""{"source":"mempool"}"""))
+        assertEquals(listOf("mempoolhqx4isw62xs7abwphsq7ldayuidyx2v2oethdhhj6mlo2r6ad.onion"), sent.map { it.request.url.host })
+        assertEquals(NetBridge.PRICE_CIRCUIT, sent[0].circuit)
+        sent[0].done(RouteAnswer.Done(503, ByteArray(0), sent[0].request.url))
+        assertEquals("no other source is tried", 1, sent.size)
+        assertEquals(Triple("m", "", "no price source answered"), replies.last())
+        net.handle("price", "k", body("""{"source":"kraken"}"""))
+        assertEquals("api.kraken.com", sent.last().request.url.host)
+        assertEquals(8_000, sent.last().request.timeoutMs)
+        sent.last().done(RouteAnswer.Done(200, """{"result":{"XXBTZUSD":{"c":["65000.5","0.1"]}}}""".toByteArray(), sent.last().request.url))
+        assertEquals(Triple("k", "65000.5", null), replies.last())
+        assertEquals(2, sent.size)
+        for (name in listOf("coinbase", "Flash", "", "bitstamp")) {
+            net.handle("price", "x", body("""{"source":"$name"}"""))
+            assertEquals(Triple("x", "", "No such price source."), replies.last())
+        }
+        assertEquals("nothing sent for a name not known", 2, sent.size)
+        // a source that is not text is no source: the walk answers, as iOS reads it
+        net.handle("price", "w", body("""{"source":5}"""))
+        assertEquals(listOf("mempoolhqx4isw62xs7abwphsq7ldayuidyx2v2oethdhhj6mlo2r6ad.onion", "api.kraken.com"), sent.drop(2).map { it.request.url.host })
     }
 
     @Test

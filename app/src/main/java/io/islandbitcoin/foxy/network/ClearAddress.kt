@@ -16,12 +16,11 @@ object ClearAddress {
             if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && (4 until 12).all { b[it] == 0 }) return isPublic(address.copyOfRange(12, 16))
             // 6to4 (2002::/16) carries one in bytes 2 to 5
             if (b[0] == 0x20 && b[1] == 0x02) return isPublic(address.copyOfRange(2, 6))
-            if (b.all { it == 0 }) return false // ::
-            if ((0 until 15).all { b[it] == 0 } && b[15] == 1) return false // ::1
-            if (b[0] and 0xfe == 0xfc) return false // fc00::/7, unique local
-            if (b[0] == 0xfe && b[1] and 0xc0 == 0x80) return false // fe80::/10, link-local
-            if (b[0] == 0xfe && b[1] and 0xc0 == 0xc0) return false // fec0::/10, site-local
-            if (b[0] == 0xff) return false // multicast
+            /* (outside audit #3, LOW) everything else only in global unicast, 2000::/3: not ::, ::1, unique local, link-local,
+             * site-local, multicast, the local-use NAT64 64:ff9b:1::/48, IPv4-translated ::ffff:0:0:0/96 or discard 100::/64 */
+            if (b[0] and 0xe0 != 0x20) return false
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0) return false // 2001::/32, Teredo: an address of a relay's choosing
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8) return false // 2001:db8::/32, documentation
             return true
         }
         if (address.size != 4) return false

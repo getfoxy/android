@@ -371,8 +371,10 @@ class FoxyLangTest {
         val enFile = File(res, "values/strings.xml")
         val en = parseStrings(enFile)
         // 162 less the paste button's (iOS 36b8a82b), and nine card sheet lines of iOS build 4 (3a68270b); then the six
-        // hold-through card sheet lines (iOS 76377ef8) in, and the words screen's two HOLD TO DELETE lines out (iOS 15aed91c)
-        assertEquals("values/strings.xml has 174 keys", 174, en.size)
+        // hold-through card sheet lines (iOS 76377ef8) in, and the words screen's two HOLD TO DELETE lines out (iOS 15aed91c);
+        // then iOS Build 34's three: SEND ALL's "Send everything", "Scan what they sent" and SOMETHING NEW's notification line;
+        // then Android's own SOMETHING NEW channel name (P4), the page's own word for the switch in each language
+        assertEquals("values/strings.xml has 178 keys", 178, en.size)
         assertEquals("The 12 recovery words are always in English.", en["seed_words_always_english"])
 
         val placeholder = Regex("""%(?:\d+\$)?[sd]|%%""")

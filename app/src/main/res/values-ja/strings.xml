@@ -9,6 +9,8 @@
     <string name="notify_channel_description">Foxyが開いている間に送金または受領した支払い。金額は一切表示されません。</string>
     <string name="notify_sent">支払いを送金しました</string>
     <string name="notify_received">支払いを受領しました</string>
+    <string name="notify_something_new">Foxyに新着があります</string>
+    <string name="notify_channel_new">新着のお知らせ</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">コードにカメラを向けてください</string>
@@ -19,6 +21,7 @@
     <string name="scan_live_unread">コードを読み取れませんでした。\nカメラを向けたまま再試行してください。</string>
     <string name="scan_prompt_token">ecashトークンをスキャン</string>
     <string name="scan_prompt_mint">Mintのアドレスをスキャン</string>
+    <string name="scan_prompt_sent">相手が送ったものをスキャン</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">この端末本体 · Webページ外</string>
@@ -82,6 +85,7 @@
     <string name="bio_set_pin">PINを設定するには</string>
     <string name="bio_change_pin">PINを変更するため</string>
     <string name="bio_ecash_ids">Ecash ID一覧を表示するため</string>
+    <string name="bio_send_everything">すべてを送る</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Foxyから%1$sへの接続を許可しますか？</string>

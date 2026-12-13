@@ -55,6 +55,9 @@ class KeystoreTest {
         assertEquals(256, info.keySize)
         assertFalse("protection none: no authentication per use", info.isUserAuthenticationRequired)
         assertTrue(info.purposes and KeyProperties.PURPOSE_ENCRYPT != 0)
+        // the emulator's Keystore is software (SECURITY_LEVEL_SOFTWARE, though it declares hardware_keystore): the
+        // rest of this case holds there, and where the key lives is a phone's question only
+        if (Phone.emulator) return
         if (Build.VERSION.SDK_INT >= 31) {
             val strongBox = context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
             val want = if (strongBox) KeyProperties.SECURITY_LEVEL_STRONGBOX else KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT

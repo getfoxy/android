@@ -9,6 +9,8 @@
     <string name="notify_channel_description">Foxy کھلا ہونے کے دوران بھیجی یا موصول کی گئی ادائیگی۔ کوئی رقم کبھی نہیں دکھائی جاتی۔</string>
     <string name="notify_sent">ادائیگی بھیج دی گئی</string>
     <string name="notify_received">ادائیگی موصول ہو گئی</string>
+    <string name="notify_something_new">Foxy میں آپ کے لیے کچھ نیا ہے</string>
+    <string name="notify_channel_new">کچھ نیا</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">کیمرہ کوڈ کی طرف کریں</string>
@@ -19,6 +21,7 @@
     <string name="scan_live_unread">یہ کوڈ پڑھا نہیں جا سکا۔\nدوبارہ کوشش کے لیے کیمرہ اس پر رکھیں۔</string>
     <string name="scan_prompt_token">ecash ٹوکن اسکین کریں</string>
     <string name="scan_prompt_mint">مینٹ ایڈریس اسکین کریں</string>
+    <string name="scan_prompt_sent">جو انہوں نے بھیجا اسے اسکین کریں</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">اس فون پر · ویب صفحے پر نہیں</string>
@@ -82,6 +85,7 @@
     <string name="bio_set_pin">PIN سیٹ کرنے کے لیے</string>
     <string name="bio_change_pin">اپنا PIN تبدیل کرنے کے لیے</string>
     <string name="bio_ecash_ids">اپنے Ecash IDs دیکھنے کے لیے</string>
+    <string name="bio_send_everything">سب کچھ بھیجیں</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">کیا Foxy کو ⁦%1$s⁩ سے رابطے کی اجازت دیں؟</string>

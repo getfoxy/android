@@ -16,9 +16,14 @@ import java.util.concurrent.TimeUnit
  * only log is this ([Log]).
  *
  * One small part is kept across one relaunch: the connection diary (Tor, the
- * gate, Orbot, tap, the screens; never a mint, an amount or a token), written to
- * `noBackupFilesDir` and read back and deleted at the next launch, so a person
- * who kills Foxy to get off a stuck screen can still say what it was doing.
+ * gate, Orbot, tap, the screens), written to `noBackupFilesDir` and read back and
+ * deleted at the next launch, so a person who kills Foxy to get off a stuck
+ * screen can still say what it was doing. In a release build it never holds a
+ * mint, an amount or a token: tokens are redacted on the way in, and the tap and
+ * request-payment lines, which the page writes with amounts and mints in them,
+ * are kept with every figure that is not a time, a size, a signal or a code
+ * turned to `#` and every address and host to `<host>` ([forLastRun]). A test
+ * build keeps them whole, and keeps more ([keepInTesting]).
  */
 object FieldLog {
     class Line(val at: Long, val text: String, val bad: Boolean)
@@ -31,6 +36,7 @@ object FieldLog {
     private val ring = ArrayDeque<Line>()
     private val keep = ArrayDeque<Line>()
     private var saveDue = false
+    private val fileLock = Any()
     @Volatile private var dir: File? = null
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
 
@@ -69,6 +75,8 @@ object FieldLog {
         "[foxy] tunnel:", "[foxy] tor guards",
         // what the phone was on, and when Foxy was put away (FieldLog.swift `keepPrefixes`): no mint is in either
         "[foxy] network:", "[foxy] app:",
+        // tap to pay and a request's payment: kept in every build, but in a release without their amounts and mints
+        // ([scrubbed], [forLastRun])
         "[tap] ", "[foxy] tap:",
         "[foxy] a payment for a request",
         // which screen was up (the paste control's line went with it, iOS 36b8a82b)
@@ -103,6 +111,59 @@ object FieldLog {
     private fun kept(text: String): Boolean =
         keepPrefixes.any { text.contains(it) } || (testing && keepInTesting.any { text.contains(it) })
 
+    /*
+     * The kept lines that may name a mint or an amount: the page writes them into its tap and request-payment lines
+     * (`'[foxy] tap: they offer ' + q.sats + ' sats'`, `'… carried from ' + body.mint`), and a receiver's answer quoted in
+     * a `[tap] ` line is the other phone's words. Moving them to [keepInTesting] would leave a release with no record of a
+     * tap that went wrong, the thing this diary was widened for; so in a release they are kept, scrubbed (outside audit #3,
+     * the last-run record's promise): what the tap did, how near, how big, how long and which code stay; how much and at
+     * which mint go.
+     */
+    private val scrubbed = listOf("[tap] ", "[foxy] tap:", "[foxy] a payment for a request")
+
+    /** An address with a scheme: a mint's URL, path and all. */
+    private val addressShape = Regex("\\b[A-Za-z][A-Za-z0-9+.-]*://[^\\s'\"<>),;]+")
+    /** A host named bare (`mint.example.com`, `my_mint.example.com:3338`): labels and a top-level name of letters. */
+    private val hostShape = Regex("(?<![A-Za-z0-9@._-])(?:[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?\\.)+[A-Za-z]{2,63}(?::[0-9]{1,5})?(?:/[^\\s'\"<>),;]*)?(?![A-Za-z0-9_-])")
+    /** A host with no dot but a port (`localhost:3338`, `mintserver:3338`); not a JSON key (`"code":402`). */
+    private val portHostShape = Regex("(?<![A-Za-z0-9@._\"-])[A-Za-z][A-Za-z0-9_-]*:[0-9]{1,5}(?![0-9])")
+    /** An IPv6 address, bracketed or not, with its port: two colons or more, and taken only with `::` or a hex letter in it. */
+    private val ipv6Shape = Regex("\\[?(?<![A-Za-z0-9:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![A-Za-z0-9:])\\]?(?::[0-9]{1,5})?")
+    /** A digit of any script but ASCII's (`٢`, `２`): a figure all the same. */
+    private val otherDigits = Regex("[\\p{Nd}&&[^0-9]]+")
+    /** A figure: `21009`, `21,009`, `210.09`, `192.168.1.5`, and one written straight after a word (`air21009`). */
+    private val figureShape = Regex("(?<![0-9_.,])[0-9]+(?:[.,][0-9]+)*")
+    /** Money's words, after a figure: a figure followed by one is an amount whatever comes before it. */
+    private const val MONEY = "(?:m?sats?\\b|m?sat\\b|btc\\b|bitcoin|\\$|cents?\\b|usd\\b|dollars?\\b|eur\\b|euros?\\b|₿|¢)"
+    /** What a figure kept is followed by: a time, a size, a signal or a share, and not then money (`21009 bytes sats`). */
+    private val figureKeptBefore = Regex("^\\s?(?:ms\\b|s\\b|seconds?\\b|minutes?\\b|dBm\\b|bytes?\\b|%)(?!\\s*(?:of\\s+)?$MONEY)", RegexOption.IGNORE_CASE)
+    /** ... or preceded by an error, a status, a code or a version, and not followed by money (`error 21009 sats`). */
+    private val figureKeptAfter = Regex("(?:error|status|code|\"code\":|answered|version|API)\\s?$")
+    private val moneyNext = Regex("^\\s*$MONEY", RegexOption.IGNORE_CASE)
+
+    /**
+     * A kept tap or request-payment line as a release keeps it across a restart: every address and host `<host>`, and
+     * every figure `#` that is not a time, a size, a signal strength, a share or a code. Fail closed: a figure the rules do
+     * not know is taken out, and so is any figure money's words follow. Free text reaches these lines (an error's message,
+     * a reason, the other phone's words), so the rules read it as text, not as the app's own phrasing. Any other line as it is.
+     */
+    internal fun forLastRun(text: String): String {
+        if (scrubbed.none { text.contains(it) }) return text
+        var out = addressShape.replace(text, "<host>")
+        out = hostShape.replace(out, "<host>")
+        out = ipv6Shape.replace(out) { m -> if (m.value.contains("::") || m.value.any { it in 'a'..'f' || it in 'A'..'F' }) "<host>" else m.value }
+        out = portHostShape.replace(out, "<host>")
+        out = otherDigits.replace(out, "#")
+        val line = out
+        return figureShape.replace(line) { m ->
+            val after = line.substring(m.range.last + 1, minOf(line.length, m.range.last + 24))
+            val before = line.substring(maxOf(0, m.range.first - 12), m.range.first)
+            val kept = figureKeptBefore.containsMatchIn(after) ||
+                (figureKeptAfter.containsMatchIn(before) && !moneyNext.containsMatchIn(after))
+            if (kept) m.value else "#"
+        }
+    }
+
     /**
      * The first line of every report, and where the last-run diary lives. `testing`: a debug build, which keeps more
      * across a restart ([keepInTesting]).
@@ -110,7 +171,9 @@ object FieldLog {
     fun begin(directory: File, banner: String, testing: Boolean = false) {
         dir = directory
         this.testing = testing
-        takeLastRun()
+        // read back on the log's thread, before this run's first line (begin runs on the main thread at launch, and a full
+        // record scrubbed cost 40-49 ms there: review of r3-lastrun, 2); every reader drains first
+        try { saver.execute { takeLastRun() } } catch (_: java.util.concurrent.RejectedExecutionException) {}
         write(banner)
     }
 
@@ -165,7 +228,7 @@ object FieldLog {
             ring.addLast(line)
             while (ring.size > CAPACITY) ring.removeFirst()
             if (kept(text)) {
-                keep.addLast(line)
+                keep.addLast(if (testing) line else Line(at, forLastRun(text), line.bad))
                 while (keep.size > KEEP_CAPACITY) keep.removeFirst()
                 saveSoon()
             }
@@ -191,6 +254,10 @@ object FieldLog {
     fun saveForNextRun() {
         val d = dir ?: return
         drain()
+        synchronized(fileLock) { writeKept(d) }
+    }
+
+    private fun writeKept(d: File) {
         val held = synchronized(lock) { keep.toList() }
         if (held.isEmpty()) return
         // one line each: a break inside a line would come back as a line of its own, with a time of its own (FOXY-MED-95)
@@ -202,7 +269,7 @@ object FieldLog {
         }
     }
 
-    /** Last run's diary into this run's buffer, then deleted. */
+    /** Last run's diary into this run's buffer, then deleted. On the log's thread ([begin]). */
     fun takeLastRun() {
         val d = dir ?: return
         val f = File(d, LAST_RUN_FILE)
@@ -218,7 +285,11 @@ object FieldLog {
             val tab = row.indexOf('\t')
             if (tab <= 0) return@mapNotNull null
             val ms = row.substring(0, tab).toLongOrNull() ?: return@mapNotNull null
-            val was = row.substring(tab + 1)
+            // a record an earlier release saved, amounts and all, is read back as this one keeps it: a row this build would
+            // not keep is dropped (v0.1.1 kept a payment's steps and a request paid in a release), the rest scrubbed
+            val raw = row.substring(tab + 1)
+            if (!testing && !kept(raw)) return@mapNotNull null
+            val was = if (testing) raw else forLastRun(raw)
             val body = if (was.startsWith("last run · ")) was else "last run · $was"
             Line(ms, body, isBad(body))
         }
@@ -239,11 +310,13 @@ object FieldLog {
 
     fun clear() {
         drain()
-        synchronized(lock) {
-            ring.clear()
-            keep.clear()
+        synchronized(fileLock) {
+            synchronized(lock) {
+                ring.clear()
+                keep.clear()
+            }
+            dir?.let { File(it, LAST_RUN_FILE).delete() }
         }
-        dir?.let { File(it, LAST_RUN_FILE).delete() }
     }
 
     /** The page's shape: [{at, text, bad}], newest last. */
@@ -253,6 +326,42 @@ object FieldLog {
     // Redaction: the shapes that carry money or a payee (an Ecash ID, the nprofile
     // it is delivered to and a Lightning address among them, as LogRedaction.swift),
     // an onion address, a nostr key and long hex. Mint hosts and sat amounts stay.
+    /**
+     * The shape of a WIF private key: 5 or 9 and 50 base58 (uncompressed), K, L or c and 51 (compressed), standing alone. A
+     * run of this shape is a key only where [isWif] holds: hex between zeros has it about once in 840 hashes (review of
+     * r3-problem, M-1).
+     */
+    internal const val WIF = "(?<![1-9A-HJ-NP-Za-km-z])(?:[59][1-9A-HJ-NP-Za-km-z]{50}|[KLc][1-9A-HJ-NP-Za-km-z]{51})(?![1-9A-HJ-NP-Za-km-z])"
+    private val wifShape = Regex(WIF)
+    private const val BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+    /**
+     * Whether `s` is a real WIF private key: Base58Check (the double SHA-256 checksum holds), version 0x80 (mainnet) or 0xEF
+     * (testnet), and a 32-byte key, or 33 bytes ending 0x01 (compressed).
+     */
+    fun isWif(s: String): Boolean {
+        var n = java.math.BigInteger.ZERO
+        val b58 = java.math.BigInteger.valueOf(58)
+        for (c in s) {
+            val d = BASE58.indexOf(c)
+            if (d < 0) return false
+            n = n.multiply(b58).add(java.math.BigInteger.valueOf(d.toLong()))
+        }
+        var bytes = n.toByteArray()
+        if (bytes.size > 1 && bytes[0] == 0.toByte()) bytes = bytes.copyOfRange(1, bytes.size)
+        if (bytes.size != 37 && bytes.size != 38) return false
+        val payload = bytes.copyOfRange(0, bytes.size - 4)
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val check = md.digest(md.digest(payload))
+        for (i in 0 until 4) if (check[i] != bytes[payload.size + i]) return false
+        val version = payload[0].toInt() and 0xff
+        if (version != 0x80 && version != 0xef) return false
+        return payload.size == 33 || (payload.size == 34 && payload[33] == 1.toByte())
+    }
+
+    /** Whether a text holds a real WIF private key anywhere ([WIF]'s shape, then [isWif]). */
+    fun holdsWif(text: String): Boolean = wifShape.findAll(text).any { isWif(it.value) }
+
     private val secrets: List<Pair<Regex, String>> = listOf(
         // standard base64 as well as URL-safe: a token cut at its first + or / left the rest readable (AND-H15a)
         Regex("cashu[AB][A-Za-z0-9_=+/-]{20,}", RegexOption.IGNORE_CASE) to "cashu token",
@@ -266,6 +375,10 @@ object FieldLog {
         Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+") to "lightning address",
         Regex("\\b[a-z2-7]{55,56}\\.onion\\b", RegexOption.IGNORE_CASE) to "onion address",
         Regex("\\bnsec1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr key",
+        // (outside audit #3, M11) and a key in its other shapes: an encrypted Nostr key (NIP-49), an extended private key of
+        // any version, and a WIF private key (51 or 52 base58, matched last and only where its checksum holds: isWif)
+        Regex("\\bncryptsec1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr key",
+        Regex("\\b[xyztuv]prv[1-9A-HJ-NP-Za-km-z]{50,}", RegexOption.IGNORE_CASE) to "extended key",
         // and the other shapes that name a payee or a person (iOS 2a76e127, 81adc3db; red team NET-M2, P2-M10): a Nostr public
         // key, a bitcoin address and a BOLT12 offer (an LNURL is taken above)
         Regex("\\bnpub1[02-9ac-hj-np-z]{20,}", RegexOption.IGNORE_CASE) to "nostr public key",
@@ -403,11 +516,28 @@ object FieldLog {
         return out.toString()
     }
 
+    /**
+     * (iOS 3a4b785b, LogRedaction.swift `plainForm`) A line as it reads: compatibility letters as their plain ones (NFKC: a
+     * fullwidth ｌｅｇａｌ is legal) and no invisible format characters (\p{Cf}: a zero-width space inside each word), so a
+     * phrase or a key written to slip past the shapes below is read as it shows, and kept so. ASCII, nearly every line, is
+     * returned as it is: it has no format character and NFKC leaves it alone.
+     */
+    internal fun plainForm(line: String): String {
+        if (line.all { it.code < 0x80 }) return line
+        val folded = java.text.Normalizer.normalize(line, java.text.Normalizer.Form.NFKC)
+        if (folded.codePoints().noneMatch { Character.getType(it) == Character.FORMAT.toInt() }) return folded
+        val out = StringBuilder(folded.length)
+        folded.codePoints().forEach { if (Character.getType(it) != Character.FORMAT.toInt()) out.appendCodePoint(it) }
+        return out.toString()
+    }
+
     fun redact(line: String): String {
-        var out = redactPhrases(line)
+        var out = redactPhrases(plainForm(line))
         for ((pattern, what) in secrets) {
             out = pattern.replace(out) { m -> "<$what, ${m.value.length} chars, not logged>" }
         }
+        // (review of r3-problem, L-1) a WIF key last, after long hex, and only a real one: no part of a hash is left behind
+        out = wifShape.replace(out) { m -> if (isWif(m.value)) "<private key, ${m.value.length} chars, not logged>" else m.value }
         return out
     }
 
@@ -417,12 +547,14 @@ object FieldLog {
         wordsComing = null
         drain()
         droppedEarly = 0
-        synchronized(lock) {
-            ring.clear()
-            keep.clear()
-            saveDue = false
+        synchronized(fileLock) {
+            synchronized(lock) {
+                ring.clear()
+                keep.clear()
+                saveDue = false
+            }
+            dir = null
         }
-        dir = null
         testing = false
         clock = System::currentTimeMillis
     }

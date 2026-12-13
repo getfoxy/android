@@ -157,6 +157,93 @@ class P2PKTest {
         assertEquals("{\"index\":1,\"privkey\":\"${phoneKeys[1].second}\",\"pubkey\":\"${phoneKeys[1].third}\"}", P2PK.keyReply(pair))
     }
 
+    // MARK: A mint quote's NUT-20 key (P2PK.Use.QUOTE, iOS Build 33)
+
+    /** index, private key, public key at m/129373'/30'/0'/0'/{index}: iOS P2PKTests' own vectors (tests/harness.js `p2pkParent(seed, 30)`). */
+    private val savedQuoteKeys = listOf(
+        Triple(0L, "9be0db7f9944c488be225b49b4a4d29a901ae18a6f24bb9e29f6de2aa0ce8a43", "037448a89570b977d26b869845b46f002c30f0aa625dc09f939fc1dab79710dd9d"),
+        Triple(1L, "9e29eb42d733cd8772710ec236b71fb0ec43ceb81ff93218008665e84f6103cd", "03ef28db75a9f946a2abd8b6032c3677d662a2ead224a7d4825aa3d7a6a68c8369"),
+        Triple(300L, "b8bfe144667bcc34d544a3c9ee2811e9fd17a0cc2a6d5e3ffa3c823c3d5f45dc", "03c32f2d1ad194193584863675a3d93308a9ab650b36b1ed9b955f9b2afcefca4f"),
+        Triple(20_000L, "5f64bcd3953a8085d8772305d78232c1d489916beea9fcb4e177de9a2a76b46e", "02b69f1f0bc92ae48d19fb482766c2d23017cd2cb628455c3e8aa675ab9e16256a"),
+    )
+    private val phoneQuoteKeys = listOf(
+        Triple(0L, "c7ed296ff6155e63e8c944596e503f39837dc65141ec812c9f8ee60413950347", "029cf69c4057615b3cbde025b5e4dae2e4d7ae35b8879d1c39dd3379a016dd8644"),
+        Triple(1L, "3a46dfaae6d3a843f2fc16e7aa1448668cdc029e9c821f8c3207f889e874515c", "035dcb73989818122722cdabff491f0e721566840f78c9f20cb07711db3fd957c6"),
+        Triple(2L, "7d35eb6195ea2413a2294e6f4fb930a6e2f5e7ce647ab47769f33c42c54b2c64", "03d4041e1884c22195fcdf525abb1f9b102db74b9efa9818356a0cbe28b57e0f87"),
+        // the page's own receive-keys.js vector
+        Triple(20_000L, "94b22d9c1d1ee5752ad8dc417c471011fcd1e77b3ad9487a33407eda53bb6550", "025cf3191ee2f9cbcec25633481c6476f36f560c4f06bb058ed95158fbff1e9353"),
+        Triple(0x7FFF_FFFFL, "9de8449245eb848ed97bcf854bd4d4791385f47d1a44ec38c1ee564df9107de9", "0297222cbb2f1fdb946c549ab5e443dc468d1bb77eef86e8d999b6740e7a1bc911"),
+    )
+
+    /** The quote path is fixed and its own: the same words give the same quote keys as iOS, and no quote key is a lock key. */
+    @Test
+    fun aQuoteKeyIsDerivedOnItsOwnPath() {
+        assertEquals(30L, P2PK.QUOTE_ACCOUNT)
+        assertEquals(30L, P2PK.Use.QUOTE.account)
+        assertEquals(10L, P2PK.Use.LOCK.account)
+        assertEquals(100_000L, P2PK.QUOTE_CONFIRM_MOST)
+        for ((words, vectors) in listOf(saved to savedQuoteKeys, phone to phoneQuoteKeys)) {
+            val s = seed(words)
+            for ((index, priv, pub) in vectors) {
+                val pair = P2PK.key(s, index, P2PK.Use.QUOTE)
+                assertEquals("m/129373'/30'/0'/0'/$index", priv, hex(pair.privateKey))
+                assertEquals("m/129373'/30'/0'/0'/$index", pub, hex(pair.publicKey))
+                // a range gives the same key as one at a time
+                assertEquals(pub, hex(P2PK.publicKeys(s, index, 1, P2PK.Use.QUOTE)[0]))
+            }
+            val locks = P2PK.publicKeys(s, 0, 300).map { hex(it) }.toSet()
+            val quotes = P2PK.publicKeys(s, 0, 300, P2PK.Use.QUOTE).map { hex(it) }
+            assertEquals(300, quotes.size)
+            for (key in quotes) assertFalse("a quote key is a lock key", key in locks)
+            // the default is the lock path, as before
+            assertEquals(hex(P2PK.key(s, 7).publicKey), hex(P2PK.key(s, 7, P2PK.Use.LOCK).publicKey))
+        }
+    }
+
+    /** The bridge's answers say which path they are of: a quote key's carries `"use":"quote"`, a lock key's says nothing new. */
+    @Test
+    fun aQuoteKeysAnswerSaysItIsOne() {
+        val s = seed(phone)
+        val lock = P2PK.key(s, 1)
+        val quote = P2PK.key(s, 1, P2PK.Use.QUOTE)
+        assertFalse(P2PK.keyReply(lock).contains("use"))
+        assertEquals("{\"index\":1,\"privkey\":\"${phoneQuoteKeys[1].second}\",\"pubkey\":\"${phoneQuoteKeys[1].third}\",\"use\":\"quote\"}",
+            P2PK.keyReply(quote, P2PK.Use.QUOTE))
+        assertEquals("{\"start\":0,\"next\":1,\"pubkeys\":[\"${phoneQuoteKeys[1].third}\"],\"use\":\"quote\"}",
+            P2PK.pubkeysReply(0, 1, listOf(quote.publicKey), P2PK.Use.QUOTE))
+        assertEquals("{\"start\":0,\"next\":1,\"pubkeys\":[\"${phoneKeys[1].third}\"]}", P2PK.pubkeysReply(0, 1, listOf(lock.publicKey)))
+        assertEquals("{\"start\":5,\"next\":5,\"pubkeys\":[],\"use\":\"quote\"}", P2PK.pubkeysReply(5, 5, emptyList(), P2PK.Use.QUOTE))
+    }
+
+    /** A quote walk has no 20,000: every normal child, and none past the last. */
+    @Test
+    fun aQuoteWalkReachesEveryNormalChild() {
+        assertFalse(P2PK.scanFits(60_000, 3))
+        assertTrue(P2PK.quoteScanFits(60_000, 3))
+        assertTrue(P2PK.quoteScanFits(P2PK.LAST_INDEX, 1))
+        assertFalse(P2PK.quoteScanFits(P2PK.LAST_INDEX, 2))
+        assertFalse(P2PK.quoteScanFits(0, 0))
+        assertFalse(P2PK.quoteScanFits(-1, 1))
+    }
+
+    /** What a restore's walk costs: 1,000 quote keys, 300 a question, as p2pkPubkeys derives them. */
+    @Test
+    fun aThousandQuoteKeysAreDerivedInAMomentForTheWalk() {
+        val s = seed(saved)
+        val start = System.nanoTime()
+        var at = 1_000_000L
+        var made = 0
+        while (made < 1_000) {
+            val n = minOf(P2PK.MOST_SCANNED, 1_000 - made)
+            made += P2PK.publicKeys(s, at, n, P2PK.Use.QUOTE).size
+            at += n
+        }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        println("[quote walk] 1,000 quote keys in $ms ms")
+        assertEquals(1_000, made)
+        assertTrue(ms < 10_000)
+    }
+
     @Test
     fun wipingAPairClearsThePrivateHalf() {
         val pair = P2PK.key(seed(phone), 3)

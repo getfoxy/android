@@ -35,7 +35,12 @@ class PlatformBridge(
             "exportText",
             // iOS build 3: NAME CARD's keyboard (NameField: Android raises it for the page's own field)
             "nameFieldStart", "nameFieldStop",
+            // iOS Build 34: SOMETHING NEW's switch and the first home screen's one ask (notify/SomethingNew.kt)
+            "somethingNew",
         )
+
+        /** SOMETHING NEW's ops (FoxyBridge.swift `handleSomethingNew`); any other is refused. */
+        val SOMETHING_NEW_OPS = setOf("first", "on", "off", "status")
 
         /**
          * What `bluetoothAsk` answers on a phone with no Bluetooth Foxy can use
@@ -76,6 +81,8 @@ class PlatformBridge(
 
     /** The page went (its process ended, or it is loading again): what [letGo] lets go. Main thread. */
     fun pageGone() {
+        // what was owed to the page that went (NameField's raise, an export's answer) is not given to the next one
+        pageTurn++
         letGo()
         nameAgainOwed = false
         keyboardRaised = false
@@ -84,6 +91,12 @@ class PlatformBridge(
     }
 
     // MARK: The clipboard (iOS FoxyBridge.swift `handleClipboard`, PagePasteGuard.swift `ClipboardAsk`)
+
+    /**
+     * The page this bridge is talking to, counted: bumped at [pageGone] (WebHost.recreate: a new WebView in the same bridge).
+     * An answer or a timer started for one page checks it is still that page's turn before it acts. Main thread.
+     */
+    private var pageTurn = 0
 
     /** The one ask held for Foxy's window to have the focus, and its turn: the time-out of an earlier hold ends nothing of a later one. */
     private class HeldAsk(val id: String, val at: Long, val turn: Int)
@@ -224,7 +237,10 @@ class PlatformBridge(
             // the page focuses its own field on this answer; its keyboard comes up once it has
             if (!keyboardRaised) {
                 keyboardRaised = true
-                host.later(NameField.RAISE_AFTER_MS, Runnable { if (host.inFront() && !host.alertShowing()) host.raiseKeyboard() })
+                val turn = pageTurn
+                host.later(NameField.RAISE_AFTER_MS, Runnable {
+                    if (turn == pageTurn && host.inFront() && !host.alertShowing()) host.raiseKeyboard()
+                })
             }
             nameAgainOwed = false
             return@post resolve(id, null, NameField.PAGE_FIELD)
@@ -239,7 +255,15 @@ class PlatformBridge(
             "captured" -> host.post { resolve(id, if (host.captured()) "yes" else "no", null) }
             "scan" -> {
                 val prompt = PlatformRules.scannerPrompt(body["prompt"])
-                host.post { host.scan(prompt) { text, error -> resolve(id, text, error) } }
+                host.post {
+                    /* asked before a trip to the background: the scanner is not opened over FOXY IS LOCKED after it (outside
+                     * audit #3, M8; as share and exportText); the camera's own question checks again (WebHost.scan) */
+                    if (!host.inFront()) {
+                        Log.line("[scan] the scanner was not opened: Foxy went to the background first")
+                        return@post resolve(id, null, PlatformRules.SCAN_CANCELLED)
+                    }
+                    host.scan(prompt) { text, error -> resolve(id, text, error) }
+                }
             }
             "previewStart" -> previewStart(id, PlatformRules.rect(body))
             "previewStop" -> host.post {
@@ -286,6 +310,12 @@ class PlatformBridge(
                 val refused = host.openSettings()
                 if (refused == null) resolve(id, "ok", null) else resolve(id, null, refused)
             }
+            "somethingNew" -> {
+                val op = body["op"] as? String ?: ""
+                if (op !in SOMETHING_NEW_OPS) return resolve(id, null, "unknown op")
+                // the system's question is asked on the main thread, on the activity in front
+                host.post { io.islandbitcoin.foxy.notify.SomethingNew.handle(op) { answer -> resolve(id, answer, null) } }
+            }
             "openCompany" -> {
                 val site = PlatformRules.companySite(body["which"]) ?: return resolve(id, null, PlatformRules.NOT_A_COMPANY)
                 host.post {
@@ -308,6 +338,8 @@ class PlatformBridge(
             resolve(id, null, why)
             host.evaluate(push("_previewRefused", why))
         }
+        // not while Foxy is away (outside audit #3, M8): the page puts the pane back once its lock is down
+        if (!host.inFront()) return@post refuse(PlatformRules.NO_CAMERA_VIEW)
         val size = host.pageSize() ?: return@post refuse(PlatformRules.NO_CAMERA_VIEW)
         PlatformRules.previewProblem(rect, size.first, size.second)?.let { return@post refuse(it) }
         val shown = host.previewShow(rect) { code -> evaluate(push("_liveScan", code)) }
@@ -335,7 +367,12 @@ class PlatformBridge(
             }
             val name = TextExport.fileName(label, java.util.Date())
             Log.line("[foxy] offering a text file to save, ${text.length} characters")
-            host.exportText(name, text) { answer, error -> resolve(id, answer, error) }
+            val turn = pageTurn
+            host.exportText(name, text) { answer, error ->
+                // the page that asked went meanwhile (WebHost.recreate): its id means nothing to the page up now
+                if (turn != pageTurn) Log.line("[foxy] export answered after its page went; not passed on")
+                else resolve(id, answer, error)
+            }
         }
     }
 

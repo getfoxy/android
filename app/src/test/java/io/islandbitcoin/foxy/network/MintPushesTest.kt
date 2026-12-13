@@ -433,6 +433,24 @@ class MintPushesTest {
         assertFalse(MintPush.refused("not json"))
     }
 
+    /**
+     * iOS outside review of Build 31, L10 (MintPushesTests at 9c904b80): the subscribe's answer with `"error": null` (a
+     * JSON-RPC answer with no error) keeps the socket, and the quote's PAID after it is told. Fails at 3bb1869: the socket
+     * was let go as refused, told CLOSED.
+     */
+    @Test
+    fun anAnswerWithErrorNullKeepsTheSocket() {
+        val p = pushes()
+        val said = ArrayList<String>()
+        assertEquals(true, opened(p, mintA, "q1") { said.add(it) })
+        val w = wire()
+        w.hear("""{"jsonrpc":"2.0","result":{"status":"OK","subId":"x"},"error":null,"id":0}""")
+        assertFalse(w.ended)
+        assertEquals(emptyList<String>(), said)
+        w.hear(w.note("q1", "PAID"))
+        assertEquals("the quote's PAID heard on the socket kept", listOf("PAID", "CLOSED"), said)
+    }
+
     /** Instant pay: a socket that stays quiet is kept (its watch polls beside it at its own pace), with its one clock. */
     @Test
     fun aQuietSocketIsKeptWithOneClock() {

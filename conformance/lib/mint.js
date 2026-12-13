@@ -81,7 +81,10 @@ function fakeMint(w, opts) {
                 // `p2pk`: a mint that says it takes locked ecash (NUT-10, NUT-11), as a card's pieces are (ENG-667); it still checks no lock
                 ...(o.p2pk ? { 10: { supported: true }, 11: { supported: true } } : {}),
                 // `nut17`: a mint that pushes a mint quote's state over NUT-17's websocket (PERF-APP-06, iOS tests/harness.js `o.nut17`)
-                ...(o.nut17 ? { 17: { supported: [{ method: 'bolt11', unit: 'sat', commands: ['bolt11_mint_quote'] }] } } : {}) } });
+                ...(o.nut17 ? { 17: { supported: [{ method: 'bolt11', unit: 'sat', commands: ['bolt11_mint_quote'] }] } } : {}),
+                // `nut20`: a mint that takes a mint quote locked to a key (NUT-20), as iOS tests/receive-keys.js's does; the page then
+                // locks its invoices to the words' quote keys (it checks no signature)
+                ...(o.nut20 ? { 20: { supported: true } } : {}) } });
     }
     if (p === '/v1/keysets') return ok({ keysets: [{ id, unit: 'sat', active: true, input_fee_ppk: 0 }] });
     if (p === '/v1/keys' || p === '/v1/keys/' + id) return ok({ keysets: [{ id, unit: 'sat', active: true, keys: pubs }] });
@@ -144,7 +147,7 @@ function fakeMint(w, opts) {
     }
     return '404\n' + JSON.stringify({ detail: 'the conformance mint has no ' + (m.method || 'GET') + ' ' + p });
   }
-  return { id, handle, requests, lies };
+  return { id, handle, requests, lies, quotes };
 }
 
 module.exports = { fakeMint };

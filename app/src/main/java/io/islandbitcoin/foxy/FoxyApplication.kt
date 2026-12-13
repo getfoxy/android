@@ -12,6 +12,12 @@ class FoxyApplication : Application() {
     companion object {
         /** The WebView's own folder in the app's data folder (Chromium's `app_webview`). */
         const val WEBVIEW_DIR = "app_webview"
+
+        /**
+         * Foxy's activities started now (main thread): none started is the background SOMETHING NEW's job runs in
+         * (notify/Foreground; iOS audit L4, review of P4 M1: a paused activity, under a dialog or a sheet, is still on screen).
+         */
+        val foreground = io.islandbitcoin.foxy.notify.Foreground()
     }
 
     lateinit var services: FoxyServices
@@ -55,5 +61,23 @@ class FoxyApplication : Application() {
         services.migrationWindow.noteLaunch(java.io.File(dataDir, WEBVIEW_DIR))
         // the one notification channel, made with the process (P3)
         Notifier.createChannel(FoxyLang.localizedContext(this))
+        // (Build 34) SOMETHING NEW: its switch, kept file and job; the job looked at off the main thread (speed)
+        io.islandbitcoin.foxy.notify.SomethingNewAndroid.install(this)
+        // (outside audit #3 AND-H4) the seed's tag as known without a prompt: the look sends only what was kept under it
+        io.islandbitcoin.foxy.notify.SomethingNew.seedTag = { services.seedTag.current() }
+        io.islandbitcoin.foxy.notify.SomethingNewAndroid.settleJob()
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: android.app.Activity) {}
+            override fun onActivityPaused(activity: android.app.Activity) {}
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: android.app.Activity) {
+                foreground.activityStarted()
+                // (outside audit #3 AND-H6; iOS 33c8587e) a SOMETHING NEW run under way gives the route back to the page now
+                io.islandbitcoin.foxy.notify.SomethingNewWake.cameToFrontDuringRun()
+            }
+            override fun onActivityStopped(activity: android.app.Activity) { foreground.activityStopped() }
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {}
+        })
     }
 }

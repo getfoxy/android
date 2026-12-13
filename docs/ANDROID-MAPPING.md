@@ -54,7 +54,7 @@ its stub until it is built).
 | `Foxy/Keychain/BIP39.swift`, `bip39-english.txt` | words from 128 bits of `SecRandomCopyBytes`; wordlist pinned by SHA-256 | `SecureRandom` (128 bits); the same wordlist as an asset, refused unless its SHA-256 is the pinned one; the BIP-39 vectors as JVM tests | P1 |
 | `Foxy/Keychain/NUT13.swift` | NUT-13 secrets: PBKDF2-SHA512 seed; HMAC-SHA256 for `01` keysets; BIP-32 on secp256k1 for `00` | `PBKDF2WithHmacSHA512` (JCA), `HmacSHA256`; BIP-32 with `fr.acinq.secp256k1:secp256k1-kmp-jni-android` (libsecp256k1, pinned); the spec vectors and iOS's 856 cashu-ts answers as JVM tests | P1 |
 | `Foxy/Keychain/CounterRules.swift`, `CounterStore.swift` | counter file: atomic, fsynced, never lowered, capped moves, 256 keysets, one entry per derivation index | `CounterStore.kt`: `AtomicFile` in `noBackupFilesDir` with `FileDescriptor.sync()` before the rename; the same rules ported with `CounterRulesTests`/`CounterStoreTests`/`CounterRangeCheckTests` | P1 |
-| `Foxy/Keychain/P2PK.swift` | P2PK lock keys at m/129373'/10'/0'/0'/i | secp256k1-kmp; `P2PKTests` vectors | P1 |
+| `Foxy/Keychain/P2PK.swift` | P2PK lock keys at m/129373'/10'/0'/0'/i; since Build 33 a mint quote's NUT-20 key at m/129373'/30'/0'/0'/i (`Use.quote`) from its own index (`"quote"` in foxy-p2pk.json: no pace, no 20,000, to 2^31 − 1) | secp256k1-kmp; `P2PKTests` vectors, the quote path's too (`P2PK.Use`, `CounterStore.p2pkQuoteReserve`/`p2pkQuoteConfirm`) | P1; quote keys P2b of the Build 34 catch-up |
 | `Foxy/Keychain/SeedActions.swift`, `SeedCandidates.swift`, `SeedMigrationWindow.swift` | the seed and counter actions' logic, typed-word candidates, the one-time migration window | ported one to one with their tests (`SeedActionsTests`, `NativeSeedTests`, `SeedMigrationWindowTests`); candidates in memory only | P1 (candidates P3) |
 | `Foxy/Network/Route.swift` | the one route decision; URL/host/redirect rules; answer cap; headers; door; host approvals | `network/Route.kt` (the decision, the rules, `inet_aton`'s grammar, the door), `network/RouteHttp.kt` (OkHttp: Tor's client per circuit label and the open connection's), `network/Socks5SocketFactory.kt` (SOCKS5 to Tor by name, the label as the login; `TorDns`), `network/HostApprovals.kt` (sealed with a Keystore key in `noBackupFilesDir`); `RouteTests` ported (`RouteTest`, `RouteClientTest`, `Socks5SocketFactoryTest`, `HostApprovalsTest`) | P2 (built) |
 | `Foxy/Network/NetworkKind.swift` | path monitor: wifi/cellular/wired/other/none/unknown, tunnel with nothing under it | `network/NetworkKind.kt`: `registerDefaultNetworkCallback`, `NetworkCapabilities` transports (a VPN with no other transport is none); feeds the snapshot's `network` and `vpn` and Tor's `networkWent` | P2 (built) |
@@ -371,7 +371,11 @@ ships), the launch's decisions, the gate on the bridge, and the stop screen.
    all-frames user scripts do, so the `noWebRTC` script carries the removal into
    each child frame itself (`web/Scripts.kt`; `PageBootTest` checks a blank frame
    reached through `contentWindow`, through `window[n]` straight after the
-   append, and one frame further down). The intro video with the network
+   append, and one frame further down). Since 2026-12-04 (the keeper's d6, A)
+   Android also has iOS's stricter rule, no frames at all (`Scripts.noFrames`,
+   first in every frame; SECURITY-INVARIANTS S17a), so the page can no longer
+   make the frames those checks made; the frame guards stay as the second
+   layer. The intro video with the network
    blocked is a manual check (`docs/DEVICE-TESTS.md`).
 3. **Orbot on Android.** Different API and VPN model from iOS. **Decided
    (ENG-648): not in P2.** Orbot is reported as `none`; `orbotRefresh` and

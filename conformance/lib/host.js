@@ -102,6 +102,35 @@ function isLockSecret(s) {
 const isHex = (v, n) => typeof v === 'string' && new RegExp('^[0-9a-fA-F]{' + n + '}$').test(v);
 const MESSAGES = CONTRACT.filter((e) => e.kind === 'message');
 
+/* (Build 34) The bridge's answer to a watch's lookup not sent (ProblemReports.swift `replyWatchEnded`, the page's
+ * PROBLEM_REPLY_WATCH_ENDED). */
+const REPLY_WATCH_ENDED = "Not sent: the screen's watch stopped.";
+
+/* ProblemReports.swift `ReplyWatches` at fe25a351, in memory: a watch (16 lowercase hex) bound to one case code
+ * (FX-XXXXXX), its circuit `reply-w-<watch>`; ended watches never asked on again; at most `most` / 2 of each kept. */
+function makeReplyWatches(most = 256) {
+  const bound = new Map();
+  const ended = new Set();
+  const isLabel = (s) => /^[0-9a-f]{16}$/.test(s);
+  const isCase = (s) => /^FX-[0-9A-HJKMNP-TV-Z]{6}$/.test(s);
+  return {
+    circuit(label, caseCode) {
+      if (!isLabel(label) || !isCase(caseCode) || ended.has(label)) return null;
+      if (bound.has(label)) return bound.get(label) === caseCode ? 'reply-w-' + label : null;
+      bound.set(label, caseCode);
+      while (bound.size > most / 2) bound.delete(bound.keys().next().value);
+      return 'reply-w-' + label;
+    },
+    end(label) {
+      if (!isLabel(label) || !bound.has(label)) return null;
+      bound.delete(label);
+      ended.add(label);
+      if (ended.size > most / 2) ended.delete(ended.values().next().value);
+      return 'reply-w-' + label;
+    },
+  };
+}
+
 /* The phases in the order Android ships them; STORE, the native store's own doors, only to a page that asks for .store.js. */
 const PHASE_ORDER = ['P1', 'P2', 'P3', 'LATER', 'STORE'];
 function laterThan(phase, host) {
@@ -230,7 +259,7 @@ function makeHost(o) {
   const state = {
     tor: opts.tor || 'up', progress: 0, everUp: (opts.tor || 'up') === 'up', unprotected: false,
     // the counters live on the phone, beside the seed: an app updated over its old self keeps them (o.counters)
-    seed: opts.seed !== false, counters: opts.counters || new Map(), p2pkNext: 0, candidates: new Set(), migrated: false,
+    seed: opts.seed !== false, counters: opts.counters || new Map(), p2pkNext: 0, p2pkQuoteNext: null, candidates: new Set(), migrated: false,
     protection: 'none', imported: false, notifiedAt: 0, receiverHeld: false,
     bluetooth: opts.bluetooth || 'unsupported', linked: false, offered: '', early: false,
     shakeArmed: false, answers: new Map(), m6: [],
@@ -239,7 +268,7 @@ function makeHost(o) {
     inbox: null, nostr: null,
     // Build 26's doors, served as iOS serves them (phase unset) and stubbed on a P3 host
     tor_return: { lastAsked: 0, rebuiltAt: 0, heard: false, restarted: false, times: [], lastNudge: 0 },
-    notifications: opts.notifications || 'notDetermined', reminderOn: false,
+    notifications: opts.notifications || 'notDetermined', reminderOn: false, newOn: false,
     exportAnswer: 'saved', cardYes: true,
     cardSecrets: new Map(),
     tillKeys: new Map(), tillOpen: new Set(), cid: { open: false, copies: false, days: [], any: [], ids: [] },
@@ -256,6 +285,14 @@ function makeHost(o) {
   /* a lock key and its private half (Build 27: real secp256k1 points, which a Cashu Card of 2.3 checks a record's refund key is) */
   const privOf = (i) => crypto.createHmac('sha256', SEED).update('p2pk-priv|' + i).digest();
   const pubOf = (i) => { const e = crypto.createECDH('secp256k1'); e.setPrivateKey(privOf(i)); return e.getPublicKey('hex', 'compressed'); };
+  /* a mint quote's NUT-20 key (`use` "quote", iOS Build 33; Android P2b): its own path, so never a lock key of any index, and
+   * its own index (`p2pkQuoteNext`; null until one is made: the lock keys' next stands for it), with no 20,000 and no pace */
+  const quotePrivOf = (i) => crypto.createHmac('sha256', SEED).update('p2pk-quote-priv|' + i).digest();
+  const quotePubOf = (i) => { const e = crypto.createECDH('secp256k1'); e.setPrivateKey(quotePrivOf(i)); return e.getPublicKey('hex', 'compressed'); };
+  // SeedBridge.p2pkUseCheck: absent, null or "lock" a lock key, "quote" a quote key, anything else refused
+  const useOf = (m) => (m.use === undefined || m.use === null || m.use === 'lock') ? 'lock' : (m.use === 'quote' ? 'quote' : null);
+  const quoteNext = () => (state.p2pkQuoteNext === null ? state.p2pkNext : state.p2pkQuoteNext);
+  const QUOTE_LAST = 0x7FFFFFFF;
 
   const host = {
     state,
@@ -269,15 +306,20 @@ function makeHost(o) {
     answered: [],        // [name, text, error]
     replyProblems: [],
     pushes: [],
+    /* somethingNew 'lookDrop' asks heard (d149cb04) */
+    lookDrops: 0,
     inboxAnswers: [],    // [status, body] each payer was answered, as Android writes it
     answersAsked: [],    // [answer, status] of every inboxAnswer the page asked, a Nostr payment's "" included
     exported: [],        // [label, characters] of every text handed to exportText
     approvals: [],       // every cardOwnerApprove body the keeper said yes to
     posts: [],           // [url, body] of every httpsPost that reached a website
+    replyLookups: [],    // the circuit of every reply lookup that would have gone (problemReport reply)
+    circuitsClosed: [],  // every watch circuit replyEnd closed
     /* the keeper's yeses and the card's own answers, as the phone holds them (lib/card-gate.js: CardOwnerGate.kt,
      * NativeSeedBridge.swift `cardOwnerAllows`): fed by cardOwnerApprove and the card session, asked by cardOwnerSign */
     cardGate: makeGate(),
   };
+  const replyWatches = makeReplyWatches();
   const violate = (kind, detail) => host.violations.push({ kind, detail: String(detail).slice(0, 400) });
   for (const name of (opts.unknown || [])) {
     const e = ACTIONS.get(name);
@@ -319,7 +361,17 @@ function makeHost(o) {
     orbotRefresh: () => ['none', null],
     orbotAccess: () => ['no', null],
     hostsKnown: () => ['ok', null],
-    price: () => (routeOk() ? ['65000.5', null] : NO('Foxy is not connected to Tor.')),
+    /* Build 34: `source` asks one on its own (FoxyBridge.swift `priceOne`, NetBridge `priceOne`): Flash's as "<usd>
+     * <seconds>", on the route as every price is (Tor, or the open connection once the person chose CONTINUE WITHOUT TOR;
+     * Android the same since the keeper's 2026-12-11 decision); mempool's or Kraken's as the walk's figure; any other name
+     * refused; a source that is not text is no source (the walk) */
+    price: (m) => {
+      if (!routeOk()) return NO('Foxy is not connected to Tor.');
+      if (typeof m.source !== 'string') return ['65000.5', null];
+      if (m.source === 'flash') return ['65010.25 ' + Math.floor(Date.now() / 1000), null];
+      if (m.source === 'mempool' || m.source === 'kraken') return ['65000.5', null];
+      return ['', 'No such price source.'];
+    },
     candles: () => (routeOk() ? J([[1790000000, 64000.1], [1790003600, 65000.5]]) : NO('Foxy is not connected to Tor.')),
     mintRequest: (m) => {
       if (!routeOk()) return NO('Foxy is not connected to Tor.');
@@ -377,12 +429,37 @@ function makeHost(o) {
       return J(secrets(k, m.start, m.count));
     },
     p2pkReserve: (m) => {
+      const use = useOf(m);
+      if (!use) return NO('bad request');
+      if (use === 'quote') {
+        const start = quoteNext();
+        if (m.count > 0 && start + m.count - 1 > QUOTE_LAST) return NO('past the last quote key');
+        state.p2pkQuoteNext = start + m.count;
+        return J({ start, next: state.p2pkQuoteNext, pubkeys: Array.from({ length: m.count }, (_, i) => quotePubOf(start + i)), use: 'quote' });
+      }
       const start = state.p2pkNext;
       state.p2pkNext += m.count;
       return J({ start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(start + i)) });
     },
-    p2pkPubkeys: (m) => J({ start: m.start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(m.start + i)) }),
-    p2pkKey: (m) => J({ index: m.index, privkey: privOf(m.index).toString('hex'), pubkey: pubOf(m.index) }),
+    p2pkPubkeys: (m) => {
+      const use = useOf(m);
+      if (!use) return NO('bad request');
+      if (use === 'quote') {
+        if (m.start + m.count - 1 > QUOTE_LAST) return NO('bad request');
+        return J({ start: m.start, next: quoteNext(), pubkeys: Array.from({ length: m.count }, (_, i) => quotePubOf(m.start + i)), use: 'quote' });
+      }
+      return J({ start: m.start, next: state.p2pkNext, pubkeys: Array.from({ length: m.count }, (_, i) => pubOf(m.start + i)) });
+    },
+    p2pkKey: (m) => {
+      const use = useOf(m);
+      if (!use) return NO('bad request');
+      if (use === 'quote') {
+        // CounterStore.p2pkQuoteConfirm: past a key found, by at most 100,000 (no restore the person started here)
+        if (m.index >= quoteNext() && m.index + 1 - quoteNext() <= 100000) state.p2pkQuoteNext = m.index + 1;
+        return J({ index: m.index, privkey: quotePrivOf(m.index).toString('hex'), pubkey: quotePubOf(m.index), use: 'quote' });
+      }
+      return J({ index: m.index, privkey: privOf(m.index).toString('hex'), pubkey: pubOf(m.index) });
+    },
     seedShow: () => J({ verified: true, revealed: true }),
     seedEnter: () => {
       const c = crypto.randomBytes(16).toString('hex');
@@ -403,11 +480,11 @@ function makeHost(o) {
       } catch (e) {
         return NO(same ? String(e.message) : 'the seed was replaced, but its counters could not be raised');
       }
-      if (!same) state.p2pkNext = 0;
+      if (!same) { state.p2pkNext = 0; state.p2pkQuoteNext = null; }
       return J(same ? { adopted: false, same: true } : { adopted: true });
     },
     seedCandidateForget: (m) => { state.candidates.delete(m.candidate); state.seedCounters.candidates.delete(m.candidate); return J({ forgotten: true }); },
-    seedWipe: () => { state.seedCounters.setAside(); state.p2pkNext = 0; state.seed = true; return J({ wiped: true, created: true }); },
+    seedWipe: () => { state.seedCounters.setAside(); state.p2pkNext = 0; state.p2pkQuoteNext = null; state.seed = true; return J({ wiped: true, created: true }); },
     seedProtection: () => J({ mode: state.protection, passcode: true }),
     seedProtect: (m) => { if (m.mode !== 'device' && m.mode !== 'none') return NO('bad request'); state.protection = m.mode; return J({ mode: m.mode }); },
     scan: () => ['cashuBconformance', null],
@@ -439,6 +516,57 @@ function makeHost(o) {
       }
       state.reminderOn = false;
       return ['refused', null];
+    },
+    /* Build 34, as iOS answers them (SomethingNew.swift `handle`), the permission o.notifications says: 'first' is
+     * "skip" where notifications are allowed already and otherwise asks (a person who is asked says yes); 'status' the switch;
+     * 'lookDrop' (d149cb04, a new Ecash ID shown: the kept look's next-day REQs dropped) "ok" on or off, counted in
+     * `host.lookDrops` (Android answers the same and drops nothing yet: LATER, r3-new) */
+    somethingNew: (m) => {
+      const op = m.op;
+      if (!['first', 'on', 'off', 'status', 'lookDrop'].includes(op)) return ['', 'unknown op'];
+      if (op === 'lookDrop') { host.lookDrops += 1; return ['ok', null]; }
+      if (op === 'status') return [state.newOn ? 'on' : 'off', null];
+      if (op === 'off') { state.newOn = false; return ['ok', null]; }
+      if (state.notifications === 'authorized') {
+        if (op === 'first') return ['skip', null];
+        state.newOn = true;
+        return ['ok', null];
+      }
+      if (state.notifications === 'notDetermined') { state.notifications = 'authorized'; state.newOn = true; return ['ok', null]; }
+      return ['refused', null];
+    },
+    /* Builds 33 and 34 (FoxyBridge+Problem.swift): the phone's line and facts; a report, a reply's look and an answer go to
+     * no collector here, so each is answered as an onion nobody publishes answers. A reply's `watch` (Build 34, 16
+     * lowercase hex) is one screen's visit of one case (ProblemReports.swift `ReplyWatches`): its lookups on one circuit,
+     * `reply-w-<watch>`, bound to the first case it names; another case, an ended watch or a name of another shape is
+     * answered "Not sent: the screen's watch stopped." and nothing goes, as is a lookup while a card sheet is up.
+     * `replyEnd` ends the watch (never asked on again), closes its circuit when it had begun, and answers "ok". */
+    problemReport: (m) => {
+      switch (m.op) {
+        case 'info': return J({ build: '34', ios: '26', phone: 'iPhone17,1' });
+        case 'facts': return J({ build: '34', ios: '26', phone: 'iPhone17,1', net: 'wifi', lowData: false, lowPower: false, heat: 'nominal', beta: [] });
+        case 'reply': {
+          if (!/^[0-9a-f]{64}$/.test(String(m.key || ''))) return NO("That is not a case's key.");
+          const watch = typeof m.watch === 'string' ? m.watch : '';
+          let circuit = 'reply-' + crypto.randomBytes(8).toString('hex');
+          if (watch) {
+            const c = replyWatches.circuit(watch, String(m.case || ''));
+            if (!c) return NO(REPLY_WATCH_ENDED);
+            if (host.cardHeld) return NO(REPLY_WATCH_ENDED);
+            circuit = c;
+          }
+          host.replyLookups.push(circuit);
+          return NO('Our server did not answer.');
+        }
+        case 'replyEnd': {
+          const login = replyWatches.end(String(m.watch || ''));
+          if (login) host.circuitsClosed.push(login);
+          return ['ok', null];
+        }
+        case 'send': case 'answer':
+          return NO('Our server did not answer.');
+        default: return NO('Unknown problemReport step.');
+      }
     },
     exportText: (m) => {
       const text = String(m.text || '');

@@ -7,46 +7,9 @@
  * turns none of it off. The script is read from the Kotlin source and filled in as PagePasteGuard.script fills it. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const path = require('path');
 const { JSDOM } = require('jsdom');
 
-const ROOT = path.join(__dirname, '..', '..');
-const KT = fs.readFileSync(path.join(ROOT, 'app/src/main/java/io/islandbitcoin/foxy/web/PagePasteGuard.kt'), 'utf8');
-const SCRIPTS = fs.readFileSync(path.join(ROOT, 'app/src/main/java/io/islandbitcoin/foxy/web/Scripts.kt'), 'utf8');
-const SHAPE = fs.readFileSync(path.join(ROOT, 'app/src/main/java/io/islandbitcoin/foxy/bridge/SeedPhraseShape.kt'), 'utf8');
-const LIST = fs.readFileSync(path.join(ROOT, 'app/src/main/assets/bip39-english.txt'), 'utf8').split('\n').map((w) => w.trim()).filter(Boolean);
-
-/* Kotlin's trimIndent: the first and last blank lines dropped, the least indent taken off every line. */
-function trimIndent(s) {
-  const lines = s.split('\n');
-  if (lines.length && !lines[0].trim()) lines.shift();
-  if (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  const least = Math.min(...lines.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length));
-  return lines.map((l) => l.slice(least)).join('\n');
-}
-function raw(src, name) {
-  const open = name + ' = """', a = src.indexOf(open), b = src.indexOf('""".trimIndent()', a);
-  assert.ok(a > 0 && b > a, name + ' is in its file');
-  return trimIndent(src.slice(a + open.length, b));
-}
-const num = (name) => SHAPE.match(new RegExp('const val ' + name + ' = ([\\d_]+)'))[1].replace(/_/g, '');
-/* SeedPhraseShape.NOSTR_KEY_IGNORED (iOS nostrKeyIgnored): every Unicode White_Space character and the zero-width splitters */
-const SPLIT = [0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0x85, 0xA0, 0x1680].concat(Array.from({ length: 11 }, (_, i) => 0x2000 + i),
-  [0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF]);
-/* The values PagePasteGuard.fill puts in, but the list (Build 31: the text refused outright, iOS ab276d8b). */
-const filled = (s) => s.replace('@FEWEST@', num('FEWEST')).replace('@EXACT@', num('FEWEST_EXACT')).replace('@WINDOW@', num('WINDOW'))
-  .replace('@OFF@', num('longestOff')).replace('@LONGEST@', num('LONGEST_TEXT')).replace('@NOSTR@', num('NOSTR_KEY_LETTERS'))
-  .replace('@SPLIT@', JSON.stringify(SPLIT));
-
-/* PagePasteGuard.script, as the Kotlin makes it: the frame guards (Scripts.frameGuards) carrying iOS's script, run once
- * against a stand-in window, what it puts on a window put on each window they reach, and the values put in. */
-function script(list) {
-  const perWindow = raw(KT, 'internal val WRAP_OPEN') + '\n' + raw(KT, 'internal val TEMPLATE') + '\n' + raw(KT, 'internal val WRAP_CLOSE');
-  return raw(SCRIPTS, 'private val FRAME_GUARDS').replace('@ALSO@', perWindow)
-    .replace('@LIST@', JSON.stringify(list.length === 2048 ? list : []))
-    .replace(/@[A-Z]+@/g, (m) => (m === '@LIST@' ? m : filled(m)));
-}
+const { KT, LIST, raw, num, SPLIT_PAIRS, FORMAT_PAIRS, spelled, filled, script, seed, HIDDEN, STILL_FINE } = require('../lib/paste-guard');
 
 /* What a person's paste, drop or keyboard does at a field of document `doc`, and what the page's own listener there heard. */
 function at(doc) {
@@ -93,7 +56,6 @@ function child(win, how) {
   return how === 'document' ? f.contentDocument.defaultView : f.contentWindow;
 }
 
-const seed = 'legal winner thank year wave sausage worth useful legal winner thank yellow'.split(' ');
 const phrases = [
   seed.join(' '),
   seed.slice(1).join(' '),
@@ -227,6 +189,14 @@ test('a phrase as rich text behind a "<" with no ">" is stopped (review of 34355
   assert.deepEqual(p.paste('', '<b>1 < 2</b> ' + fine[2]), { heard: 1, went: true }, 'and a note with a lone "<" still goes through');
 });
 
+test('a phrase in rich text whose letters are numbered entities with no ";" is read as HTML reads it, and stopped (outside audit #3, M11)', () => {
+  const p = page(LIST);
+  const noSemi = seed.map((x) => '&#' + x.charCodeAt(0) + x.slice(1)).join(' ');
+  assert.deepEqual(p.paste('', noSemi), { heard: 0, went: false }, 'decimal');
+  assert.deepEqual(p.paste('', seed.map((x) => '&#x' + x.charCodeAt(0).toString(16) + '<b></b>' + x.slice(1)).join(' ')), { heard: 0, went: false }, 'hex, ended by a tag');
+  assert.deepEqual(p.paste('', '<b>&#97b</b> ' + fine[2]), { heard: 1, went: true }, 'and a note with one still goes through');
+});
+
 test('fails closed: a built-in missing at install stops every paste, drop and pasted input, in a frame too (review of 34355f0e)', () => {
   const p = page(LIST, undefined, 'delete String.prototype.normalize;');
   for (const [name, q] of [['first window', p], ['its frame', at(child(p.w, 'window').document)]]) {
@@ -293,4 +263,35 @@ test('a frame\'s guard holds when its built-ins and the first window\'s are repl
   assert.equal(c.document.execCommand('paste'), false);
   const d = Object.getOwnPropertyDescriptor(c.Document.prototype, 'execCommand');
   assert.equal(d && d.configurable, false, "the frame's execCommand cannot be put back");
+});
+
+/* iOS Build 32's outside-review fixes to the guard (iOS tests/paste-prompt.js at 9c904b80; PagePasteGuard.swift M8, M12, L8,
+ * LOW-1): format characters and the other invisible ones inside the words or a key, a label word with a number before each
+ * word, a key in look-alike letters, and rich text written to hide a phrase or a key (words split across tags, letters as
+ * entities, comments and quoted attributes with '>' in them) are stopped; what a person really pastes still goes through.
+ * Fails first on the template at 3bb1869 (iOS's text at ab276d8b): 38 of the 43 hidden cases got through (none of the fine ones was stopped). */
+const pasteOf = (p, [type, text]) => (type === 'text/html' ? p.paste('', text) : p.paste(text));
+
+test('iOS Build 32 (M8, M12, L8, LOW-1): invisible characters, numbered labels, look-alike letters and rich-text tricks do not hide a phrase or a key', () => {
+  for (const [what, item] of Object.entries(HIDDEN)) {
+    assert.deepEqual(pasteOf(page(LIST), item), { heard: 0, went: false }, 'stopped: ' + what);
+  }
+  for (const [what, item] of Object.entries(STILL_FINE)) {
+    assert.deepEqual(pasteOf(page(LIST), item), { heard: 1, went: true }, 'goes through: ' + what);
+  }
+  // the same in a frame the page makes, which the frame guards reach
+  const q = at(child(page(LIST).w, 'window').document);
+  assert.deepEqual(pasteOf(q, HIDDEN['a phrase in rich text only, <!-- a>b --> in every word']), { heard: 0, went: false }, 'in a frame');
+  assert.deepEqual(pasteOf(q, STILL_FINE['a fullwidth Lightning address']), { heard: 1, went: true }, 'in a frame, a fine one');
+});
+
+test('the guard is handed both lists as ranges, sorted and apart, and the script stays small (iOS review of b32/ext2-native)', () => {
+  const apart = (ps) => ps.every(([x, y], i) => x <= y && (i === 0 || x > ps[i - 1][1] + 1));
+  assert.ok(apart(SPLIT_PAIRS) && apart(FORMAT_PAIRS));
+  assert.equal(spelled(SPLIT_PAIRS).length, 4261);
+  assert.equal(spelled(FORMAT_PAIRS).length, 4236);
+  assert.ok(spelled(FORMAT_PAIRS).every((c) => spelled(SPLIT_PAIRS).includes(c)));
+  assert.ok(FORMAT_PAIRS.length < 40 && SPLIT_PAIRS.length < 45);
+  const bytes = Buffer.byteLength(script(LIST), 'utf8');
+  assert.ok(bytes < 60000, 'the installed script (with the frame guards) is ' + bytes + ' bytes');
 });

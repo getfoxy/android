@@ -1,0 +1,102 @@
+[
+ {
+  "name": "plain words stay",
+  "in": "We found it. Tap FIND LOST MONEY.",
+  "out": "We found it. Tap FIND LOST MONEY."
+ },
+ {
+  "name": "CR LF and CR are a line break",
+  "in": "one\r\ntwo\rthree",
+  "out": "one\ntwo\nthree"
+ },
+ {
+  "name": "a line or paragraph separator is a line break",
+  "in": "one two three",
+  "out": "one\ntwo\nthree"
+ },
+ {
+  "name": "at most one empty line in a row",
+  "in": "a\n\n\n\n\nb",
+  "out": "a\n\nb"
+ },
+ {
+  "name": "trimmed",
+  "in": "  \n hello \n  ",
+  "out": "hello"
+ },
+ {
+  "name": "control characters go, a tab too",
+  "in": "a\u0000b\u0007c\td\u001befgh",
+  "out": "abcdefgh"
+ },
+ {
+  "name": "left-to-right and right-to-left marks go",
+  "in": "pay‎ to‏ me",
+  "out": "pay to me"
+ },
+ {
+  "name": "the Arabic letter mark goes",
+  "in": "a؜b",
+  "out": "ab"
+ },
+ {
+  "name": "overrides and embeddings go",
+  "in": "‪a‫b‬c‭d‮e",
+  "out": "abcde"
+ },
+ {
+  "name": "isolates go",
+  "in": "⁦a⁧b⁨c⁩d",
+  "out": "abcd"
+ },
+ {
+  "name": "zero-width space, word joiner, invisible operators and a byte-order mark go",
+  "in": "a​b⁠c⁡d⁤e﻿f",
+  "out": "abcdef"
+ },
+ {
+  "name": "a soft hyphen goes",
+  "in": "pay­ment",
+  "out": "payment"
+ },
+ {
+  "name": "Hangul, Mongolian and Khmer fillers go",
+  "in": "aㅤbﾠc᠎d឴e឵f",
+  "out": "abcdef"
+ },
+ {
+  "name": "interlinear annotation marks go",
+  "in": "a￹b￺c￻d",
+  "out": "abcd"
+ },
+ {
+  "name": "the joiners an emoji or a script needs stay",
+  "in": "👨‍👩‍👧 م‌ی",
+  "out": "👨‍👩‍👧 م‌ی"
+ },
+ {
+  "name": "emoji presentation and flags stay",
+  "in": "❤️ 🇰🇪 🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+  "out": "❤️ 🇰🇪 🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+ },
+ {
+  "name": "markup is text, kept as written",
+  "in": "<img src=x onerror=alert(1)><script>x</script>",
+  "out": "<img src=x onerror=alert(1)><script>x</script>"
+ },
+ {
+  "name": "accents stay as written",
+  "in": "é é ünïcødé 日本",
+  "out": "é é ünïcødé 日本"
+ },
+ {
+  "name": "a reversed fake amount loses its override",
+  "in": "send ‮000,05‬ sats",
+  "out": "send 000,05 sats"
+ },
+ {
+  "name": "nothing but marks is nothing",
+  "in": "‎‏‮ ⁦",
+  "out": ""
+ }
+]

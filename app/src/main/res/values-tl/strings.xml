@@ -9,6 +9,8 @@
     <string name="notify_channel_description">Bayad na naipadala o natanggap habang bukas ang Foxy. Kailanman ay hindi ipinapakita ang halaga.</string>
     <string name="notify_sent">Naipadala ang bayad</string>
     <string name="notify_received">Natanggap ang bayad</string>
+    <string name="notify_something_new">May bago para sa iyo sa Foxy</string>
+    <string name="notify_channel_new">MAY BAGO</string>
 
     <!-- the scanner -->
     <string name="scan_point_at_code">Itutok sa code</string>
@@ -19,6 +21,7 @@
     <string name="scan_live_unread">Hindi mabasa ang code na iyon.\nPanatilihing nakatutok ang camera para subukan muli.</string>
     <string name="scan_prompt_token">Mag-scan ng ecash token</string>
     <string name="scan_prompt_mint">I-scan ang mint address</string>
+    <string name="scan_prompt_sent">I-scan ang ipinadala nila</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Sa teleponong ito · hindi sa web page</string>
@@ -82,6 +85,7 @@
     <string name="bio_set_pin">Para magtakda ng PIN</string>
     <string name="bio_change_pin">Para palitan ang PIN mo</string>
     <string name="bio_ecash_ids">Para makita ang mga Ecash ID mo</string>
+    <string name="bio_send_everything">Ipadala ang lahat</string>
 
     <!-- host approval dialog -->
     <string name="host_allow_title">Payagan ang Foxy na kumonekta sa %1$s?</string>

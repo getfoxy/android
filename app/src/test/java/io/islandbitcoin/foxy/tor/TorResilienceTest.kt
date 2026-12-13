@@ -33,11 +33,13 @@ class TorResilienceTest {
     private val memory = TransportMemory(File(dir, "foxy-tor-transport")) { 1_790_000_000_000L }
     private var network = true
     private var newCircuits = 0
+    private var newnyms = 0
     private val control = FakeControl(sched)
 
     private fun machine() = TorMachine(
         sched, daemon, transports, memory, false, { network },
         onNewCircuits = { newCircuits++ },
+        onNewnym = { newnyms++ },
     )
 
     private fun up(m: TorMachine = machine()): TorMachine {
@@ -283,6 +285,18 @@ class TorResilienceTest {
         sched.drain()
         assertEquals(listOf("NEWNYM"), control.signals)
         assertEquals("idle pooled connections go with the old circuits", 1, newCircuits)
+        assertEquals("the page lets its spare go (_newCircuits, iOS Build 34)", 1, newnyms)
+    }
+
+    @Test
+    fun aMoveBetweenNetworksIsNoNewnymForThePage() {
+        val m = up()
+        m.networkWent(true, handoff = true)
+        sched.advance(TorReturn.HANDOFF_SETTLE_MS)
+        sched.drain()
+        assertTrue("idle pools go on a move", newCircuits >= 1)
+        assertEquals("but the page hears _newCircuits only after NEWNYM, as iOS (TorService `rebuild`)", 0, newnyms)
+        assertTrue(control.signals.none { it == "NEWNYM" })
     }
 
     // MARK: REL-CONN-08

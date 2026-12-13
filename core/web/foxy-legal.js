@@ -64,13 +64,12 @@ var TEXTS = {
   privacy: {
     blocks: [
       ["h1", "Privacy"],
-      ["p", "Last updated: November 24, 2026"],
+      ["p", "Last updated: December 10, 2026"],
       ["p", "The Foxy app has no account and never asks who you are. This page says what Foxy (\"we\") collects through the app, this website and its shop, and what we don't."],
       ["h2", "What stays on your device"],
-      ["p", "These never reach us:"],
+      ["p", "These never reach us. Your payment history reaches us only inside a report you choose to send:"],
       ["li", "your recovery words and keys;"],
       ["li", "your ecash and your balance;"],
-      ["li", "your payment history;"],
       ["li", "your contacts and Ecash IDs;"],
       ["li", "your card PINs."],
       ["p", "The app talks over Tor straight to the mints and services you pay through. We run no server the app needs to make a payment."],
@@ -80,12 +79,21 @@ var TEXTS = {
       ["h2", "While Foxy is in beta"],
       ["p", "We collect a little to make Foxy better:"],
       ["li", "Questions asked in the chat, on this site or in the app's ASK FOXY, with sensitive details stripped out. We keep them for 30 days, with no IP address and nothing that says who asked."],
-      ["li", "From beta builds of the app: how long the app's steps take and whether they worked, such as Tor reliability and payment speed. Each report carries the Foxy build, iOS version, phone model, network type, timings, how each step ended, and a random tag that changes every week. These are sent over Tor, and never include amounts, addresses, keys or names."],
+      ["li", ["Diagnostics from the app (TestFlight and App Store, on after a notice at first launch): how long steps take and whether they worked, such as Tor reliability and payment speed. Reports also say which screens you open (from a fixed list) and how long you stay on each. They say whether a payment taken offline cleared later, and how a wallet restore or FIND LOST MONEY ended. They count wrong PIN tries in a row, never the digits. They note the phone's heat, the network generation on cellular (2G to 5G, never the carrier), whether low data mode is on, and the seconds since the app opened. Each report also carries the Foxy build, iOS version, phone model, network type, and a random tag that changes every week. Reports go over Tor and never include amounts, addresses, keys, recovery words or names. Times are kept only to the hour. When the notice changes, the app shows you the new notice again, and it keeps and sends nothing new until you tap PROCEED. Turn diagnostics off with ", ["b", "SHARE DIAGNOSTICS"], " in the menu."]],
+      ["h2", "When you report a problem"],
+      ["p", "A report leaves your phone only when you press SEND, and you read every word first on the screen WHAT'S SENT. It goes over Tor to our server, which keeps it 90 days. You get a case code, like FX-7K3Q9M. Quote it when you write to us, because that's how we find your report. A report holds:"],
+      ["li", "the app's language (for example \"en\") and the build of the app's web page (a short stamp, for example \"bb803277\");"],
+      ["li", "the Foxy build, iOS version and phone model;"],
+      ["li", "the payment it is about (amount, fee, mint and time) and that payment's proof references: the payment hash, the quote and the pieces' public references;"],
+      ["li", "the app's money journal around it, about 30 minutes of the app's own steps, which can include other payments' amounts and references;"],
+      ["li", "the steps you took through FIND LOST MONEY before you reported (fixed step names, for example \"q1.no\" or \"q2.receive\"; empty when the report comes from the menu or a payment);"],
+      ["li", "the few words you write, and your FIND LOST MONEY answers if the report came from there."],
+      ["p", "Foxy checks every word and answer you type and leaves out anything that looks like recovery words or a key. The check can miss, so WHAT'S SENT shows you exactly what goes before you send it. A report is not built to hold your recovery words, keys, ecash, balance or contacts."],
       ["h2", "ASK FOXY in the app"],
       ["p", "When you use ASK FOXY in the app, only your question is sent to getfoxy.io, with the app's language and, if you tapped a listed question, which one, over Tor (or over the open connection if you chose CONTINUE UNPROTECTED). No balances, contacts, IDs or wallet data go with it. The app keeps the conversation only until it closes."],
       ["h2", "You can opt out at any time"],
       ["li", ["In the chat, tap the ", ["b", "!"], " button and turn on ", ["b", "Don't keep my questions"], "."]],
-      ["li", ["In the app, open the menu and turn off ", ["b", "SHARE BETA REPORTS"], "."]],
+      ["li", ["In the app, open the menu and turn off ", ["b", "SHARE DIAGNOSTICS"], "."]],
       ["h2", "This website"],
       ["p", "We use no cookies for tracking, no advertising and no analytics. Our web server keeps no log of visitors. The site remembers your cart and your chat in your own browser, not on our servers."],
       ["h2", "Who else sees anything"],
@@ -95,7 +103,7 @@ var TEXTS = {
       ["li", [["b", "The law."], " We'd hand over what we hold only when the law requires it."]],
       ["p", "We never sell your information."],
       ["h2", "Your rights"],
-      ["p", "Write to hello@getfoxy.io to see what we hold about your order, or to have it deleted. We can't find chat questions or beta reports that came from you, because nothing in them says who sent them."],
+      ["p", "Write to hello@getfoxy.io to see what we hold about your order, or to have it deleted. For a problem report, quote its case code and we can show it to you or delete it. We can't find chat questions or diagnostics that came from you, because nothing in them says who sent them."],
       ["h2", "Security"],
       ["p", "We protect what we hold, but nothing kept on a computer or sent over the internet is perfectly safe. That's why we collect so little."],
       ["h2", "Children"],
@@ -142,6 +150,19 @@ var TEXTS = {
 
   function isLocalized() {
     return typeof window !== 'undefined' && !!window.FoxyI18n && window.FoxyI18n.lang() !== 'en';
+  }
+
+  /* A phone that keeps and sends no diagnostics (Android: the keeper, 2026-12-12) shows no block that names SHARE DIAGNOSTICS:
+   * the sentence that says diagnostics are sent, and the opt-out by that row, which it does not have. The platform as the page
+   * learns it elsewhere (26f-flashcard.js): what the phone says (FoxyPlatform), else its user agent. iOS shows every block. */
+  function noDiagnostics() {
+    var said = String(w.FoxyPlatform || '').toLowerCase();
+    return said ? said === 'android' : /Android/.test(String((w.navigator && w.navigator.userAgent) || ''));
+  }
+
+  function shownHere(block) {
+    var runs = block[1];
+    return !(noDiagnostics() && typeof runs !== 'string' && runs.some(function (r) { return typeof r !== 'string' && r[1] === 'SHARE DIAGNOSTICS'; }));
   }
 
   function isRtl() {
@@ -221,6 +242,7 @@ var TEXTS = {
     }
     var list = null;
     for (var i = 0; i < t.blocks.length; i++) {
+      if (!shownHere(t.blocks[i])) continue;
       var kind = t.blocks[i][0], runs = t.blocks[i][1];
       if (kind === 'h1') continue;                    // it is the title above
       if (kind !== 'li') list = null;
