@@ -1,11 +1,10 @@
 # The Build 34 catch-up (android-b34): the re-pin, and what each iOS change needs
 
 Target: iOS **Build 34** with the third outside audit's fixes, `b34/merge5` at **803dbb05**
-(`803dbb059adec32b0b0a8f109eb99f60ba493542`; its Web/ is f4c11671's), local only when this pin was taken: it is not on
-getfoxy/iOS yet, so CI (which fetches the pinned commit) cannot pass until it is pushed there. Before it, Android was pinned to
+(`803dbb059adec32b0b0a8f109eb99f60ba493542`; its Web/ is f4c11671's), on getfoxy/iOS since 2026-12-13. Before it, Android was pinned to
 Build 34 after the second outside audit, **d149cb04** (ab34/r3-repin), to the final Build 34 before that audit, **fe25a351**
 (ab34/repin2), to an earlier Build 34, **9c904b80** (ab34/repin), and before that to the released Build 31, **101c8577**.
-The plan is Local/reports/android/PLAN-catchup-b34.md (phases P1 re-pin, P2a harden, P2b quote keys, P2c one price, P2d
+The work went in phases ( P1 re-pin, P2a harden, P2b quote keys, P2c one price, P2d
 small, then, after its appendix, repin2, P3 REPORT A PROBLEM, P4 SOMETHING NEW, native ops).
 
 Status: **done** (here, with its test), **had** (Android had it, or the page brings it), **LATER (Pn)** (not built yet;
@@ -258,7 +257,7 @@ reliability: warm slots, RelayHealth, today's REQs first, the payer's quick writ
 
 ## Outside audit #3: REPORT A PROBLEM, the secret checks and the network LOWs (ab34/r3-problem)
 
-From the outside audit #3, Part B (Local/reports/build34/OUTSIDE-AUDIT-R3-2026-12-12.md) and its verification
+From the outside audit #3, Part B and its verification
 (VERIFY-FIX-r3-android.md). Every test named fails at 4fd3538.
 
 - **AND-H3** (iOS dd1cdc61, and beyond it): `ProblemBridge.closeAll` from `FoxyBridge.letGo` (the page told each lookup
@@ -1141,7 +1140,7 @@ and the instrumented `PageFieldsTest`.
 
 ## Outside audit #3: the keys and the seed (ab34/r3-keys)
 
-Local/reports/build34/OUTSIDE-AUDIT-R3-2026-12-12.md Part B, as verified in VERIFY-FIX-r3-android.md. Tests:
+the working notes Part B, as verified in VERIFY-FIX-r3-android.md. Tests:
 `OutsideAudit3KeysTest` (ver-keys's probes and the review's, each failing at 4fd3538 or at the review's base b9f4cce).
 
 - **AND-H1** (docs only, as iOS 829266a9): SECURITY-INVARIANTS S7 and BRIDGE.md `p2pkKey` say the lock-key and quote-key

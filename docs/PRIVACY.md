@@ -94,8 +94,9 @@ app name and no cookies.
   at all. Each question goes on a Tor circuit of its own. Nothing is sent while you
   have chosen to work offline. The chat is answered by an AI model, as on the
   website; what Island Bitcoin keeps of a question is described on
-  getfoxy.io/privacy. The conversation stays in the app's memory and is gone when
-  Foxy is closed.
+  getfoxy.io/privacy. Questions to the help chat and its answers stay
+  in the app's memory and are gone when Foxy is closed. A problem report's
+  conversation is kept (see "Problem reports").
 - **Problem reports.** A report you send, the app's question whether we
   replied, and your answer to a question from us go to Island Bitcoin over Tor
   only. See "Problem reports" below.
@@ -258,7 +259,8 @@ is in front, to Island Bitcoin's collector (path /p), so it carries no IP
 address.
 
 A first report holds: the app's line, which on Android reads "other" for the
-build, the system and the phone, and the app's language; the few words you
+build, the system and the phone, the app's language, and a short code for the
+version of Foxy's page; the few words you
 wrote and what you said it is about; if it was made from a payment, that
 payment's direction, amount, fee, mint, state and times, and its public
 references (the pieces' Y values, keysets, payment hash, quote id once
@@ -307,7 +309,7 @@ and language; the screen (its size, density, display size, font scale, and
 light or dark); the phone (free memory to the nearest 50 MB, battery to the
 nearest 10 percent, Battery Saver and how hot it is); the network (its kind and Data Saver); how many
 contacts you have; your settings; the money journal for a stretch of time; or
-one payment's record. Foxy never sends free storage or anything that
+one payment's record, with the journal around it. Foxy never sends free storage or anything that
 identifies the phone. Foxy shows the exact answer first. APPROVE sends it, and
 DENY sends only a no. Either is sealed on your phone to our keys and goes over
 Tor to the same collector (path /a), which cannot read it.

@@ -113,6 +113,8 @@ class CardSimEndToEndTest : CardSimSession() {
         val refund = (reserved["pubkeys"] as List<*>).single() as String
         val sealKey = card(command("44", 1, "", 113), "its PIN key")
         card(command("41", 1, sealed("41", pinBlock(pin), sealKey), null), "SET_PIN, sealed")
+        val wrongSig = "%02x".format(sealKey.substring(98, 100).toInt(16) xor 1) + sealKey.substring(100)
+        assertEquals("a PIN key the card did not sign gets no c", null, ask("cardOwnerC", mapOf("key" to cardKey, "pinKey" to sealKey.substring(32, 98), "pinSig" to wrongSig)).first)
         val c = answer("cardOwnerC", mapOf("key" to cardKey, "pinKey" to sealKey.substring(32, 98), "pinSig" to sealKey.substring(98)))
         assertEquals("its first clock is the block's", u32(tipTime), card(command("36", 0, tip, 4), "SET_HEADER"))
         // no VERIFY_PIN: from 3.1 a card's first PIN stands as given for the tap (`cardFirstPinGiven`)
@@ -299,6 +301,7 @@ class CardSimEndToEndTest : CardSimSession() {
         tap()
         grant()
         info()
+        assertEquals("not a number the keeper did not say", null, owned("set-limit", limits(11, 50, 40)))
         card(command("34", 0, owned("set-limit", limits(10, 50, 40))!!, null), "SET_LIMIT, as the keeper said")
         assertEquals("the day's limit", 10L, info().u32(12))
         // one nonce for the owner's proof and the seal (`cardNewPin`)

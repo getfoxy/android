@@ -15,8 +15,8 @@ through its own Tor. The Android port of [Foxy for iOS](https://github.com/getfo
 
 **Status.** The page is iOS Build 34's. This version has been tested on
 emulators, not yet on a phone with a card or a second phone; earlier ones were
-run on a phone too ([docs/DEVICE-TESTS.md](docs/DEVICE-TESTS.md)). It is on
-Google Play **internal testing** only. It has had no formal audit. **Do not
+run on a phone too ([docs/DEVICE-TESTS.md](docs/DEVICE-TESTS.md)). An earlier version (0.1.2) is on
+Google Play **internal testing**; this one is not released yet. It has had no formal audit. **Do not
 hold in it what you would not carry in cash.**
 
 ## How it is built

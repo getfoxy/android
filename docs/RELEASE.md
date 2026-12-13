@@ -224,7 +224,7 @@ required, for *App functionality*, not linked to an identity (there is none).
 Play requires a privacy-policy URL (Foxy asks for the camera, and it is a
 financial app). It must be a public web page, not a PDF, and say what §5 says.
 
-    Privacy policy URL: https://github.com/islandbitcoin/getfoxy-android/blob/main/docs/PRIVACY.md
+    Privacy policy URL: https://github.com/getfoxy/android/blob/main/docs/PRIVACY.md
 
 The policy is `docs/PRIVACY.md`; it is public once this repository's `main`
 carries it. The store listing's text, graphics, screenshots and the App content

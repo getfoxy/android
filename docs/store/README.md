@@ -35,7 +35,7 @@ Every answer, with its reason in the code, is in `app-content.md`.
 
 | Section | Answer in short |
 |---|---|
-| Privacy policy | https://github.com/islandbitcoin/getfoxy-android/blob/main/docs/PRIVACY.md (`docs/PRIVACY.md`) |
+| Privacy policy | https://github.com/getfoxy/android/blob/main/docs/PRIVACY.md (`docs/PRIVACY.md`) |
 | App access | All functionality is available without special access |
 | Ads | No ads |
 | Content rating | IARC questionnaire, answers in `app-content.md` |

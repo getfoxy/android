@@ -6,7 +6,7 @@ not settle a question, the entry says so and gives the recommended answer.
 
 ## Privacy policy
 
-https://github.com/islandbitcoin/getfoxy-android/blob/main/docs/PRIVACY.md
+https://github.com/getfoxy/android/blob/main/docs/PRIVACY.md
 
 ## App access (sign-in details)
 
