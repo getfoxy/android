@@ -42,6 +42,10 @@ class LastRunNoMoneyTest {
      * difference between two prices: neither is an amount. */
     private val duration = Regex("(?:21009|21,009|210\\.09)(?=\\s?(?:ms|s)\\b|%)")
 
+    private companion object {
+        const val OWN = "7777ms"
+    }
+
     private val shapes: List<List<String?>> by lazy {
         val wallet = File(core, "web/foxy-wallet.js").readText()
         val html = File(core, "web/index.html").readText()
@@ -59,10 +63,13 @@ class LastRunNoMoneyTest {
             File(dir, FieldLog.LAST_RUN_FILE).delete()
             FieldLog.begin(dir, FieldLog.banner("0.1.0", 1, false, "16"), false)
             val written = shapes.map { fill(it, sample) }
-            written.forEach { FieldLog.write("[foxy-js] +12ms [log] $it") }
+            /* The log is one for the whole test run, so a thread another test left behind can write into it here (GitHub,
+             * 2026-12-13): this test's lines carry a time of their own, and only they are counted. */
+            written.forEach { FieldLog.write("[foxy-js] +$OWN [log] $it") }
             FieldLog.saveForNextRun()
             val saved = File(dir, FieldLog.LAST_RUN_FILE).readText().split("\n")
-            assertEquals("each line is still kept, with what it says", written.size + 1, saved.size)
+            assertEquals("each line is still kept, with what it says; lines of others: ${saved.drop(1).filterNot { it.contains(OWN) }}",
+                written.size, saved.count { it.contains(OWN) })
             for (line in saved) {
                 val checked = duration.replace(line, "")
                 for (bad in never) assertFalse("$sample: $line", checked.contains(bad))

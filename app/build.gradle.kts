@@ -264,6 +264,8 @@ android {
 
     testOptions {
         unitTests.all {
+            // a failure says why in the log: GitHub shows nothing else of a run (2026-12-13)
+            it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             it.systemProperty("foxy.contract", contractFile.absolutePath)
             it.systemProperty("foxy.core", coreDir.absolutePath)
             // SeedOrderSweepTest's long triples, awake and asleep: ./gradlew … -Pfoxy.sweep=triples; ns: a record behind every copy (-Pfoxy.sweep=ns or triples,ns)
