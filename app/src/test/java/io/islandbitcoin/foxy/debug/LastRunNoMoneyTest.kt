@@ -63,12 +63,14 @@ class LastRunNoMoneyTest {
             File(dir, FieldLog.LAST_RUN_FILE).delete()
             FieldLog.begin(dir, FieldLog.banner("0.1.0", 1, false, "16"), false)
             val written = shapes.map { fill(it, sample) }
-            /* The log is one for the whole test run, so a thread another test left behind can write into it here (GitHub,
-             * 2026-12-13): this test's lines carry a time of their own, and only they are counted. */
+            /* The log is one for the whole test run: this test's lines carry a time of their own, and only they are counted.
+             * GitHub's failure of 2026-12-13 gave no numbers; a late save that FieldLog read back, every line twice, was
+             * proved able to cause one (FieldLogTest, aSaveGoingWhileTheLogIsCleared…). */
             written.forEach { FieldLog.write("[foxy-js] +$OWN [log] $it") }
             FieldLog.saveForNextRun()
             val saved = File(dir, FieldLog.LAST_RUN_FILE).readText().split("\n")
-            assertEquals("each line is still kept, with what it says; lines of others: ${saved.drop(1).filterNot { it.contains(OWN) }}",
+            assertEquals("each line is still kept, with what it says; read back: ${saved.count { it.contains("last run · ") }}; " +
+                "lines of others: ${saved.drop(1).filterNot { it.contains(OWN) }}",
                 written.size, saved.count { it.contains(OWN) })
             for (line in saved) {
                 val checked = duration.replace(line, "")

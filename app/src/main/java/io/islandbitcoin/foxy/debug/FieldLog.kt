@@ -36,6 +36,7 @@ object FieldLog {
     private val ring = ArrayDeque<Line>()
     private val keep = ArrayDeque<Line>()
     private var saveDue = false
+    private val fileLock = Any()
     @Volatile private var dir: File? = null
     @Volatile internal var clock: () -> Long = System::currentTimeMillis
 
@@ -253,6 +254,10 @@ object FieldLog {
     fun saveForNextRun() {
         val d = dir ?: return
         drain()
+        synchronized(fileLock) { writeKept(d) }
+    }
+
+    private fun writeKept(d: File) {
         val held = synchronized(lock) { keep.toList() }
         if (held.isEmpty()) return
         // one line each: a break inside a line would come back as a line of its own, with a time of its own (FOXY-MED-95)
@@ -305,11 +310,13 @@ object FieldLog {
 
     fun clear() {
         drain()
-        synchronized(lock) {
-            ring.clear()
-            keep.clear()
+        synchronized(fileLock) {
+            synchronized(lock) {
+                ring.clear()
+                keep.clear()
+            }
+            dir?.let { File(it, LAST_RUN_FILE).delete() }
         }
-        dir?.let { File(it, LAST_RUN_FILE).delete() }
     }
 
     /** The page's shape: [{at, text, bad}], newest last. */
@@ -540,12 +547,14 @@ object FieldLog {
         wordsComing = null
         drain()
         droppedEarly = 0
-        synchronized(lock) {
-            ring.clear()
-            keep.clear()
-            saveDue = false
+        synchronized(fileLock) {
+            synchronized(lock) {
+                ring.clear()
+                keep.clear()
+                saveDue = false
+            }
+            dir = null
         }
-        dir = null
         testing = false
         clock = System::currentTimeMillis
     }

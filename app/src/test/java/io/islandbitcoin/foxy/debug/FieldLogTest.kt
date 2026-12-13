@@ -449,4 +449,30 @@ class FieldLogTest {
             FieldLog.wordSet = was
         }
     }
+
+    /** A save already going when the log is cleared never brings the cleared lines back for the next launch: it copied
+     * them before the clear and wrote the file after it. Found by the review of GitHub's first Build 34 run, 2026-12-13. */
+    @Test
+    fun aSaveGoingWhileTheLogIsClearedNeverBringsItBack() {
+        val place = TestSupport.tempDir("clear-race")
+        val file = java.io.File(place, FieldLog.LAST_RUN_FILE)
+        val saves = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            FieldLog.begin(place, FieldLog.banner("0.1.0", 1, false, "16"), false)
+            repeat(1_500) { round ->
+                FieldLog.write("[foxy] tor: ready $round")
+                FieldLog.drain()
+                val gate = java.util.concurrent.CyclicBarrier(2)
+                val save = saves.submit { gate.await(); FieldLog.saveForNextRun() }
+                gate.await()
+                FieldLog.clear()
+                save.get(20, java.util.concurrent.TimeUnit.SECONDS)
+                assertFalse("round $round: the cleared log is back on disk", file.exists())
+            }
+        } finally {
+            saves.shutdownNow()
+            FieldLog.resetForTests()
+            place.deleteRecursively()
+        }
+    }
 }
