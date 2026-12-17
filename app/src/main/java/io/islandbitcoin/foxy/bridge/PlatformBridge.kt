@@ -40,7 +40,7 @@ class PlatformBridge(
         )
 
         /** SOMETHING NEW's ops (FoxyBridge.swift `handleSomethingNew`); any other is refused. */
-        val SOMETHING_NEW_OPS = setOf("first", "on", "off", "status")
+        val SOMETHING_NEW_OPS = setOf("first", "on", "off", "status", "lookDrop", "marks")
 
         /**
          * What `bluetoothAsk` answers on a phone with no Bluetooth Foxy can use
@@ -314,7 +314,7 @@ class PlatformBridge(
                 val op = body["op"] as? String ?: ""
                 if (op !in SOMETHING_NEW_OPS) return resolve(id, null, "unknown op")
                 // the system's question is asked on the main thread, on the activity in front
-                host.post { io.islandbitcoin.foxy.notify.SomethingNew.handle(op) { answer -> resolve(id, answer, null) } }
+                host.post { io.islandbitcoin.foxy.notify.SomethingNew.handle(op, body) { answer -> resolve(id, answer, null) } }
             }
             "openCompany" -> {
                 val site = PlatformRules.companySite(body["which"]) ?: return resolve(id, null, PlatformRules.NOT_A_COMPANY)

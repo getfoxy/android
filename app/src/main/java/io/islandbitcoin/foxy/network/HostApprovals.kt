@@ -111,6 +111,12 @@ class HostApprovals(
     private var asking: String? = null
     private var quietUntil = Long.MIN_VALUE
 
+    /**
+     * Notified on the main thread when a host-approval alert goes up (`true`) or down (`false`),
+     * so the page's retry timers do not count time spent reading the alert (iOS Build 35 `_hostPrompt`).
+     */
+    var onAskingChange: ((Boolean) -> Unit)? = null
+
     /** The hosts the person allowed. A file that would not open approves nothing more, and is asked again. */
     private fun allowed(): Set<String> {
         allowedCache?.let { return it }
@@ -171,6 +177,7 @@ class HostApprovals(
         if (asking != null) return
         val h = waiting.keys.sorted().firstOrNull() ?: return
         asking = h
+        onAskingChange?.invoke(true)
         prompts.ask(
             Prompt(
                 title(h),
@@ -199,8 +206,10 @@ class HostApprovals(
 
     private fun finish(h: String, allowed: Boolean) {
         val done = waiting.remove(h) ?: mutableListOf()
-        if (asking == h) asking = null
+        val wasAsking = asking == h
+        if (wasAsking) asking = null
         done.forEach { it(allowed) }
         next()
+        if (wasAsking && asking == null) onAskingChange?.invoke(false)
     }
 }

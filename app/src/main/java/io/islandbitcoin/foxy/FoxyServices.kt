@@ -91,6 +91,18 @@ class FoxyServices(context: Context) {
      */
     fun wipeCardViewKeys(): Int = wipeCardViewFiles(directory)
 
+    /** The Keystore key 24-hour saved request Nostr inbox keys are sealed with (RequestKeys, Build 35). */
+    private val requestKeysKey by lazy { KeystoreSeedKeys(app, io.islandbitcoin.foxy.keychain.RequestKeys.KEY) }
+
+    /** 24-hour saved Cashu-code Nostr inbox keys, sealed in `noBackupFilesDir`. */
+    val requestKeys: io.islandbitcoin.foxy.keychain.RequestKeys by lazy {
+        val file = directory.resolve(io.islandbitcoin.foxy.keychain.RequestKeys.FILE_NAME)
+        io.islandbitcoin.foxy.keychain.RequestKeys(
+            store = SealedFile(file, requestKeysKey, io.islandbitcoin.foxy.keychain.RequestKeys.KEY),
+            eraseStore = { !file.exists() || file.delete() || !file.exists() },
+        )
+    }
+
     private val keyguard = app.getSystemService(KeyguardManager::class.java)
 
     /** The activity in front, which native dialogs are shown on; none, and every question is a no. */
@@ -203,12 +215,15 @@ class FoxyServices(context: Context) {
         // it listens for as long as its code is out: a relay that goes is asked again (REL-CONN-03)
         newNostrInbox = { onPayment -> NostrInbox(onPayment, main = main, after = after) },
         nostrSend = { payload, target, relays, ecash, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, ecash, done) },
+        nostrSendWrap = { payload, target, relays, ecash, wrapKey, done -> NostrDelivery(main = main, after = after).send(payload, target, relays, ecash, wrapKey, done) },
         relays = RouteSocket::start,
         // the way to a request's onion opened ahead of its payment (onionOpen), and the payment handed to it (onionPost's warm)
         open = { url, circuit, opened -> OnionPost.open(url, circuit) { f -> main(Runnable { opened(f) }) } },
         postOn = { url, body, circuit, timeoutMs, warm, done ->
             OnionPost.send(url, body, circuit, timeoutMs, answerMs = OnionPost.ANSWER_MS, warm = warm as? OnionPost.Warm, done = done)
         },
+        requestKeys = requestKeys,
+        main = main,
     )
 
     /** Where REPORT A PROBLEM's check, proofs of work and facts run: one thread of its own, made at the first report. */
@@ -300,6 +315,9 @@ class FoxyServices(context: Context) {
             val gone = wipeCardViewKeys()
             if (gone > 0) io.islandbitcoin.foxy.debug.Log.line("[foxy] cards: $gone viewing key(s) let go with the old wallet")
         },
+        forgetRequestKeys = {
+            if (requestKeys.forgetAll()) io.islandbitcoin.foxy.debug.Log.line("[foxy] seed: saved request keys let go with the seed")
+        },
         seedChanged = { seed ->
             seedTag.changedSeed(seed)
             /* (outside audit #3 AND-H4; iOS 33c8587e `seedIs`) SOMETHING NEW's kept look, wraps and told hashes, made under the seed
@@ -311,6 +329,7 @@ class FoxyServices(context: Context) {
             // every 3.3 card's viewing key goes with the wallet it was read for (CardViewKeys)
             val gone = wipeCardViewKeys()
             if (gone > 0) io.islandbitcoin.foxy.debug.Log.line("[foxy] cards: $gone viewing key(s) wiped with the seed")
+            requestKeys.forgetAll()
             // the seed deleted is ERASE: the store's files set aside go with the wallet (only a store that woke has any)
             if (seed == null && storeSeedLink != null) io.islandbitcoin.foxy.webstore.StoreHost.current?.erased()
         },

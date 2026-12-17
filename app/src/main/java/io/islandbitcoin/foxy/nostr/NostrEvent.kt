@@ -51,10 +51,25 @@ object NostrEvent {
     /**
      * The whole wrap, ready to publish, or a throw ([NostrCrypto.Failure]).
      * `payload` is the NUT-18 payment JSON; `receiver` the 32-byte x-only key it is for.
+     * The seal's key is always made fresh; `customWrapKey`, when given, signs only the outer wrap
+     * (later copies of an Ecash ID payment).
      */
-    fun giftWrapped(payload: String, receiver: ByteArray, now: Long = now()): Event {
+    fun giftWrapped(
+        payload: String,
+        receiver: ByteArray,
+        now: Long = now(),
+        customWrapKey: ByteArray? = null,
+    ): Event {
         val sealKey = NostrCrypto.newKey()
-        val wrapKey = NostrCrypto.newKey()
+        val wrapKey = if (customWrapKey != null) {
+            if (customWrapKey.size != 32) {
+                sealKey.fill(0)
+                throw NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_KEY)
+            }
+            customWrapKey.copyOf()
+        } else {
+            NostrCrypto.newKey()
+        }
         try {
             val sealPub = NostrCrypto.publicKey(sealKey)
             val receiverHex = hex(receiver)

@@ -173,6 +173,41 @@ object SomethingNewRules {
         else -> emptyList()
     }
 
+    /** One copy-mark: the outer wrap pubkey `p` (64 lowercase hex) for a later copy of an already-dealt-with Ecash ID payment, active until UTC day `d`. */
+    data class Mark(val p: String, val d: Int)
+
+    /**
+     * Serializes Tor parking so a normal-end `putAway` and a deadline/stop `endNow` never call `park` twice
+     * (iOS SomethingNewRules.ParkGate, Build 35). Main thread only.
+     */
+    class ParkGate {
+        var parking: Boolean = false
+            private set
+        private val waiters = ArrayList<() -> Unit>()
+
+        /** Waits for an in-flight park; if no park is active, runs `then` immediately. */
+        fun wait(then: () -> Unit) {
+            if (!parking) return then()
+            waiters.add(then)
+        }
+
+        /** Starts a park via `run` if none is in flight, or joins the active park. */
+        fun park(run: ((() -> Unit) -> Unit), then: () -> Unit) {
+            if (parking) {
+                waiters.add(then)
+                return
+            }
+            parking = true
+            waiters.add(then)
+            run {
+                parking = false
+                val pending = waiters.toList()
+                waiters.clear()
+                pending.forEach { it() }
+            }
+        }
+    }
+
     /**
      * What the phone keeps for SOMETHING NEW beside the switch, in one file out of backups ([KeptFile]): the salt of the told
      * hashes, the told hashes, the ids of wraps the inbox has read, the look's REQs, and (wake-collect) the wraps the look was
@@ -188,12 +223,14 @@ object SomethingNewRules {
         val heldTries: Map<String, Int>? = null,
         /** (outside audit #3 AND-H4; iOS 33c8587e) The tag of the seed all this was kept under (StoreSeedTag): another seed, and it goes. */
         val seed: String? = null,
+        /** (Build 35) Copy-mark outer wrap pubkeys for already-dealt-with Ecash ID payments. */
+        val marks: List<Mark>? = null,
     )
 
     /**
      * (outside audit #3 AND-H4; iOS 33c8587e, 2cb5ac4f) What is kept, for the seed whose tag is `tag` now: as it is when it
      * was kept under that seed; under another seed (Replace Seed, a restore, a new wallet) only the salt is kept and the rest
-     * goes: the old seed's look, the wraps read and kept, the told hashes. (review R2) A file an earlier Build 34 kept, with
+     * goes: the old seed's look, the wraps read and kept, the copy marks, the told hashes. (review R2) A file an earlier Build 34 kept, with
      * no seed noted, takes the seed known now and drops only its look: its wraps read and told hashes stay, so the first
      * wake after the update says nothing for wraps already read. With the seed not known now (`tag` null), as it is: the
      * look then sends nothing ([lookReqs] with a tag).
@@ -201,9 +238,53 @@ object SomethingNewRules {
     fun underSeed(k: Kept, tag: String?): Kept {
         if (tag == null || k.seed == tag) return k
         // nothing kept but the salt: nothing to let go, and nothing written for it
-        if (k.look == null && k.told.isEmpty() && k.wraps.isEmpty() && k.held == null && k.heldTries == null) return k
+        if (k.look == null && k.told.isEmpty() && k.wraps.isEmpty() && k.held == null && k.heldTries == null && k.marks == null) return k
         if (k.seed == null) return k.copy(look = null, seed = tag)
         return Kept(salt = k.salt, seed = tag)
+    }
+
+    const val MARKS_MOST = 4096
+
+    /**
+     * `k` with `incoming` marks merged: expired marks (`d < today`) dropped, invalid keys or days past `today + 40`
+     * ignored, deduplicated by pubkey, and capped at [MARKS_MOST] (oldest dropped).
+     */
+    fun addMarks(k: Kept, incoming: List<Mark>, today: Int): Kept {
+        val list = ArrayList((k.marks ?: emptyList()).filter { it.d >= today })
+        val index = HashMap<String, Int>(list.size)
+        for (i in list.indices) index[list[i].p] = i
+        for (raw in incoming) {
+            val p = raw.p.lowercase(java.util.Locale.ROOT)
+            if (!hex64(p) || raw.d < today || raw.d > today + 40) continue
+            val at = index[p]
+            if (at != null) {
+                if (raw.d > list[at].d) list[at] = Mark(p, raw.d)
+            } else {
+                index[p] = list.size
+                list.add(Mark(p, raw.d))
+            }
+        }
+        val capped = if (list.size > MARKS_MOST) list.takeLast(MARKS_MOST) else list
+        return k.copy(marks = capped.ifEmpty { null })
+    }
+
+    /** The copy-mark public keys active on UTC `today` (`d >= today`). */
+    fun activeMarks(k: Kept, today: Int): Set<String> =
+        (k.marks ?: emptyList()).filter { it.d >= today }.map { it.p }.toSet()
+
+    /** `k` with marks whose day has passed (`d < today`) removed. */
+    fun pruneMarks(k: Kept, today: Int): Kept {
+        val marks = k.marks ?: return k
+        val kept = marks.filter { it.d >= today }
+        if (kept.size == marks.size) return k
+        return k.copy(marks = kept.ifEmpty { null })
+    }
+
+    /** Findings not already read by the inbox (`w:<id>` whose id is in `wraps` are dropped). */
+    fun unread(found: List<String>, wraps: List<String>): List<String> {
+        if (wraps.isEmpty()) return found
+        val read = HashSet(wraps)
+        return found.filter { key -> !key.startsWith("w:") || key.substring(2) !in read }
     }
 
     /**
@@ -338,6 +419,7 @@ object SomethingNewRules {
         k.held?.let { m["held"] = it }
         k.heldTries?.let { t -> m["heldTries"] = t.mapValues { it.value.toLong() } }
         k.seed?.let { m["seed"] = it }
+        k.marks?.let { ms -> m["marks"] = ms.map { mapOf("p" to it.p, "d" to it.d.toLong()) } }
         return Json.writeWire(m)
     }
 
@@ -369,7 +451,13 @@ object SomethingNewRules {
             (e.key as? String ?: return@mapNotNull null) to n.toInt()
         }?.toMap()
         val seed = o["seed"]?.let { it as? String ?: return null }
-        return Kept(salt, told, wraps, look, held, tries, seed)
+        val marks = (o["marks"] as? List<*>)?.mapNotNull { item ->
+            val mm = item as? Map<*, *> ?: return@mapNotNull null
+            val p = mm["p"] as? String ?: return@mapNotNull null
+            val d = whole(mm["d"])?.toInt() ?: return@mapNotNull null
+            Mark(p, d)
+        }?.ifEmpty { null }
+        return Kept(salt, told, wraps, look, held, tries, seed, marks)
     }
 
     /**

@@ -249,12 +249,18 @@ class NostrDelivery(
      * only the relays its day inbox listens on settle ([verdict]); false for every other, which keeps the old verdict and
      * timing (iOS NostrDelivery.send `toEcashID`, review 2 of b30/return-speed, M1).
      */
-    fun send(payload: String, nprofile: String, listed: List<String>?, toEcashId: Boolean, done: (Result) -> Unit) {
+    fun send(payload: String, nprofile: String, listed: List<String>?, toEcashId: Boolean, done: (Result) -> Unit) =
+        send(payload, nprofile, listed, toEcashId, null, done)
+
+    /**
+     * The same; `wrapKey`, when given (32 bytes, later copies of an Ecash ID payment), signs only the outer wrap.
+     */
+    fun send(payload: String, nprofile: String, listed: List<String>?, toEcashId: Boolean, wrapKey: ByteArray?, done: (Result) -> Unit) {
         val profile = Bech32.nprofile(nprofile) ?: return done(Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER)))
         val urls = relays(listed ?: profile.relays)
         if (urls.isEmpty()) return done(Result.Failed(NostrCrypto.Failure(NostrCrypto.Failure.Kind.BAD_PEER)))
         val wrap = try {
-            NostrEvent.giftWrapped(payload, profile.pubkey)
+            NostrEvent.giftWrapped(payload, profile.pubkey, customWrapKey = wrapKey)
         } catch (e: NostrCrypto.Failure) {
             return done(Result.Failed(e))
         }

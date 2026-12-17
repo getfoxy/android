@@ -13,6 +13,12 @@ interface NostrAddress {
     /** What the request names: the key and the relays it is listened on; null once closed. */
     val nprofile: String?
 
+    /** The primary x-only public key as 64 lowercase hex characters, or empty if unavailable. */
+    val pubkeyHex: String get() = ""
+
+    /** The primary key's secret as 64 lowercase hex while this inbox is open, or null once closed. */
+    fun primarySecretHex(): String? = null
+
     /**
      * Worth naming again: listening on at least one relay, or still waiting to
      * hear whether one will (as iOS's `!sockets.isEmpty`).
@@ -157,6 +163,10 @@ class NostrInbox(
 
     /** Internal, so that a test can wrap a payment for this inbox. */
     internal val pubkey: ByteArray = NostrCrypto.publicKey(secret)
+
+    override val pubkeyHex: String get() = NostrEvent.hex(pubkey).lowercase()
+
+    override fun primarySecretHex(): String? = if (closed) null else NostrEvent.hex(secret)
 
     /** A name for this subscription, unrelated to the key; internal, so a test can hand [took] a relay's line. */
     internal val subscription: String = NostrEvent.hex(NostrCrypto.newKey().copyOf(8))

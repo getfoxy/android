@@ -85,6 +85,8 @@ class SeedEnvironment(
      * default, so a test reaches no files.
      */
     val forgetCardViews: () -> Unit = {},
+    /** Every 24-hour Cashu-code Nostr inbox key (`RequestKeys`) let go when the seed is created, replaced or deleted. */
+    val forgetRequestKeys: () -> Unit = {},
 )
 
 /** An action's answer to the page: JSON text, or a plain error. Never both. */
@@ -275,6 +277,7 @@ object SeedActions {
          * the keys left the old wallet's for the next one to read (iOS outside review of Build 32, L9; H14). Here, before
          * anything can refuse: the write below is not the only way out of this function. */
         env.forgetCardViews()
+        env.forgetRequestKeys()
         val wordlist = env.wordlist() ?: return SeedReply.refuse("the wordlist could not be checked")
         // counters, a lock-key index or a reach with no seed beside them belong to a seed that is gone; the new one starts from zero
         val leftover = env.counters.holdsAnything()
@@ -862,6 +865,7 @@ object SeedActions {
                 // the new seed is likely written: the old one's card viewing keys go as on success (H14; iOS Build 32, L9).
                 // A card's keys are learned again at its next tap.
                 env.forgetCardViews()
+        env.forgetRequestKeys()
                 return SeedReply.refuse("$REPLACED_UNCHECKED (${written.removePrefix(SeedVault.UNKNOWN_OUTCOME)})")
             }
             return SeedReply.refuse(written)

@@ -152,12 +152,19 @@ object SomethingNewWake {
          * parked: told first, Android could take the process's time back with Tor still on the network. At most
          * PARK_WAIT_MOST_S on, and never past the run's own deadline. */
         var ending = false
+        val parkGate = SomethingNewRules.ParkGate()
         fun endNow(reason: String) {
             if (over || ending) return
             ending = true
             env.log("[foxy] something new: $reason; ended")
+            if (parkGate.parking) {
+                parkGate.wait { finish(false) }
+                val most = minOf(SomethingNewRules.PARK_WAIT_MOST_S, SomethingNewRules.parkWait(elapsed()))
+                env.after((most * 1000).toLong()) { finish(false) }
+                return
+            }
             if (SomethingNewRules.deadlinePark(env.background, env.moneyOut, putAwayWorking, putAways != putAwaysAtStart)) {
-                env.park { finish(false) }
+                parkGate.park({ done -> env.park(done) }) { finish(false) }
                 val most = minOf(SomethingNewRules.PARK_WAIT_MOST_S, SomethingNewRules.parkWait(elapsed()))
                 env.after((most * 1000).toLong()) { finish(false) }
                 return
@@ -171,20 +178,21 @@ object SomethingNewWake {
          * meanwhile, and (R2b) by the deadline's rule. Money of the app's own still out is waited for until the work's time. */
         fun putAway(then: () -> Unit) {
             fun step() {
-                if (over) return
+                if (over || ending) return
+                if (parkGate.parking) return parkGate.wait { if (!over) then() }
                 if (!env.background) return then()
                 if (env.moneyOut && elapsed() < SomethingNewRules.WORK_ENDS_S) return env.after(250) { step() }
                 if (!SomethingNewRules.deadlinePark(true, env.moneyOut, putAwayWorking, putAways != putAwaysAtStart)) {
                     env.log("[foxy] something new: Tor left as it is (money in flight, or Foxy put away again meanwhile)")
                     return then()
                 }
-                env.park { if (!over) then() }
+                parkGate.park({ done -> env.park(done) }) { if (!over) then() }
             }
             step()
         }
 
         fun end(found: List<String>, checks: Int, plan: SomethingNewRules.Plan, cut: Boolean, collected: Int = 0, wraps: Int = 0, quotes: Int = 0) {
-            if (over) return
+            if (over || ending) return
             val shown = SomethingNew.tell(found)
             val ms = (elapsed() * 1000).toLong()
             env.log("[foxy] something new: done in $ms ms; ${found.size} finding(s), " + (if (shown) "told" else "nothing new to tell") +
@@ -254,7 +262,8 @@ object SomethingNewWake {
                         }
                     }
                     // the Ecash ID's inbox, looked at with no seed: the inbox's own REQs of the day, resent
-                    val asks = SomethingNew.lookAsks(env.day())
+                    val today = env.day()
+                    val asks = SomethingNew.lookAsks(today)
                     val read = if (asks.isEmpty()) null else SomethingNew.wrapsRead
                     val relay = if (read == null) null else env.peekRelay()
                     if (asks.isNotEmpty() && read != null && relay != null && wait() >= 1) {
@@ -262,7 +271,8 @@ object SomethingNewWake {
                         val peek = env.peek()
                         runningPeek = peek
                         val peekBegan = env.now()
-                        peek.run(asks, relay, read, (wait() * 1000).toLong()) { fresh, ended ->
+                        val marks = SomethingNew.activeMarks(today)
+                        peek.run(asks, relay, read, marks, (wait() * 1000).toLong()) { fresh, ended ->
                             if (over) return@run
                             for (id in fresh) found.add("w:$id")
                             checks += 1

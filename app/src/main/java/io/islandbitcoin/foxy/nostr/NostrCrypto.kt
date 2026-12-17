@@ -67,6 +67,39 @@ object NostrCrypto {
     }
 
     /**
+     * The one-time wrap secret for a later copy of an Ecash ID payment:
+     * SHA-256("foxy-cashu-id-copy-v1" || mark || day (4, big-endian) || kind), retried once with 0xFF appended if 0 or >= n.
+     * `kind`: 0 a daily re-send, 1 a next-day copy.
+     */
+    fun copySecret(mark: ByteArray, day: Long, kind: Int): ByteArray {
+        if (mark.size != 32) throw Failure(Failure.Kind.BAD_KEY)
+        val prefix = "foxy-cashu-id-copy-v1".toByteArray(Charsets.UTF_8)
+        val tail = byteArrayOf(
+            ((day ushr 24) and 0xFF).toByte(),
+            ((day ushr 16) and 0xFF).toByte(),
+            ((day ushr 8) and 0xFF).toByte(),
+            (day and 0xFF).toByte(),
+            (kind and 0xFF).toByte(),
+        )
+        val input = prefix + mark + tail
+        var h = sha256(input)
+        if (secKeyValid(h)) return h
+        h = sha256(input + byteArrayOf(0xFF.toByte()))
+        if (secKeyValid(h)) return h
+        throw Failure(Failure.Kind.BAD_KEY)
+    }
+
+    /** The 32-byte x-only public key for a later copy of an Ecash ID payment. */
+    fun copyPublicKey(mark: ByteArray, day: Long, kind: Int): ByteArray {
+        val secret = copySecret(mark, day, kind)
+        try {
+            return publicKey(secret)
+        } finally {
+            secret.fill(0)
+        }
+    }
+
+    /**
      * BIP-340 over a 32-byte digest (a Nostr event id), with fresh auxiliary
      * randomness, checked before it is used, as iOS checks it.
      */

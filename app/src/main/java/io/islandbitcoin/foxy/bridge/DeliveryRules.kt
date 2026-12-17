@@ -582,11 +582,11 @@ object DeliveryRules {
         mapOf(
             // 08e-cashu-id.js `cidBody`, `cidCopyBody`, `cidListBody`
             "foxy-cashu-id" to kind("foxy-cashu-id", setOf("2"), mapOf("token" to Field.Token, "E" to key, "from" to Field.Word(512),
-                "tag" to key, "note" to Field.Text(560), "pad" to Field.Pad), required = setOf("token")),
+                "tag" to key, "note" to Field.Text(560), "mk" to Field.Hex(64), "pad" to Field.Pad), required = setOf("token")),
             "foxy-cashu-id-copy" to kind("foxy-cashu-id-copy", setOf("1"), mapOf(
                 "token" to Field.Token, "E" to key, "contact" to Field.Word(512), "to" to Field.Word(512), "locktime" to Field.Count,
                 "index" to Field.Count, "refund" to key, "name" to name, "mint" to Field.Mint, "unit" to Field.CurrencyUnit, "amount" to Field.Count,
-                "at" to Field.Count, "sentAt" to Field.CountOrNull, "pad" to Field.Pad), required = setOf("token")),
+                "at" to Field.Count, "sentAt" to Field.CountOrNull, "mk" to Field.Hex(64), "pad" to Field.Pad), required = setOf("token")),
             "foxy-cashu-ids" to kind("foxy-cashu-ids", setOf("1"), mapOf("next" to Field.Count, "ids" to Field.Rows(200, listOf(Field.Count, name)),
                 "at" to Field.Count, "tag" to key, "pad" to Field.Pad)),
             // 08j-card-delivery.js

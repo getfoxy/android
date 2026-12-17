@@ -308,6 +308,13 @@ class FoxyBridge(
     /** A Cashu Card's boxes (FoxyBridge+CardMail.swift), behind the page's Drop Off switch, off as Foxy ships. */
     private val cardMail = CardMailBridge(host, ::resolve, deliveryEnvironment.relays, deliveryEnvironment.after)
 
+    init {
+        netEnvironment.approvals?.onAskingChange = { up ->
+            val flag = if (up) "true" else "false"
+            host.post { host.evaluate("window.FoxyWallet && window.FoxyWallet._hostPrompt && window.FoxyWallet._hostPrompt($flag)") }
+        }
+    }
+
     /**
      * The native store's gate and writer for this page (webstore/StoreLink), set
      * by the host while the store is awake; null, and every action runs as it
@@ -462,6 +469,7 @@ class FoxyBridge(
     fun seedChanged() {
         seeds.closeScreens()
         cardGate.forgetKept()
+        delivery.closeRequestSavedInbox()
     }
 
     /** Every action the bridge answers, and the one function that answers it. */

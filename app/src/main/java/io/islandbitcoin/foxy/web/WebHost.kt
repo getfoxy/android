@@ -189,6 +189,47 @@ class WebHost(
         /** What the store's own two paths are answered with: from memory, never cached, never sniffed. */
         fun storeAnswer(type: String, body: ByteArray): WebResourceResponse =
             WebResourceResponse(type, "utf-8", 200, "OK", mapOf("X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store"), ByteArrayInputStream(body))
+
+        /** Parses a single HTTP byte range (`bytes=start-end` or `bytes=start-`) against `totalLength`. */
+        fun parseByteRange(header: String, totalLength: Long): Pair<Long, Long>? {
+            if (totalLength <= 0 || !header.startsWith("bytes=")) return null
+            val spec = header.removePrefix("bytes=").substringBefore(',').trim()
+            val dash = spec.indexOf('-')
+            if (dash < 0) return null
+            val startStr = spec.substring(0, dash).trim()
+            val endStr = spec.substring(dash + 1).trim()
+            return if (startStr.isEmpty()) {
+                val suffix = endStr.toLongOrNull() ?: return null
+                if (suffix <= 0) return null
+                maxOf(0L, totalLength - suffix) to (totalLength - 1)
+            } else {
+                val start = startStr.toLongOrNull() ?: return null
+                val end = if (endStr.isEmpty()) totalLength - 1 else (endStr.toLongOrNull() ?: return null)
+                if (start < 0 || start >= totalLength || end < start) return null
+                start to minOf(end, totalLength - 1)
+            }
+        }
+    }
+
+    /** Serves an APK asset with HTTP 206 Partial Content for `<video>` Range requests (e.g. `img/foxy-tap-demo.mp4`). */
+    private fun serveAssetRange(path: String, rangeHeader: String): WebResourceResponse? {
+        val assetPath = path.removePrefix("/assets/")
+        if (assetPath.isEmpty() || assetPath.contains("..")) return null
+        return try {
+            val all = activity.assets.open(assetPath).use { it.readBytes() }
+            val total = all.size.toLong()
+            val (start, end) = parseByteRange(rangeHeader, total) ?: return null
+            val sliceLen = (end - start + 1).toInt()
+            val slice = ByteArrayInputStream(all, start.toInt(), sliceLen)
+            val headers = mapOf(
+                "Accept-Ranges" to "bytes",
+                "Content-Range" to "bytes $start-$end/$total",
+                "Content-Length" to sliceLen.toString(),
+            )
+            WebResourceResponse("video/mp4", null, 206, "Partial Content", headers, slice)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -484,6 +525,8 @@ class WebHost(
     fun resumed() {
         sharing = false
         cardResumed()
+        io.islandbitcoin.foxy.notify.SomethingNew.clearDelivered()
+        io.islandbitcoin.foxy.notify.SomethingNew.syncPermission()
     }
 
     override fun notify(title: String, text: String) {
@@ -659,6 +702,8 @@ class WebHost(
     /** PutAway: no camera or seed screen is left for a page put away (FoxyWebView.swift:999-1132). */
     override fun letGo() {
         bridge?.letGo()
+        // write any Ecash ID wraps read in the last half-second before Foxy is suspended or killed
+        io.islandbitcoin.foxy.notify.SomethingNew.flushWraps()
         // nor a native question: every one answered no and taken down, so none is found over FOXY IS LOCKED (iOS a7cf8426, LOCK-H2)
         services.prompts.closeForAway()
         // the store's log folded, and this session's door kept for the next launch's report
@@ -1061,7 +1106,22 @@ class WebHost(
                 }
             }
             if (serves(url)) {
-                loader.shouldInterceptRequest(url)?.let { return it }
+                val rangeHeader = request.requestHeaders?.entries?.firstOrNull { it.key.equals("Range", true) }?.value
+                if (rangeHeader != null && (url.path ?: "").endsWith(".mp4", ignoreCase = true)) {
+                    serveAssetRange(url.path ?: "", rangeHeader)?.let { return it }
+                }
+                loader.shouldInterceptRequest(url)?.let { resp ->
+                    val path = (url.path ?: "").lowercase(java.util.Locale.ROOT)
+                    if (path.endsWith(".mp4")) {
+                        val headers = HashMap(resp.responseHeaders ?: emptyMap())
+                        headers["Accept-Ranges"] = "bytes"
+                        return WebResourceResponse("video/mp4", null, resp.statusCode, resp.reasonPhrase, headers, resp.data)
+                    }
+                    if (path.endsWith(".jpg") || path.endsWith(".jpeg")) {
+                        return WebResourceResponse("image/jpeg", null, resp.statusCode, resp.reasonPhrase, resp.responseHeaders, resp.data)
+                    }
+                    return resp
+                }
                 return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
             }
             Log.line("[foxy] webview: a request outside the page refused (${url.scheme}://${url.host})")

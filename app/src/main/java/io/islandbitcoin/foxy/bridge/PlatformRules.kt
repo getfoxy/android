@@ -45,7 +45,12 @@ object PlatformRules {
     // MARK: Fixed words
 
     /** The scanner's wording, from this list or none (FoxyBridge.swift:1083). */
-    val SCANNER_PROMPTS = setOf("Scan an ecash token", "Scan the mint address")
+    val SCANNER_PROMPTS = setOf(
+        "Scan an ecash token",
+        "Scan the mint address",
+        "Scan what they sent",
+        "Scan an Ecash ID",
+    )
 
     fun scannerPrompt(asked: Any?): String {
         val text = asked as? String ?: ""

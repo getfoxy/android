@@ -186,9 +186,9 @@ object StoreStages {
         return false
     }
 
-    /** Whether rows hold money or history: a pile, the log, or words, with a value that is not empty. */
+    /** Whether rows hold money or history: a pile, the log, words, on-chain carry, or unconfirmed/stranded till outbox. */
     fun holdsMoney(rows: List<Pair<String, String>>): Boolean =
-        rows.any { OldStore.isMoney(it.first) && it.second !in OldStore.EMPTY_VALUES }
+        rows.any { OldStore.rowHoldsMoney(it.first, it.second) }
 
     /**
      * Every launch decision of a native-only build (iOS Build 27's file alone, with Android's bring-in). Mode 3 or

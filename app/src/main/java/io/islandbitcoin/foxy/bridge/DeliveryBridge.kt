@@ -1,15 +1,19 @@
 package io.islandbitcoin.foxy.bridge
 
 import io.islandbitcoin.foxy.debug.Log
+import io.islandbitcoin.foxy.keychain.Bytes
+import io.islandbitcoin.foxy.keychain.RequestKeys
 import io.islandbitcoin.foxy.network.Inbox
 import io.islandbitcoin.foxy.network.InboxAnswer
 import io.islandbitcoin.foxy.network.MintCircuit
 import io.islandbitcoin.foxy.network.OnionInbox
 import io.islandbitcoin.foxy.network.OnionPost
 import io.islandbitcoin.foxy.nostr.Bech32
+import io.islandbitcoin.foxy.nostr.IdInbox
 import io.islandbitcoin.foxy.nostr.NostrAddress
 import io.islandbitcoin.foxy.nostr.NostrCrypto
 import io.islandbitcoin.foxy.nostr.NostrDelivery
+import io.islandbitcoin.foxy.nostr.NostrEvent
 import io.islandbitcoin.foxy.nostr.RelayConnect
 
 /**
@@ -65,6 +69,12 @@ class DeliveryEnvironment(
             warm.drop("no way ahead on this host")
             post(url, body, circuit, timeoutMs, done)
         },
+    /** 24-hour saved request Nostr inbox keys (RequestKeys, Build 35). */
+    val requestKeys: RequestKeys = RequestKeys.memory(),
+    /** Optional Nostr send accepting a custom outer wrap key (later copies of an Ecash ID payment). */
+    val nostrSendWrap: ((payload: String, target: String, relays: List<String>, toEcashId: Boolean, wrapKey: ByteArray?, done: (NostrDelivery.Result) -> Unit) -> Unit)? = null,
+    /** Posts to the main thread (used by the combined saved-request inbox). */
+    val main: (Runnable) -> Unit = { it.run() },
 ) {
     companion object {
         /** No Tor: no address is made and no post leaves. What a host with nothing wired answers. */
@@ -135,7 +145,11 @@ class DeliveryBridge(
 ) {
     companion object {
         /** And `inboxAnswer`, which [InboxAnswers] answers for this bridge and [TapBridge] alike. */
-        val ACTIONS = setOf("inboxOpen", "inboxClose", InboxAnswers.ACTION, "onionPost", "onionOpen", "onionDrop", "nostrSend")
+        val ACTIONS = setOf(
+            "inboxOpen", "inboxClose", InboxAnswers.ACTION,
+            "reqKeyKeep", "reqKeyDrop", "reqInboxOpen", "reqInboxClose",
+            "onionPost", "onionOpen", "onionDrop", "nostrSend",
+        )
 
         const val NO_ADDRESS = "No address: Tor is not ready."
         const val NO_ONION = "No onion address: Tor is not ready."
@@ -207,11 +221,20 @@ class DeliveryBridge(
 
     internal val nostrInbox: NostrAddress? get() = nostr
 
+    /** Combined Nostr inbox listening on saved 24-hour request keys (RequestKeys, Build 35). */
+    private var requestSavedInbox: IdInbox? = null
+    private var requestSavedAnswer: ((Int) -> Unit)? = null
+    private val requestSavedKeys = HashSet<String>()
+
     fun handle(action: String, id: String, body: Map<String, Any?>) {
         when (action) {
             "inboxOpen" -> inboxOpen(id)
             "inboxClose" -> inboxClose(id, body)
             InboxAnswers.ACTION -> answers.handle(id, body)
+            "reqKeyKeep" -> reqKeyKeep(id, body)
+            "reqKeyDrop" -> reqKeyDrop(id, body)
+            "reqInboxOpen" -> reqInboxOpen(id, body)
+            "reqInboxClose" -> reqInboxClose(id)
             "onionPost" -> onionPost(id, body)
             "onionOpen" -> onionOpen(id, body)
             "onionDrop" -> onionDrop(id, body)
@@ -294,6 +317,7 @@ class DeliveryBridge(
         nostr = null
         retiringNostr.forEach { it.close() }
         retiringNostr.clear()
+        closeRequestSavedInbox()
         if (!hadInbox) return
         /* The onion's answers go with its address. A tap's does not
          * (FoxyBridge+Delivery.swift `closeInboxForBackground`, `tapAnswerKeys`):
@@ -415,6 +439,7 @@ class DeliveryBridge(
 
     /** The address already open, the warm spare, or a new one (FoxyBridge+Delivery.swift `handleInboxOpen`). */
     private fun inboxOpen(id: String) {
+        env.requestKeys.purgeExpired()
         // put away: nothing of this phone's is published until it is back
         if (away) return resolve(id, null, NO_ONION)
         inbox?.let { open ->
@@ -500,6 +525,130 @@ class DeliveryBridge(
         resolve(id, "ok", null)
         // the next receive should not wait for Tor to publish either
         warmSpare()
+    }
+
+    // MARK: reqKeyKeep, reqKeyDrop, reqInboxOpen, reqInboxClose (Build 35)
+
+    private fun reqKeyKeep(id: String, body: Map<String, Any?>) {
+        val candidates = (listOfNotNull(nostr) + retiringNostr.asReversed()).map { open ->
+            RequestKeys.InboxCandidate(pub = open.pubkeyHex, secret = { open.primarySecretHex() })
+        }
+        val (text, error) = env.requestKeys.keep(body["reqId"], body["pub"], candidates)
+        resolve(id, text, error)
+    }
+
+    private fun reqKeyDrop(id: String, body: Map<String, Any?>) {
+        val reqId = RequestKeys.validID(body["reqId"])
+            ?: return resolve(id, null, RequestKeys.BAD_ID)
+        env.requestKeys.drop(reqId)
+        val stillLivePubs = env.requestKeys.live().map { it.pub }.toSet()
+        val stale = requestSavedKeys - stillLivePubs
+        if (stale.isNotEmpty()) {
+            requestSavedKeys.removeAll(stale)
+            requestSavedInbox?.let { inbox ->
+                for (pub in stale) inbox.forget(pub)
+            }
+            if (requestSavedKeys.isEmpty()) {
+                closeRequestSavedInbox()
+            }
+        }
+        resolve(id, "ok", null)
+    }
+
+    private fun reqInboxOpen(id: String, body: Map<String, Any?>) {
+        val listed = body["ids"] as? List<*>
+            ?: return resolve(id, null, RequestKeys.NO_REQUESTS)
+        val wantedIds = HashSet<String>()
+        for (value in listed) {
+            val reqId = RequestKeys.validID(value) ?: continue
+            wantedIds.add(reqId)
+            if (wantedIds.size == RequestKeys.MAX_KEYS) break
+        }
+        val nowSec = System.currentTimeMillis() / 1000.0
+        val entries = env.requestKeys.live(nowSec).filter { it.id in wantedIds }
+        if (entries.isEmpty()) {
+            closeRequestSavedInbox()
+            return resolve(id, "0", null)
+        }
+        val seenPubs = HashSet<String>()
+        val secrets = ArrayList<ByteArray>()
+        val pubList = ArrayList<String>()
+        for (entry in entries) {
+            if (!seenPubs.add(entry.pub)) continue
+            val bytes = NostrEvent.bytes(entry.secret)
+            if (bytes.size != 32) continue
+            secrets.add(bytes)
+            pubList.add(entry.pub)
+        }
+        if (secrets.isEmpty()) {
+            closeRequestSavedInbox()
+            return resolve(id, "0", null)
+        }
+        val activePubs = pubList.toSet()
+        val existing = requestSavedInbox
+        if (existing != null && existing.isOpen && requestSavedKeys == activePubs) {
+            secrets.forEach { Bytes.wipe(it) }
+            return resolve(id, activePubs.size.toString(), null)
+        }
+        closeRequestSavedInbox()
+        val since = RequestKeys.listenSince(body["since"], nowSec.toLong())
+        val order = secrets.indices.sortedBy { pubList[it] }
+        val perAsk = 8
+        val wanted = ArrayList<IdInbox.Wanted>()
+        var at = 0
+        while (at < order.size) {
+            val group = order.subList(at, minOf(at + perAsk, order.size)).map { secrets[it] }
+            wanted.add(IdInbox.Wanted(secrets = group, since = since))
+            at += perAsk
+        }
+        val keyCount = secrets.size
+        val made = IdInbox.make(
+            wanted = wanted,
+            label = "request inbox",
+            pages = 4,
+            everyRelay = true,
+            stablePads = true,
+            onPayment = ::nostrPaymentArrived,
+            connect = env.relays,
+            main = env.main,
+            after = env.after,
+        )
+        secrets.forEach { Bytes.wipe(it) }
+        if (made == null) return resolve(id, "0", null)
+        requestSavedInbox = made
+        requestSavedKeys.clear()
+        requestSavedKeys.addAll(activePubs)
+        requestSavedAnswer = { n -> resolve(id, n.toString(), null) }
+        made.open { ok ->
+            if (requestSavedInbox !== made) {
+                made.close()
+                return@open
+            }
+            val answer = requestSavedAnswer
+            requestSavedAnswer = null
+            if (ok) {
+                Log.line("[foxy] request inbox: listening for $keyCount saved key(s)")
+                answer?.invoke(keyCount)
+            } else {
+                closeRequestSavedInbox()
+                answer?.invoke(0)
+            }
+        }
+    }
+
+    private fun reqInboxClose(id: String) {
+        closeRequestSavedInbox()
+        resolve(id, "ok", null)
+    }
+
+    fun closeRequestSavedInbox() {
+        val waiting = requestSavedAnswer
+        requestSavedAnswer = null
+        val inbox = requestSavedInbox
+        requestSavedInbox = null
+        requestSavedKeys.clear()
+        inbox?.close()
+        waiting?.invoke(0)
     }
 
     // MARK: _requestPaid
@@ -619,7 +768,17 @@ class DeliveryBridge(
         val listed = Bech32.nprofile(target)?.relays ?: emptyList()
         if (listed.isNotEmpty() && NostrDelivery.relays(listed).isEmpty()) return resolve(id, null, NO_RELAY_ALLOWED)
         // {ecashId: true}: a payment to an Ecash ID's day key, settled only by the relays its day inbox listens on (Build 30)
-        env.nostrSend(sent, target, listed, body["ecashId"] == true) { result ->
+        val toEcashId = body["ecashId"] == true
+        var wrapKey: ByteArray? = null
+        val rawWrapKey = body["wrapKey"] as? String
+        if (toEcashId && !rawWrapKey.isNullOrEmpty()) {
+            val decoded = NostrEvent.bytes(rawWrapKey.lowercase())
+            if (rawWrapKey.length != 64 || decoded.size != 32) {
+                return resolve(id, null, NOSTR_FAILED)
+            }
+            wrapKey = decoded
+        }
+        val onResult: (NostrDelivery.Result) -> Unit = { result ->
             when (result) {
                 is NostrDelivery.Result.Sent -> {
                     val o = result.outcome
@@ -636,6 +795,12 @@ class DeliveryBridge(
                     resolve(id, null, NOSTR_FAILED)
                 }
             }
+        }
+        val sendWithWrap = env.nostrSendWrap
+        if (sendWithWrap != null) {
+            sendWithWrap(sent, target, listed, toEcashId, wrapKey, onResult)
+        } else {
+            env.nostrSend(sent, target, listed, toEcashId, onResult)
         }
     }
 }

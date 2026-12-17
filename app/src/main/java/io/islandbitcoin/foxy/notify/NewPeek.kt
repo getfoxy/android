@@ -76,6 +76,7 @@ class NewPeek(
     private var closedAt = Long.MIN_VALUE / 2
     private val found = ArrayList<String>()
     private var known: Set<String> = emptySet()
+    private var marks: Set<String> = emptySet()
 
     /** (wake-collect) The new wraps whole, sealed as they came (SomethingNewRules.heldEvent), for the inbox to open first at the next open. */
     val held = ArrayList<SomethingNewRules.Held>()
@@ -83,15 +84,19 @@ class NewPeek(
     private var gen = 0
 
     /**
-     * Asks `asks` at `relay`, and answers the new wrap ids (not in `read`) and whether every REQ was answered to its end,
-     * within `withinMs`. With nothing to ask, at once.
+     * Asks `asks` at `relay`, and answers the new wrap ids (not in `read`, and whose outer wrap pubkey is not in `marks`)
+     * and whether every REQ was answered to its end, within `withinMs`. With nothing to ask, at once.
      */
-    fun run(asks: List<CashuIdPeek.Ask>, relay: String, read: Set<String>, withinMs: Long, done: (fresh: List<String>, ended: Boolean) -> Unit) {
+    fun run(asks: List<CashuIdPeek.Ask>, relay: String, read: Set<String>, withinMs: Long, done: (fresh: List<String>, ended: Boolean) -> Unit) =
+        run(asks, relay, read, emptySet(), withinMs, done)
+
+    fun run(asks: List<CashuIdPeek.Ask>, relay: String, read: Set<String>, marks: Set<String>, withinMs: Long, done: (fresh: List<String>, ended: Boolean) -> Unit) {
         if (asks.isEmpty()) return done(emptyList(), true)
         this.done = done
         lines = 0
         bytes = 0
         known = read
+        this.marks = marks
         waiting.addAll(asks)
         val mine = ++gen
         val listener = object : RelayListener {
@@ -143,7 +148,7 @@ class NewPeek(
                 if (l.sub !in open) return
                 /* (outside audit #3 AND-H5; iOS 33c8587e) only a wrap to one of the REQ's keys whose id and signature are its
                  * own: a relay's junk never says "You have something new", nor fills what is kept for the open */
-                if (l.id !in known && l.id !in found && found.size < 64 &&
+                if (l.id !in known && l.pub !in marks && l.id !in found && found.size < 64 &&
                     NostrEvent.wrapFor(l.event, keysOf[l.sub] ?: emptySet())?.id?.lowercase(java.util.Locale.ROOT) == l.id
                 ) {
                     found.add(l.id)
@@ -191,7 +196,7 @@ class NewPeek(
 
     sealed class Line {
         /** `event`: the event's parsed JSON, as the relay sent it (read again only to check it, never parsed twice). */
-        data class Event(val sub: String, val id: String, val event: Map<*, *> = emptyMap<String, Any?>()) : Line()
+        data class Event(val sub: String, val id: String, val pub: String = "", val event: Map<*, *> = emptyMap<String, Any?>()) : Line()
         data class End(val sub: String) : Line()
         data class Closed(val sub: String) : Line()
         object Notice : Line()
@@ -205,7 +210,7 @@ class NewPeek(
         const val MOST_LINES = 4_096
         const val MOST_BYTES = 8L * 1024 * 1024
 
-        /** One relay line: an EVENT's subscription and its wrap's id (kind 1059 only), an EOSE, a CLOSED (its subscription) or a NOTICE. */
+        /** One relay line: an EVENT's subscription, wrap id and outer pubkey (kind 1059 only), an EOSE, a CLOSED (its subscription) or a NOTICE. */
         fun line(text: String): Line {
             if (text.length > 300_000) return Line.Other
             val parts = try { Json.parse(text) as? List<*> } catch (e: Json.Malformed) { null } ?: return Line.Other
@@ -215,7 +220,8 @@ class NewPeek(
                     val ev = parts.getOrNull(2) as? Map<*, *> ?: return Line.Other
                     if ((ev["kind"] as? Double) != 1059.0) return Line.Other
                     val id = (ev["id"] as? String)?.lowercase(java.util.Locale.ROOT)?.takeIf { it.length == 64 } ?: return Line.Other
-                    Line.Event(sub, id, ev)
+                    val pub = (ev["pubkey"] as? String)?.lowercase(java.util.Locale.ROOT)?.takeIf { it.length == 64 } ?: ""
+                    Line.Event(sub, id, pub, ev)
                 }
                 "EOSE" -> (parts.getOrNull(1) as? String)?.let { Line.End(it) } ?: Line.Other
                 "CLOSED" -> Line.Closed(parts.getOrNull(1) as? String ?: "")

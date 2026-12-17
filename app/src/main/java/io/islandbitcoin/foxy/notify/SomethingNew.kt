@@ -38,6 +38,9 @@ object SomethingNew {
 
         /** "You have something new in Foxy": one at a time, a new one replacing the last. */
         fun post()
+
+        /** Remove any delivered SOMETHING NEW alert (when Foxy opens / returns to front). */
+        fun removeDelivered() {}
     }
 
     /** The periodic job (JobScheduler on a phone). */
@@ -50,6 +53,9 @@ object SomethingNew {
     @Volatile var kept: SomethingNewRules.KeptFile? = null
     @Volatile var center: Center? = null
     @Volatile var jobs: Jobs? = null
+
+    /** Whether Foxy is in front now (never post a SOMETHING NEW banner while Foxy is already open). */
+    @Volatile var inFront: () -> Boolean = { false }
 
     /** Where the batched writes of wraps read go; a test calls [flushWraps] itself. */
     private val writer: ScheduledExecutorService by lazy {
@@ -89,7 +95,9 @@ object SomethingNew {
      *  - "lookDrop": "ok", on or off (a new Ecash ID shown): the kept look's next-day REQs, made for the IDs before it, go.
      * `done` on the main thread for "first" and "on" (the question), at once for the rest.
      */
-    fun handle(op: String, done: (String) -> Unit) {
+    fun handle(op: String, done: (String) -> Unit) = handle(op, emptyMap(), done)
+
+    fun handle(op: String, body: Map<String, Any?>, done: (String) -> Unit) {
         when (op) {
             "first" -> turnOn(first = true, done)
             "on" -> turnOn(first = false, done)
@@ -104,7 +112,37 @@ object SomethingNew {
                 worker(Runnable { withKept { SomethingNewRules.lookNextDropped(it) to Unit } })
                 done("ok")
             }
+            "marks" -> {
+                val today = (body["today"] as? Number)?.toInt() ?: (System.currentTimeMillis() / 86_400_000L).toInt()
+                val raw = body["marks"] as? List<*> ?: emptyList<Any?>()
+                val parsed = ArrayList<SomethingNewRules.Mark>(minOf(raw.size, SomethingNewRules.MARKS_MOST))
+                for (item in raw) {
+                    when (item) {
+                        is List<*> -> {
+                            val p = item.getOrNull(0) as? String ?: continue
+                            val d = (item.getOrNull(1) as? Number)?.toInt() ?: continue
+                            parsed.add(SomethingNewRules.Mark(p, d))
+                        }
+                        is Map<*, *> -> {
+                            val p = item["p"] as? String ?: continue
+                            val d = (item["d"] as? Number)?.toInt() ?: continue
+                            parsed.add(SomethingNewRules.Mark(p, d))
+                        }
+                    }
+                }
+                worker(Runnable { keepMarks(parsed, today) })
+                done("ok")
+            }
             else -> done("")
+        }
+    }
+
+    /** Re-reads Android's notification permission (launch and returning to the front): if notifications were turned off in Settings while SOMETHING NEW was on, turns it off here too. */
+    fun syncPermission() {
+        if (!enabled) return
+        val status = center?.status() ?: return
+        if (status != Center.Status.AUTHORIZED) {
+            turnOff()
         }
     }
 
@@ -312,17 +350,46 @@ object SomethingNew {
         withKept { k -> SomethingNewRules.dropHeld(k, ids, tried) to Unit }
     }
 
+    /** Copy marks for later copies of already-dealt-with Ecash ID payments, saved under the current seed while on. */
+    fun keepMarks(marks: List<SomethingNewRules.Mark>, today: Int) {
+        if (!enabled || marks.isEmpty()) return
+        val tag = seedTag()
+        withKept(onlyOn = true) { k ->
+            val under = SomethingNewRules.underSeed(k, tag)
+            val updated = SomethingNewRules.addMarks(under, marks, today)
+            updated.copy(seed = updated.seed ?: tag) to Unit
+        }
+    }
+
+    /** Active copy marks for UTC `day` under the current seed, pruning expired marks. */
+    fun activeMarks(day: Int): Set<String> {
+        val tag = seedTag()
+        return withKept { k ->
+            val under = SomethingNewRules.underSeed(k, tag)
+            val pruned = SomethingNewRules.pruneMarks(under, day)
+            val active = if (tag != null && pruned.seed == tag) SomethingNewRules.activeMarks(pruned, day) else emptySet()
+            pruned to active
+        } ?: emptySet()
+    }
+
     // MARK: The notification
 
-    /** Findings: the notification once, only for what was not told before. True if shown. */
+    /** Removes any delivered SOMETHING NEW alert (called when Foxy opens / comes to the front). */
+    fun clearDelivered() {
+        center?.removeDelivered()
+    }
+
+    /** Findings: the notification once, only for what was not read since the look started and not told before, and never while Foxy is in front. True if shown. */
     fun tell(found: List<String>): Boolean {
-        if (!enabled || found.isEmpty()) return false
+        if (!enabled || found.isEmpty() || inFront()) return false
+        flushWraps()
         // only salted hashes are kept of what was told, in the file out of backups (review M3)
         val fresh = withKept(onlyOn = true) { k ->
-            val fresh = SomethingNewRules.fresh(found, k.told, k.salt)
+            val remaining = SomethingNewRules.unread(found, k.wraps)
+            val fresh = SomethingNewRules.fresh(remaining, k.told, k.salt)
             if (fresh.isEmpty()) k to false else k.copy(told = SomethingNewRules.remember(fresh, k.told)) to true
         } ?: false
-        if (!fresh) return false
+        if (!fresh || inFront()) return false
         center?.post()
         return true
     }

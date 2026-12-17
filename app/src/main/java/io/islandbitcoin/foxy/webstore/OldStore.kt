@@ -84,7 +84,34 @@ fun interface OldStore {
          */
         fun isMoney(name: String): Boolean =
             name == "foxy.cashu.proofs" || name.startsWith("foxy.cashu.proofs.") || name == "foxy.cashu.log" || name == "foxy.seed.v1" ||
-                name == OnchainCarry.KEY
+                name == OnchainCarry.KEY || name == "foxy.till.outbox"
+
+        /**
+         * Whether a `(key, value)` row holds money (iOS WebStore.swift `hasMoney`):
+         * `foxy.till.outbox` counts as money until the keeper's phone confirms (`confirmedAt`),
+         * or while `stranded` (a relay taking it via `sentAt` is not enough).
+         */
+        fun rowHoldsMoney(name: String, value: String): Boolean {
+            if (!isMoney(name) || value in EMPTY_VALUES) return false
+            if (name != "foxy.till.outbox") return true
+            val parsed = try {
+                Json.parse(value)
+            } catch (_: Json.Malformed) {
+                return true
+            }
+            val list = parsed as? List<*> ?: return parsed != null
+            return list.any { entry ->
+                if (entry == null) return@any false
+                val map = entry as? Map<*, *> ?: return@any true
+                val conf = map["confirmedAt"]
+                val unconfirmed = conf == null ||
+                    (conf is Number && conf.toDouble() == 0.0) ||
+                    (conf is String && conf.isEmpty())
+                if (unconfirmed) return@any true
+                val stranded = map["stranded"]
+                stranded != null && stranded != false
+            }
+        }
 
         /** The export's answer as what the launch decides on, and the old store's items as the wallet sees them. */
         fun exported(r: Map<String, Any?>): Pair<StoreStages.Old, List<Pair<String, String>>> {

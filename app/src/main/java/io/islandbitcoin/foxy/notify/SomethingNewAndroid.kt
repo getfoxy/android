@@ -69,6 +69,7 @@ object SomethingNewAndroid {
         SomethingNew.kept = SomethingNewRules.KeptFile(File(File(a.noBackupFilesDir, "SomethingNew"), "kept.json"))
         SomethingNew.center = Center(a)
         SomethingNew.jobs = Jobs(a)
+        SomethingNew.inFront = { !backgroundNow(a) }
     }
 
     /**
@@ -152,6 +153,10 @@ object SomethingNewAndroid {
             } catch (e: SecurityException) {
                 Log.line("[foxy] something new: not shown (${e.javaClass.simpleName})")
             }
+        }
+
+        override fun removeDelivered() {
+            context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
         }
     }
 

@@ -1400,6 +1400,19 @@ class IdInbox private constructor(
         }
     }
 
+    /** Listening on at least one relay and not closed. */
+    val isOpen: Boolean get() = !closed && sockets.isNotEmpty()
+
+    /**
+     * Drop one public key's secret from this inbox (used when a saved request key is paid or dropped
+     * while a combined request inbox is still open). Main thread.
+     */
+    fun forget(pubHex: String) {
+        val k = pubHex.lowercase()
+        secrets.remove(k)?.let { Bytes.wipe(it) }
+        whose.remove(k)
+    }
+
     /**
      * End the keys and the sockets. The relays keep whatever they were given;
      * nothing here can take that back. Main thread.
