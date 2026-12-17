@@ -149,16 +149,15 @@ class BluetoothConsentTest {
     }
 
     @Test
-    fun theLaunchScriptIsFrozenTopFrameOnlyAndNeverABeta() {
+    fun theLaunchScriptIsFrozenTopFrameOnlyAndHonoursDiagnosticsFlag() {
         val s = LaunchFacts.script(false, true, LaunchFacts.NOT_DETERMINED)
         assertEquals("if (window.top === window) Object.defineProperty(window, '__foxyLaunch', {value: Object.freeze({beta: false, " +
             "betaSeen: false, bluetooth: 'notDetermined'}), writable: false, configurable: false, enumerable: true});", s)
+        val diagOn = LaunchFacts.script(true, true, LaunchFacts.NOT_DETERMINED)
+        assertEquals("if (window.top === window) Object.defineProperty(window, '__foxyLaunch', {value: Object.freeze({beta: true, " +
+            "betaSeen: true, bluetooth: 'notDetermined'}), writable: false, configurable: false, enumerable: true});", diagOn)
         assertTrue("an unknown word is said as unknown, never put in the script", LaunchFacts.script(false, false, "x'); alert(1); ('").contains("bluetooth: 'unknown'"))
-        assertFalse("Android builds are never beta builds (beta reports are not ported)", io.islandbitcoin.foxy.BuildConfig.BETA)
-        // and the stub says the same: no reports paragraph, and no "seen" is sent on the opening screen's word
-        @Suppress("UNCHECKED_CAST")
-        val stub = (Json.parse(ContractStubs.p1.getValue("betaReports").text!!) as Map<String, Any?>)
-        assertEquals(false, stub["beta"])
-        assertEquals(false, stub["seen"])
+        assertFalse("betaReports is live in FoxyBridge (not a P1 stub) since Android ships Diagnostics", ContractStubs.p1.containsKey("betaReports"))
+        assertFalse("betaStep is live in FoxyBridge (not a P1 stub) since Android ships Diagnostics", ContractStubs.p1.containsKey("betaStep"))
     }
 }
