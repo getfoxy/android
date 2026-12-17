@@ -22,6 +22,7 @@
     <string name="scan_prompt_token">สแกนโทเค็น ecash</string>
     <string name="scan_prompt_mint">สแกนที่อยู่ Mint</string>
     <string name="scan_prompt_sent">สแกนสิ่งที่เขาส่งมา</string>
+    <string name="scan_prompt_ecash_id">สแกน Ecash ID</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">บนโทรศัพท์เครื่องนี้ · นอกหน้าเว็บ</string>

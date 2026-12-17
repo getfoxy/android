@@ -556,6 +556,10 @@ class DeliveryBridge(
     }
 
     private fun reqInboxOpen(id: String, body: Map<String, Any?>) {
+        if (away) {
+            closeRequestSavedInbox()
+            return resolve(id, "0", null)
+        }
         val listed = body["ids"] as? List<*>
             ?: return resolve(id, null, RequestKeys.NO_REQUESTS)
         val wantedIds = HashSet<String>()
@@ -620,8 +624,9 @@ class DeliveryBridge(
         requestSavedKeys.addAll(activePubs)
         requestSavedAnswer = { n -> resolve(id, n.toString(), null) }
         made.open { ok ->
-            if (requestSavedInbox !== made) {
+            if (requestSavedInbox !== made || away) {
                 made.close()
+                if (requestSavedInbox === made) closeRequestSavedInbox()
                 return@open
             }
             val answer = requestSavedAnswer

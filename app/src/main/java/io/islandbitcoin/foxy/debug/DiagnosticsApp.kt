@@ -114,7 +114,7 @@ object DiagnosticsApp {
                     val answerMs = maxOf(4_000L, timeoutMs / 4)
                     val connectMs = maxOf(4_000L, timeoutMs - answerMs)
                     OnionPost.send(url, body, circuit, connectMs, answerMs = answerMs) { result ->
-                        done(outcomeFor(result))
+                        flushQueue.execute { done(outcomeFor(result)) }
                     }
                 }
             },

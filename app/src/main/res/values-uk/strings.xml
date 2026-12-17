@@ -22,6 +22,7 @@
     <string name="scan_prompt_token">Відскануйте токен ecash</string>
     <string name="scan_prompt_mint">Скануйте адресу мінту</string>
     <string name="scan_prompt_sent">Відскануйте те, що вам надіслали</string>
+    <string name="scan_prompt_ecash_id">Скануйте Ecash ID</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">На цьому телефоні · не на вебсторінці</string>

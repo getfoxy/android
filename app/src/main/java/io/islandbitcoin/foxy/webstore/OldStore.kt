@@ -130,7 +130,7 @@ fun interface OldStore {
                 schemaKept = r["schemaKept"] as? Boolean ?: false,
                 reserveKept = r["reserveKept"] == true,
                 legacyWords = legacy,
-                money = legacy || items.any { isMoney(it.first) },
+                money = legacy || items.any { rowHoldsMoney(it.first, it.second) },
                 cleared = r["cleared"] as? Boolean ?: false,
             )
             return old to items

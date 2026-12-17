@@ -239,8 +239,9 @@ object FoxyLang {
     fun localizeScannerPrompt(context: Context, prompt: String): String = when (prompt) {
         "Scan an ecash token" -> string(context, R.string.scan_prompt_token)
         "Scan the mint address" -> string(context, R.string.scan_prompt_mint)
-        // iOS Build 33 translates FIND LOST MONEY's scan title, though its scanner shows only the two above (scannerPrompts)
+        // iOS Build 33/35 scanner prompt titles
         "Scan what they sent" -> string(context, R.string.scan_prompt_sent)
+        "Scan an Ecash ID" -> string(context, R.string.scan_prompt_ecash_id)
         else -> prompt
     }
 

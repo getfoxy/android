@@ -22,6 +22,7 @@
     <string name="scan_prompt_token">ecash टोकन स्कैन करें</string>
     <string name="scan_prompt_mint">mint एड्रेस स्कैन करें</string>
     <string name="scan_prompt_sent">उन्होंने जो भेजा उसे स्कैन करें</string>
+    <string name="scan_prompt_ecash_id">Ecash ID स्कैन करें</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">इस फ़ोन पर · वेब पेज पर नहीं</string>

@@ -22,6 +22,7 @@
     <string name="scan_prompt_token">Leia um token ecash</string>
     <string name="scan_prompt_mint">Ler o endereço do mint</string>
     <string name="scan_prompt_sent">Leia o que enviaram</string>
+    <string name="scan_prompt_ecash_id">Ler um Ecash ID</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Neste telemóvel · fora da página web</string>

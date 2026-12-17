@@ -22,6 +22,7 @@
     <string name="scan_prompt_token">Naskenujte ecash token</string>
     <string name="scan_prompt_mint">Naskenovat adresu mintu</string>
     <string name="scan_prompt_sent">Naskenujte, co poslali</string>
+    <string name="scan_prompt_ecash_id">Naskenovat Ecash ID</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">V tomto telefonu · mimo webovou stránku</string>

@@ -22,6 +22,7 @@
     <string name="scan_prompt_token">扫描 ecash 代币</string>
     <string name="scan_prompt_mint">扫描铸币厂地址</string>
     <string name="scan_prompt_sent">扫描对方发来的内容</string>
+    <string name="scan_prompt_ecash_id">扫描 Ecash ID</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">位于本手机本地 · 非网页内</string>

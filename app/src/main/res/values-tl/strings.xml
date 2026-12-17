@@ -22,6 +22,7 @@
     <string name="scan_prompt_token">Mag-scan ng ecash token</string>
     <string name="scan_prompt_mint">I-scan ang mint address</string>
     <string name="scan_prompt_sent">I-scan ang ipinadala nila</string>
+    <string name="scan_prompt_ecash_id">I-scan ang Ecash ID</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Sa teleponong ito · hindi sa web page</string>

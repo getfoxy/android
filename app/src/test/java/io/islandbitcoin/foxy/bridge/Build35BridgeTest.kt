@@ -88,6 +88,48 @@ class Build35BridgeTest {
         assertFalse(StoreStages.holdsMoney(listOf("foxy.till.outbox" to "[{\"confirmedAt\":1700000050,\"stranded\":false}]")))
         // Confirmed but stranded -> still money
         assertTrue(OldStore.rowHoldsMoney("foxy.till.outbox", "[{\"confirmedAt\":1700000050,\"stranded\":true}]"))
+
+        // OldStore.exported() must use rowHoldsMoney so empty or confirmed-only outbox does not falsely set old.money = true
+        val (oldEmpty, _) = OldStore.exported(mapOf("items" to listOf(listOf("foxy.till.outbox", "[]"))))
+        assertFalse(oldEmpty.money)
+        val (oldConfirmed, _) = OldStore.exported(mapOf("items" to listOf(listOf("foxy.till.outbox", "[{\"sentAt\":1700000000,\"confirmedAt\":1700000050}]"))))
+        assertFalse(oldConfirmed.money)
+        val (oldUnconfirmed, _) = OldStore.exported(mapOf("items" to listOf(listOf("foxy.till.outbox", "[{\"sentAt\":1700000000}]"))))
+        assertTrue(oldUnconfirmed.money)
+        val (oldStranded, _) = OldStore.exported(mapOf("items" to listOf(listOf("foxy.till.outbox", "[{\"confirmedAt\":1700000050,\"stranded\":true}]"))))
+        assertTrue(oldStranded.money)
+    }
+
+    @Test
+    fun reqInboxOpenReturnsZeroAndOpensNothingWhileAway() {
+        val host = FakeHost()
+        val rk = io.islandbitcoin.foxy.keychain.RequestKeys.memory()
+        val sec = NostrCrypto.newKey()
+        val pub = NostrEvent.hex(NostrCrypto.publicKey(sec))
+        assertTrue(rk.keep("deadbeef01", pub, NostrEvent.hex(sec)))
+
+        var relaysOpened = 0
+        val env = DeliveryEnvironment.none().let { base ->
+            DeliveryEnvironment(
+                torRunning = base.torRunning,
+                newInbox = base.newInbox,
+                post = base.post,
+                after = base.after,
+                relays = { _, _, _ ->
+                    relaysOpened++
+                    null
+                },
+                requestKeys = rk,
+            )
+        }
+        val replies = ArrayList<Triple<String, String?, String?>>()
+        val answers = InboxAnswers(host) { id, text, err -> replies.add(Triple(id, text, err)) }
+        val bridge = DeliveryBridge(env, host, { id, text, err -> replies.add(Triple(id, text, err)) }, answers)
+
+        bridge.closeForBackground()
+        bridge.handle("reqInboxOpen", "req-away", mapOf("ids" to listOf("deadbeef01")))
+        assertEquals(listOf(Triple("req-away", "0", null)), replies)
+        assertEquals(0, relaysOpened)
     }
 
     @Test

@@ -22,6 +22,7 @@
     <string name="scan_prompt_token">Pindai token ecash</string>
     <string name="scan_prompt_mint">Pindai alamat mint</string>
     <string name="scan_prompt_sent">Pindai yang mereka kirim</string>
+    <string name="scan_prompt_ecash_id">Pindai Ecash ID</string>
 
     <!-- the seed screens -->
     <string name="seed_native_bar">Di ponsel ini · bukan halaman web</string>
