@@ -1946,9 +1946,10 @@
 
     visible: function () { return !!screen || !!intro || !!warning || !!bluetooth; },
 
-    /* The Bluetooth question (`askBluetooth`): asked when it is first needed, not at launch. `bluetoothAnswered`
-     * says whether it has been; `askBluetooth(then)` puts it up if not and runs `then` once it is answered (or at
-     * once, if it was), and says whether it asked. */
+    /* The Bluetooth question (`askBluetooth`): asked on first open right after the opening screen (`showWarning`),
+     * before home, and kept here as the fallback if TAP/RECEIVE/SEND is pressed while still unanswered.
+     * `bluetoothAnswered` says whether it has been; `askBluetooth(then)` puts it up if not and runs `then` once
+     * it is answered (or at once, if it was), and says whether it asked. */
     bluetoothAnswered: function () { return bluetoothAnswered(); },
     /* REJECT holds (the keeper, 2026-11-20): `bluetoothRejected` says the answer written down is REJECT, and nothing
      * starts Bluetooth by itself until the person presses TAP; `bluetoothPressed` writes that press down in its
@@ -1968,8 +1969,8 @@
    * to be built. Written down when PROCEED is pressed, not when shown, so a
    * launch killed on it shows it again.
    *
-   * On a beta build it is also the notice for beta reports (BetaReports.swift,
-   * docs/BETA-REPORTS.md): the middle paragraph says what is sent, and PROCEED
+   * On a beta build it is also the notice for beta reports (Diagnostics.swift,
+   * docs/DIAGNOSTICS.md): the middle paragraph says what is sent, and PROCEED
    * tells the phone it has been seen. Until then the phone keeps and sends
    * nothing. Which build this is, and whether that notice was already seen, the
    * phone says before this script runs (`window.__foxyLaunch`, FoxyWebView.swift):
@@ -1982,28 +1983,28 @@
    * reports): `foxy.beta.told` is written beside `foxy.warned` when it is.
    *
    * (Build 33, review M3) And once more on a beta build whose phone holds an OLDER notice as seen: Build 33's words say more is
-   * sent (screens used, how long things take), and the phone keeps and sends nothing until they are seen (BetaReports.swift
+   * sent (screens used, how long things take), and the phone keeps and sends nothing until they are seen (Diagnostics.swift
    * `noticeVersion`, which says `betaSeen` false until then). `foxy.beta.told` now holds which notice was told
-   * (`BETA_NOTICE_TOLD`): an older build's (a time) is not this one. */
+   * (`DIAG_NOTICE_TOLD`): an older build's (a time) is not this one. */
   var warning = null;
   var WARNED = 'foxy.warned';
-  var BETA_TOLD = 'foxy.beta.told';
-  var BETA_NOTICE_TOLD = 'notice-33';
+  var DIAG_TOLD = 'foxy.beta.told';
+  var DIAG_NOTICE_TOLD = 'notice-33';
   function launchFacts() {
     var L = window.__foxyLaunch;
     return (L && typeof L === 'object') ? L : {};
   }
-  function betaBuild() { return launchFacts().beta === true; }
+  function diagEnabled() { return launchFacts().beta === true; }
   function warningDue() {
     if (window.FOXY_SHOW_WARNING) return true;     // a debug launch asked to see it again
     try {
       if (!FoxyStore.getItem(WARNED)) return true;
       var L = launchFacts();
-      return L.beta === true && L.betaSeen === false && FoxyStore.getItem(BETA_TOLD) !== BETA_NOTICE_TOLD;
+      return L.beta === true && L.betaSeen === false && FoxyStore.getItem(DIAG_TOLD) !== DIAG_NOTICE_TOLD;
     } catch (e) { return false; }
   }
   /* PROCEED on a beta build: the phone is told the notice was seen, which is
-   * what lets it keep and send reports (`BetaReports.markSeen`). Through the
+   * what lets it keep and send reports (`Diagnostics.markSeen`). Through the
    * wallet when it is loaded, so its own view of the switch is current; posted
    * straight to the phone when the wallet is not loaded yet, and asked again
    * through the wallet once it is, since no answer comes back to that post.
@@ -2011,27 +2012,27 @@
    * `foxy.beta.told` is written only once the phone has answered that the
    * notice is seen: a "seen" lost on the way (no answer, an error) leaves the
    * notice due, and it is shown again at the next launch. */
-  function betaConfirmed(answer) {
+  function diagConfirmed(answer) {
     try {
       Promise.resolve(answer).then(function (v) {
-        if (v && v.seen === true) { try { FoxyStore.setItem(BETA_TOLD, BETA_NOTICE_TOLD); } catch (x) {} }
+        if (v && v.seen === true) { try { FoxyStore.setItem(DIAG_TOLD, DIAG_NOTICE_TOLD); } catch (x) {} }
       }).catch(function () {});
     } catch (x) {}
   }
-  function betaAsk(w, op) {
-    try { betaConfirmed(w.betaReports(op)); } catch (x) {}
+  function diagAsk(w, op) {
+    try { diagConfirmed(w.diagReports(op)); } catch (x) {}
   }
-  function betaSeen() {
+  function diagMarkSeen() {
     var w = window.FoxyWallet;
-    if (w && typeof w.betaReports === 'function') { betaAsk(w, 'seen'); return; }
+    if (w && typeof w.diagReports === 'function') { diagAsk(w, 'seen'); return; }
     var mh = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.foxy;
     if (!mh) return;
-    try { FoxyStore.post({ id: 'beta-' + Date.now(), action: 'betaReports', op: 'seen' }); } catch (x) { return; }
+    try { FoxyStore.post({ id: 'diag-' + Date.now(), action: 'betaReports', op: 'seen' }); } catch (x) { return; }
     // a minute at most for the wallet to load, then the phone's own word at the next launch decides
     var tries = 0;
     var wait = setInterval(function () {
       var later = window.FoxyWallet;
-      if (later && typeof later.betaReports === 'function') { clearInterval(wait); betaAsk(later, 'state'); }
+      if (later && typeof later.diagReports === 'function') { clearInterval(wait); diagAsk(later, 'state'); }
       else if (++tries >= 120) clearInterval(wait);
     }, 500);
   }
@@ -2054,8 +2055,8 @@
    * decision), naming them diagnostics. (Build 33: the middle
    * one is the keeper's new notice of 2026-12-09, for what field testers' reports now carry.) */
   var WARNING_WORDS = {
-    title: 'Foxy is in beta.',
-    young: 'Foxy is young beta software, so expect rough edges. Only keep small amounts in it.',
+    title: 'Treat Foxy like cash.',
+    young: 'Only keep small amounts in it.',
     // (the keeper, 2026-12-12) every build, TestFlight and the App Store alike: the same promises, named diagnostics
     reports: "To help us fix problems, Foxy sends us diagnostics: how long things take, what failed, and which screens " +
       "you used. Never your amounts, balance, addresses, contacts or words. It goes over Tor, with nothing that identifies " +
@@ -2107,9 +2108,9 @@
       'font-weight:500;font-size:20px;line-height:1.3;animation:ftg-rise .5s ease-out 1.7s 1 both');
     var para = function (words) { var p = document.createElement('p'); p.textContent = words; said.appendChild(p); return p; };
     para(tx(WARNING_WORDS.young));
-    // what beta reports send, where they are sent: a beta build only (`betaBuild`)
-    var betaSaid = betaBuild();
-    if (betaSaid) para(tx(WARNING_WORDS.reports));
+    // what beta reports send, where they are sent: a beta build only (`diagEnabled`)
+    var diagSaid = diagEnabled();
+    if (diagSaid) para(tx(WARNING_WORDS.reports));
     /* Terms and Privacy Policy open the texts kept in the app (foxy-legal.js), over this screen, with no connection
      * needed; back from them is this screen again. Without that file, the two addresses are said instead. */
     var agree = document.createElement('p');
@@ -2162,16 +2163,19 @@
       pressed = true;
       try { FoxyStore.setItem(WARNED, String(Date.now())); } catch (x) {}
       // the notice for beta reports was on screen: from now on the phone may keep them (`betaSeen`)
-      if (betaSaid) betaSeen();
+      if (diagSaid) diagMarkSeen();
       if (window.FoxyLegal && window.FoxyLegal.hide) window.FoxyLegal.hide();
       var going = warning;
       warning = null;
+      going.style.pointerEvents = 'none';
       going.style.transition = 'opacity .35s linear';
       going.style.opacity = '0';
       setTimeout(function () { if (going.parentNode) going.parentNode.removeChild(going); }, 400);
-      console.log('[foxy] warning: read, proceeding' + (betaSaid ? '; the beta reports notice was seen' : ''));
-      /* No Bluetooth question here any more: it waits for the first RECEIVE, or whatever first needs Bluetooth
-       * (`FoxyGate.askBluetooth`, 26d-tap.js `bluetoothAnswered`). */
+      console.log('[foxy] warning: read, proceeding' + (diagSaid ? '; the beta reports notice was seen' : ''));
+      /* First open only, right after Terms and Privacy are accepted, before home: ask the Bluetooth question once
+       * if it has not been answered yet (the keeper, Build 35). Already answered (this build, an older build, or
+       * iOS directly): never shown again; `FoxyGate.askBluetooth` stays as the fallback if TAP is pressed unanswered. */
+      askBluetooth();
       gateChanged();
     };
     go.addEventListener('touchend', proceed, { passive: false });
@@ -2182,16 +2186,15 @@
     console.log('[foxy] warning: shown, first launch since install');
   }
 
-  /* ---- the Bluetooth question, once, the first time Bluetooth is wanted -----
+  /* ---- the Bluetooth question: first open after Terms/Privacy, once --------
    *
    * Tap to pay needs Bluetooth, and iOS asks for it the first time Foxy
-   * makes a Bluetooth manager — which used to be whenever a receive screen
-   * first armed, with no word of why. Then the question came right after the
-   * opening screen, with the reason on screen; now (the keeper, 2026-11-19)
-   * it comes the first time it is needed: the first RECEIVE, the first SEND,
-   * or any screen that would go on the air or listen before either
-   * (26d-tap.js, `bluetoothAsk`). Until it is answered nothing in the app
-   * starts Bluetooth, so iOS's own question never comes first.
+   * makes a Bluetooth manager. On first open, right after the opening screen
+   * (`showWarning` PROCEED) and before home, Foxy explains why with a local
+   * tap-to-pay demo video and offers APPROVE / REJECT (the keeper, Build 35).
+   * `FoxyGate.askBluetooth` stays as the fallback if TAP, RECEIVE, or SEND is
+   * pressed while Bluetooth was never answered. Until it is answered nothing
+   * in the app starts Bluetooth, so iOS's own question never comes first.
    * APPROVE asks the phone (`bluetoothAsk`), which puts iOS's own dialog up
    * and says how it was answered — and whatever it was, Foxy moves on. It
    * kept the screen on a refusal at first, but iOS asks its question once
@@ -2200,8 +2203,7 @@
    * asking, and holds: nothing starts Bluetooth by itself after it, on this
    * launch or any later one, until the person presses TAP, which iOS's own
    * question then follows (the keeper, 2026-11-20; `bluetoothRejected`).
-   * Written down when either button is pressed, and then `then` runs: the
-   * screen the person was on the way to.
+   * Written down when either button is pressed, and then `then` runs.
    *
    * Answered already, and never asked: `foxy.bt.asked` written (this question,
    * on this build or an older one), or iOS's own answer already given, which
@@ -2255,63 +2257,112 @@
     return false;
   }
   var bluetoothThen = null;
+  var BT_VIDEO = 'img/foxy-tap-demo.mp4';
+  var BT_POSTER = 'img/foxy-tap-demo-poster.jpg';
   var BLUETOOTH_CSS =
-    '@keyframes ftg-discIn{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1);opacity:1}}' +
-    '@keyframes ftg-runeDraw{from{stroke-dashoffset:101}to{stroke-dashoffset:0}}' +
-    '@keyframes ftg-waveIn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}' +
-    '@keyframes ftg-wavePulse{0%,100%{opacity:.25}30%{opacity:1}60%{opacity:.25}}' +
-    '#ftg-bt p{margin:0}#ftg-bt-go:active,#ftg-bt-no:active{transform:scale(.98)}';
+    '@keyframes ftg-bt-glow{0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.5}50%{transform:translate(-50%,-50%) scale(1.12);opacity:.75}}' +
+    '@keyframes ftg-bt-grain{0%,100%{transform:translate(0,0)}50%{transform:translate(-2%,1.5%)}}' +
+    '#ftg-bt p{margin:0}#ftg-bt-go:active,#ftg-bt-no:active{transform:scale(.98)}' +
+    '#ftg-bt .ftg-bt-body{position:relative;z-index:1;flex:1 1 auto;display:flex;flex-direction:column;align-items:center;' +
+      'justify-content:flex-start;padding:calc(24px + env(safe-area-inset-top)) 28px 0;min-height:0;text-align:center}' +
+    '#ftg-bt .ftg-bt-title{margin:0 0 22px;font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;text-transform:uppercase}' +
+    '#ftg-bt .ftg-bt-v{width:300px;height:300px;box-sizing:border-box;flex:none;border-radius:26px;overflow:hidden;' +
+      'box-shadow:0 14px 34px rgba(19,51,60,.28);border:3px solid #13333C;position:relative;background:#13333C}' +
+    '#ftg-bt .ftg-bt-vid{width:100%;height:100%;object-fit:cover;display:block}' +
+    '#ftg-bt .ftg-bt-still{width:100%;height:100%;object-fit:cover;display:none}' +
+    '#ftg-bt .ftg-bt-text{display:flex;flex-direction:column;gap:12px;margin:24px 0 0;max-width:320px;' +
+      'font-family:Figtree,system-ui,sans-serif;font-weight:500;font-size:19px;line-height:1.35}' +
+    '#ftg-bt .ftg-bt-foot{position:relative;z-index:2;flex:none;display:flex;flex-direction:column;gap:12px;' +
+      'padding:16px 24px calc(24px + env(safe-area-inset-bottom))}' +
+    '@media (max-height: 700px){' +
+      '#ftg-bt .ftg-bt-body{padding:calc(16px + env(safe-area-inset-top)) 28px 0}' +
+      '#ftg-bt .ftg-bt-title{margin:0 0 14px}' +
+      '#ftg-bt .ftg-bt-v{width:210px;height:210px;border-radius:20px}' +
+      '#ftg-bt .ftg-bt-text{margin:14px 0 0;gap:10px}' +
+      '#ftg-bt .ftg-bt-foot{padding:12px 24px calc(16px + env(safe-area-inset-bottom))}' +
+    '}' +
+    '@media (prefers-reduced-motion: reduce){' +
+      '#ftg-bt .ftg-bt-vid{display:none !important}' +
+      '#ftg-bt .ftg-bt-still{display:block !important}' +
+      '#ftg-bt *{animation:none !important}' +
+    '}';
   function showBluetooth(then) {
     if (bluetooth) {
       // asked again while it is up: whoever asked last goes on when it is answered
       if (then) bluetoothThen = then;
       return;
     }
+    if (window.FoxyI18n && window.FoxyI18n.applyDoc) window.FoxyI18n.applyDoc();
     bluetoothThen = then || null;
     bluetoothShownHere = true;
-    var sheet = document.createElement('style');
-    sheet.textContent = BLUETOOTH_CSS;
-    document.head.appendChild(sheet);
+    if (!document.getElementById('ftg-bt-css')) {
+      var sheet = document.createElement('style');
+      sheet.id = 'ftg-bt-css';
+      sheet.textContent = BLUETOOTH_CSS;
+      document.head.appendChild(sheet);
+    }
+    var still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var INK = '#13333C';
     bluetooth = el('position:fixed;inset:0;z-index:2147483609;overflow:hidden;display:flex;flex-direction:column;' +
       'background:linear-gradient(170deg,#D3EDF4 0%,#C5E6EF 45%,#B5DDE9 80%,#A9D6E4 100%);color:' + INK + ';' +
       'font-family:Sora,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased');
     bluetooth.id = 'ftg-bt';
-    bluetooth.appendChild(el('position:absolute;left:50%;top:34%;width:440px;height:440px;border-radius:50%;' +
+    bluetooth.appendChild(el('position:absolute;left:50%;top:30%;width:440px;height:440px;border-radius:50%;' +
       'background:radial-gradient(circle,rgba(255,255,255,.75) 0%,rgba(255,255,255,0) 65%);' +
-      'animation:ftg-glowDrift 5s ease-in-out infinite;pointer-events:none'));
+      'transform:translate(-50%,-50%);animation:ftg-bt-glow 5s ease-in-out infinite;pointer-events:none'));
     bluetooth.appendChild(el('position:absolute;inset:-10%;background:url(risk-grain.jpg) center/cover no-repeat;' +
-      'mix-blend-mode:soft-light;opacity:.18;animation:ftg-grain 14s ease-in-out infinite;pointer-events:none'));
-    var body = el('position:relative;z-index:1;flex:1 1 auto;display:flex;flex-direction:column;align-items:center;' +
-      'justify-content:flex-start;padding:calc(40px + env(safe-area-inset-top)) 28px 8px;min-height:0;text-align:center');
-    var waves = function (d, delay) {
-      return '<path d="' + d + '" style="transform-origin:100px 75px;animation:ftg-waveIn .4s ease-out ' + delay +
-        's 1 both,ftg-wavePulse 1.8s ease-in-out ' + (delay + 0.8) + 's infinite"></path>';
-    };
-    body.appendChild(el('position:relative;width:200px;height:150px;margin:-11px 0 0;flex:none',
-      '<div style="position:absolute;left:50%;top:50%;width:160px;height:160px;border-radius:50%;' +
-        'background:radial-gradient(circle,rgba(255,255,255,.95) 0%,rgba(255,255,255,0) 65%);opacity:0;animation:ftg-flash .9s ease-out 1s 1 both"></div>' +
-      '<div style="position:absolute;left:50%;top:50%;width:112px;height:112px;border-radius:50%;border:2.5px solid ' + INK + ';opacity:0;animation:ftg-ring 2.6s ease-out 1.9s infinite"></div>' +
-      '<div style="position:absolute;left:50%;top:50%;width:112px;height:112px;border-radius:50%;border:2.5px solid ' + INK + ';opacity:0;animation:ftg-ring 2.6s ease-out 3.2s infinite"></div>' +
-      '<svg viewBox="0 0 200 150" width="200" height="150" fill="none" style="position:absolute;inset:0;overflow:visible" aria-hidden="true">' +
-        '<g stroke="' + INK + '" stroke-width="6" stroke-linecap="round">' +
-          waves('M38 50 Q26 75 38 100', 1.2) + waves('M22 36 Q4 75 22 114', 1.35) +
-          waves('M162 50 Q174 75 162 100', 1.2) + waves('M178 36 Q196 75 178 114', 1.35) +
-        '</g>' +
-        '<g style="transform-origin:100px 75px;animation:ftg-discIn .6s cubic-bezier(.3,1.4,.5,1) 0s 1 both">' +
-          '<circle cx="100" cy="75" r="52" fill="' + INK + '"></circle>' +
-          '<path d="M86 56 L116 86 L100 102 L100 48 L116 64 L86 94" pathLength="100" stroke="#BFE3EC" stroke-width="7" ' +
-            'stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="101" style="animation:ftg-runeDraw .8s cubic-bezier(.6,0,.3,1) .45s 1 both"></path>' +
-        '</g></svg>'));
-    body.appendChild(el('margin:15px 0 0;font-weight:800;font-size:34px;line-height:1.05;letter-spacing:-.01em;' +
-      'text-transform:uppercase;animation:ftg-rise .5s ease-out 1.4s 1 both', tx('Enable tap to pay')));
-    body.appendChild(el('display:flex;flex-direction:column;gap:16px;margin:20px 0 0;max-width:320px;' +
-      'font-family:Figtree,system-ui,sans-serif;font-weight:500;font-size:20px;line-height:1.35;animation:ftg-rise .5s ease-out 1.6s 1 both',
-      '<p>' + tx('Foxy uses Bluetooth for tap to pay.') + '</p><p>' + tx('Please allow Foxy to access your Bluetooth.') + '</p>'));
+      'mix-blend-mode:soft-light;opacity:.18;animation:ftg-bt-grain 14s ease-in-out infinite;pointer-events:none'));
+    var body = el('');
+    body.className = 'ftg-bt-body';
+    var heading = el('', tx('TAP TO PAY'));
+    heading.className = 'ftg-bt-title';
+    body.appendChild(heading);
+
+    var frame = el('');
+    frame.className = 'ftg-bt-v';
+    var posterImg = document.createElement('img');
+    posterImg.className = 'ftg-bt-still';
+    posterImg.src = BT_POSTER;
+    posterImg.alt = '';
+    if (still) posterImg.style.display = 'block';
+    frame.appendChild(posterImg);
+
+    var vid = document.createElement('video');
+    vid.className = 'ftg-bt-vid';
+    vid.src = BT_VIDEO;
+    vid.poster = BT_POSTER;
+    vid.muted = true;
+    vid.defaultMuted = true;
+    vid.setAttribute('muted', '');
+    vid.loop = true;
+    vid.setAttribute('loop', '');
+    vid.setAttribute('playsinline', '');
+    vid.setAttribute('webkit-playsinline', '');
+    vid.setAttribute('disablepictureinpicture', '');
+    vid.preload = still ? 'none' : 'auto';
+    if (still) {
+      vid.autoplay = false;
+      vid.style.display = 'none';
+    } else {
+      vid.autoplay = true;
+      vid.setAttribute('autoplay', '');
+    }
+    frame.appendChild(vid);
+
+    frame.appendChild(el('position:absolute;right:10px;top:10px;width:38px;height:38px;border-radius:50%;' +
+      'background:' + INK + ';display:flex;align-items:center;justify-content:center;pointer-events:none',
+      '<svg viewBox="0 0 30 56" width="13" height="22" fill="none" aria-hidden="true">' +
+        '<path d="M2 12 L28 38 L15 51 L15 5 L28 18 L2 44" stroke="#BFE3EC" stroke-width="5" ' +
+          'stroke-linecap="round" stroke-linejoin="round"></path></svg>'));
+    body.appendChild(frame);
+
+    var copy = el('', '<p>' + tx('Foxy uses Bluetooth for tap to pay.') + '</p><p>' + tx('Please allow Foxy to access your Bluetooth.') + '</p>');
+    copy.className = 'ftg-bt-text';
+    body.appendChild(copy);
     bluetooth.appendChild(body);
 
-    var foot = el('position:relative;z-index:2;flex:none;display:flex;flex-direction:column;gap:12px;' +
-      'padding:20px 24px calc(28px + env(safe-area-inset-bottom));animation:ftg-rise .5s ease-out 1.9s 1 both');
+    var foot = el('');
+    foot.className = 'ftg-bt-foot';
     var button = function (id, words, style) {
       var b = el('width:100%;height:60px;border-radius:18px;display:flex;align-items:center;justify-content:center;' +
         'font-weight:800;font-size:17px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;' +
@@ -2320,17 +2371,22 @@
       b.setAttribute('role', 'button');
       return b;
     };
-    var no = button('ftg-bt-no', tx('Reject'), 'border:2px solid ' + INK + ';background:transparent;color:' + INK);
     var go = button('ftg-bt-go', tx('Approve'), 'background:' + INK + ';color:#fff;box-shadow:0 10px 24px rgba(19,51,60,.3)');
+    var no = button('ftg-bt-no', tx('Reject'), 'border:2px solid ' + INK + ';background:transparent;color:' + INK);
     var asking = false;
     var leave = function (why) {
       try { FoxyStore.setItem(BT_ASKED, why); } catch (x) {}
       var going = bluetooth;
       bluetooth = null;
       window.__foxyBluetoothAnswer = null;
+      going.style.pointerEvents = 'none';
       going.style.transition = 'opacity .35s linear';
       going.style.opacity = '0';
-      setTimeout(function () { if (going.parentNode) going.parentNode.removeChild(going); }, 400);
+      setTimeout(function () {
+        var film = going.querySelector('video');
+        if (film) { try { film.pause(); } catch (e) {} film.removeAttribute('src'); try { film.load(); } catch (e) {} }
+        if (going.parentNode) going.parentNode.removeChild(going);
+      }, 400);
       console.log('[foxy] bluetooth screen: ' + why);
       gateChanged();
       var next = bluetoothThen;
@@ -2369,10 +2425,13 @@
     go.addEventListener('click', approve);
     no.addEventListener('touchend', reject, { passive: false });
     no.addEventListener('click', reject);
-    foot.appendChild(no);
     foot.appendChild(go);
+    foot.appendChild(no);
     bluetooth.appendChild(foot);
     (document.body || document.documentElement).appendChild(bluetooth);
+    if (!still && typeof vid.play === 'function') {
+      try { var played = vid.play(); if (played && played.catch) played.catch(function () {}); } catch (e) {}
+    }
     console.log('[foxy] bluetooth screen: shown');
   }
 

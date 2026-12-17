@@ -64,7 +64,7 @@ var TEXTS = {
   privacy: {
     blocks: [
       ["h1", "Privacy"],
-      ["p", "Last updated: December 10, 2026"],
+      ["p", "Last updated: December 14, 2026"],
       ["p", "The Foxy app has no account and never asks who you are. This page says what Foxy (\"we\") collects through the app, this website and its shop, and what we don't."],
       ["h2", "What stays on your device"],
       ["p", "These never reach us. Your payment history reaches us only inside a report you choose to send:"],
@@ -76,29 +76,31 @@ var TEXTS = {
       ["h2", "When you order a card"],
       ["p", "We keep your email, and later your shipping address, only for as long as we need them to send your order and answer questions about it. We also keep what you ordered and what you paid. Payment is in bitcoin, so we never see a bank card or a bank account."],
       ["p", "If you ask about custom cards, we keep the email, quantity and country you send us so we can reply."],
-      ["h2", "While Foxy is in beta"],
+      ["h2", "Questions and diagnostics"],
       ["p", "We collect a little to make Foxy better:"],
-      ["li", "Questions asked in the chat, on this site or in the app's ASK FOXY, with sensitive details stripped out. We keep them for 30 days, with no IP address and nothing that says who asked."],
-      ["li", ["Diagnostics from the app (TestFlight and App Store, on after a notice at first launch): how long steps take and whether they worked, such as Tor reliability and payment speed. Reports also say which screens you open (from a fixed list) and how long you stay on each. They say whether a payment taken offline cleared later, and how a wallet restore or FIND LOST MONEY ended. They count wrong PIN tries in a row, never the digits. They note the phone's heat, the network generation on cellular (2G to 5G, never the carrier), whether low data mode is on, and the seconds since the app opened. Each report also carries the Foxy build, iOS version, phone model, network type, and a random tag that changes every week. Reports go over Tor and never include amounts, addresses, keys, recovery words or names. Times are kept only to the hour. When the notice changes, the app shows you the new notice again, and it keeps and sends nothing new until you tap PROCEED. Turn diagnostics off with ", ["b", "SHARE DIAGNOSTICS"], " in the menu."]],
+      ["li", "Questions asked in the chat on this site, with sensitive details stripped out. We keep them for 30 days, with no IP address and nothing that says who asked."],
+      ["li", ["Diagnostics from the app (on after a notice at first launch): how long steps take and whether they worked, such as Tor reliability and payment speed. Reports also say which screens you open (from a fixed list) and how long you stay on each. They say whether a payment taken offline cleared later, and how a wallet restore or FIND LOST MONEY ended. They count wrong PIN tries in a row, never the digits. They note the phone's heat, the network generation on cellular (2G to 5G, never the carrier), whether low data mode is on, and the seconds since the app opened. Each report also carries the Foxy build, iOS version, phone model, network type, and a random tag that changes every week. Reports go over Tor and never include amounts, addresses, keys, recovery words or names. Times are kept only to the hour. When the notice changes, the app shows you the new notice again, and it keeps and sends nothing new until you tap PROCEED. Turn diagnostics off with ", ["b", "SHARE DIAGNOSTICS"], " in the menu."]],
       ["h2", "When you report a problem"],
       ["p", "A report leaves your phone only when you press SEND, and you read every word first on the screen WHAT'S SENT. It goes over Tor to our server, which keeps it 90 days. You get a case code, like FX-7K3Q9M. Quote it when you write to us, because that's how we find your report. A report holds:"],
       ["li", "the app's language (for example \"en\") and the build of the app's web page (a short stamp, for example \"bb803277\");"],
       ["li", "the Foxy build, iOS version and phone model;"],
       ["li", "the payment it is about (amount, fee, mint and time) and that payment's proof references: the payment hash, the quote and the pieces' public references;"],
-      ["li", "the app's money journal around it, about 30 minutes of the app's own steps, which can include other payments' amounts and references;"],
+      ["li", "no money journal is sent in a first report;"],
+      ["li", "if you turn on SOMETHING NEW alerts, the push server keeps only your device push token so it can send a silent wake when a payment arrives, with no balance, amount, or sender;"],
       ["li", "the steps you took through FIND LOST MONEY before you reported (fixed step names, for example \"q1.no\" or \"q2.receive\"; empty when the report comes from the menu or a payment);"],
       ["li", "the few words you write, and your FIND LOST MONEY answers if the report came from there."],
       ["p", "Foxy checks every word and answer you type and leaves out anything that looks like recovery words or a key. The check can miss, so WHAT'S SENT shows you exactly what goes before you send it. A report is not built to hold your recovery words, keys, ecash, balance or contacts."],
       ["h2", "ASK FOXY in the app"],
-      ["p", "When you use ASK FOXY in the app, only your question is sent to getfoxy.io, with the app's language and, if you tapped a listed question, which one, over Tor (or over the open connection if you chose CONTINUE UNPROTECTED). No balances, contacts, IDs or wallet data go with it. The app keeps the conversation only until it closes."],
+      ["p", "ASK FOXY in the app answers from your phone using stored answers. Nothing you type leaves your phone, and no AI is used. The app keeps the conversation only until it closes."],
       ["h2", "You can opt out at any time"],
-      ["li", ["In the chat, tap the ", ["b", "!"], " button and turn on ", ["b", "Don't keep my questions"], "."]],
+      ["li", ["In the website chat, tap the ", ["b", "!"], " button and turn on ", ["b", "Don't keep my questions"], "."]],
       ["li", ["In the app, open the menu and turn off ", ["b", "SHARE DIAGNOSTICS"], "."]],
       ["h2", "This website"],
       ["p", "We use no cookies for tracking, no advertising and no analytics. Our web server keeps no log of visitors. The site remembers your cart and your chat in your own browser, not on our servers."],
       ["h2", "Who else sees anything"],
-      ["li", [["b", "The chat's AI provider."], " The chat is answered by an AI model run by Anthropic. Your question is sent to it to get the answer, without your IP address. Never type your recovery words, keys or tokens into the chat."]],
+      ["li", [["b", "The website chat's AI provider."], " The chat on this site is answered by an AI model run by Anthropic. Your question is sent to it to get the answer, without your IP address. Never type your recovery words, keys or tokens into the chat."]],
       ["li", [["b", "The mint."], " When you pay for an order, the mint that handles the payment sees the payment, as it does for any payment."]],
+      ["li", [["b", "Nostr relays."], " When you show a Cashu code, Foxy keeps that code's Nostr inbox key in your iPhone's Keychain for up to 24 hours (erased once paid, after 24 hours, on Replace Seed, or on DELETE ALL DATA) and checks relays when Foxy opens again. Relays can tell that keys asked for together belong to one phone."]],
       ["li", [["b", "The post."], " The carrier that delivers your card sees your name and address."]],
       ["li", [["b", "The law."], " We'd hand over what we hold only when the law requires it."]],
       ["p", "We never sell your information."],
@@ -107,7 +109,7 @@ var TEXTS = {
       ["h2", "Security"],
       ["p", "We protect what we hold, but nothing kept on a computer or sent over the internet is perfectly safe. That's why we collect so little."],
       ["h2", "Children"],
-      ["p", "Foxy isn't meant for anyone under 18, and we don't knowingly collect information from children."],
+      ["p", "We don't knowingly collect information from children."],
       ["h2", "Changes"],
       ["p", "We may update this page. The date at the top shows the latest version."],
       ["p", "The app's full privacy policy is here (github.com/getfoxy/iOS/blob/main/docs/PRIVACY.md)."],
@@ -129,6 +131,7 @@ var TEXTS = {
 
   // a block's words: a string, or runs of strings and ['b', words] for bold
   function fill(into, runs) {
+    runs = adaptRuns(runs);
     if (typeof runs === 'string') { into.appendChild(document.createTextNode(runs)); return; }
     for (var i = 0; i < runs.length; i++) {
       var r = runs[i];
@@ -138,6 +141,7 @@ var TEXTS = {
   }
 
   function words(runs) {
+    runs = adaptRuns(runs);
     if (typeof runs === 'string') return runs;
     return runs.map(function (r) { return typeof r === 'string' ? r : String(r[1]); }).join('');
   }
@@ -152,17 +156,35 @@ var TEXTS = {
     return typeof window !== 'undefined' && !!window.FoxyI18n && window.FoxyI18n.lang() !== 'en';
   }
 
-  /* A phone that keeps and sends no diagnostics (Android: the keeper, 2026-12-12) shows no block that names SHARE DIAGNOSTICS:
-   * the sentence that says diagnostics are sent, and the opt-out by that row, which it does not have. The platform as the page
-   * learns it elsewhere (26f-flashcard.js): what the phone says (FoxyPlatform), else its user agent. iOS shows every block. */
-  function noDiagnostics() {
+  /* The platform as the page learns it elsewhere (26f-flashcard.js, 26x-something-new.js): what the phone says
+   * (FoxyPlatform), else its user agent. Both iOS and Android keep and send diagnostics (keeper D5 override), so every
+   * block is shown on both platforms; on Android, iOS-specific wording is adapted for Android while iOS stays unchanged. */
+  function isAndroid() {
     var said = String(w.FoxyPlatform || '').toLowerCase();
     return said ? said === 'android' : /Android/.test(String((w.navigator && w.navigator.userAgent) || ''));
   }
 
-  function shownHere(block) {
-    var runs = block[1];
-    return !(noDiagnostics() && typeof runs !== 'string' && runs.some(function (r) { return typeof r !== 'string' && r[1] === 'SHARE DIAGNOSTICS'; }));
+  function adaptString(s) {
+    if (!isAndroid()) return s;
+    return s
+      .replace(/iOS version/g, 'Android version')
+      .replace(/your iPhone's Keychain/g, "your phone's secure storage")
+      .replace(
+        /if you turn on SOMETHING NEW alerts, the push server keeps only your device push token so it can send a silent wake when a payment arrives, with no balance, amount, or sender;/g,
+        'if you turn on SOMETHING NEW alerts, Foxy checks your mints on your phone alone with no server involved;'
+      )
+      .replace(/github\.com\/getfoxy\/iOS\b/g, 'github.com/getfoxy/android')
+      .replace(/\bFace ID\b/g, 'biometrics')
+      .replace(/\biPhone\b/g, 'phone')
+      .replace(/\biOS\b/g, 'Android');
+  }
+
+  function adaptRuns(runs) {
+    if (!isAndroid()) return runs;
+    if (typeof runs === 'string') return adaptString(runs);
+    return runs.map(function (r) {
+      return typeof r === 'string' ? adaptString(r) : [r[0], adaptString(String(r[1]))];
+    });
   }
 
   function isRtl() {
@@ -242,7 +264,6 @@ var TEXTS = {
     }
     var list = null;
     for (var i = 0; i < t.blocks.length; i++) {
-      if (!shownHere(t.blocks[i])) continue;
       var kind = t.blocks[i][0], runs = t.blocks[i][1];
       if (kind === 'h1') continue;                    // it is the title above
       if (kind !== 'li') list = null;
@@ -282,7 +303,11 @@ var TEXTS = {
   w.FoxyLegal = {
     names: function () { return Object.keys(TEXTS); },
     // the text's blocks as they are kept: [kind, words], kind one of h1, h2, p, li, end
-    blocks: function (which) { var t = textOf(which); return t ? JSON.parse(JSON.stringify(t.blocks)) : []; },
+    blocks: function (which) {
+      var t = textOf(which);
+      if (!t) return [];
+      return t.blocks.map(function (b) { return [b[0], JSON.parse(JSON.stringify(adaptRuns(b[1])))]; });
+    },
     // every word of it, one block a line
     text: function (which) { var t = textOf(which); return t ? t.blocks.map(function (b) { return words(b[1]); }).join('\n') : ''; },
     title: title,
