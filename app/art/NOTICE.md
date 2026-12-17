@@ -2,7 +2,7 @@
 
 The launcher icon, the splash icon, the notification icon and the Play Store
 icon are cut from the art of [getfoxy/iOS](https://github.com/getfoxy/iOS) at
-the commit in `core/PIN` (`803dbb059adec32b0b0a8f109eb99f60ba493542`; both
+the commit in `core/PIN` (`a7753ee367769852e92ce8179457dd117eebcae2`; both
 sources are the same bytes as at `e35eacf7f9941f9a00b611d0a580d08d6defb426`,
 where they were first cut), by
 `tools/make-art.py`. Reusing it for Android was the person's decision of

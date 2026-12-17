@@ -33,7 +33,7 @@ object DiagnosticsApp {
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "foxy-diagnostics").apply { isDaemon = true } }
     }
 
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     private val sessionLock = Any()
     private var sessionStartMs: Long = System.currentTimeMillis()
 

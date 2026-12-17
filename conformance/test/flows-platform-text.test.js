@@ -29,22 +29,23 @@ function shown(s) {
   return { text, rows };
 }
 
-test('Android (its WebView\'s user agent, no FoxyPlatform): no diagnostics block, no SHARE DIAGNOSTICS, no Apple and no server', async () => {
+test('Android (its WebView\'s user agent, no FoxyPlatform): shows diagnostics & SHARE DIAGNOSTICS (D5 override), Android wording, no Apple and no server', async () => {
   await flow({ seed: true, tor: 'up', phase: 'P3', notifications: 'authorized', userAgent: ANDROID_UA }, async (s) => {
     const W = s.W;
     await s.until(() => W.connected === true, 30000, 'connected');
     assert.equal(s.window.FoxyPlatform, undefined, 'Android sets no FoxyPlatform: the user agent tells the page');
     assert.match(s.window.navigator.userAgent, /Android/);
     const { text, rows } = shown(s);
-    assert.doesNotMatch(text, /SHARE DIAGNOSTICS/, 'no opt-out by a row Android does not have');
-    assert.doesNotMatch(text, /Diagnostics from the app/, 'no sentence saying diagnostics are sent');
+    assert.match(text, /SHARE DIAGNOSTICS/, 'Android sends diagnostics (D5 override) and shows opt-out');
+    assert.match(text, /Diagnostics from the app/, 'Android shows diagnostics section (D5 override)');
+    assert.match(text, /Android version/, 'Android-aware legal text says Android version');
+    assert.doesNotMatch(text, /iOS version/, 'no iOS version wording on Android');
+    assert.doesNotMatch(text, /Apple/, 'no Apple wording on Android');
     assert.match(text, /When you report a problem/, 'the rest of the text is there');
     assert.match(text, /Don't keep my questions/, "the chat's opt-out is still there");
     assert.equal(rows.length, 1, 'the SOMETHING NEW row');
     assert.equal(rows[0].note, 'Foxy checks your mints every 6 hours and tells you if something arrived.');
     assert.ok(!rows[0].note.includes('Apple'), 'no Apple, no server');
-    // and the menu's diagnostics rows stay away: the betaReports stub answers beta false (D5)
-    assert.ok(!(s.logic()._beta && s.logic()._beta.beta), 'not a beta build');
   });
 });
 

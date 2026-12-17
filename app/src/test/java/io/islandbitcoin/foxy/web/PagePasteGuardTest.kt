@@ -63,7 +63,7 @@ class PagePasteGuardTest {
         /* iOS's at 9c904b80 was f5e24a169e10f34858d609f9d39388715caea7c1d6cb13da5ee5071948e80dce. (Outside audit #3, M11) Android's
          * `entity` read a numbered entity with no ';' as HTML does, ahead of iOS; iOS took the same lines (bc606d5f, 98e7c98b),
          * so from 803dbb05 this is iOS's script byte for byte again. */
-        assertEquals("iOS PagePasteGuard.swift at 803dbb05", "70f522ae229135d3d477617f52517732b349c43f8852832e6338ca5c42a69b32", sha)
+        assertEquals("iOS PagePasteGuard.swift at a7753ee3", "876b95041bdd06ce6c2147200fd80aef78062801e8cd487f8fa6d5f3a3e82389", sha)
         for (taken in listOf(
             "uncurry = Function.prototype.bind.bind(Function.prototype.call), apply = Reflect.apply",
             "normalize = uncurry(String.prototype.normalize)", "prevent = uncurry(Event.prototype.preventDefault)",

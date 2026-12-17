@@ -156,7 +156,7 @@ class RequestKeys(
 
     private fun saveList(list: List<Entry>): Boolean {
         if (list.isEmpty()) return eraseStore()
-        val raw = list.map { mapOf("id" to it.id, "pub" to it.pub, "secret" to it.secret, "at" to it.at) }
+        val raw = list.map { mapOf("id" to it.id, "pub" to it.pub, "secret" to it.secret, "at" to it.at.toLong()) }
         return store.write(Json.write(raw))
     }
 

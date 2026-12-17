@@ -56,8 +56,8 @@ class BridgeContractTest {
             "tillKeyMake", "tillKeyDrop", "tillInboxOpen", "tillInboxClose",
         )
 
-        /** iOS d7a00a41's two new actions, the beta reports: no Android build is a beta, so each is answered by its stub. */
-        val D7A0_LATER = setOf("betaStep", "betaReports")
+        /** Diagnostics (keeper D5 override, Build 35): `betaStep` and `betaReports` are now P3, none left LATER. */
+        val D7A0_LATER = emptySet<String>()
 
         /**
          * iOS Build 34's new actions are both built on Android: REPORT A PROBLEM (the catch-up's P3) and SOMETHING NEW (P4),
@@ -122,7 +122,7 @@ class BridgeContractTest {
         assertEquals(setOf("privacy", "torRetry", "unprotected", "mintRequest", "price", "candles", "hostsKnown"), p2)
         // b32/android's cardOwnerNeedsProof and b4/radio's cardTapReady, both P3; iOS a09bf299's onionOpen and onionDrop, both P3;
         // instant pay's mintQuoteSubscribe and mintQuoteUnsubscribe; less pasteStart and pasteStop (iOS 36b8a82b)
-        assertEquals(77, p3.size) // and iOS Build 29's mintStop, and Build 31's printed code: qrBoxAsk, qrNotePost, cardViewKey; Build 34's problemReport and somethingNew
+        assertEquals(83, p3.size) // Build 34's problemReport/somethingNew + Build 35's reqKeyKeep/reqKeyDrop/reqInboxOpen/reqInboxClose + Diagnostics betaStep/betaReports
         assertTrue("REPORT A PROBLEM is P3 (Build 34 catch-up P3)", "problemReport" in p3 && "problemReport" in bridge.handlers)
         assertTrue("SOMETHING NEW is the platform's", p3.containsAll(B34_BUILT) && PlatformBridge.ACTIONS.contains("somethingNew"))
         assertTrue("a card's boxes are P3, behind the page's Drop Off switch (b18/delivery)", "cardMailLook" in p3 && "cardMailLook" in CardMailBridge.ACTIONS)
@@ -153,7 +153,7 @@ class BridgeContractTest {
         assertEquals(
             "the delivery bridge's are exactly the onion's and Nostr's",
             DeliveryBridge.ACTIONS,
-            setOf("inboxOpen", "inboxClose", "inboxAnswer", "onionPost", "onionOpen", "onionDrop", "nostrSend"),
+            setOf("inboxOpen", "inboxClose", "inboxAnswer", "reqKeyKeep", "reqKeyDrop", "reqInboxOpen", "reqInboxClose", "onionPost", "onionOpen", "onionDrop", "nostrSend"),
         )
         assertEquals(
             setOf("captured", "seedProtection", "tapPayStart", "torRebuild", "httpsPost", "cardTapReady") + BUILD_26_BUILT_STAGE_3 +
@@ -267,6 +267,13 @@ class BridgeContractTest {
             "somethingNew" to ""","op":"status"""",
             // Build 34's REPORT A PROBLEM: the phone's three fields (none on a host with nothing wired)
             "problemReport" to ""","op":"info"""",
+            // Build 35's 24-hour saved request keys & Diagnostics (keeper D5 override)
+            "reqKeyKeep" to ""","reqId":"deadbeef01","pub":"${"a".repeat(64)}"""",
+            "reqKeyDrop" to ""","reqId":"deadbeef01"""",
+            "reqInboxOpen" to ""","ids":[]""",
+            "reqInboxClose" to "",
+            "betaStep" to ""","step":"app.launch.home","ms":100,"outcome":"ok"""",
+            "betaReports" to ""","op":"state"""",
         )
         assertEquals(FoxyBridge.P3_ACTIONS, bodies.keys)
         // and each again with what the page should not send, which must still be a listed answer

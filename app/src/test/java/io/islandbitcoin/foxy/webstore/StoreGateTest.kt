@@ -54,8 +54,9 @@ class StoreGateTest {
         // and pasteStop gone, both free): 84 gated, 22 free
         // iOS Build 29: mintStop, gated; Build 31: qrBoxAsk, qrNotePost, cardViewKey; Build 34: problemReport (served, P3) and
         // somethingNew (a stub here), each gated as iOS's StoreGate.swift leaves them
-        assertEquals(112, bridge.handlers.size)
-        assertEquals(90, gated.size)
+        // iOS Build 35: reqKeyKeep, reqKeyDrop, reqInboxOpen, reqInboxClose, all gated as iOS's StoreGate.swift leaves them
+        assertEquals(116, bridge.handlers.size)
+        assertEquals(94, gated.size)
         for (name in listOf("mintRequest", "nostrSend", "onionPost", "onionOpen", "onionDrop", "cardSend", "tapSend", "seedWipe", "httpsPost", "share", "copy",
             "mintQuoteSubscribe", "mintQuoteUnsubscribe")) {
             assertTrue("$name is gated", name in gated)
