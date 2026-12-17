@@ -210,6 +210,10 @@ class FoxyBridge(
     qrWorker: java.util.concurrent.Executor? = null,
     /** REPORT A PROBLEM's Tor post, Tor's control link and the phone's facts (ProblemBridge, iOS Builds 33 and 34). */
     problemEnvironment: ProblemEnvironment = ProblemEnvironment.none(),
+    /** Diagnostics (formerly beta reports, keeper D5 override): `betaStep` and `betaReports`. */
+    private val diagnostics: () -> io.islandbitcoin.foxy.debug.Diagnostics? = { io.islandbitcoin.foxy.debug.DiagnosticsApp.shared },
+    /** Where `betaStep` writes run off the main thread. */
+    private val diagnosticsExecutor: java.util.concurrent.Executor = java.util.concurrent.Executor { io.islandbitcoin.foxy.debug.DiagnosticsApp.flushQueue.execute(it) },
 ) {
     companion object {
         /** Payments sent to another wallet: counted in [moneyInFlight] until answered, as a mint's swap is. */
@@ -260,7 +264,7 @@ class FoxyBridge(
             SeedBridge.P3_ACTIONS + PlatformBridge.ACTIONS + SeedBridge.CARD_ACTIONS + CardBridge.ACTIONS + TapBridge.ACTIONS +
                 DeliveryBridge.ACTIONS + NetBridge.P3_ACTIONS + SeedBridge.CASHU_ID_ACTIONS + CashuIdBridge.ACTIONS +
                 CardSecrets.ACTIONS + CardMailBridge.ACTIONS + MintPushBridge.ACTIONS + CardViewKeys.ACTIONS + QrBoxBridge.ACTIONS +
-                ProblemBridge.ACTION
+                setOf(ProblemBridge.ACTION, "betaStep", "betaReports")
 
         /** Main frame, asset origin, nothing else (FoxyBridge.swift `answers`). */
         fun answers(isMainFrame: Boolean, origin: String?): Boolean = isMainFrame && origin == ORIGIN
@@ -560,6 +564,25 @@ class FoxyBridge(
         }
         // REPORT A PROBLEM (FoxyBridge+Problem.swift, iOS Builds 33 and 34)
         put(ProblemBridge.ACTION) { id, body -> problems.handle(id, body) }
+        // Diagnostics (formerly beta reports, keeper D5 override: FoxyBridge.swift `handleDiagStep`/`handleDiagnostics`)
+        put("betaStep") { id, body ->
+            resolve(id, "queued", null)
+            diagnostics()?.let { d -> diagnosticsExecutor.execute { d.record(body) } }
+        }
+        put("betaReports") { id, body ->
+            val d = diagnostics()
+            if (d == null) {
+                resolve(id, "{\"beta\":false,\"on\":false,\"seen\":false,\"count\":0,\"addressed\":false,\"envelope\":\"\",\"waiting\":[]}", null)
+            } else {
+                when (body["op"] as? String) {
+                    "seen" -> d.markSeen()
+                    "on" -> d.setOn(true)
+                    "off" -> d.setOn(false)
+                    "clear" -> d.clear()
+                }
+                resolve(id, d.pageState(), null)
+            }
+        }
         // the later phase's actions the page asks first, answered as the contract's p1 stubs say
         for ((action, stub) in ContractStubs.p1) {
             if (action in P3_ACTIONS) continue

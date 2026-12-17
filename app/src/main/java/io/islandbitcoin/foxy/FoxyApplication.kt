@@ -61,6 +61,8 @@ class FoxyApplication : Application() {
         services.migrationWindow.noteLaunch(java.io.File(dataDir, WEBVIEW_DIR))
         // the one notification channel, made with the process (P3)
         Notifier.createChannel(FoxyLang.localizedContext(this))
+        // (Build 35, keeper D5 override) Diagnostics: on after notice, Tor only, platform "android"
+        io.islandbitcoin.foxy.debug.DiagnosticsApp.install(this)
         // (Build 34) SOMETHING NEW: its switch, kept file and job; the job looked at off the main thread (speed)
         io.islandbitcoin.foxy.notify.SomethingNewAndroid.install(this)
         // (outside audit #3 AND-H4) the seed's tag as known without a prompt: the look sends only what was kept under it
@@ -71,11 +73,16 @@ class FoxyApplication : Application() {
             override fun onActivityPaused(activity: android.app.Activity) {}
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
             override fun onActivityStarted(activity: android.app.Activity) {
+                val wasBackground = foreground.started == 0
                 foreground.activityStarted()
+                if (wasBackground) io.islandbitcoin.foxy.debug.DiagnosticsApp.onForeground()
                 // (outside audit #3 AND-H6; iOS 33c8587e) a SOMETHING NEW run under way gives the route back to the page now
                 io.islandbitcoin.foxy.notify.SomethingNewWake.cameToFrontDuringRun()
             }
-            override fun onActivityStopped(activity: android.app.Activity) { foreground.activityStopped() }
+            override fun onActivityStopped(activity: android.app.Activity) {
+                foreground.activityStopped()
+                if (foreground.started == 0) io.islandbitcoin.foxy.debug.DiagnosticsApp.onBackground()
+            }
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
             override fun onActivityDestroyed(activity: android.app.Activity) {}
         })

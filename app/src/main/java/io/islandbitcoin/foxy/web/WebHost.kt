@@ -853,7 +853,10 @@ class WebHost(
             override fun onOrientationChanged(degrees: Int) = turn.reading(degrees)
         }.also { if (inFront) it.enable() }
         // every change of Tor's or of the network is pushed to the page (_privacy), and Tor up warms an onion address
-        Tor.onChange = { bridge?.torChanged() }
+        Tor.onChange = {
+            bridge?.torChanged()
+            if (Tor.isRunning) io.islandbitcoin.foxy.debug.DiagnosticsApp.onRouteOpened()
+        }
         // Tor's new circuits (NEWNYM): the page lets its spare go (`_newCircuits`, iOS Build 34)
         Tor.newCircuits = { bridge?.pushNewCircuits() }
         Tor.moneyOut = { (bridge?.moneyInFlight ?: 0) > 0 }
@@ -883,10 +886,11 @@ class WebHost(
             WebViewCompat.addDocumentStartJavaScript(view, Scripts.consoleSilence, ALLOWED_ORIGINS)
         }
         WebViewCompat.addDocumentStartJavaScript(view, Scripts.pageHash(BuildConfig.PAGE_HASH), ALLOWED_ORIGINS)
-        // the opening screen's facts, read once at launch: beta (none on Android), and whether Bluetooth was answered
-        // (permissions and Foxy's own yes read, nothing asked, no radio started)
+        // the opening screen's facts, read once at launch: diagnostics (keeper D5 override, on after notice), and Bluetooth
+        val diagNotice = io.islandbitcoin.foxy.debug.DiagnosticsApp.shared?.notice
         WebViewCompat.addDocumentStartJavaScript(view,
-            LaunchFacts.script(BuildConfig.BETA, false, LaunchFacts.bluetooth(bluetooth())), ALLOWED_ORIGINS)
+            LaunchFacts.script(diagNotice?.first ?: io.islandbitcoin.foxy.debug.DiagnosticsApp.KEEPS_REPORTS,
+                diagNotice?.second == true, LaunchFacts.bluetooth(bluetooth())), ALLOWED_ORIGINS)
 
         setDeadEndProxy()
     }

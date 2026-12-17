@@ -60,7 +60,7 @@ object ProblemFacts {
         if (net == "cellular") facts["gen"] = "unknown"
         val cm = app.getSystemService(ConnectivityManager::class.java)
         facts["lowData"] = cm?.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-        facts["beta"] = emptyList<Any>()
+        facts["beta"] = DiagnosticsApp.shared?.recent(200) ?: emptyList<Any>()
         app.getSystemService(ActivityManager::class.java)?.let { am ->
             val mem = ActivityManager.MemoryInfo()
             am.getMemoryInfo(mem)

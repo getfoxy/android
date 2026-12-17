@@ -176,10 +176,8 @@ android {
         testInstrumentationRunnerArguments["listener"] = "io.islandbitcoin.foxy.InstrumentedRun"
         buildConfigField("String", "PAGE_HASH", "\"$pageHash\"")
         buildConfigField("boolean", "PAGE_ASKS_STORE", "$pageAsksStore")
-        // window.__foxyLaunch.beta (web/LaunchFacts): false. A closed-testing build may set -Pfoxy.beta=true only once
-        // beta reports are ported (betaReports is still the contract's stub, which says beta: false)
+        // Diagnostics are enabled on every build (keeper D5 override, Build 35); BETA flag stays available for ProblemReports.
         val beta = (project.findProperty("foxy.beta") as String?) == "true"
-        require(!beta) { "foxy.beta=true needs beta reports ported first (BetaReports.swift); betaReports is a stub on Android" }
         buildConfigField("boolean", "BETA", "$beta")
         buildConfigField("String", "TOR_SEED_PLAIN_SHA256", "\"$torSeedPlainSha256\"")
     }
