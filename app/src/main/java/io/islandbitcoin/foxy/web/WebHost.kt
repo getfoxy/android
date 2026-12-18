@@ -1119,10 +1119,14 @@ class WebHost(
                     if (path.endsWith(".mp4")) {
                         val headers = HashMap(resp.responseHeaders ?: emptyMap())
                         headers["Accept-Ranges"] = "bytes"
-                        return WebResourceResponse("video/mp4", null, resp.statusCode, resp.reasonPhrase, headers, resp.data)
+                        val status = if (resp.statusCode >= 100) resp.statusCode else 200
+                        val reason = if (!resp.reasonPhrase.isNullOrEmpty()) resp.reasonPhrase else "OK"
+                        return WebResourceResponse("video/mp4", null, status, reason, headers, resp.data)
                     }
                     if (path.endsWith(".jpg") || path.endsWith(".jpeg")) {
-                        return WebResourceResponse("image/jpeg", null, resp.statusCode, resp.reasonPhrase, resp.responseHeaders, resp.data)
+                        val status = if (resp.statusCode >= 100) resp.statusCode else 200
+                        val reason = if (!resp.reasonPhrase.isNullOrEmpty()) resp.reasonPhrase else "OK"
+                        return WebResourceResponse("image/jpeg", null, status, reason, resp.responseHeaders ?: emptyMap(), resp.data)
                     }
                     return resp
                 }
