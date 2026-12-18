@@ -865,7 +865,7 @@ object SeedActions {
                 // the new seed is likely written: the old one's card viewing keys go as on success (H14; iOS Build 32, L9).
                 // A card's keys are learned again at its next tap.
                 env.forgetCardViews()
-        env.forgetRequestKeys()
+                env.forgetRequestKeys()
                 return SeedReply.refuse("$REPLACED_UNCHECKED (${written.removePrefix(SeedVault.UNKNOWN_OUTCOME)})")
             }
             return SeedReply.refuse(written)

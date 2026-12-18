@@ -6,8 +6,12 @@ import io.islandbitcoin.foxy.keychain.CounterStore
 import io.islandbitcoin.foxy.keychain.SeedEnvironment
 import io.islandbitcoin.foxy.keychain.TextStore
 import io.islandbitcoin.foxy.network.HostApprovals
+import io.islandbitcoin.foxy.network.RelayListener
+import io.islandbitcoin.foxy.network.RelaySocket
+import io.islandbitcoin.foxy.nostr.IdInbox
 import io.islandbitcoin.foxy.nostr.NostrCrypto
 import io.islandbitcoin.foxy.nostr.NostrEvent
+import io.islandbitcoin.foxy.nostr.NostrInbox
 import io.islandbitcoin.foxy.web.WebHost
 import io.islandbitcoin.foxy.webstore.OldStore
 import io.islandbitcoin.foxy.webstore.StoreStages
@@ -174,5 +178,126 @@ class Build35BridgeTest {
         val wrap = NostrEvent.giftWrapped("{\"ok\":true}", recvPub, customWrapKey = wrapSec)
         assertEquals(NostrEvent.hex(wrapPub), wrap.pubkey)
         assertEquals("{\"ok\":true}", NostrEvent.unwrap(wrap, recvSec)?.content)
+    }
+
+    @Test
+    fun savedRequestInboxReconnectsAllDroppedRelaysAndOnRouteReturn() {
+        val secret = NostrCrypto.newKey()
+        val listeners = ArrayList<RelayListener>()
+        val socketsMade = ArrayList<String>()
+        val timers = ArrayList<() -> Unit>()
+        val inbox = IdInbox.make(
+            wanted = listOf(IdInbox.Wanted(listOf(secret), since = 1_700_000_000L)),
+            label = "request inbox",
+            pages = 4,
+            everyRelay = true,
+            stablePads = true,
+            onPayment = {},
+            connect = { url, _, listener ->
+                socketsMade.add(url)
+                listeners.add(listener)
+                object : RelaySocket {
+                    override fun send(text: String): Boolean = true
+                    override fun close() {}
+                }
+            },
+            main = { it.run() },
+            after = { _, run -> timers.add(run) },
+        )!!
+        inbox.listenOn = listOf("wss://r1.example", "wss://r2.example", "wss://r3.example")
+        inbox.reconnects = true
+        inbox.random = java.util.Random(7L)
+
+        var openedOk: Boolean? = null
+        inbox.open { openedOk = it }
+        assertEquals(3, socketsMade.size)
+
+        // Answer 1 relay, then drop all 3 (2 before opening, 1 after opening)
+        listeners[0].opened()
+        assertEquals(true, openedOk)
+        listeners[0].ended("eof")
+        listeners[1].ended("connect failed")
+        listeners[2].ended("connect failed")
+
+        assertTrue("all 3 dropped relays should schedule reconnect timers", timers.size >= 3)
+        assertTrue("inbox stays waiting for a relay after answering open", inbox.waitsForARelay)
+
+        // Run scheduled timers — all 3 relays reconnect
+        val firstWave = timers.toList()
+        timers.clear()
+        firstWave.forEach { it() }
+        assertTrue("more than 3 sockets must be made after reconnects", socketsMade.size > 3)
+        assertEquals(6, socketsMade.size)
+        assertEquals(3, inbox.reconnected)
+
+        // Drop all 3 again and verify routeOpened() redials immediately
+        listeners[3].opened()
+        listeners[3].ended("eof")
+        listeners[4].ended("fail")
+        listeners[5].ended("fail")
+        NostrInbox.routeOpened()
+        assertEquals(9, socketsMade.size)
+        assertEquals(6, inbox.reconnected)
+
+        inbox.close()
+    }
+
+    @Test
+    fun savedRequestInboxRememberedDedupsAcrossOpensAndEnforcesEventBudget2000() {
+        val secret = NostrCrypto.newKey()
+        val pub = NostrCrypto.publicKey(secret)
+        val wrap = NostrEvent.giftWrapped("{\"token\":\"cashuA1\"}", pub)
+        val wrapJson = NostrEvent.json(wrap)
+        val remembered = IdInbox.Remembered(5000)
+        val delivered = ArrayList<String>()
+
+        fun makeInbox(): IdInbox = IdInbox.make(
+            wanted = listOf(IdInbox.Wanted(listOf(secret), since = 1_700_000_000L)),
+            label = "request inbox",
+            pages = 4,
+            everyRelay = true,
+            stablePads = true,
+            onPayment = { delivered.add(it) },
+            connect = { _, _, _ -> null },
+            main = { it.run() },
+            after = { _, _ -> },
+        )!!.also {
+            it.remembered = remembered
+            it.eventBudget = 2000
+        }
+
+        // First open: wrap opens and is remembered
+        val first = makeInbox()
+        val sub1 = first.asks[0].subscription
+        first.took("[\"EVENT\",\"$sub1\",$wrapJson]", relay = 0)
+        assertEquals(1, delivered.size)
+        first.close()
+
+        // Second open with the same Remembered: duplicate wrap is ignored
+        val second = makeInbox()
+        val sub2 = second.asks[0].subscription
+        second.took("[\"EVENT\",\"$sub2\",$wrapJson]", relay = 0)
+        assertEquals("remembered wrap must not redeliver across opens", 1, delivered.size)
+
+        // Exhaust eventBudget = 2000 (1 already used above -> 1999 more)
+        val dummyEvent = "[\"EVENT\",\"$sub2\",{}]"
+        for (i in 0 until 1999) {
+            second.took(dummyEvent, relay = -1)
+        }
+        // 2001st event (a brand-new valid wrap) must be ignored by eventBudget
+        val wrap2 = NostrEvent.giftWrapped("{\"token\":\"cashuA2\"}", pub)
+        second.took("[\"EVENT\",\"$sub2\",${NostrEvent.json(wrap2)}]", relay = -1)
+        assertEquals("event past eventBudget=2000 must be ignored", 1, delivered.size)
+        second.close()
+    }
+
+    @Test
+    fun webHostBoundedStreamSlicesExactByteRange() {
+        val data = ByteArray(100) { it.toByte() }
+        val raw = java.io.ByteArrayInputStream(data)
+        assertTrue(WebHost.skipFully(raw, 25))
+        val slice = WebHost.BoundedInputStream(raw, 10).use { it.readBytes() }
+        assertEquals(10, slice.size)
+        for (i in 0 until 10) assertEquals((25 + i).toByte(), slice[i])
     }
 }

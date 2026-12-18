@@ -209,6 +209,46 @@ class WebHost(
                 start to minOf(end, totalLength - 1)
             }
         }
+
+        /** Skips exactly [count] bytes from [stream], returning true if all bytes were skipped. */
+        internal fun skipFully(stream: java.io.InputStream, count: Long): Boolean {
+            var left = count
+            val scratch = ByteArray(8192)
+            while (left > 0) {
+                val skipped = stream.skip(left)
+                if (skipped > 0) {
+                    left -= skipped
+                    continue
+                }
+                val read = stream.read(scratch, 0, minOf(scratch.size.toLong(), left).toInt())
+                if (read < 0) return false
+                left -= read
+            }
+            return true
+        }
+    }
+
+    /** Wraps [source] so at most [remaining] bytes can be read from it. */
+    internal class BoundedInputStream(
+        private val source: java.io.InputStream,
+        private var remaining: Long,
+    ) : java.io.InputStream() {
+        override fun read(): Int {
+            if (remaining <= 0) return -1
+            val b = source.read()
+            if (b >= 0) remaining--
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (remaining <= 0) return -1
+            val want = minOf(len.toLong(), remaining).toInt()
+            val n = source.read(b, off, want)
+            if (n > 0) remaining -= n
+            return n
+        }
+
+        override fun close() = source.close()
     }
 
     /** Serves an APK asset with HTTP 206 Partial Content for `<video>` Range requests (e.g. `img/foxy-tap-demo.mp4`). */
@@ -216,17 +256,34 @@ class WebHost(
         val assetPath = path.removePrefix("/assets/")
         if (assetPath.isEmpty() || assetPath.contains("..")) return null
         return try {
-            val all = activity.assets.open(assetPath).use { it.readBytes() }
-            val total = all.size.toLong()
+            val total = try {
+                activity.assets.openFd(assetPath).use { it.length }
+            } catch (_: Exception) {
+                activity.assets.open(assetPath).use { s ->
+                    val buf = ByteArray(8192)
+                    var sum = 0L
+                    while (true) {
+                        val n = s.read(buf)
+                        if (n < 0) break
+                        sum += n
+                    }
+                    sum
+                }
+            }
             val (start, end) = parseByteRange(rangeHeader, total) ?: return null
-            val sliceLen = (end - start + 1).toInt()
-            val slice = ByteArrayInputStream(all, start.toInt(), sliceLen)
+            val sliceLen = end - start + 1
+            val stream = activity.assets.open(assetPath)
+            if (!skipFully(stream, start)) {
+                stream.close()
+                return null
+            }
+            val bounded = BoundedInputStream(stream, sliceLen)
             val headers = mapOf(
                 "Accept-Ranges" to "bytes",
                 "Content-Range" to "bytes $start-$end/$total",
                 "Content-Length" to sliceLen.toString(),
             )
-            WebResourceResponse("video/mp4", null, 206, "Partial Content", headers, slice)
+            WebResourceResponse("video/mp4", null, 206, "Partial Content", headers, bounded)
         } catch (_: Exception) {
             null
         }

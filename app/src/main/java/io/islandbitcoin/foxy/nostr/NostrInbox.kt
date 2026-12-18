@@ -130,6 +130,7 @@ class NostrInbox(
         fun routeOpened() {
             val all = synchronized(listening) { listening.toList() }
             all.forEach { inbox -> inbox.main(Runnable { inbox.routeCameBack() }) }
+            IdInbox.routeOpened()
         }
 
         /**

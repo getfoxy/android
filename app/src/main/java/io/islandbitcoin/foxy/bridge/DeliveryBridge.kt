@@ -225,6 +225,7 @@ class DeliveryBridge(
     private var requestSavedInbox: IdInbox? = null
     private var requestSavedAnswer: ((Int) -> Unit)? = null
     private val requestSavedKeys = HashSet<String>()
+    private val requestSavedRemembered = IdInbox.Remembered(5000)
 
     fun handle(action: String, id: String, body: Map<String, Any?>) {
         when (action) {
@@ -590,7 +591,7 @@ class DeliveryBridge(
         }
         val activePubs = pubList.toSet()
         val existing = requestSavedInbox
-        if (existing != null && existing.isOpen && requestSavedKeys == activePubs) {
+        if (existing != null && (existing.isOpen || existing.waitsForARelay) && requestSavedKeys == activePubs) {
             secrets.forEach { Bytes.wipe(it) }
             return resolve(id, activePubs.size.toString(), null)
         }
@@ -619,6 +620,9 @@ class DeliveryBridge(
         )
         secrets.forEach { Bytes.wipe(it) }
         if (made == null) return resolve(id, "0", null)
+        made.remembered = requestSavedRemembered
+        made.eventBudget = 2000
+        made.reconnects = true
         requestSavedInbox = made
         requestSavedKeys.clear()
         requestSavedKeys.addAll(activePubs)

@@ -103,6 +103,17 @@ class IdInbox private constructor(
         /** How many stored wraps one page asks a relay for. */
         const val LIMIT = 500
 
+        /** The inboxes that reconnect on every relay, while open: told when the route opens ([routeOpened]). */
+        private val reconnecting = java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(java.util.WeakHashMap<IdInbox, Boolean>()),
+        )
+
+        /** Route opened: every reconnecting every-relay inbox redials relays waiting in backoff. Any thread. */
+        fun routeOpened() {
+            val all = synchronized(reconnecting) { reconnecting.toList() }
+            all.forEach { inbox -> inbox.main(Runnable { inbox.routeCameBack() }) }
+        }
+
         /** How many opened wraps are remembered; past it the oldest is let go, one at a time. */
         private const val SEEN_CAP = 4096
 
@@ -447,10 +458,60 @@ class IdInbox private constructor(
     /** The relays (by host) this listen has opened so far, for a look after it to keep apart from ([avoid]). */
     val hostsTried: Set<String> get() = order.take(tried).map { relayKey(it) }.toSet()
 
+    /**
+     * Opened wrap IDs remembered across opens of a long-lived every-relay inbox (e.g. saved 24-hour request keys,
+     * cap 5,000, matching iOS `requestSavedRemembered`). Main thread.
+     */
+    class Remembered(private val cap: Int = 5000) {
+        private val ids = HashSet<String>()
+        private val order = ArrayDeque<String>()
+
+        fun contains(id: String): Boolean = id in ids
+
+        fun remember(id: String) {
+            if (id.isEmpty() || !ids.add(id)) return
+            order.addLast(id)
+            while (order.size > cap) ids.remove(order.removeFirst())
+        }
+
+        fun clear() {
+            ids.clear()
+            order.clear()
+        }
+
+        val size: Int get() = ids.size
+    }
+
+    /** Optional cross-open remembered wrap IDs (set before [open]). */
+    var remembered: Remembered? = null
+
+    /** Maximum number of EVENT messages processed in this open (e.g. 2,000 for saved-request inbox). Set before [open]. */
+    var eventBudget: Int = Int.MAX_VALUE
+
+    /** Whether an every-relay inbox reconnects dropped/failed relays with backoff and on route return. Set before [open]. */
+    var reconnects: Boolean = false
+
+    /** Random source for jittered reconnect backoff (overridable in tests). */
+    internal var random: java.util.Random = java.security.SecureRandom()
+
+    /** How many times a relay was reconnected (for tests). */
+    var reconnected: Int = 0
+        private set
+
+    /** True when this reconnecting every-relay inbox answered open and is not closed, even while all relays wait to redial. */
+    val waitsForARelay: Boolean get() = !closed && !oneRelay && reconnects && answeredManyOpen
+
     /** Called once: for an every-relay inbox when every relay it opened has ended every REQ or failed; for a one-relay inbox when its relay has. */
     var onEnded: (() -> Unit)? = null
 
     private var closed = false
+    private var eventsHandled = 0
+    private var answeredManyOpen = false
+    private val reconnectTries = HashMap<Int, Int>()
+    private val pendingReconnect = HashMap<Int, String>()
+    private val waitingReconnect = HashSet<Int>()
+    private val waitGen = HashMap<Int, Int>()
+    private val upSince = HashMap<Int, Long>()
     private val seen = HashSet<String>()
 
     /** REQs that went as filler alone because their keys could not be made: their ends hear nobody. */
@@ -653,11 +714,13 @@ class IdInbox private constructor(
         }
         var left = urls.size
         manyAnswer = done
+        if (reconnects) reconnecting.add(this)
         val report: (Boolean) -> Unit = { ok ->
             val waiting = manyAnswer
             if (!closed && waiting != null) {
                 if (ok) {
                     manyAnswer = null
+                    answeredManyOpen = true
                     waiting(true)
                 } else {
                     left--
@@ -757,8 +820,10 @@ class IdInbox private constructor(
                     if (closed || s == null || sockets[place] !== s) return@Runnable
                     up = true
                     // the overall clock starts here, once the circuit and the handshake are done (L1, REVIEW-rt2)
-                    triedAt[place] = now()
-                    upAt[place] = now()
+                    val t = now()
+                    triedAt[place] = t
+                    upAt[place] = t
+                    upSince[place] = t
                     realBytes.remove(place)
                     if (oneRelay && answer != null) armDeadline(place)
                     armMany(place)
@@ -775,12 +840,21 @@ class IdInbox private constructor(
                     val s = socket
                     if (closed || s == null || sockets[place] !== s) return@Runnable
                     if (!up) {
-                        // given up for this listen, at once and once; the other relays go on
-                        Log.line("[foxy] $label: a relay would not take the ask ($why); left for this listen")
-                        drop(s, place)
-                        once(false)
+                        if (!oneRelay && reconnects) {
+                            Log.line("[foxy] $label: a relay would not take the ask ($why); will retry")
+                            releaseSocketForReconnect(s, place, url)
+                            once(false)
+                        } else {
+                            // given up for this listen, at once and once; the other relays go on
+                            Log.line("[foxy] $label: a relay would not take the ask ($why); left for this listen")
+                            drop(s, place)
+                            once(false)
+                        }
                     } else if (oneRelay) {
                         relayLost(place)
+                    } else if (reconnects) {
+                        Log.line("[foxy] $label: a relay stopped listening ($why); will retry")
+                        releaseSocketForReconnect(s, place, url)
                     } else {
                         drop(s, place)
                     }
@@ -789,14 +863,21 @@ class IdInbox private constructor(
         }
         val made = connect(url, MintCircuit.label(null), listener)
         if (made == null) {
-            if (!oneRelay) {
-                settled.add(place)
-                if (place !in endedPlaces) letGo.add(place)
+            if (!oneRelay && reconnects) {
+                main(Runnable {
+                    once(false)
+                    reconnectLater(place, url)
+                })
+            } else {
+                if (!oneRelay) {
+                    settled.add(place)
+                    if (place !in endedPlaces) letGo.add(place)
+                }
+                main(Runnable {
+                    endedCheck()
+                    once(false)
+                })
             }
-            main(Runnable {
-                endedCheck()
-                once(false)
-            })
             return
         }
         socket = made
@@ -847,6 +928,53 @@ class IdInbox private constructor(
         if (!oneRelay) {
             settled.add(place)
             endedCheck()
+        }
+    }
+
+    /** Close a relay's socket and schedule a backoff redial (every-relay [reconnects] mode). Main thread. */
+    private fun releaseSocketForReconnect(socket: RelaySocket, place: Int, url: String) {
+        socket.close()
+        if (sockets[place] === socket) sockets.remove(place)
+        endMany(place)
+        paging.keys.removeAll { it.first == place }
+        finished.remove(place)
+        reconnectLater(place, url)
+    }
+
+    /** Schedule a jittered backoff redial for `place` (matching [NostrInbox.reconnectLater]). Main thread. */
+    private fun reconnectLater(place: Int, url: String) {
+        if (closed || oneRelay || !reconnects || !waitingReconnect.add(place)) return
+        pendingReconnect[place] = url
+        val gen = waitGen[place] ?: 0
+        val since = upSince.remove(place)
+        if (since != null && now() - since >= NostrInbox.HEALTHY_FOR_MS) reconnectTries[place] = 0
+        val n = reconnectTries[place] ?: 0
+        reconnectTries[place] = n + 1
+        val ms = NostrInbox.reconnectWaitMs(n, random)
+        Log.line("[foxy] $label: a relay is asked again in ${ms / 1000}s")
+        after(ms) {
+            main(Runnable {
+                if ((waitGen[place] ?: 0) != gen) return@Runnable
+                waitingReconnect.remove(place)
+                pendingReconnect.remove(place)
+                if (closed || sockets[place] != null) return@Runnable
+                reconnected++
+                start(url, place) {}
+            })
+        }
+    }
+
+    /** Route opened: redial every relay waiting in backoff immediately with fresh tries. Main thread. */
+    fun routeCameBack() {
+        if (closed || oneRelay || !reconnects) return
+        for ((place, url) in pendingReconnect.toList()) {
+            waitGen[place] = (waitGen[place] ?: 0) + 1
+            waitingReconnect.remove(place)
+            pendingReconnect.remove(place)
+            reconnectTries[place] = 0
+            if (sockets[place] != null) continue
+            reconnected++
+            start(url, place) {}
         }
     }
 
@@ -1111,11 +1239,24 @@ class IdInbox private constructor(
                 /* An every-relay inbox's relay that closed a REQ is listening for nothing on it: let go (settled), as iOS. It kept
                  * the socket, and the look never heard that relay's end (NostrInbox.swift, neon audit REL-CONN-03). */
                 if (relay >= 0) {
-                    if (oneRelay) relayLost(relay) else sockets[relay]?.let { Log.line("[foxy] $label: a relay closed a REQ; let go"); drop(it, relay) }
+                    if (oneRelay) {
+                        relayLost(relay)
+                    } else if (reconnects) {
+                        sockets[relay]?.let { s ->
+                            Log.line("[foxy] $label: a relay closed a REQ; will retry")
+                            val url = urlAt[relay]
+                            if (url != null) releaseSocketForReconnect(s, relay, url) else drop(s, relay)
+                        }
+                    } else {
+                        sockets[relay]?.let { Log.line("[foxy] $label: a relay closed a REQ; let go"); drop(it, relay) }
+                    }
                 }
                 return
             }
-            "EVENT" -> {}
+            "EVENT" -> {
+                if (eventsHandled >= eventBudget) return
+                eventsHandled++
+            }
             else -> return
         }
         if (parts.size < 3) return
@@ -1151,7 +1292,7 @@ class IdInbox private constructor(
         /* Every relay sends the same wrap: one that has opened is not opened again. An id
          * is remembered only once its wrap has opened and checked out, so a relay sending
          * a wrap that only claims the id cannot make the genuine one drop as a copy. */
-        if (wrap.id.isEmpty() || wrap.id in seen) return
+        if (wrap.id.isEmpty() || wrap.id in seen || remembered?.contains(wrap.id) == true) return
         // and one the page has handled already, on an earlier open ([skipWraps]): counted for its page above, not read again
         if (wrap.id.lowercase() in skipWraps) return
         // the key the wrap names; an inbox of one key tries that key whatever it names
@@ -1253,7 +1394,7 @@ class IdInbox private constructor(
 
     private fun finishOpening(rumor: NostrEvent.Event?, wrap: NostrEvent.Event, key: String, named: String?, relay: Int) {
         val copies = beingOpened.remove(wrap.id) ?: ArrayList()
-        if (!closed && rumor != null && secrets[key] != null && wrap.id !in seen) opened(rumor, wrap, named)
+        if (!closed && rumor != null && secrets[key] != null && wrap.id !in seen && remembered?.contains(wrap.id) != true) opened(rumor, wrap, named)
         /* The parked copies first, then this relay's next lines: released first, a relay streaming fakes with the id put
          * its next fake in front of a real copy parked from another relay, and held that relay, its EOSE too, while it
          * streamed (review of b4/pay, R2-1). */
@@ -1334,7 +1475,7 @@ class IdInbox private constructor(
         buildFor(wrap)
         val named = namedKey(wrap)
         wrapRead(wrap, named)
-        if (wrap.id.isEmpty() || wrap.id in seen || wrap.id.lowercase(java.util.Locale.ROOT) in skipWraps) return then()
+        if (wrap.id.isEmpty() || wrap.id in seen || remembered?.contains(wrap.id) == true || wrap.id.lowercase(java.util.Locale.ROOT) in skipWraps) return then()
         val key = named?.takeIf { secrets[it] != null } ?: secrets.keys.singleOrNull() ?: return then()
         val secret = secrets[key] ?: return then()
         val off = opening
@@ -1346,7 +1487,7 @@ class IdInbox private constructor(
         off(Runnable {
             val rumor = try { unwrapping(wrap, copy) } catch (e: Throwable) { null } finally { Bytes.wipe(copy) }
             main(Runnable {
-                if (!closed && rumor != null && secrets[key] != null && wrap.id !in seen) opened(rumor, wrap, named)
+                if (!closed && rumor != null && secrets[key] != null && wrap.id !in seen && remembered?.contains(wrap.id) != true) opened(rumor, wrap, named)
                 then()
             })
         })
@@ -1389,6 +1530,7 @@ class IdInbox private constructor(
         seen.add(wrap.id)
         seenOrder.addLast(wrap.id)
         if (seenOrder.size > SEEN_CAP) seen.remove(seenOrder.removeFirst())
+        remembered?.remember(wrap.id)
         Log.line("[foxy] $label: a payment arrived")
         val from = onPaymentFrom
         val withWrap = onPaymentWrap
@@ -1420,6 +1562,11 @@ class IdInbox private constructor(
     fun close() {
         if (closed) return
         closed = true
+        reconnecting.remove(this)
+        pendingReconnect.clear()
+        waitingReconnect.clear()
+        upSince.clear()
+        reconnectTries.clear()
         sockets.values.forEach { it.close() }
         sockets.clear()
         /* an open still waiting is answered no, once, and on the next turn, when its caller has let go of this inbox (iOS
