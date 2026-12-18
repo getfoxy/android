@@ -23,7 +23,7 @@ which CI fetches).
 **Counts:** 116 actions and 2 actionless messages the page
 posts (the native store's `storePut` among them, phase STORE); 42 pushes and reads native makes into the running page
 plus 18 scripts and globals it injects before the page runs (60 native → page items); 178
-contract entries in all. Every entry cites iOS Build 35 + Step 1a at a7753ee3 (`b36/platform-and-android-legal`,
+contract entries in all. Every entry cites iOS Build 35 + Step 1a at 87772252 (`b36/platform-and-android-legal`,
 the commit the page is pinned at), the eight STORE
 entries included. `pasteStart` and `pasteStop` (with the pushes `_pasted` and `_pasteAgain`) are gone: iOS build 4 took
 its paste control away, and every PASTE reads through `clipboard`.
@@ -801,11 +801,12 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 
 #### `betaStep` — P3
 
-- **Shape:** page → native, action: `{ action: "betaStep", id, step, ms, outcome, code, counts, mint, card }`
-- **Payload:** `step`: string, `ms`: integer, `outcome`: string, `code`: string?, `counts`: object?, `mint`: string?, `card`: string?
+- **Shape:** page → native, action: `{ action: "betaStep", id, step, ms, outcome, code, counts, mint, card, screen, path, answer }`
+- **Payload:** `step`: string, `ms`: integer, `outcome`: string, `code`: string?, `counts`: object?, `mint`: string?, `card`: string?, `screen`: string?, `path`: string?, `answer`: string?
 - **Called from:** `Web/foxy-wallet.js:50882`
 - **Native:** One step of the beta reports' queue (docs/BETA-REPORTS.md): what the page measured itself, by fixed names and codes only. Since Build 32 iOS answers "queued" at once and keeps the step on the reports' own queue (BetaReports.flushQueue), where every field is checked against fixed lists and the whole step dropped on any mismatch; off a beta build, before the notice, or with BETA REPORTS off, nothing is kept. The page never reads the answer.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — "queued"
+- **In P1:** `queued`. A P1 or P2 host has no Diagnostics: answers "queued" and keeps nothing. A P3 host serves it (debug/DiagnosticsApp.kt, Build 35 D5 override).
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:524`, `Foxy/Bridge/FoxyBridge.swift:819`, `Foxy/Debug/DiagnosticsApp.swift:18`, `Foxy/Bridge/FoxyBridge.swift:816`
 
 #### `betaReports` — P3
@@ -815,6 +816,7 @@ page (`Web/`) where the call is in a shipped file, or the page's source under
 - **Called from:** `Web/foxy-wallet.js:50947`
 - **Native:** The SHARE DIAGNOSTICS switch, the first-launch notice, DELETE and what is waiting, word for word (named Diagnostics on screen on every build since iOS 9054a6e3/a8249ffd; the code keeps its beta names). `op` is 'seen', 'on', 'off' or 'clear'; anything else ('state') only reads. The answer is the state after it. TESTER CODE and PAIR CODE are gone (the keeper, 2026-12-12): no code is asked for or passed on.
 - **Reply:** FoxyWallet._scanResult(id, text, error) — json {beta: boolean, on: boolean, seen: boolean, count: integer, addressed: boolean, envelope: string, waiting: array}
+- **In P1:** `{"beta":false,"on":false,"seen":false,"count":0,"addressed":false,"envelope":"","waiting":[]}`. A P1 or P2 host has no Diagnostics: answers with beta=false and empty state. A P3 host serves it (debug/DiagnosticsApp.kt, Build 35 D5 override).
 - **iOS:** `Foxy/Bridge/FoxyBridge.swift:525`, `Foxy/Bridge/FoxyBridge.swift:827`, `Foxy/Debug/DiagnosticsApp.swift:290`
 
 #### `problemReport` — P3
@@ -2453,7 +2455,7 @@ kind, domain, phase, payloadSchema, reply, iosRef, pageRef, behaviour, timing? }
 | `log` | page → native | action | P1 | `text`: string | "ok" | Foxy/Bridge/FoxyBridge.swift:520 |
 | `fieldLog` | page → native | action | P1 | `bad`: boolean | JSON array of {at: integer, text: string, bad: boolean} | Foxy/Bridge/FoxyBridge.swift:521 |
 | `fieldLogClear` | page → native | action | P1 | — | "ok" | Foxy/Bridge/FoxyBridge.swift:522 |
-| `betaStep` | page → native | action | P3 | `step`: string, `ms`: integer, `outcome`: string, `code`: string?, `counts`: object?, `mint`: string?, `card`: string? | "queued" | Foxy/Bridge/FoxyBridge.swift:524 |
+| `betaStep` | page → native | action | P3 | `step`: string, `ms`: integer, `outcome`: string, `code`: string?, `counts`: object?, `mint`: string?, `card`: string?, `screen`: string?, `path`: string?, `answer`: string? | "queued" | Foxy/Bridge/FoxyBridge.swift:524 |
 | `betaReports` | page → native | action | P3 | `op`: string | json {beta: boolean, on: boolean, seen: boolean, count: integer, addressed: boolean, envelope: string, waiting: array} | Foxy/Bridge/FoxyBridge.swift:525 |
 | `problemReport` | page → native | action | P3 | `op`: string, `body`: string?, `key`: string?, `case`: string?, `watch`: string? | text (info: {"build","ios","phone"}; facts: the phone's facts as JSON; send and answer: the collector's HTTP status; reply: the team's answer, read and checked (HelpTeam.readAnswer); replyEnd: "ok") | Foxy/Bridge/FoxyBridge.swift:527 |
 | `isDebug` | page → native | action | P1 | — | "yes" / "no" | Foxy/Bridge/FoxyBridge.swift:581 |

@@ -39,6 +39,7 @@ test('Android (its WebView\'s user agent, no FoxyPlatform): shows diagnostics & 
     assert.match(text, /SHARE DIAGNOSTICS/, 'Android sends diagnostics (D5 override) and shows opt-out');
     assert.match(text, /Diagnostics from the app/, 'Android shows diagnostics section (D5 override)');
     assert.match(text, /Android version/, 'Android-aware legal text says Android version');
+    assert.match(text, /no push service and no server of ours/, 'Android legal text states no push service and no server');
     assert.doesNotMatch(text, /iOS version/, 'no iOS version wording on Android');
     assert.doesNotMatch(text, /Apple/, 'no Apple wording on Android');
     assert.match(text, /When you report a problem/, 'the rest of the text is there');

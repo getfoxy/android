@@ -171,7 +171,7 @@ var TEXTS = {
       .replace(/your iPhone's Keychain/g, "your phone's secure storage")
       .replace(
         /if you turn on SOMETHING NEW alerts, the push server keeps only your device push token so it can send a silent wake when a payment arrives, with no balance, amount, or sender;/g,
-        'if you turn on SOMETHING NEW alerts, Foxy checks your mints on your phone alone with no server involved;'
+        'if you turn on SOMETHING NEW alerts, Foxy checks your mints and relays over Tor from your phone with no push service and no server of ours;'
       )
       .replace(/github\.com\/getfoxy\/iOS\b/g, 'github.com/getfoxy/android')
       .replace(/\bFace ID\b/g, 'biometrics')

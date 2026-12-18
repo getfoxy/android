@@ -34,6 +34,7 @@ const NOT_EXERCISED = {
   captured: 'nothing in the page at the pinned commit asks it: iOS 0b5044bc (CAP-M3) took the page\'s capture code out',
   nameFieldStart: 'NAME CARD\'s keyboard (iOS build 3): the page asks it only with window.webkit.messageHandlers.foxy and on the NAME CARD screen of a card set-up, which no flow reaches; NameFieldTest holds the Kotlin',
   nameFieldStop: 'as nameFieldStart; NameFieldTest',
+  reqInboxOpen: 'iOS Build 35: opens the saved 24-hour request listener only when pending requests exist in storage; RequestKeysTest and Build35BridgeTest drive the Kotlin',
 };
 
 test('coverage: every action in the contract was posted by a flow, or is accounted for', (t) => {

@@ -157,7 +157,7 @@ class BluetoothConsentTest {
         assertEquals("if (window.top === window) Object.defineProperty(window, '__foxyLaunch', {value: Object.freeze({beta: true, " +
             "betaSeen: true, bluetooth: 'notDetermined'}), writable: false, configurable: false, enumerable: true});", diagOn)
         assertTrue("an unknown word is said as unknown, never put in the script", LaunchFacts.script(false, false, "x'); alert(1); ('").contains("bluetooth: 'unknown'"))
-        assertFalse("betaReports is live in FoxyBridge (not a P1 stub) since Android ships Diagnostics", ContractStubs.p1.containsKey("betaReports"))
-        assertFalse("betaStep is live in FoxyBridge (not a P1 stub) since Android ships Diagnostics", ContractStubs.p1.containsKey("betaStep"))
+        assertTrue("betaReports is live in FoxyBridge (P3) since Android ships Diagnostics", "betaReports" in FoxyBridge.P3_ACTIONS)
+        assertTrue("betaStep is live in FoxyBridge (P3) since Android ships Diagnostics", "betaStep" in FoxyBridge.P3_ACTIONS)
     }
 }

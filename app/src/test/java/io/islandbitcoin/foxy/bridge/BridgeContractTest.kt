@@ -161,7 +161,9 @@ class BridgeContractTest {
                 // Build 31's printed code: served on a P3 host, stubbed for a P1 or P2 one
                 setOf("qrBoxAsk", "qrNotePost", "cardViewKey") +
                 // Build 34's REPORT A PROBLEM and SOMETHING NEW: served on a P3 host, stubbed for a P1 or P2 one
-                B34_BUILT,
+                B34_BUILT +
+                // Build 35's Diagnostics (D5 override): served on a P3 host, stubbed for a P1 or P2 one
+                setOf("betaStep", "betaReports"),
             stubs,
         )
         // tapPayStart keeps its stub for P1 and P2 hosts; a P3 host serves it (ENG-671, ENG-658)

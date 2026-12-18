@@ -133,6 +133,11 @@
     "name": "betaStep",
     "domain": "debug",
     "phase": "P3",
+    "p1": {
+      "text": "queued",
+      "error": null,
+      "why": "A P1 or P2 host has no Diagnostics: answers \"queued\" and keeps nothing. A P3 host serves it (debug/DiagnosticsApp.kt, Build 35 D5 override)."
+    },
     "payloadSchema": {
       "fields": {
         "action": "string",
@@ -143,7 +148,10 @@
         "code": "string?",
         "counts": "object?",
         "mint": "string?",
-        "card": "string?"
+        "card": "string?",
+        "screen": "string?",
+        "path": "string?",
+        "answer": "string?"
       }
     },
     "reply": {
@@ -171,6 +179,11 @@
     "name": "betaReports",
     "domain": "debug",
     "phase": "P3",
+    "p1": {
+      "text": "{\"beta\":false,\"on\":false,\"seen\":false,\"count\":0,\"addressed\":false,\"envelope\":\"\",\"waiting\":[]}",
+      "error": null,
+      "why": "A P1 or P2 host has no Diagnostics: answers with beta=false and empty state. A P3 host serves it (debug/DiagnosticsApp.kt, Build 35 D5 override)."
+    },
     "payloadSchema": {
       "fields": {
         "action": "string",
