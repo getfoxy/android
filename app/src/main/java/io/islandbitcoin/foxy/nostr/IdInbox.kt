@@ -485,8 +485,12 @@ class IdInbox private constructor(
     /** Optional cross-open remembered wrap IDs (set before [open]). */
     var remembered: Remembered? = null
 
-    /** Maximum number of EVENT messages processed in this open (e.g. 2,000 for saved-request inbox). Set before [open]. */
-    var eventBudget: Int = Int.MAX_VALUE
+    /**
+     * The most EVENTs one relay may send this inbox in one open, every REQ's pages together; past it, no further history
+     * page is asked on that relay (live events and other relays are never dropped, matching iOS NostrInbox.swift `eventBudget`).
+     * Null: no limit. Set before [open].
+     */
+    var eventBudget: Int? = null
 
     /** Whether an every-relay inbox reconnects dropped/failed relays with backoff and on route return. Set before [open]. */
     var reconnects: Boolean = false
@@ -505,7 +509,6 @@ class IdInbox private constructor(
     var onEnded: (() -> Unit)? = null
 
     private var closed = false
-    private var eventsHandled = 0
     private var answeredManyOpen = false
     private val reconnectTries = HashMap<Int, Int>()
     private val pendingReconnect = HashMap<Int, String>()
@@ -883,6 +886,7 @@ class IdInbox private constructor(
         socket = made
         sockets[place] = made
         urlAt[place] = url
+        eventsBy.remove(place)
         for (i in asks.indices) paging[place to i] = Paging(until = asks[i].until)
         val first = minOf(asks.size, mostOpen)
         sentAsks[place] = first
@@ -938,6 +942,7 @@ class IdInbox private constructor(
         endMany(place)
         paging.keys.removeAll { it.first == place }
         finished.remove(place)
+        eventsBy.remove(place)
         reconnectLater(place, url)
     }
 
@@ -1059,6 +1064,12 @@ class IdInbox private constructor(
         if (sameSecond) cut(oldest)
         if (p.asked >= pages) {
             cut(oldest)
+            return false
+        }
+        // and no more than the budget from one relay in one open (`eventBudget`, iOS NostrInbox.swift:1255-1258)
+        val budget = eventBudget
+        if (budget != null && (eventsBy[relay] ?: 0) >= budget) {
+            Log.line("[foxy] $label: $budget wraps from one relay this open; not asking further back")
             return false
         }
         /* a page whose wraps all sat in one second, the first page's too, is asked past that second: asked again `until` it,
@@ -1253,10 +1264,7 @@ class IdInbox private constructor(
                 }
                 return
             }
-            "EVENT" -> {
-                if (eventsHandled >= eventBudget) return
-                eventsHandled++
-            }
+            "EVENT" -> {}
             else -> return
         }
         if (parts.size < 3) return

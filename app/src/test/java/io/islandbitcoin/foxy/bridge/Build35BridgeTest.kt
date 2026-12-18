@@ -243,7 +243,7 @@ class Build35BridgeTest {
     }
 
     @Test
-    fun savedRequestInboxRememberedDedupsAcrossOpensAndEnforcesEventBudget2000() {
+    fun savedRequestInboxRememberedDedupsAcrossOpensAndEventBudgetStopsHistoryOnly() {
         val secret = NostrCrypto.newKey()
         val pub = NostrCrypto.publicKey(secret)
         val wrap = NostrEvent.giftWrapped("{\"token\":\"cashuA1\"}", pub)
@@ -251,7 +251,8 @@ class Build35BridgeTest {
         val remembered = IdInbox.Remembered(5000)
         val delivered = ArrayList<String>()
 
-        fun makeInbox(): IdInbox = IdInbox.make(
+        // 1. Cross-open dedup via Remembered(5000)
+        val first = IdInbox.make(
             wanted = listOf(IdInbox.Wanted(listOf(secret), since = 1_700_000_000L)),
             label = "request inbox",
             pages = 4,
@@ -265,30 +266,103 @@ class Build35BridgeTest {
             it.remembered = remembered
             it.eventBudget = 2000
         }
-
-        // First open: wrap opens and is remembered
-        val first = makeInbox()
         val sub1 = first.asks[0].subscription
         first.took("[\"EVENT\",\"$sub1\",$wrapJson]", relay = 0)
         assertEquals(1, delivered.size)
         first.close()
 
-        // Second open with the same Remembered: duplicate wrap is ignored
-        val second = makeInbox()
+        // 2. Second open: same wrap ignored; 2,000 junk events on relay 0 do NOT drop real payment on relay 1 or live events on relay 0
+        val listeners = ArrayList<RelayListener>()
+        val sentByRelay = HashMap<Int, MutableList<String>>()
+        val second = IdInbox.make(
+            wanted = listOf(IdInbox.Wanted(listOf(secret), since = 1_700_000_000L)),
+            label = "request inbox",
+            pages = 4,
+            everyRelay = true,
+            stablePads = true,
+            onPayment = { delivered.add(it) },
+            connect = { _, _, listener ->
+                val idx = listeners.size
+                listeners.add(listener)
+                val sent = ArrayList<String>()
+                sentByRelay[idx] = sent
+                object : RelaySocket {
+                    override fun send(text: String): Boolean {
+                        sent.add(text)
+                        return true
+                    }
+                    override fun close() {}
+                }
+            },
+            main = { it.run() },
+            after = { _, _ -> },
+        )!!.also {
+            it.listenOn = listOf("wss://r1.example", "wss://r2.example")
+            it.remembered = remembered
+            it.eventBudget = 2000
+            it.reconnects = true
+        }
+        second.open {}
+        listeners.forEach { it.opened() }
         val sub2 = second.asks[0].subscription
-        second.took("[\"EVENT\",\"$sub2\",$wrapJson]", relay = 0)
+        listeners[0].text("[\"EVENT\",\"$sub2\",$wrapJson]")
         assertEquals("remembered wrap must not redeliver across opens", 1, delivered.size)
 
-        // Exhaust eventBudget = 2000 (1 already used above -> 1999 more)
-        val dummyEvent = "[\"EVENT\",\"$sub2\",{}]"
-        for (i in 0 until 1999) {
-            second.took(dummyEvent, relay = -1)
-        }
-        // 2001st event (a brand-new valid wrap) must be ignored by eventBudget
-        val wrap2 = NostrEvent.giftWrapped("{\"token\":\"cashuA2\"}", pub)
-        second.took("[\"EVENT\",\"$sub2\",${NostrEvent.json(wrap2)}]", relay = -1)
-        assertEquals("event past eventBudget=2000 must be ignored", 1, delivered.size)
+        // Reviewer N1 regression: flood relay 0 with 2,000 junk EVENT lines, then real payment arrives on relay 1
+        val junk = "[\"EVENT\",\"$sub2\",{\"kind\":1059}]"
+        repeat(2000) { listeners[0].text(junk) }
+        val realOnRelay1 = NostrEvent.giftWrapped("{\"id\":\"from-relay-1\"}", pub)
+        listeners[1].text("[\"EVENT\",\"$sub2\",${NostrEvent.json(realOnRelay1)}]")
+        assertEquals("junk flood on relay 0 must never drop real payment on relay 1", 2, delivered.size)
+
+        // Live event arriving on relay 0 after EOSE still delivers
+        listeners[0].text("[\"EOSE\",\"$sub2\"]")
+        val liveOnRelay0 = NostrEvent.giftWrapped("{\"id\":\"live-on-relay-0\"}", pub)
+        listeners[0].text("[\"EVENT\",\"$sub2\",${NostrEvent.json(liveOnRelay0)}]")
+        assertEquals("live payment on relay 0 after EOSE must still arrive", 3, delivered.size)
         second.close()
+
+        // 3. Verify eventBudget stops history pagination on relay 0 once eventsBy[0] >= eventBudget (control without budget asks page 2)
+        fun runPaging(budget: Int?): Int {
+            val pageListeners = ArrayList<RelayListener>()
+            val pageSent = ArrayList<String>()
+            val paged = IdInbox.make(
+                wanted = listOf(IdInbox.Wanted(listOf(secret), since = 1_700_000_000L)),
+                label = "request inbox",
+                pages = 4,
+                everyRelay = true,
+                stablePads = true,
+                onPayment = {},
+                connect = { _, _, listener ->
+                    pageListeners.add(listener)
+                    object : RelaySocket {
+                        override fun send(text: String): Boolean {
+                            pageSent.add(text)
+                            return true
+                        }
+                        override fun close() {}
+                    }
+                },
+                main = { it.run() },
+                after = { _, _ -> },
+            )!!.also {
+                it.listenOn = listOf("wss://r1.example")
+                it.eventBudget = budget
+            }
+            paged.open {}
+            pageListeners[0].opened()
+            val psub = paged.asks[0].subscription
+            for (i in 0 until IdInbox.LIMIT) {
+                val ts = 1_700_010_000L - i
+                val idHex = String.format("%064x", i + 1)
+                pageListeners[0].text("[\"EVENT\",\"$psub\",{\"id\":\"$idHex\",\"pubkey\":\"${"0".repeat(64)}\",\"created_at\":$ts,\"kind\":1059,\"tags\":[],\"content\":\"\",\"sig\":\"${"0".repeat(128)}\"}]")
+            }
+            pageListeners[0].text("[\"EOSE\",\"$psub\"]")
+            paged.close()
+            return pageSent.size
+        }
+        assertEquals("control without budget asks page 2", 2, runPaging(null))
+        assertEquals("relay at eventBudget stops asking further history pages", 1, runPaging(IdInbox.LIMIT))
     }
 
     @Test
